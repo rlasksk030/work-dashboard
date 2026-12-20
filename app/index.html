@@ -1424,11 +1424,12 @@ body:not(.tb) .omh .en{display:none}
 body.tb .omh .ko{display:none}
 body:not(.tb) .omh{font-size:12.5px!important;letter-spacing:0!important}
 
-/* 12-20 나나 "이거 없애"(일정 앞 작은 플래그): 플래그 빼기. 내 업무는 분홍 형광펜·장미색 글씨로만 구분 */
+/* 일정 앞의 작은 깃발은 생략하고 내 일정의 글자에 형광펜을 표시합니다. */
 .oi::before,.ev2::before,.wle::before,.pill::before,.dot.sch,.dot.me{display:none!important;content:none!important}
 .oi,.ev2,.hx .ev2,.wle,.pill,.one .pill{padding-left:4px!important}
 @media(max-width:899px){.oi,.ev2,.wle,.pill{padding-left:4px!important}}
-body:not(.tb) .oi.k-me,body:not(.tb) .ev2.m,body:not(.tb) .hx .ev2.m,body:not(.tb) .wle.m,body:not(.tb) .pill.m{background:var(--wl-hp)!important;color:#8a3f4d!important}
+body:not(.tb) .oi.k-me,body:not(.tb) .ev2.m,body:not(.tb) .hx .ev2.m,body:not(.tb) .wle.m{background:transparent!important;color:var(--my-work-ink)!important}
+body:not(.tb) .pill.m{background:var(--work-mark)!important;color:var(--my-work-ink)!important}
 body:not(.tb) .oi.k-note,body:not(.tb) .oi.k-nei,body:not(.tb) .ev2.k-note,body:not(.tb) .ev2.nei,body:not(.tb) .wle.nei{color:var(--wl-lab)!important}
 
 /* 12-20 나나 "모눈종이 배경 빼" */
@@ -1678,7 +1679,7 @@ body.hdragging,body.hdragging *{cursor:grabbing!important;user-select:none!impor
 .hgmenu .sm{min-height:28px;padding:2px 8px;font-size:13px}
 
 /* 12-20 나나 "학교 일정은 다른 색, 내 일정만 빨간색" */
-body:not(.tb){--my-red:#c23b3b;--sch-blue:#4f6f95}
+body:not(.tb){--my-red:#965964;--sch-blue:#4f6f95}
 body:not(.tb) .ev2.ev2,body:not(.tb) .hx .ev2.ev2,body:not(.tb) .oi.oi,body:not(.tb) .wle.wle,body:not(.tb) .pill.pill{box-shadow:inset 2px 0 0 var(--sch-blue)!important}
 body:not(.tb) .ev2 .tm,body:not(.tb) .wle .tm,body:not(.tb) .oi .tm{color:var(--sch-blue)!important}
 body:not(.tb) .ev2.k-note.k-note,body:not(.tb) .ev2.nei.nei,body:not(.tb) .oi.k-note.k-note,body:not(.tb) .oi.k-nei.k-nei,body:not(.tb) .wle.nei.nei,body:not(.tb) .pill.nei.nei{box-shadow:inset 2px 0 0 #c9d1da!important}
@@ -2160,30 +2161,36 @@ body:not(.tb) .shell .panel button:is([data-btab],[data-dg],[data-aipk])[aria-pr
  }
  body.mfull .shell .panel button:is([data-btab],[data-dg],[data-aipk]){min-height:44px!important}
 }
-/* 날짜와 업무 구분은 글자로 남기고, 내 일정의 제목에만 강조색을 더합니다. */
+/* 일정표의 두 계열을 유지하고 내 일정에서만 글자색을 한 단계 짙게 합니다. */
 :root{
- --date-ink:#203e6b;
- --activity-ink:#00685f;
- --trip-ink:#99470e;
- --special-ink:#596375;
- --my-work-ink:#9b2858;
- --my-trip-ink:#6939a1;
+ --date-ink:#29394b;
+ --activity-ink:#566d84;
+ --trip-ink:#536f69;
+ --special-ink:#636b75;
+ --my-work-ink:#345679;
+ --my-trip-ink:#2f6059;
+ --work-mark:#e3ebf3;
+ --trip-mark:#deece8;
 }
 #wkedit .wktab .wed:not(.hol)>h4,
 #mapp .mday.dated>h3,#mapp .mdate,
 body .ocol:not(.today) .odate .ohd,#dayview>h3{color:var(--date-ink)!important}
 #wkedit .wktab .wed>h4{font-size:15px;font-weight:700;letter-spacing:-.02em}
-#wkedit .wktab .wesh,.oi>.ok{font-size:13px!important;font-weight:700!important;letter-spacing:0;opacity:1}
+#wkedit .wktab .wesh,.oi>.ok{font-size:13px!important;font-weight:600!important;letter-spacing:0;opacity:1}
 #wkedit .wesh[data-section="업무"],body .oi.k-act>.ok{color:var(--activity-ink)!important}
 #wkedit .wesh[data-section="출장"],body .oi.k-trip>.ok{color:var(--trip-ink)!important}
 #wkedit .wesh[data-section="참고"],body .oi.k-note>.ok{color:var(--special-ink)!important}
-[data-personal="내 업무"]{--personal-ink:var(--my-work-ink)}
-[data-personal="내 출장"]{--personal-ink:var(--my-trip-ink)}
+[data-personal="내 업무"]{--personal-ink:var(--my-work-ink);--personal-mark:var(--work-mark)}
+[data-personal="내 출장"]{--personal-ink:var(--my-trip-ink);--personal-mark:var(--trip-mark)}
 body .event-lines[data-personal] .event-name,body .event-lines .personal-note,
 body table.wkmon button.wmi[data-personal],body .oi.k-me[data-personal]>.ok{
- color:var(--personal-ink)!important;font-weight:700!important;
+ color:var(--personal-ink)!important;font-weight:600!important;
 }
-body .event-lines .personal-note{white-space:nowrap;font-size:inherit}
+body .event-lines .personal-note{
+ white-space:nowrap;font-size:inherit;
+ background:linear-gradient(transparent 58%,var(--personal-mark) 58%,var(--personal-mark) 94%,transparent 94%);
+}
+body:not(.tb) .oi.k-me>.ok{width:fit-content;background:linear-gradient(transparent 58%,var(--personal-mark) 58%,var(--personal-mark) 94%,transparent 94%)}
 body .mev .event-lines{width:100%}
 @media(min-width:900px){#wkedit .wktab .wed{grid-template-columns:108px minmax(0,1fr)}}
 </style>
@@ -3121,7 +3128,7 @@ function startExtras(){
 /* ---------- menu (큰 메뉴 → 작은 메뉴) ---------- */
 const MENU=[
  ['home','오늘',[['home','오늘','']],'오늘'],
- ['sched','일정',[['sched-week','주간업무','주간업무계획을 여기서 바로 써요. 쓰면 학교 달력과 담당자 할 일에 바로 들어가요.'],['sched-cal','달력','3일·1주·월간으로 봐요. 교육활동은 청록색, 출장은 갈색으로 구분해요. 내 업무는 자주색, 내 출장은 보라색으로 표시해요. 일정을 누르면 옆에 자세한 내용이 열려요.'],['data-plan','계획서','한글 계획서를 올리면 일정과 담당자를 뽑아 확인한 뒤 등록해요.'],['set-repeat','반복 업무','매달·매주 되풀이되는 일이에요.'],['msg-log','쪽지 기록','붙여넣은 쪽지 원문을 모아 둬요.']],'일정'],
+ ['sched','일정',[['sched-week','주간업무','주간업무계획을 여기서 바로 써요. 쓰면 학교 달력과 담당자 할 일에 바로 들어가요.'],['sched-cal','달력','3일·1주·월간으로 봐요. 교육활동은 회청색, 출장은 회녹색으로 구분해요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요. 일정을 누르면 옆에 자세한 내용이 열려요.'],['data-plan','계획서','한글 계획서를 올리면 일정과 담당자를 뽑아 확인한 뒤 등록해요.'],['set-repeat','반복 업무','매달·매주 되풀이되는 일이에요.'],['msg-log','쪽지 기록','붙여넣은 쪽지 원문을 모아 둬요.']],'일정'],
  ['req','요청·제출',[['req-ck','제출','행사 준비, 학년별 파일 제출처럼 나눠 하는 일이에요.'],['req-poll','참여 조사','회의·연수·워크숍 참여 여부를 모아요.'],['data-training','연수 이수','누구나 연수를 등록하고, 누가 이수했는지 함께 봐요.'],['req-team','공동 업무','학교 서버에서 함께 볼 일정과 요청을 관리해요.'],['req-cknew','새 제출 요청','할 일을 사람별로 한 번에 나눠 보내요.',1],['req-pollnew','새 조사','일정과 대상을 정해 참여 여부를 물어요.',1]],'요청'],
  ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','시트를 만들고 학교 계정으로 함께 편집해요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
  ['budget','예산',[['data-budget','예산','업무 예산과 학급 예산, 그동안 쓴 내역이에요.']],'예산'],
@@ -5142,7 +5149,7 @@ function drawSide(h){const el=$('side');if(!el)return;const sub=SUBS.find(x=>x.i
  el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'&&h!=='set-accounts'?'aria-current="page"':''}>설정</a>${isAdmin()?`<a href="#set-accounts" ${h==='set-accounts'?'aria-current="page"':''}>관리자 설정</a>`:''}<a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
  drawBand(h,sub);drawTabs2(h,sub)}
 const TIPS={home:['홈 화면 쓰는 법',['오늘 챙길 일과 이번 주 일정이 한눈에 보여요.','‘홈 꾸미기’로 넣을 칸을 고르고 순서를 바꿔요.','‘홈 모양’에서 카드형과 달력 중심 중에 골라요.']],
- 'sched-cal':['달력 보는 법',['3일·1주·월간 중에서 골라 보세요.','교육활동은 청록색, 출장은 갈색으로 구분해요. 내 업무는 자주색, 내 출장은 보라색으로 표시해요.','일정을 누르면 옆에 자세한 내용이 열려요.']],
+ 'sched-cal':['달력 보는 법',['3일·1주·월간 중에서 골라 보세요.','교육활동은 회청색, 출장은 회녹색으로 구분해요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요.','일정을 누르면 옆에 자세한 내용이 열려요.']],
  'req-ck':['체크리스트 쓰는 법',['행사 준비, 학년별 파일 제출처럼 나눠 하는 일을 사람별로 보내요.','받은 선생님이 체크하면 바로 진행이 보여요.']],
  'data-plan':['계획서 올리는 법',['한글(hwp·hwpx) 계획서를 올리면 일정과 담당자를 뽑아요.','확인 표에서 고친 뒤 등록해요.']]};
 function drawTip(h){const el=$('hgtip');if(!el)return;const T=null;const seen=(S.ui.tips||{})[h];if(!T||seen){el.innerHTML='';return}
