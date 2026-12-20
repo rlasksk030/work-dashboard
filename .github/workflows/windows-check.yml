@@ -1,0 +1,39 @@
+name: Windows 설치와 업데이트 확인
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-check.yml'
+      - 'tests/windows-check.ps1'
+      - 'tests/windows-notice.cjs'
+      - 'app/updates.cjs'
+      - 'app/school-extras.cjs'
+      - 'electron-builder.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 업데이트·권한·알림 검사
+        shell: bash
+        run: node --test tests/*.test.cjs
+      - name: 공개 설치판의 시작과 자동 업데이트
+        id: released
+        shell: pwsh
+        run: ./tests/windows-check.ps1 -Published
+      - name: 변경된 코드로 시험 설치 파일 만들기
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: 새 설치판 시작과 윈도우 알림 호출
+        shell: pwsh
+        run: ./tests/windows-check.ps1

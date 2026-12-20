@@ -5562,11 +5562,20 @@ if(hot){hot.snapshot&&hot.snapshot(()=>({draft:$('drop').value,q:$('q').value,me
 <script>
 /* ===== 윈도우 앱(exe)에서만: 버전·업데이트 확인 줄 ===== */
 (function(){const A=window.dashApp;if(!A||loginContext.mode==='gate')return;document.body.classList.add('isapp');
- const P={checking:'새 버전이 있는지 확인하는 중이에요.',current:'가장 새 버전이에요.',available:'새 버전이 있어요.',downloading:'새 버전을 내려받는 중이에요.','ready-on-quit':'대시보드를 닫으면 새 버전이 설치돼요.','check-error':'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',error:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.',dev:'개발용으로 실행 중이에요.'};
+ const P={installing:'백업을 마쳤어요. 새 버전을 설치하고 있어요.',checking:'새 버전이 있는지 확인하는 중이에요.',current:'가장 새 버전이에요.',available:'새 버전이 있어요.',downloading:'새 버전을 내려받는 중이에요.','ready-on-quit':'대시보드를 닫으면 새 버전이 설치돼요.','check-error':'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',error:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.',dev:'개발용으로 실행 중이에요.'};
  function put(){const host=document.querySelector('[data-p="moretiles"]');if(!host||document.getElementById('appver'))return;const d=document.createElement('div');d.className='panel';d.id='appver';d.style.marginBottom='12px';
-  d.innerHTML='<div class="ph"><h3>프로그램 정보</h3></div><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="small">업무 대시보드 <b id="appvn">-</b> <span class="muted" id="appvs"></span></span><button type="button" class="sm" id="appchk">업데이트 확인</button></div>';
-  host.appendChild(d);document.getElementById('appchk').onclick=()=>A.checkUpdate();}
- function show(s){put();const n=document.getElementById('appvn'),t=document.getElementById('appvs');if(n)n.textContent=s.currentVersion||'';if(t){let m=P[s.phase]||'';if(s.phase==='available'&&s.version)m=`새 버전 ${s.version}이 있어요.`;if(s.phase==='downloading'&&s.percent!=null)m=`새 버전을 내려받는 중이에요 (${s.percent}%).`;if(s.message&&/error/.test(s.phase))m=s.message;t.textContent=m}}
+  d.innerHTML='<div class="ph"><h3>프로그램 정보</h3></div><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="small">업무 대시보드 <b id="appvn">-</b> <span class="muted" id="appvs" role="status"></span></span><button type="button" class="sm" id="appchk">업데이트 확인</button></div>';
+  host.appendChild(d);document.getElementById('appchk').onclick=async()=>{
+   const b=document.getElementById('appchk');if(b.disabled)return;b.disabled=true;
+   try{show(await A.checkUpdate())}catch{b.disabled=false;document.getElementById('appvs').textContent='다시 시도해 주세요.'}
+  };}
+ function show(s){put();
+  const b=document.getElementById('appchk');
+  if(b){
+   b.disabled=['checking','available','downloading','installing'].includes(s.phase);
+   b.textContent=s.phase==='ready-on-quit'?'지금 설치하고 다시 열기':/error/.test(s.phase)?'업데이트 다시 시도':'업데이트 확인';
+  }
+  const n=document.getElementById('appvn'),t=document.getElementById('appvs');if(n)n.textContent=s.currentVersion||'';if(t){let m=P[s.phase]||'';if(s.phase==='available'&&s.version)m=`새 버전 ${s.version}이 있어요.`;if(s.phase==='downloading'&&s.percent!=null)m=`새 버전을 내려받는 중이에요 (${s.percent}%).`;if(s.message&&/error/.test(s.phase))m=s.message;t.textContent=m}}
  A.onUpdate(show);A.updateState().then(show).catch(()=>{});
 })();
 </script>
