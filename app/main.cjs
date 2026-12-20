@@ -4,7 +4,7 @@ const { app, BrowserWindow, shell, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 const setupUpdates = require('./updates.cjs');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
 let win = null;
 const getMain = () => win;
@@ -30,8 +30,11 @@ function createWindow() {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  // 이 앱 화면(index.html) 안에서의 이동만 허용하고, 바깥 주소는 기본 브라우저로 엽니다.
+  const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
   win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file://')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
+    if (url.split('#')[0] === home) return;
+    e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url);
   });
   win.on('closed', () => { win = null; });
 }
@@ -83,6 +86,8 @@ ipcMain.handle('dash:open-ai', async (e, url) => {
     aiWin.webContents.setWindowOpenHandler(({ url: u }) => /^https:\/\//i.test(u)
       ? { action: 'allow', overrideBrowserWindowOptions: { parent: aiWin, autoHideMenuBar: true, webPreferences: { partition: 'persist:ai', contextIsolation: true, nodeIntegration: false, sandbox: true } } }
       : { action: 'deny' });
+    // AI 창은 https 주소로만 이동합니다.
+    aiWin.webContents.on('will-navigate', (ev, u) => { if (!/^https:\/\//i.test(u)) ev.preventDefault(); });
     aiWin.on('closed', () => { aiWin = null; });
     placeAi();
   }
