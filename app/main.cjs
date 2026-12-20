@@ -47,6 +47,18 @@ ipcMain.handle('dash:open-folder', async (e, p) => {
   const err = await shell.openPath(p); return err || '';
 });
 
+// 파일 저장: 표(CSV)·백업(JSON)을 '다른 이름으로 저장' 창으로 저장합니다. 글자 파일만 받습니다.
+ipcMain.handle('dash:save-file', async (e, name, text) => {
+  if (!win || e.sender !== win.webContents) return 'error';
+  if (typeof name !== 'string' || typeof text !== 'string' || text.length > 20 * 1024 * 1024) return 'error';
+  const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, '').slice(0, 120) || '업무대시보드.txt';
+  if (!/\.(csv|json|txt)$/i.test(safe)) return 'error';
+  const { dialog } = require('electron');
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safe) });
+  if (r.canceled || !r.filePath) return 'cancel';
+  try { await require('node:fs/promises').writeFile(r.filePath, text, 'utf8'); return 'ok'; } catch { return 'error'; }
+});
+
 // AI 창: 전북AI·ChatGPT 같은 AI 화면을 대시보드 옆에 따로 띄웁니다.
 // 로그인은 그 AI 창에서 각자 계정으로 하고, 로그인 상태는 이 PC의 'persist:ai' 저장소에만 남습니다.
 // 대시보드 자료는 이 창에 넘어가지 않습니다(질문 글은 선생님이 복사해 붙여넣기).

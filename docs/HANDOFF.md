@@ -100,3 +100,10 @@ MODE=pc    xvfb-run -a npx electron --no-sandbox tools/screen-check.cjs
   5. 연결 전·오프라인에는 이 PC에 임시 저장하고, 연결되면 올림. 화면의 `.gsst` 표시를 '저장됨 · 시각' / '저장 대기' / '연결 전'으로 바꿈.
   6. 표 지우기는 대시보드 목록에서만 빼고, 구글 시트 파일은 휴지통으로 보내기 전에 한 번 더 물음.
 - 개인정보 들어간 표는 만들지 않도록 안내 문구 유지(교육망 규칙).
+
+## v0.1.5 (2026-12-20)
+- 파일 저장: `dash:save-file` IPC(main.cjs) + `dashApp.saveFile(name,text)`(preload). 표 CSV·백업 JSON을 '다른 이름으로 저장' 창으로 저장(기본 위치 내려받기 폴더, 원래 이름). .csv/.json/.txt만, 20MB까지. 화면 쪽 `saveText()`가 exe → 미리보기 내려받기 → 브라우저 순서로 고름. exe에서도 '백업 파일 내려받기' 단추가 보임.
+- 체크리스트·참여 조사·연수(등록한 것)에 '이름 고치기'(`data-ren="ck:|poll:|tr:"`). 그 자리에서 고치고, 연결된 일정 제목도 같이 바뀜.
+- 대시보드 표 위 정보는 글자로, 폰에서 줄 번호와 ×를 같이 보임.
+- 아래 안내 문구에서 Claude 이야기를 빼고, 미리보기 안내는 exe(`html.desk`)에서 숨김.
+- 시험: tools 밖 /home/user/t의 fix5.cjs(이름 고치기·계획서 지우기), sv.cjs(저장 경로), main.cjs IPC 직접 시험(.exe 이름은 거절).
