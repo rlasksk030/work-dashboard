@@ -1,0 +1,146 @@
+'use strict';
+// 네트워크를 차단하고 합성 교사와 가상 구글 응답으로 실제 렌더러를 확인합니다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const {plan}=require('../app/school-sheets.cjs');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'sheet-ui-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');
+fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const staff=['second@school.example','third@school.example'];
+const id='fixtureFileId1234';
+let file,connected=false,offline=false,people=[],writes=0,mode='school',errors=[],delay=0;
+ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',async(e,op,x)=>{
+ if(op==='status')return {enabled:true,connected,staff};
+ if(op==='connect')return {connected:connected=true};
+ if(!connected || mode!=='school')return {error:'disabled'};
+ if(offline)return {error:'network'};
+ if(op==='create'){
+  file={id,name:x.name,editable:true,managed:true,trashable:true,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
+  return {file};
+ }
+ if(op==='list')return {files:[file]};
+ if(op==='audience')return {people};
+ if(op==='share'){people=x.choice.people;return {people}}
+ if(op==='read')return {doc:file};
+ if(op==='sync'){
+  if(delay)await wait(delay);
+  const m=plan(x.base,x.local,file,x.deletes);
+  writes++;
+  if(m.conflict)return {conflict:file};
+  file={...file,name:m.name,rows:m.rows};return {doc:file};
+ }
+ throw Error('예상하지 않은 요청 '+op);
+});
+async function check(width,local=false){
+ mode=local?'local':'school';connected=false;offline=false;file=null;people=[];writes=0;
+ const height=width===1366?860:844;
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
+   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+mode}});
+ w.webContents.setZoomFactor(1);
+ w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
+ const run=s=>w.webContents.executeJavaScript(s);
+ const click=q=>run('document.querySelector('+JSON.stringify(q)+').click();true');
+ const value=(q,v)=>run('(()=>{const i=document.querySelector('+JSON.stringify(q)+');i.value='+JSON.stringify(v)+';i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ const until=async(expr)=>{
+   for(let i=0;i<100;i++){if(await run(expr))return;await wait(50)}
+   throw Error('대기 실패 '+expr+' / '+await run('document.querySelector("#sheetError")?.textContent+" "+document.getElementById("smeta").innerText'));
+ };
+ async function shot(tag){
+  await wait(180);
+  const issues=await run('('+function(){
+    const problems=[],d=document.querySelector('dialog[open]'),width=document.documentElement.clientWidth;
+    if(document.documentElement.scrollWidth>width+1)problems.push('페이지 넘침');
+    const root=d||document.querySelector('[data-p="sheet"]');
+    if(root.scrollWidth>root.clientWidth+2)problems.push('영역 넘침');
+    const b=[...root.querySelectorAll('button,a,select,input')].filter(e=>e.offsetWidth&&!e.closest('.ownwrap,#stable'));
+    for(const [i,e] of b.entries()){
+      const r=e.getBoundingClientRect();
+      if(r.left<0||r.right>width+1)problems.push('화면 밖 '+e.outerHTML.slice(0,55));
+      if(e.tagName==='BUTTON'&&(e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2))problems.push('잘림 '+e.innerText);
+      for(const o of b.slice(i+1)){
+        const s=o.getBoundingClientRect();
+        if(Math.min(s.right,r.right)-Math.max(s.left,r.left)>2&&Math.min(s.bottom,r.bottom)-Math.max(s.top,r.top)>2)
+         problems.push('겹침 '+e.innerText+' '+o.innerText);
+      }
+    }
+    return problems;
+  }.toString()+')()');
+  const img=await w.webContents.capturePage();
+  fs.writeFileSync(path.join(out,width+'-'+tag+'.png'),img.resize({width}).toPNG());
+  assert.deepEqual(issues,[],tag+' '+JSON.stringify(issues));
+ }
+ await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'data-sheet'});
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-sheet"]')}
+ await until("document.querySelector('#ownnew')?.offsetWidth>0");
+ assert.equal(await run('innerWidth'),width);
+ if(!local){
+  await until("!document.getElementById('sheetConnect').hidden");
+  await click('#sheetConnect');await click('#sheetAccept');
+  await until("document.getElementById('sheetConnect').hidden && document.getElementById('sheetNote').textContent.includes('자동 저장')");
+ }
+ await click('#ownnew');
+ await value('#sheetForm [name=title]','공동 연수 일정');
+ assert.equal(await run("document.querySelector('input[name=share]:checked').value"),'private');
+ await click('[name=share][value=some]');await click('[name=person]');await click('[name=safe]');
+ await shot(local?'local-create':'create');
+ await click('#sheetAccept');
+ if(!local){
+  await until("document.getElementById('sheetHeading').textContent.includes('확인')");
+  assert.equal(writes,0);await click('#sheetAccept');
+  await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+  assert.deepEqual(people,[staff[0]]);
+ }
+ await until("!!document.querySelector('#ownbox')");
+ await run("document.querySelector('#smeta').scrollIntoView({block:'center'});true");
+ await shot(local?'local-edit':'edit');
+ const cell='input[data-or="1"][data-oc="0"]';
+ await value(cell,'수정 중');
+ if(local){
+  await w.reload();await wait(800);
+  assert.ok(await run("localStorage.getItem('work-dash-v2').includes('수정 중')"));
+  assert.equal(writes,0);w.destroy();return;
+ }
+ await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+ assert.equal(file.rows[1][0],'수정 중');
+ await click('[data-cloud=options]');await until('!!document.querySelector("[name=share]")');
+ await click('[name=share][value=all]');await click('[name=safe]');await click('#sheetAccept');
+ await click('#sheetAccept');await wait(130);assert.deepEqual(people,staff);
+ offline=true;await value(cell,'오프라인');
+ await until("document.getElementById('smeta').innerText.includes('원활하지')");
+ assert.equal(file.rows[1][0],'수정 중');
+ await shot('offline');
+ offline=false;await run("window.dispatchEvent(new Event('online'))");
+ await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+ assert.equal(file.rows[1][0],'오프라인');
+ delay=300;await value(cell,'중간');await click('[data-cloud=sync]');await wait(50);await value(cell,'마지막');
+ await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+ assert.equal(file.rows[1][0],'마지막');delay=0;
+ file.rows[1][1]='다른 칸';await value(cell,'내 입력');
+ await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+ assert.deepEqual(file.rows[1].slice(0,2),['내 입력','다른 칸']);
+ file.rows[1][0]='다른 교사';await value(cell,'내 초안');
+ await until("!!document.querySelector('[data-cloud=resolve]')");
+ await shot('conflict');
+ assert.equal(file.rows[1][0],'다른 교사');
+ await click('[data-cloud=resolve]');await click('#sheetAccept');await wait(180);
+ assert.ok(await run("localStorage.getItem('work-dash-v2').includes('내 초안')"));
+ assert.equal(await run('document.querySelector('+JSON.stringify(cell)+').value'),'다른 교사');
+ await click('[data-owndel]');await click('#sheetAccept');await wait(150);
+ assert.ok(file);await click('#sheetOpen');await until("document.getElementById('schoolFiles')?.options.length===2");
+ await run("document.getElementById('schoolFiles').selectedIndex=1");await click('#sheetForm input[type=checkbox]');await click('#sheetAccept');
+ await until('!!document.querySelector("[data-cloud=sync]")');
+ assert.equal(await run('document.querySelector('+JSON.stringify(cell)+').value'),'다른 교사');
+ w.destroy();
+}
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{
+ for(const n of [1366,390,320]){await check(n);console.log('PASS teacher',n)}
+ await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');app.exit(0);
+}).catch(e=>{console.error(e,errors);app.exit(1)});

@@ -11,6 +11,7 @@ const getMain = () => win;
 
 const { createLogin, privateFile, explain } = require('./school-login.cjs');
 const { access } = require('./school-locks.cjs');
+const { schoolSheets } = require('./school-sheets.cjs');
 const { roles } = require('./school-roles.cjs');
 function rights(user) {
   const file = path.join(app.getPath('userData'), 'school-roles-' + user.school + '.bin');
@@ -20,7 +21,7 @@ function schoolAccount(user) {
   return { ...user, mode:'school', role:rights(user).role };
 }
 const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
-let login, account, attempt, renewal;
+let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
@@ -63,6 +64,11 @@ ipcMain.handle('school:lock', (e, op, input) => {
   } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
 });
 
+ipcMain.handle('school:sheets', async (e,op,input) => {
+  if(!canUse(e) || account.mode!=='school' || !sheetSession || account.expires<=Date.now())
+    return {error:'account'};
+  return sheetSession(op,input);
+});
 ipcMain.handle('school:roles', (e, op, target, expected) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.role !== 'admin') throw Error();
@@ -85,7 +91,8 @@ function scheduleRenewal(user) {
       if (!next || next.partition !== user.partition) throw Error();
       const refreshed = schoolAccount(next);
       if (refreshed.role !== account.role) return createWindow(refreshed);
-      account = refreshed;
+      user.expires = refreshed.expires;
+      account = user;
       scheduleRenewal(account);
     } catch (e) {
       if (user === account && !request.signal.aborted) createWindow({ mode:'gate', message:explain(e), retry:false });
@@ -96,7 +103,13 @@ function scheduleRenewal(user) {
 // 로그인 창은 임시 공간, 기존 혼자 쓰기는 기본 공간, 학교 계정은 개별 공간을 씁니다.
 function createWindow(next) {
   const previous = win;
+  sheetAbort?.abort();
+  sheetAbort = new AbortController();
   account = next;
+  sheetSession = next.mode==='school' ? schoolSheets({
+    login, user:next, signal:sheetAbort.signal,
+    active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
+  }) : null;
   const partition = next.mode === 'gate' ? 'login' : next.partition;
   scheduleRenewal(account);
   if (aiWin && !aiWin.isDestroyed()) aiWin.destroy();
@@ -133,6 +146,7 @@ function createWindow(next) {
     if (current !== win) return;
     attempt?.abort();
     clearTimeout(renewal);
+    sheetAbort?.abort();
     win = null;
     if (aiWin && !aiWin.isDestroyed()) aiWin.destroy();
   });

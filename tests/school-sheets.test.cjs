@@ -1,0 +1,177 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {policy,createLogin}=require('../app/school-login.cjs');
+const {plan,audience,schoolSheets}=require('../app/school-sheets.cjs');
+const {randomUUID}=require('node:crypto');
+const emails=['a','b','c'].map(n=>n+'@school.example');
+const setup={schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',sheets:{enabled:true},
+  members:emails.map((email,i)=>({email,role:i===2?'admin':'teacher'}))};
+const cfg=policy(setup),user={school:cfg.school,clientId:cfg.clientId,email:emails[0],subject:'test',role:'teacher',expires:Date.now()+3600000};
+const id='sampleFileId001',base={id,name:'표',tab:0,height:1000,width:26,rows:[['이름','합계'],['일','2'],['이','3']]};
+const table=rows=>({...base,rows});
+const privateOnly={scope:'private',people:[]}, all={scope:'all',people:emails.slice(1)};
+test('전체 공유는 승인 명단의 현재 구성원만, 일부 공유는 직접 고른 대상만 허용',()=>{
+  assert.deepEqual(audience(cfg,user,all),emails.slice(1));
+  assert.deepEqual(audience(cfg,user,privateOnly),[]);
+  for(const choice of [{scope:'all',people:emails.slice(1,2)},{scope:'some',people:[]},
+    {scope:'some',people:['other@school.example']},{scope:'some',people:[emails[0]]},
+    {scope:'private',people:[emails[1]]},{scope:'all',people:['outsider@other.example']}]){
+    assert.throws(()=>audience(cfg,user,choice));
+  }
+});
+test('다른 칸의 변경과 수식은 유지하고 수정된 연속 칸만 문자열로 저장',()=>{
+ const mine=structuredClone(base),remote=structuredClone(base);
+ mine.rows[1]=['=12+1',''];remote.rows[2][1]='=SUM(B2:B2)';
+ const m=plan(base,mine,remote);
+ assert.equal(m.requests.length,1);
+ const op=m.requests[0].updateCells;
+ assert.deepEqual(op.start,{sheetId:0,rowIndex:1,columnIndex:0});
+ assert.deepEqual(op.rows[0].values,[{userEnteredValue:{stringValue:'=12+1'}},{}]);
+ assert.equal(m.rows[2][1],remote.rows[2][1]);
+ assert.deepEqual(plan(base,mine,mine).requests,[]);
+});
+test('같은 칸·이름 충돌과 다른 사람이 편집한 줄 삭제는 쓰기 전 차단',()=>{
+ const a=structuredClone(base),b=structuredClone(base);
+ a.rows[1][1]='4';b.rows[1][1]='5';
+ assert.ok(plan(base,a,b).conflict);
+ assert.ok(plan(base,{...base,name:'가'},{...base,name:'나'}).conflict);
+ assert.ok(plan(base,base,a,[{axis:'row',index:1}]).conflict);
+
+});
+test('행·열 삭제와 이름 변경을 한 요청으로 묶고 범위 초과와 헤더 삭제 거절',()=>{
+ const m=plan(base,{...base,rows:[['이름'],['이']],name:'바꿈'},base,[{axis:'row',index:1},{axis:'col',index:1}]);
+ assert.deepEqual(m.requests.map(x=>Object.keys(x)[0]),['deleteDimension','deleteDimension','updateSpreadsheetProperties']);
+ assert.deepEqual(m.rows,[['이름'],['이']]);
+ assert.throws(()=>plan(base,base,base,[{axis:'row',index:0}]));
+ assert.throws(()=>plan(base,base,base,[{axis:'col',index:-1}]));
+ assert.throws(()=>plan(base,table([Array(101).fill('')]),base));
+});
+function mock(options={}){
+ const file={id,version:'1',mimeType:'application/vnd.google-apps.spreadsheet',name:base.name,ownedByMe:true,
+   writersCanShare:false,capabilities:{canShare:true,canEdit:true,canTrash:true},appProperties:{wdSchool:cfg.school},...options.file};
+ const calls=[],permissions=[],stop=new AbortController();
+ const send=async(url,opt)=>{
+  const body=opt.body?JSON.parse(opt.body):undefined;
+  assert.equal(opt.redirect,'error');assert.equal(opt.headers.Authorization,'Bearer test');
+  const path=url.pathname;calls.push({method:opt.method,path,body,params:url.searchParams});
+  function ok(val){return {ok:true,status:200,json:async()=>structuredClone(val)}}
+  if(options.off)throw Error();
+  if(path.endsWith('/files/sharedFolder10'))return ok({id:'sharedFolder10',mimeType:'application/vnd.google-apps.folder',driveId:'teamDrive01',capabilities:{canAddChildren:true}});
+  if(path.endsWith('/permissions')){
+    if(opt.method==='GET')return ok({permissions});
+    assert.equal(url.searchParams.get('sendNotificationEmail'),'false');
+    const permission={id:'p'+permissions.length,...body};
+    permissions.push(permission);return ok(permission);
+  }
+  if(path.includes('/permissions/')){
+    permissions.splice(permissions.findIndex(p=>path.endsWith('/'+p.id)),1);return {ok:true,status:204};
+  }
+  if(path.endsWith('/files')){
+   if(opt.method==='POST'){Object.assign(file,body);return ok(file)}
+   return ok({files:file.appProperties?.wdKey?[file]:[]});
+  }
+  if(path.endsWith('/files/'+id)){
+   if(options.race)file.version=String(+file.version+1);
+   if(body)Object.assign(file,body);return ok(file);
+  }
+  if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
+  if(path.includes('/values/'))return ok({values:base.rows});
+  if(path.endsWith(':batchUpdate'))return ok({});
+  throw Error();
+ };
+ const login={readConfig:()=>({...cfg,sharedFolder:options.folder,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
+ const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,send});
+ return {run,stop,calls,permissions,file};
+}
+test('일반 교사도 비공개 시트를 만들고 재시도에서 같은 파일을 사용',async()=>{
+ const {run,calls}=mock();
+ const x={choice:privateOnly,key:randomUUID(),rows:base.rows,name:'예시',confirmed:true};
+ assert.equal((await run('create',x)).file.managed,true);
+ assert.equal((await run('create',x)).file.id,id);
+ const posts=calls.filter(c=>c.method==='POST');
+ assert.equal(posts.length,1);assert.equal(posts[0].body.writersCanShare,false);
+ assert.equal((await run('create',{...x,confirmed:false})).error,'confirm');
+ assert.equal((await run('create',{...x,choice:{scope:'some',people:['unknown@school.example']}})).error,'people');
+});
+test('만든 사람만 공유와 회수 가능, 바뀐 명단이면 재확인, 관리자 우회 없음',async()=>{
+ const {run,permissions}=mock();
+ const change=(choice,previous)=>({id,choice,previous,confirmed:true});
+ assert.deepEqual((await run('share',change(all,[]))).people,emails.slice(1));
+ assert.equal(permissions.length,2);
+ assert.equal((await run('share',change(privateOnly,[]))).error,'acl');
+ assert.deepEqual((await run('share',change({scope:'some',people:[emails[1]]},all.people))).people,[emails[1]]);
+ assert.deepEqual((await run('share',change(privateOnly,[emails[1]]))).people,[]);
+ assert.equal(permissions.length,0);
+ const other=mock({file:{ownedByMe:false},user:{email:emails[2],role:'admin'}});
+ assert.equal((await other.run('share',change(all,[]))).error,'permission');
+ assert.equal((await other.run('trash',{id,name:base.name,confirmed:true})).error,'permission');
+ assert.equal(other.calls.some(c=>c.method!=='GET'),false);
+});
+test('원본 삭제는 소유자, 파일 이름, 명시적 확인을 모두 요구하며 휴지통만 사용',async()=>{
+ const {run,file}=mock();
+ for(const x of [{id,name:file.name},{id,confirmed:true,name:'다른 이름'}])assert.equal((await run('trash',x)).error,'permission');
+ assert.equal((await run('trash',{id,confirmed:true,name:file.name})).trashed,true);
+ assert.equal((await run('read',{id})).error,'permission');
+});
+test('읽기 전용, 동시 변경, 네트워크 중단, 비활성 설정, 로그아웃은 원본을 보존',async()=>{
+ const edit={id,base,local:{...base,name:'수정'}};
+ const ro=mock({file:{capabilities:{canEdit:false}}});
+ assert.equal((await ro.run('sync',edit)).error,'permission');
+ const race=mock({race:true});
+ assert.ok((await race.run('sync',edit)).conflict);
+ assert.ok(race.calls.every(c=>c.method==='GET'));
+ const disabled=mock({disabled:true});
+ assert.equal((await disabled.run('read',{id})).error,'disabled');assert.equal(disabled.calls.length,0);
+ const offline=mock({off:true});assert.equal((await offline.run('read',{id})).error,'network');
+ const normal=mock();
+ assert.equal((await normal.run('sync',edit)).doc.name,'수정');
+ assert.equal(normal.calls.at(-1).method,'POST');
+ normal.stop.abort();assert.equal((await normal.run('list')).error,'account');
+});
+test('학교 로그인에는 파일 권한이 없고, 파일 동의에서 다른 학교 계정은 거절',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sheets-test-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const configFile=path.join(dir,'school-login.json');
+ fs.writeFileSync(configFile,JSON.stringify(setup));
+ const scopes=[],signal=new AbortController().signal;
+ const scope='https://www.googleapis.com/auth/drive.file';
+ let who=0;
+ const login=createLogin({configFile,userData:dir,storage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()},
+   openExternal:async url=>{const q=new URL(url).searchParams;scopes.push(q.get('scope'));
+     await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test')},
+   request:async()=>({id_token:'test',access_token:'test',expires_in:3600,refresh_token:'fixture',scope:'openid email '+scope}),
+   validate:async()=>({hd:cfg.domain,email:emails[who],email_verified:true,sub:'sub'+who,exp:Math.floor(Date.now()/1000)+3600})});
+ const u=await login.signIn(false,signal);
+ assert.equal(await login.fileToken(u,false,signal),null);assert.deepEqual(scopes,['openid email']);
+ who=1;await assert.rejects(login.fileToken(u,true,signal));
+ who=0;assert.equal((await login.fileToken(u,true,signal)).key,'test');
+ assert.equal((await login.fileToken(await login.signIn(true,signal),false,signal)).key,'test');
+ assert.deepEqual(scopes,['openid email','openid email '+scope,'openid email '+scope]);
+ login.logout();await assert.rejects(login.fileToken(u,false,signal));
+});
+
+test('공유 폴더는 전체 공유에만 사용하고 상속 대상이 명단과 다르면 만들지 않는다',async()=>{
+ const folder='sharedFolder10',x={choice:all,key:randomUUID(),team:true,rows:base.rows,name:'예시',confirmed:true};
+ const group=mock({folder,file:{driveId:'teamDrive01',ownedByMe:false}});
+ group.permissions.push({type:'domain',role:'writer'});
+ assert.equal((await group.run('create',x)).error,'folder');
+ group.permissions.splice(0,1,...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+ group.permissions.pop();assert.equal((await group.run('create',x)).error,'folder');
+ assert.equal(group.calls.some(c=>c.method==='POST'),false);
+ group.permissions.push({type:'user',role:'organizer',emailAddress:emails[2]});
+ const result=await group.run('create',x);
+ assert.ok(result.file.team);assert.equal(result.file.managed,false);
+ assert.deepEqual(group.file.parents,[folder]);
+ group.permissions.push({type:'anyone',role:'reader'});
+ assert.equal((await group.run('read',{id})).error,'folder');
+ for (const choice of [privateOnly,{scope:'some',people:[emails[1]]}]){
+  const other=mock({folder});
+  assert.equal((await other.run('create',{...x,choice,team:false})).file.team,false);
+  assert.equal(other.file.parents,undefined);
+ }
+});
+test('응답이 끊긴 뒤 같은 삭제를 다시 보내도 그리드 크기가 바뀌면 보류',()=>{
+ assert.ok(plan(base,base,{...base,height:999},[{axis:'row',index:2}]).conflict);
+});

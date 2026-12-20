@@ -1,0 +1,274 @@
+'use strict';
+// 학교별 설정, 로그인 사용자와 Google의 실제 파일 권한을 모두 확인합니다.
+// 계정 토큰, 임의의 URL, 다른 대시보드 자료는 화면과 주고받지 않습니다.
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
+const MIME = 'application/vnd.google-apps.spreadsheet';
+const validId = s => typeof s==='string' && /^[A-Za-z0-9_-]{10,180}$/.test(s);
+const fail = code => { throw Object.assign(new Error(code),{code}); };
+const keys = 'id,name,parents,driveId,ownedByMe,owners(emailAddress),mimeType,trashed,version,capabilities(canEdit,canShare,canTrash),appProperties,writersCanShare';
+const driveParams = {supportsAllDrives:true};
+const title = s => {
+  if (typeof s!=='string'|| !s.trim() || s.length>160 || /[\x00-\x1f]/.test(s)) fail('name');
+  return s.trim();
+};
+function audience(cfg, user, choice) {
+  if (!choice || !['private','all','some'].includes(choice.scope) || !Array.isArray(choice.people)) fail('people');
+  const staff = [...cfg.members.keys()].filter(m=>m!==user.email);
+  const targets = [...new Set(choice.people)];
+  if (targets.some(m=>!staff.includes(m)) || targets.length!==choice.people.length ||
+      (choice.scope==='private' && targets.length) || (choice.scope!=='private' && !targets.length) ||
+      (choice.scope==='all' && targets.length!==staff.length)) fail('people');
+  return targets;
+}
+function grid(rows) {
+  if (!Array.isArray(rows) || rows.length>2000) fail('size');
+  let width=1;
+  const data=rows.map(row=>{
+    if (!Array.isArray(row) || row.length>100) fail('size');
+    width=Math.max(width,row.length);
+    return row.map(value=>{
+      if (!['string','boolean','number'].includes(typeof value) || String(value).length>50000) fail('size');
+      return String(value);
+    });
+  });
+  if (width*data.length>20000 || JSON.stringify(data).length>850000) fail('size');
+  if (!data.length) data.push([]);
+  for (const row of data) while(row.length<width) row.push('');
+  return data;
+}
+function compact(rows) {
+  const all=rows.map(row=>{ const r=row.slice();while(r.length&&!r.at(-1)) r.pop();return r; });
+  while (all.length&&!all.at(-1).length) all.pop();
+  return JSON.stringify(all);
+}
+// 구글에서 바뀐 칸은 유지하고, 이 PC에서 바꾼 칸만 요청합니다.
+// 겹치거나 삭제 대상이 달라진 경우 전체 요청을 보류합니다.
+function plan(base, local, remote, deletes=[]) {
+  const before=grid(base.rows), mine=grid(local.rows), other=grid(remote.rows);
+  const sheetId=remote.tab, requests=[];
+  let height=remote.height, width=remote.width;
+  if (!Array.isArray(deletes)||deletes.length>2100||base.tab!==sheetId) fail('tab');
+  if (deletes.length && (base.height!==remote.height || base.width!==remote.width || compact(before)!==compact(other))) return {conflict:true};
+  const changedElsewhere=compact(before)!==compact(other);
+  if (changedElsewhere && (before.length!==other.length || before[0].length!==other[0].length) &&
+      compact(before)!==compact(mine) && compact(mine)!==compact(other)) return {conflict:true};
+  for (const d of deletes) {
+    const isRow=d.axis==='row', i=d.index;
+    if ((!isRow && d.axis!=='col') || !Number.isInteger(i) || i<(isRow?1:0) || i>=(isRow?2000:100)) fail('size');
+    if(i>=(isRow?height:width)) continue;
+    if((isRow?height:width)<=1) fail('size');
+    requests.push({deleteDimension:{range:{sheetId,dimension:isRow?'ROWS':'COLUMNS',startIndex:i,endIndex:i+1}}});
+    for (const arr of [before,other]) {
+      if (isRow) arr.splice(i,1); else arr.forEach(r=>r.splice(i,1));
+    }
+    if (isRow) height--; else width--;
+  }
+  if (mine.length>height) requests.push({appendDimension:{sheetId,dimension:'ROWS',length:mine.length-height}});
+  if (mine[0].length>width) requests.push({appendDimension:{sheetId,dimension:'COLUMNS',length:mine[0].length-width}});
+  const merged=grid(other);
+  for (let r=0;r<mine.length;r++) {
+    if (!merged[r]) merged[r]=[];
+    let span;
+    for (let c=0;c<mine[r].length;c++) {
+      const a=before[r]?.[c]??'', b=mine[r][c], g=other[r]?.[c]??'';
+      if (a===b || b===g) { span=null; continue; }
+      if (g!==a) return {conflict:true};
+      if (!span) {
+        span=[];
+        requests.push({updateCells:{start:{sheetId,rowIndex:r,columnIndex:c},rows:[{values:span}],fields:'userEnteredValue'}});
+      }
+      // 문자열로 써서 붙여넣은 수식을 실행하지 않고 다른 칸의 서식과 수식을 유지합니다.
+      span.push(b===''?{}:{userEnteredValue:{stringValue:b}});
+      merged[r][c]=b;
+    }
+  }
+  for (const r of merged) for (let c=0;c<Math.max(r.length,mine[0].length);c++) r[c]??='';
+  let name=remote.name;
+  if (local.name!==base.name && local.name!==name) {
+    if (name!==base.name) return {conflict:true};
+    name=title(local.name);
+    requests.push({updateSpreadsheetProperties:{properties:{title:name},fields:'title'}});
+  }
+  if (requests.length>3000) fail('size');
+  return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
+}
+function schoolSheets({login,user,signal,active,send=fetch}) {
+  let access, pending;
+  const locks=new Set();
+  function check(){
+    const cfg=login.readConfig(), member=cfg?.members.get(user.email);
+    if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
+        cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
+    return cfg;
+  }
+  async function token(connect=false) {
+    if (!check().sheets) fail('disabled');
+    if (!connect && access?.until>Date.now()) return access;
+    if (!pending) {
+      pending=login.fileToken(user,connect,signal).then(t=>{check();access=t;return t;})
+        .catch(()=>fail('connect')).finally(()=>{pending=null;});
+    }
+    return pending;
+  }
+  async function api(path,params={},method='GET',body) {
+    const t=await token();
+    if(!t) fail('connect');
+    const url=new URL(path);
+    url.search=new URLSearchParams(params);
+    if (!check().sheets) fail('disabled');
+    let res;
+    try {
+      res=await send(url,{method,redirect:'error',headers:{Authorization:'Bearer '+t.key,'Content-Type':'application/json'},
+        body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+    } catch { fail('network'); }
+    if(!check().sheets) fail('disabled');
+    if(res.status===401){access=null;fail('connect');}
+    if(res.status===403 || res.status===404) fail('permission');
+    if(res.status===429 || res.status>=500) fail('network');
+    if(!res.ok) fail('rejected');
+    if(res.status===204) return {};
+    return res.json();
+  }
+  // 공유 드라이브의 상속 권한은 파일에서 좁힐 수 없습니다. 전체 공개용으로 지정한
+  // 폴더에서 개인별 편집 권한이 승인 명단과 정확히 일치하는 경우에만 만듭니다.
+  const teamFile=f=>!!(f.driveId && check().sharedFolder && f.parents?.includes(check().sharedFolder));
+  async function teamAccess(id){
+    if(!validId(id))fail('folder');
+    const {permissions,nextPageToken}=await api(DRIVE+'/'+id+'/permissions',{
+      ...driveParams,pageSize:100,fields:'nextPageToken,permissions(type,role,emailAddress,deleted)'});
+    const cfg=check(),staff=new Set();
+    if(nextPageToken||!permissions?.length)fail('folder');
+    for(const row of permissions){
+      const email=row.emailAddress?.toLowerCase();
+      if(row.deleted||row.type!=='user'||!['writer','fileOrganizer','organizer'].includes(row.role)||
+          !cfg.members.has(email))fail('folder');
+      staff.add(email);
+    }
+    if(staff.size!==cfg.members.size)fail('folder');
+  }
+  async function checkDestination(id) {
+    const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'});
+    if(folder.id!==id||!folder.driveId||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder'||
+       !folder.capabilities?.canAddChildren)fail('folder');
+    await teamAccess(id);
+  }
+  function allowed(f) {
+    const cfg=check();
+    return validId(f.id) && !f.trashed && f.mimeType===MIME &&
+      (f.driveId?teamFile(f):f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase())));
+  }
+  function summary(f) {
+    const managed=!!(f.ownedByMe && f.appProperties?.wdSchool===user.school &&
+      f.writersCanShare===false && f.capabilities?.canShare);
+    return {id:f.id,name:f.name,team:teamFile(f),editable:!!f.capabilities?.canEdit,managed,
+      trashable:managed&&!!f.capabilities?.canTrash};
+  }
+  async function meta(id){
+    if(!validId(id)) fail('permission');
+    const f=await api(DRIVE+'/'+id,{...driveParams,fields:keys});
+    if(f.id!==id||!allowed(f))fail('permission');
+    if(teamFile(f))await teamAccess(id);
+    return f;
+  }
+  async function list(q) {
+    const files=[];
+    let pageToken;
+    do {
+      const res=await api(DRIVE,{...driveParams,includeItemsFromAllDrives:true,pageSize:100,
+        q:"trashed = false and mimeType = '"+MIME+"'"+(q?' and '+q:''),
+        fields:'nextPageToken,files('+keys+')',...(pageToken?{pageToken}:{})});
+      files.push(...(res.files||[]).filter(allowed));
+      pageToken=res.nextPageToken;
+    } while(pageToken && files.length<1000);
+    return files;
+  }
+  async function snapshot(f,tab){
+    const url=SHEETS+f.id;
+    const doc=await api(url,{fields:'properties(title),sheets(properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount)))'});
+    const tabs=doc.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID');
+    const p=tab==null?tabs[0]:tabs.find(t=>t.sheetId===tab);
+    if(!p)fail('tab');
+    const range="'"+p.title.replace(/'/g,"''")+"'";
+    const vals=await api(url+'/values/'+encodeURIComponent(range),{valueRenderOption:'FORMULA'});
+    return {...summary(f),name:doc.properties.title,tab:p.sheetId,tabName:p.title,
+      height:p.gridProperties.rowCount,width:p.gridProperties.columnCount,
+      tabs:tabs.map(t=>({tab:t.sheetId,name:t.title})),rows:grid(vals.values||[])};
+  }
+  async function share(f,choice,previous) {
+    if(!summary(f).managed) fail('permission');
+    const path=DRIVE+'/'+f.id+'/permissions';
+    const permissions=await api(path,{...driveParams,pageSize:100,fields:'nextPageToken,permissions(id,type,role,emailAddress,deleted)'});
+    if (permissions.nextPageToken || !Array.isArray(permissions.permissions)) fail('acl');
+    const users=permissions.permissions.filter(p=>p.role!=='owner');
+    if(users.some(p=>p.type!=='user'||p.role!=='writer'||!p.emailAddress||p.deleted||!/^[a-zA-Z0-9_-]+$/.test(p.id))) fail('acl');
+    const current=users.map(p=>p.emailAddress.toLowerCase()).sort();
+    if(!choice) return current;
+    if(!Array.isArray(previous)||JSON.stringify(current)!==JSON.stringify([...previous].sort())) fail('acl');
+    const next=audience(check(),user,choice);
+    // 한 번에 한 권한만 바꾸고 부분 실패 시 목록을 다시 읽도록 합니다.
+    for(const p of users) if(!next.includes(p.emailAddress.toLowerCase()))
+      await api(path+'/'+p.id,driveParams,'DELETE');
+    for(const emailAddress of next) if(!current.includes(emailAddress)) {
+      audience(check(),user,choice);
+      await api(path,{...driveParams,sendNotificationEmail:false},'POST',{type:'user',role:'writer',emailAddress});
+    }
+    return next;
+  }
+  async function dispatch(op,x) {
+    const cfg=check();
+    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,
+      connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
+    if(op==='connect')return {connected:!!await token(true)};
+    if(!cfg.sheets)fail('disabled');
+    if(op==='list')return {files:(await list()).map(summary)};
+    if(op==='create') {
+      if(x.confirmed!==true || !/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
+      const name=title(x.name);
+      if(!Array.isArray(x.rows)||!x.rows.length)fail('size');
+      grid(x.rows);
+      audience(cfg,user,x.choice);
+      const matches=await list("appProperties has { key='wdKey' and value='"+x.key+"' }");
+      if(matches.length>1)fail('duplicate');
+      const folder=x.choice.scope==='all'?cfg.sharedFolder:null;
+      if(!!x.team!==!!folder)fail('folder');
+      if(folder)await checkDestination(folder);
+      const f=matches[0]||await api(DRIVE,{...driveParams,fields:keys},'POST',{name,mimeType:MIME,
+        ...(folder?{parents:[folder]}:{writersCanShare:false}),
+        appProperties:{wdSchool:cfg.school,wdKey:x.key}});
+      if(!allowed(f)||f.appProperties?.wdKey!==x.key||f.appProperties.wdSchool!==cfg.school||
+        (folder?!teamFile(f):!summary(f).managed))fail('permission');
+      // 파일 생성과 내용 저장, 공유를 분리해 재시도 때 원본을 덮어쓰지 않습니다.
+      return {file:summary(f)};
+    }
+    const f=await meta(x.id);
+    if(op==='read')return {doc:await snapshot(f,x.tab)};
+    if(op==='audience')return {people:await share(f)};
+    if(op==='share'&&x.confirmed===true) return {people:await share(f,x.choice,x.previous)};
+    if(op==='trash'&&x.confirmed===true&&summary(f).trashable&&x.name===f.name) {
+      const changed=await api(DRIVE+'/'+f.id,{...driveParams,fields:'trashed'},'PATCH',{trashed:true});
+      if(!changed.trashed)fail('rejected');
+      return {trashed:true};
+    }
+    if(op!=='sync'||!f.capabilities?.canEdit||x.base?.id!==f.id||!Number.isInteger(x.base.tab))fail('permission');
+    const doc=await snapshot(f,x.base.tab);
+    const changes=plan(x.base,x.local,doc,x.deletes);
+    if (changes.conflict) return {conflict:doc};
+    if(changes.requests.length){
+      // 쓰기 직전에 Drive 버전을 다시 대조합니다. API 자체는 조건부 잠금을 제공하지 않습니다.
+      if(!f.version || (await meta(f.id)).version!==f.version) return {conflict:await snapshot(f,x.base.tab)};
+      await api(SHEETS+f.id+':batchUpdate',{},'POST',{requests:changes.requests});
+    }
+    return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
+  }
+  return async (op,x={})=>{
+    const lock=op==='create'?'create':x?.id;
+    if(lock && locks.has(lock)) return {error:'busy'};
+    if(lock)locks.add(lock);
+    try {return await dispatch(op,x);}
+    catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm',
+      'duplicate','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
+    finally {if(lock)locks.delete(lock);}
+  };
+}
+module.exports={schoolSheets,plan,audience};
