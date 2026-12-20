@@ -5,7 +5,7 @@ const { app, dialog, ipcMain } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-module.exports = function setupUpdates(getMain) {
+module.exports = function setupUpdates(getMain, getScope) {
   let status = { phase: 'idle', currentVersion: app.getVersion() };
   const emit = patch => { status = { ...status, ...patch }; const w = getMain(); if (w && !w.isDestroyed()) w.webContents.send('update:state', status); };
   const allowed = e => e.sender === getMain()?.webContents;
@@ -21,26 +21,40 @@ module.exports = function setupUpdates(getMain) {
 
   // 백업에는 잠금 정보(locks)와 열람 기록(lockLog)을 넣지 않습니다. 최근 5개만 남깁니다.
   async function backupLocal() {
-    const w = getMain(); if (!w || w.isDestroyed()) return;
+    const w = getMain(), scope = getScope();
+    if (!w || w.isDestroyed() || scope === null) return;
     try {
-      const raw = await w.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)])))');
-      const all = JSON.parse(raw);
-      for (const k of Object.keys(all)) {
-        try { const v = JSON.parse(all[k]); if (v && typeof v === 'object' && ('locks' in v || 'lockLog' in v)) { delete v.locks; delete v.lockLog; all[k] = JSON.stringify(v); } } catch {}
+      const raw = await w.webContents.executeJavaScript("localStorage.getItem('work-dash-v2')");
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      delete data.locks;
+      delete data.lockLog;
+      delete data.signups;
+      delete data.accounts;
+      if (data.ui) {
+        delete data.ui.login;
+        delete data.ui.masked;
+        delete data.ui.domain;
+        delete data.ui.oneAcct;
       }
-      const dir = path.join(app.getPath('userData'), 'update-backup'); await fs.mkdir(dir, { recursive: true });
+      const all = { 'work-dash-v2':JSON.stringify(data) };
+      const dir = path.join(app.getPath('userData'), 'update-backup', scope); await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, `before-${status.version || 'update'}-${Date.now()}.json`), JSON.stringify(all), 'utf8');
       const old = (await fs.readdir(dir)).filter(f => /^before-.*\.json$/.test(f)).sort((a, b) => (+b.match(/-(\d+)\.json$/)?.[1] || 0) - (+a.match(/-(\d+)\.json$/)?.[1] || 0)).slice(5);
       for (const f of old) await fs.unlink(path.join(dir, f)).catch(() => {});
     } catch {}
   }
   // '나중에'를 골랐으면 창을 닫기 직전에 한 번 더 백업해서 그날 적은 내용까지 남깁니다.
-  let closeHooked = false;
+  let closeHooked = null;
   function backupOnClose() {
-    const w = getMain(); if (!w || w.isDestroyed() || closeHooked) return; closeHooked = true;
+    const w = getMain(); if (!w || w.isDestroyed() || closeHooked === w) return; closeHooked = w;
     let done = false;
     w.on('close', e => { if (done) return; e.preventDefault(); const t = setTimeout(() => { done = true; w.destroy(); }, 4000); backupLocal().finally(() => { clearTimeout(t); done = true; if (!w.isDestroyed()) w.destroy(); }); });
   }
+
+  app.on('browser-window-created', (_event, w) => {
+    if (status.phase === 'ready-on-quit') setImmediate(() => { if (w === getMain()) backupOnClose(); });
+  });
 
   async function check(manual) {
     if (busy) return status;
