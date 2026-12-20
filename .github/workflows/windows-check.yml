@@ -6,6 +6,7 @@ on:
       - '.github/workflows/windows-check.yml'
       - 'tests/windows-check.ps1'
       - 'tests/windows-notice.cjs'
+      - 'tests/windows-live.cjs'
       - 'app/updates.cjs'
       - 'app/school-extras.cjs'
       - 'electron-builder.json'

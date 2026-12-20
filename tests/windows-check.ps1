@@ -54,34 +54,21 @@ Start-Process -FilePath $exe
 $window=Wait-DashboardCondition { Get-DashboardWindow } 40 '프로그램 시작'
 Write-Output "START $version PASS"
 if ($Published) {
-  Add-Type -AssemblyName UIAutomationClient
-  Add-Type -AssemblyName UIAutomationTypes
-  # 소유 창이 있는 대화상자는 UI 자동화의 최상위 목록에서 빠질 수 있다.
-  Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class DashboardDialog {
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)]
-  public static extern IntPtr FindWindow(string cls, string caption);
-  [DllImport("user32.dll")]
-  public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-}
-'@
-  $button=Wait-DashboardCondition {
-    $handle=[DashboardDialog]::FindWindow('#32770','업무 대시보드 업데이트')
-    if ($handle -eq [IntPtr]::Zero) {return}
-    [uint32]$owner=0
-    [void][DashboardDialog]::GetWindowThreadProcessId($handle,[ref]$owner)
-    if ($owner -ne $window.Id) {return}
-    $win=[System.Windows.Automation.AutomationElement]::FromHandle($handle)
-    $match=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
-    $buttons=$win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$match)
-    foreach ($action in $buttons) {
-      if ($action.Current.Name.Replace('&','') -eq '지금 업데이트') {return $action}
-    }
-  } 55 '업데이트 안내'
-  Write-Output 'UPDATE BUTTON FOUND'
-  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  if (!$window.CloseMainWindow() -or !$window.WaitForExit(20000)) {throw '기준판 종료 실패'}
+  $config=Join-Path $found[0].DirectoryName 'resources\app-update.yml'
+  if (!(Test-Path $config)) {throw '기준판 업데이트 설정 없음'}
+  node tests/windows-live.cjs $version
+  if ($LASTEXITCODE -ne 0) {throw '시험 폴더 생성 실패'}
+  $dir=Join-Path $env:RUNNER_TEMP 'wd-update-test'
+  $unpacked=Join-Path $dir 'win-unpacked'
+  Copy-Item -LiteralPath $config -Destination (Join-Path $unpacked 'resources\app-update.yml')
+  $test=Join-Path $unpacked $found[0].Name
+  $probe=Start-Process -FilePath $test -PassThru
+  $exited=$probe.WaitForExit(145000)
+  $log=Get-Content -LiteralPath (Join-Path $dir 'check.txt')
+  $log | Write-Output
+  if (!$exited -or $probe.ExitCode -ne 0 -or $log -notcontains 'BACKUP PASS' -or
+      $log -notcontains 'UPDATE PROMPT PASS' -or $log -notcontains "DOWNLOAD $latest PASS") {throw '업데이트 동작 실패'}
   $running=Wait-DashboardCondition {
     $new=Get-DashboardWindow
     if ($new -and $new.Id -ne $window.Id -and (Get-DashboardVersion) -eq $latest) {return $new}
