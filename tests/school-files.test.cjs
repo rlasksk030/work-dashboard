@@ -75,3 +75,96 @@ test('내용, 파일 크기, 저장 위치, 학교 표식이 다르면 성공으
   assert.equal((await x.upload(data())).error,'unverified');
  }
 });
+
+// 가상 Drive는 파일 원본을 쌓지 않고 받은 바이트로 따로 SHA-256을 계산한다.
+const part=8*1024*1024, limit=500*1024*1024;
+function resumable(total){
+ const cfg={...user,sheets:true,sharedFolder:folder,members:new Map([[user.email,{}]])};
+ const x={ids:0,starts:0,probes:0,calls:0,received:0,max:0,acl:[{type:'user',role:'writer',emailAddress:user.email}]};
+ let meta,hash;
+ const key=randomUUID();
+ const response=(status,body,headers={})=>({ok:status>=200&&status<300,status,headers:new Headers(headers),json:async()=>body});
+ const reply=()=>x.received===total?response(200,{id}):response(308,null,x.received?{Range:'bytes=0-'+(x.received-1)}:{});
+ async function send(url,opt){
+  const path=url.pathname;
+  if(path.endsWith('/generateIds')){x.ids++;return response(200,{ids:[id]})}
+  if(path.endsWith('/permissions'))return response(200,{permissions:x.acl});
+  if(path.endsWith('/'+folder))return response(200,{id:folder,driveId,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}});
+  if(path.endsWith('/'+id))return response(200,{...meta,driveId,size:String(total),sha256Checksum:x.corrupt?'bad':hash.copy().digest('hex')});
+  assert.equal(opt.redirect,'manual');
+  if(opt.method==='POST'){
+   x.starts++;meta=JSON.parse(opt.body);hash=createHash('sha256');x.received=0;
+   assert.equal(url.searchParams.get('uploadType'),'resumable');
+   assert.equal(opt.headers['X-Upload-Content-Length'],String(total));
+   return response(200,null,{Location:x.dest||'https://www.googleapis.com/upload/drive/v3/files?upload_id=fixture'});
+  }
+  assert.equal(opt.method,'PUT');
+  assert.equal(url.searchParams.get('upload_id'),'fixture');
+  if(x.expired){x.expired=false;return response(404)}
+  const len=opt.body.length;
+  if(!len){
+   x.probes++;assert.equal(opt.headers['Content-Range'],'bytes */'+total);
+   return reply();
+  }
+  assert.equal(opt.headers['Content-Range'],'bytes '+x.received+'-'+(x.received+len-1)+'/'+total);
+  x.calls++;x.max=Math.max(x.max,len);
+  if(x.dropBefore){x.dropBefore=false;throw Error('offline')}
+  const n=x.partial?256*1024:len;x.partial=false;
+  hash.update(opt.body.subarray(0,n));x.received+=n;
+  if(x.dropAfter){x.dropAfter=false;throw Error('no response')}
+  return reply();
+ }
+ const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+60000})};
+ const run=schoolSheets({login,user,active:()=>true,signal:new AbortController().signal,send});
+ x.put=(offset,bytes=new Uint8Array(Math.min(part,total-offset)).fill(offset%251))=>run('uploadFile',{...data(),key,total,offset,bytes});
+ return x;
+}
+test('500MB 경계 파일 전부를 조각으로 읽어 확인, 1바이트 초과 시 전송 없음',async()=>{
+ const x=resumable(limit);
+ let pos=0;
+ for(let n=0;n<63;n++){
+  const r=await x.put(pos);
+  if(n===62)assert.equal(r.file?.driveId,id);
+  else {assert.equal(r.next,pos+part);pos=r.next}
+ }
+ assert.equal(x.received,limit);assert.equal(x.calls,63);assert.equal(x.max,part);
+ const over=resumable(limit+1);
+ assert.equal((await over.put(0)).error,'fileSize');assert.equal(over.ids,0);
+});
+test('중간 응답 누락, 일부 수신, 마지막 응답 누락에 복제 없이 이어 올리기',async()=>{
+ const x=resumable(part*2+1);
+ x.dropAfter=true;x.partial=true;
+ assert.equal((await x.put(0)).error,'network');
+ assert.equal((await x.put(0,new Uint8Array(part).fill(33))).error,'confirm');
+ assert.equal((await x.put(0)).next,262144);
+ x.dropBefore=true;
+ assert.equal((await x.put(262144)).error,'network');
+ const r=await x.put(262144);
+ assert.equal(r.next,262144+part);
+ x.dropAfter=true;
+ assert.equal((await x.put(r.next)).error,'network');
+ assert.equal((await x.put(r.next)).file?.driveId,id);
+ assert.equal(x.starts,1);assert.equal(x.probes,3);assert.equal(x.received,part*2+1);
+});
+test('만료된 세션은 처음부터 같은 ID로 재개, 주소와 위치 및 전송 뒤 원본 대조',async()=>{
+ const x=resumable(part+1);
+ assert.equal((await x.put(0)).next,part);
+ x.expired=true;
+ assert.deepEqual(await x.put(part),{restart:true,next:0});
+ assert.equal((await x.put(0)).next,part);
+ x.corrupt=true;
+ assert.equal((await x.put(part)).error,'unverified');
+ x.corrupt=false;
+ assert.equal((await x.put(part)).file?.driveId,id);
+ assert.equal(x.ids,1);assert.equal(x.starts,2);assert.equal(x.calls,3);
+ const other=resumable(part+1);other.dest='https://other.example/upload/drive/v3/files?upload_id=fixture';
+ assert.equal((await other.put(part)).error,'confirm');
+ assert.equal((await other.put(0)).error,'rejected');assert.equal(other.calls,0);
+});
+test('권한 변경과 잘못된 조각 길이는 저장 전에 차단',async()=>{
+ const x=resumable(part+1);
+ assert.equal((await x.put(0,new Uint8Array(8))).error,'fileSize');
+ assert.equal((await x.put(0)).next,part);
+ x.acl.push({type:'anyone',role:'reader'});
+ assert.equal((await x.put(part)).error,'folder');assert.equal(x.calls,1);
+});

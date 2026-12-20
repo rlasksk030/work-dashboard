@@ -117,25 +117,33 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     }
     return pending;
   }
-  async function api(path,params={},method='GET',body,multipart,guard) {
+  async function driveRequest(url,method,body,headers,guard,resumable=false) {
     const t=await token();
-    if(!t) fail('connect');
-    const url=new URL(path);
-    url.search=new URLSearchParams(params);
-    if (!check().sheets) fail('disabled');
+    if(!t)fail('connect');
+    if(!check().sheets)fail('disabled');
     guard?.();
     let res;
     try {
-      res=await send(url,{method,redirect:'error',headers:{Authorization:'Bearer '+t.key,'Content-Type':multipart||'application/json'},
-        body:multipart?body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+      res=await send(url,{method,redirect:resumable?'manual':'error',
+        headers:{Authorization:'Bearer '+t.key,...headers},body,
+        signal:AbortSignal.any([signal,AbortSignal.timeout(resumable?120000:20000)])});
     } catch { fail('network'); }
-    if(!check().sheets) fail('disabled');
+    if(!check().sheets)fail('disabled');
+    guard?.();
     if(res.status===401){access=null;fail('connect');}
-    if(res.status===403 || res.status===404) fail('permission');
-    if(multipart&&res.status===409)fail('duplicate');
-    if(res.status===429 || res.status>=500) fail('network');
-    if(!res.ok) fail('rejected');
-    if(res.status===204) return {};
+    if(resumable&&method==='PUT'&&[308,404].includes(res.status))return res;
+    if(res.status===403||res.status===404)fail('permission');
+    if(res.status===409)fail('duplicate');
+    if(res.status===429||res.status>=500)fail('network');
+    if(!res.ok)fail('rejected');
+    return res;
+  }
+  async function api(path,params={},method='GET',body,multipart,guard) {
+    const url=new URL(path);
+    url.search=new URLSearchParams(params);
+    const res=await driveRequest(url,method,multipart?body:JSON.stringify(body),
+      {'Content-Type':multipart||'application/json'},guard);
+    if(res.status===204)return {};
     return res.json();
   }
   // 공유 드라이브의 상속 권한은 파일에서 좁힐 수 없습니다. 전체 공개용으로 지정한
@@ -162,7 +170,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     await teamAccess(id);
     return folder.driveId;
   }
-  const files=schoolFiles({api,check,checkDestination,teamAccess,base:DRIVE});
+  const files=schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base:DRIVE});
   function allowed(f) {
     const cfg=check();
     return validId(f.id) && !f.trashed && f.mimeType===MIME &&
@@ -231,7 +239,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
     if(op==='connect')return {connected:!!await token(true)};
     if(!cfg.sheets)fail('disabled');
-    if(op==='folderFiles'||op==='uploadFile')return files(op,x);
+    if(op==='folderFiles'||op==='uploadFile'||op==='forgetUpload')return files(op,x);
     if(op==='list')return {files:(await list()).map(summary)};
     if(op==='create') {
       if(x.confirmed!==true || !/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -273,7 +281,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='create'?'create':op==='uploadFile'||op==='folderFiles'?'school-folder':x?.id;
+    const lock=op==='create'?'create':op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}

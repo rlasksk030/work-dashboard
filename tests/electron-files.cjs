@@ -10,7 +10,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',errors=[];
-let history,stored,offline,mode;
+let history,stored,offline,mode,received,parts,stopAtSecond,forgot;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
@@ -18,8 +18,19 @@ ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
  if(op==='folderFiles')return {files:[...stored.values()]};
- if(op!=='uploadFile')throw Error('unknown');
+ if(op==='forgetUpload'){forgot.push(x.key);return {}}
+ if(op!=='uploadFile'){errors.push('unknown '+op);throw Error('unknown')}
  history.push(x.key);
+ if(x.name==='둘째.hwpx'&&stopAtSecond){stopAtSecond=false;return {error:'network'}}
+ if(x.total){
+  if(!x.confirmed||x.offset!==received||x.bytes.byteLength!==Math.min(8*1024*1024,x.total-x.offset)||x.folder!==folderId)
+    return {error:'unverified'};
+  if(!parts)await wait(450);
+  received+=x.bytes.byteLength;parts++;
+  if(received<x.total)return {next:received};
+  stored.set(x.key,{driveId:x.key,name:x.name,url:'https://drive.google.com/file/d/'+x.key+'/view'});
+  return {file:stored.get(x.key)};
+ }
  if(!(x.bytes instanceof Uint8Array)||Buffer.from(x.bytes).toString()!=='fixture-contents'||!x.confirmed||x.folder!==folderId){
    errors.push('잘못된 제출 요청');return {error:'confirm'};
  }
@@ -28,14 +39,14 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  return {file:stored.get(x.key)};
 });
 async function check(width,local=false){
- mode=local?'local':'school';offline=true;history=[];stored=new Map();
+ mode=local?'local':'school';received=parts=0;stopAtSecond=true;forgot=[];offline=true;history=[];stored=new Map();
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'file-test-'+width+mode}});
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
  const click=async q=>{assert.ok(await run('!!document.querySelector('+JSON.stringify(q)+')'),q);await run('document.querySelector('+JSON.stringify(q)+').click();true')};
  const until=async expr=>{
-  for(let i=0;i<80;i++){if(await run(expr))return;await wait(50)}
+  for(let i=0;i<600;i++){if(await run(expr))return;await wait(50)}
   throw Error(expr+' / '+await run('document.querySelector("#sheetError")?.textContent'));
  };
  const shot=async name=>{
@@ -73,6 +84,7 @@ async function check(width,local=false){
  const open='#cks [data-pickfile]';
  await click(open);
  if(local){assert.equal(await run('document.querySelector("#sheetDialog").open'),false);assert.equal(history.length,0);w.destroy();return}
+ const item=await run('document.querySelector("#cks [data-pickfile]").dataset.item');
  await shot('confirm');await click('#sheetCancel');assert.equal(history.length,0);
  await click(open);await click('#sheetAccept');
  await until('document.querySelector("#sheetError").textContent.includes("연결")');
@@ -81,6 +93,8 @@ async function check(width,local=false){
  await until('!document.querySelector("#sheetDialog").open');
  assert.equal(history.length,2);assert.equal(history[0],history[1]);assert.equal(stored.size,1);
  assert.equal(await run('document.querySelector("#cks").innerText.includes("저장 확인")'),true);
+ const marks=await run('Array.from(document.querySelectorAll("[data-ck]")).filter(a=>a.dataset.ci2==='+JSON.stringify(item)+').map(a=>a.checked)');
+ assert.ok(marks.length>=2&&marks.every(Boolean),JSON.stringify(marks));
  assert.equal(await run('localStorage.getItem("work-dash-v2").includes("fixture-contents")'),false);
  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-folder"]')}else await run('location.hash="data-folder"');
  await until('document.querySelector("#pickFolderFiles").offsetWidth>0');
@@ -120,8 +134,37 @@ async function check(width,local=false){
  await run(`(()=>{const dt=new DataTransfer(),i=document.querySelector('#fup');
   for(const n of ['첫째','둘째'])dt.items.add(new File(['fixture-contents'],n+'.hwpx'));
   i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
- await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
- assert.equal(stored.size,5);
+ const sentBefore=history.length;
+ await click('#sheetAccept');await until('document.querySelector("#sheetError").textContent.includes("연결")');
+ assert.equal(stored.size,4);await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+ assert.equal(stored.size,5);assert.equal(history.length,sentBefore+3);assert.equal(history.at(-1),history.at(-2));
+ const size=width===1366?500:20;
+ await run(`window.chooseLarge=(m,over)=>{
+  const dt=new DataTransfer(),i=document.querySelector('#fup'),mb=new Blob([new Uint8Array(1024*1024)]);
+  const chunks=Array(m).fill(mb);if(over)chunks.push('1');
+  dt.items.add(new File(chunks,'공동 업무 자료.zip'));
+  i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));
+ };chooseLarge(500,true);true`);
+ assert.equal(await run('document.querySelector("#sheetDialog").open'),false);
+ assert.ok(await run('document.getElementById("mini-toast").textContent.includes("500MB")'));
+ assert.equal(parts,0);
+ await run('chooseLarge('+size+',false);true');
+ await click('#sheetAccept');
+ await until('document.querySelector("#sheetCancel").textContent==="일시정지"');
+ await wait(100);await click('#sheetCancel');
+ await until('document.querySelector("#sheetAccept").textContent==="이어 올리기"');
+ assert.ok(received<size*1024*1024);
+ await shot('paused');await click('#sheetAccept');
+ await until('!document.getElementById("sheetDialog").open');
+ assert.equal(stored.size,6);assert.equal(received,size*1024*1024);
+ assert.deepEqual(forgot,[]);assert.equal(parts,Math.ceil(size/8));console.log('CHUNKS',width,received,parts,'EXCESS BLOCKED');
+ received=parts=0;
+ await run('chooseLarge(20,false);true');
+ await click('#sheetAccept');await until('document.querySelector("#sheetCancel").textContent==="일시정지"');
+ await wait(100);await click('#sheetCancel');
+ await until('document.querySelector("#sheetAccept").textContent==="이어 올리기"');
+ await click('#sheetCancel');await wait(150);
+ assert.deepEqual(forgot,[history.at(-1)]);assert.equal(stored.size,6);
  w.destroy();
 }
 app.on('window-all-closed',()=>{});
