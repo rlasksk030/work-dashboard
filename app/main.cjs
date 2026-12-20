@@ -47,6 +47,38 @@ ipcMain.handle('dash:open-folder', async (e, p) => {
   const err = await shell.openPath(p); return err || '';
 });
 
+// AI 창: 전북AI·ChatGPT 같은 AI 화면을 대시보드 옆에 따로 띄웁니다.
+// 로그인은 그 AI 창에서 각자 계정으로 하고, 로그인 상태는 이 PC의 'persist:ai' 저장소에만 남습니다.
+// 대시보드 자료는 이 창에 넘어가지 않습니다(질문 글은 선생님이 복사해 붙여넣기).
+let aiWin = null;
+function placeAi() {
+  if (!win || !aiWin) return;
+  const { screen } = require('electron');
+  const b = win.getBounds(); const wa = screen.getDisplayMatching(b).workArea;
+  const w = Math.min(560, Math.max(420, Math.round(wa.width * 0.32)));
+  const right = b.x + b.width + w <= wa.x + wa.width;
+  aiWin.setBounds({ x: right ? b.x + b.width : Math.max(wa.x, wa.x + wa.width - w), y: b.y, width: w, height: b.height });
+}
+ipcMain.handle('dash:open-ai', async (e, url) => {
+  if (!win || e.sender !== win.webContents) return '허용되지 않은 요청';
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return 'https:// 주소만 열 수 있어요';
+  if (!aiWin || aiWin.isDestroyed()) {
+    aiWin = new BrowserWindow({
+      width: 520, height: 820, title: 'AI', autoHideMenuBar: true, backgroundColor: '#ffffff',
+      webPreferences: { partition: 'persist:ai', contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    // 로그인 팝업(구글 등)은 같은 저장소의 작은 창으로 엽니다.
+    aiWin.webContents.setWindowOpenHandler(({ url: u }) => /^https:\/\//i.test(u)
+      ? { action: 'allow', overrideBrowserWindowOptions: { parent: aiWin, autoHideMenuBar: true, webPreferences: { partition: 'persist:ai', contextIsolation: true, nodeIntegration: false, sandbox: true } } }
+      : { action: 'deny' });
+    aiWin.on('closed', () => { aiWin = null; });
+    placeAi();
+  }
+  await aiWin.loadURL(url).catch(() => {});
+  aiWin.show(); aiWin.focus();
+  return '';
+});
+
 app.whenReady().then(() => {
   createWindow();
   setupUpdates(getMain);

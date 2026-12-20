@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld('dashApp', {
   updateState: () => ipcRenderer.invoke('update:state'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openFolder: p => ipcRenderer.invoke('dash:open-folder', p),
+  openAI: url => ipcRenderer.invoke('dash:open-ai', url),
   onUpdate: cb => ipcRenderer.on('update:state', (_e, s) => cb(s))
 });
