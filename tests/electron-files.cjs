@@ -10,7 +10,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',errors=[];
-let history,stored,offline,mode,received,parts,stopAtSecond;
+let history,stored,offline,mode,received,parts,stopAtSecond,forgot;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
@@ -18,7 +18,8 @@ ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
  if(op==='folderFiles')return {files:[...stored.values()]};
- if(op!=='uploadFile')throw Error('unknown');
+ if(op==='forgetUpload'){forgot.push(x.key);return {}}
+ if(op!=='uploadFile'){errors.push('unknown '+op);throw Error('unknown')}
  history.push(x.key);
  if(x.name==='둘째.hwpx'&&stopAtSecond){stopAtSecond=false;return {error:'network'}}
  if(x.total){
@@ -38,7 +39,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  return {file:stored.get(x.key)};
 });
 async function check(width,local=false){
- mode=local?'local':'school';received=parts=0;stopAtSecond=true;offline=true;history=[];stored=new Map();
+ mode=local?'local':'school';received=parts=0;stopAtSecond=true;forgot=[];offline=true;history=[];stored=new Map();
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'file-test-'+width+mode}});
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
@@ -156,7 +157,14 @@ async function check(width,local=false){
  await shot('paused');await click('#sheetAccept');
  await until('!document.getElementById("sheetDialog").open');
  assert.equal(stored.size,6);assert.equal(received,size*1024*1024);
- assert.equal(parts,Math.ceil(size/8));console.log('CHUNKS',width,received,parts,'EXCESS BLOCKED');
+ assert.deepEqual(forgot,[]);assert.equal(parts,Math.ceil(size/8));console.log('CHUNKS',width,received,parts,'EXCESS BLOCKED');
+ received=parts=0;
+ await run('chooseLarge(20,false);true');
+ await click('#sheetAccept');await until('document.querySelector("#sheetCancel").textContent==="일시정지"');
+ await wait(100);await click('#sheetCancel');
+ await until('document.querySelector("#sheetAccept").textContent==="이어 올리기"');
+ await click('#sheetCancel');await wait(150);
+ assert.deepEqual(forgot,[history.at(-1)]);assert.equal(stored.size,6);
  w.destroy();
 }
 app.on('window-all-closed',()=>{});

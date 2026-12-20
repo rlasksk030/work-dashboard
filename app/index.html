@@ -3782,7 +3782,7 @@ async function sheetStatus(){
  if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false}
  sheetNotice();setupDriveFolder();drawChecklists();
 }
-function sForm(heading,body,action,submit){
+function sForm(heading,body,action,submit,discard){
  const d=sheetDialog;
  d.innerHTML='<form id="sheetForm"><h3 id="sheetHeading">'+esc(heading)+'</h3>'+body+
   '<p role="alert" id="sheetError"></p><div class="sbuttons"><button type="button" id="sheetCancel">취소</button><button class="pri" id="sheetAccept">'+esc(action)+'</button></div></form>';
@@ -3790,8 +3790,8 @@ function sForm(heading,body,action,submit){
  if($('mini-toast'))$('mini-toast').hidden=true;
  if(!d.open)d.showModal();
  d.onclose=()=>{if(!d.open&&form.isConnected){form.onsubmit=null;d.oncancel=null;d.onclose=null;d.replaceChildren()}};
- $('sheetCancel').onclick=()=>d.close();
- d.oncancel=e=>{if(form.ariaBusy==='true')e.preventDefault()};
+ $('sheetCancel').onclick=()=>{discard?.();d.close()};
+ d.oncancel=e=>{if(form.ariaBusy==='true')e.preventDefault();else discard?.()};
  form.onsubmit=async e=>{
   e.preventDefault();if(form.ariaBusy==='true')return;
   const ok=$('sheetAccept'), back=$('sheetCancel'),error=$('sheetError');
@@ -4881,10 +4881,11 @@ function requestFiles(files,{c,i,events}={}){
     }
    }
    toastMsg(task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
+  },()=>{
+   // 취소한 확인창의 작업만 정리한다. 늦게 도착하는 close 이벤트는 다음 전송에 관여하지 않는다.
+   const job=jobs[0];
+   if(job?.started&&job.file.size>5000000)sheetApi('forgetUpload',{folder:folder.fid,key:job.key}).catch(()=>{});
   });
- sheetDialog.addEventListener('close',()=>{
-  for(const job of jobs)if(job.started&&job.file.size>5000000)sheetApi('forgetUpload',{folder:folder.fid,key:job.key}).catch(()=>{});
- },{once:true});
  if(!events&&!c)relBox('fuprel',names,autoRel(names));
 }
 
