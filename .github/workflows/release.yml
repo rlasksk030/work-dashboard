@@ -48,3 +48,5 @@ jobs:
         run: npx electron-builder --win nsis --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 이미 공개된 Release에 빠진 파일을 채울 때, 공개 후 2시간이 지나도 올릴 수 있게
+          EP_GH_IGNORE_TIME: 'true'
