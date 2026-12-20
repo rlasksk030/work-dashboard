@@ -15,17 +15,20 @@ module.exports = function setupUpdates(getMain, getScope) {
 
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // 자동 설치를 맡기면 백업 실패나 계정 전환 시에도 설치가 시작될 수 있다.
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowDowngrade = false;
-  let asked = null, busy = false;
+  let checking=false,busy=false,installing=false;
 
   // 백업에는 잠금 정보(locks)와 열람 기록(lockLog)을 넣지 않습니다. 최근 5개만 남깁니다.
   async function backupLocal() {
     const w = getMain(), scope = getScope();
-    if (!w || w.isDestroyed() || scope === null) return;
+    if (!w || w.isDestroyed()) return false;
+    if (scope === null) return true;
     try {
       const raw = await w.webContents.executeJavaScript("localStorage.getItem('work-dash-v2')");
-      if (!raw) return;
+      if (getMain() !== w || w.isDestroyed() || getScope() !== scope) return false;
+      if (raw === null) return true;
       const data = JSON.parse(raw);
       delete data.locks;
       delete data.lockLog;
@@ -45,55 +48,104 @@ module.exports = function setupUpdates(getMain, getScope) {
       }
       const all = { 'work-dash-v2':JSON.stringify(data) };
       const dir = path.join(app.getPath('userData'), 'update-backup', scope); await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(path.join(dir, `before-${status.version || 'update'}-${Date.now()}.json`), JSON.stringify(all), 'utf8');
+      const file=path.join(dir,`before-${status.version || 'update'}-${Date.now()}.json`);
+      const json=JSON.stringify(all);
+      await fs.writeFile(file,json,{encoding:'utf8',flag:'wx'});
+      if(await fs.readFile(file,'utf8')!==json)return false;
       const old = (await fs.readdir(dir)).filter(f => /^before-.*\.json$/.test(f)).sort((a, b) => (+b.match(/-(\d+)\.json$/)?.[1] || 0) - (+a.match(/-(\d+)\.json$/)?.[1] || 0)).slice(5);
       for (const f of old) await fs.unlink(path.join(dir, f)).catch(() => {});
-    } catch {}
+      return true;
+    } catch {return false}
   }
-  // '나중에'를 골랐으면 창을 닫기 직전에 한 번 더 백업해서 그날 적은 내용까지 남깁니다.
-  let closeHooked = null;
-  function backupOnClose() {
-    const w = getMain(); if (!w || w.isDestroyed() || closeHooked === w) return; closeHooked = w;
-    let done = false;
-    w.on('close', e => { if (done) return; e.preventDefault(); const t = setTimeout(() => { done = true; w.destroy(); }, 4000); backupLocal().finally(() => { clearTimeout(t); done = true; if (!w.isDestroyed()) w.destroy(); }); });
+  const backupFailure=()=>{
+    busy=false;installing=false;
+    emit({phase:'error',message:'업데이트를 보류했어요. PC 저장 공간을 확인하고 업데이트를 다시 시도해 주세요.'});
+  };
+  async function safeCopy(){
+    let timeout;
+    try{
+      return await Promise.race([backupLocal(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),8000)})]);
+    }finally{clearTimeout(timeout)}
   }
-
-  app.on('browser-window-created', (_event, w) => {
-    if (status.phase === 'ready-on-quit') setImmediate(() => { if (w === getMain()) backupOnClose(); });
+  async function install(reopen){
+    if(installing)return;
+    busy=true;
+    const source=getMain(),scope=getScope();
+    if(!await safeCopy()||source!==getMain()||scope!==getScope()){backupFailure();return}
+    installing=true;
+    emit({phase:'installing'});
+    try{autoUpdater.quitAndInstall(true,reopen)}
+    catch{installationError()}
+  }
+  function installationError(){
+    busy=false;installing=false;
+    emit({phase:'error',message:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.'});
+  }
+  // 닫기 직전의 자료까지 확인한 뒤에만 설치한다. 백업 실패 시 현재 창을 유지한다.
+  const hooked=new WeakSet();
+  function backupOnClose(){
+    const w=getMain();if(!w||w.isDestroyed()||hooked.has(w))return;
+    hooked.add(w);
+    w.on('close',e=>{
+      if(installing||w!==getMain()||status.phase!=='ready-on-quit')return;
+      e.preventDefault();
+      if(!busy)void install(false);
+    });
+  }
+  app.on('browser-window-created',()=>{
+    if(status.phase==='ready-on-quit')setImmediate(backupOnClose);
   });
-
-  async function check(manual) {
-    if (busy) return status;
-    emit({ phase: 'checking' });
-    try { await autoUpdater.checkForUpdates(); }
-    catch { emit({ phase: 'check-error', message: '업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.' }); }
-    if (manual && status.phase === 'current') {
-      const w = getMain(); if (w) dialog.showMessageBox(w, { type: 'info', buttons: ['확인'], title: '업무 대시보드', message: `지금 쓰는 ${app.getVersion()}이 가장 새 버전이에요.` });
+  async function check(manual){
+    if(checking||busy||installing)return status;
+    if(status.phase==='ready-on-quit'){
+      if(manual)await install(true);
+      return status;
     }
+    checking=true;
+    emit({phase:'checking',message:'',percent:0});
+    try{
+      await autoUpdater.checkForUpdates();
+      if(manual&&status.phase==='current'){
+        const w=getMain();
+        if(w&&!w.isDestroyed())await dialog.showMessageBox(w,{type:'info',buttons:['확인'],title:'업무 대시보드',
+          message:'지금 쓰는 '+app.getVersion()+'이 가장 새 버전이에요.'});
+      }
+    }catch{
+      if(!busy)emit({phase:'check-error',message:'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.'});
+    }finally{checking=false}
     return status;
   }
-  ipcMain.handle('update:check', e => { if (!allowed(e)) throw Error('허용되지 않은 요청'); return check(true); });
+  ipcMain.handle('update:check',e=>{if(!allowed(e))throw Error('허용되지 않은 요청');return check(true)});
 
-  autoUpdater.on('update-not-available', () => emit({ phase: 'current' }));
-  autoUpdater.on('update-available', async info => {
-    emit({ phase: 'available', version: info.version });
-    if (asked === info.version) return; asked = info.version;
-    const w = getMain(); if (!w) return;
-    const r = await dialog.showMessageBox(w, {
-      type: 'info', buttons: ['지금 업데이트', '나중에'], defaultId: 0, cancelId: 1,
-      title: '업무 대시보드 업데이트',
-      message: `새 버전 ${info.version}이 나왔어요. 지금 업데이트할까요?`,
-      detail: '내려받은 뒤 대시보드가 잠깐 닫혔다가 다시 열려요. 적어 둔 내용은 그대로 남아요.\n\'나중에\'를 고르면 대시보드를 닫을 때 설치돼요.'
-    });
-    busy = true; emit({ phase: 'downloading', percent: 0 });
-    try { await autoUpdater.downloadUpdate(); }
-    catch { busy = false; emit({ phase: 'error', message: '내려받지 못했어요. 지금 버전을 계속 쓸 수 있어요.' }); return; }
-    if (r.response === 0) { await backupLocal(); setImmediate(() => autoUpdater.quitAndInstall(true, true)); }
-    else { await backupLocal(); backupOnClose(); emit({ phase: 'ready-on-quit' }); }
+  autoUpdater.on('update-not-available',()=>emit({phase:'current'}));
+  autoUpdater.on('update-available',async info=>{
+    if(busy||installing||(status.phase==='ready-on-quit'&&status.version===info.version))return;
+    const w=getMain();if(!w||w.isDestroyed())return;
+    busy=true;
+    emit({phase:'available',version:info.version,message:''});
+    try{
+      const r=await dialog.showMessageBox(w,{
+        type:'info',buttons:['지금 업데이트','나중에'],defaultId:0,cancelId:1,
+        title:'업무 대시보드 업데이트',
+        message:'새 버전 '+info.version+'이 나왔어요. 지금 업데이트할까요?',
+        detail:'지금 업데이트하면 자료를 백업한 뒤 앱을 다시 열어요. 나중에를 선택하면 먼저 내려받고 대시보드를 닫을 때 설치해요.'
+      });
+      if(w!==getMain()||w.isDestroyed()){emit({phase:'idle'});return}
+      emit({phase:'downloading',percent:0});
+      await autoUpdater.downloadUpdate();
+      if(r.response===0){await install(true);return}
+      if(!await safeCopy()){backupFailure();return}
+      backupOnClose();
+      emit({phase:'ready-on-quit'});
+    }catch{
+      emit({phase:'error',message:'새 버전을 받지 못했어요. 인터넷 연결과 저장 공간을 확인한 뒤 다시 시도해 주세요.'});
+    }finally{if(!installing)busy=false}
   });
-  autoUpdater.on('download-progress', p => emit({ phase: 'downloading', percent: Math.round(p.percent) }));
-  autoUpdater.on('error', () => { if (busy) { busy = false; emit({ phase: 'error', message: '업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.' }); } });
-
-  setTimeout(() => check(false), 5000).unref();
-  setInterval(() => check(false), 4 * 60 * 60 * 1000).unref();
+  autoUpdater.on('download-progress',p=>{
+    if(status.phase==='downloading')emit({phase:'downloading',percent:Math.round(p.percent)});
+  });
+  // 확인·다운로드 오류는 위의 Promise에서 처리하고, 설치 단계의 오류만 여기서 처리한다.
+  autoUpdater.on('error',()=>{if(installing)installationError()});
+  setTimeout(()=>check(false),5000).unref();
+  setInterval(()=>check(false),4*60*60*1000).unref();
 };

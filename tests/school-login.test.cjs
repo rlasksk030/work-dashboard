@@ -139,7 +139,7 @@ test('업데이트 백업은 로그인 전에는 생기지 않고 계정마다 �
   const mock={};
   require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../app/updates.cjs'),'utf8'),{
     module:mock, require:name=>name==='electron'?electron:name==='electron-updater'?{autoUpdater}:require(name),
-    setTimeout:()=>({unref(){}}),setInterval:()=>({unref(){}})
+    clearTimeout,setTimeout:()=>({unref(){}}),setInterval:()=>({unref(){}})
   });
   let scope=null;
   const w=Object.assign(new EventEmitter(),{isDestroyed:()=>false,webContents:{
