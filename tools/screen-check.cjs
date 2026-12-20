@@ -1,5 +1,5 @@
 // 실제 Chromium으로 화면을 그려 캡처 + 깨짐 자동 검사
-const {app,BrowserWindow}=require('electron');const fs=require('fs');
+const {app,BrowserWindow,session}=require('electron');const fs=require('fs');
 app.commandLine.appendSwitch('no-sandbox');
 const MODE=process.env.MODE||'pc';const W=+process.env.WIDTH||(MODE==='phone'?390:1366),H=MODE==='phone'?844:860;
 const OUT=require('path').join(__dirname,'..','shots',MODE+(process.env.WIDTH||''));fs.mkdirSync(OUT,{recursive:true});
@@ -15,14 +15,14 @@ const CHECK=`(()=>{const out=[];const vw=document.documentElement.clientWidth;
   const r=e.getBoundingClientRect();if(r.right>vw+2&&!e.closest('.cardtbl,.wkt,#stable,[style*="overflow"],.scrollx,.tabs2,.mnav,#tabs2,.subnav')){const ov=getComputedStyle(e.parentElement||e).overflowX;if(ov==='visible')out.push('OFFSCREEN '+JSON.stringify(t.slice(0,20))+' right='+Math.round(r.right)+' @ '+sel(e))}
   if(['BUTTON','A'].includes(e.tagName)&&t&&t.length<=12){const rs=[...e.getClientRects()];if(e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).overflow!=='visible')out.push('CLIPPED '+JSON.stringify(t)+' @ '+sel(e))}}
  return [...new Set(out)].slice(0,25)})()`;
-app.whenReady().then(async()=>{const w=new BrowserWindow({width:W,height:H,show:false,webPreferences:{offscreen:false}});w.setContentSize(W,H);
+app.whenReady().then(async()=>{await session.defaultSession.clearStorageData();const w=new BrowserWindow({width:W,height:H,show:false,webPreferences:{offscreen:false}});w.setContentSize(W,H);
  await w.loadFile(require('path').join(__dirname,'..','app','index.html'));await new Promise(r=>setTimeout(r,1500));
  await w.webContents.executeJavaScript(`(document.getElementById('lgbtn')||{click(){}}).click()`);await new Promise(r=>setTimeout(r,400));
  const report={};
  for(const v of views){
   if(MODE==='phone'&&v!=='home'){await w.webContents.executeJavaScript(`(()=>{const b=document.createElement('button');b.dataset.mgo=${JSON.stringify(v)};b.style.display='none';document.body.appendChild(b);b.click();b.remove()})()`)}
   else await w.webContents.executeJavaScript(`location.hash=${JSON.stringify(v)}`);
-  await new Promise(r=>setTimeout(r,500));await w.webContents.executeJavaScript('window.scrollTo(0,0)');
+  await new Promise(r=>setTimeout(r,500));if(process.env.PRE){await w.webContents.executeJavaScript(process.env.PRE);await new Promise(r=>setTimeout(r,400))}await w.webContents.executeJavaScript('window.scrollTo(0,0)');
   const issues=await w.webContents.executeJavaScript(CHECK);report[v]=issues;
   const h=await w.webContents.executeJavaScript('Math.min(document.documentElement.scrollHeight,6000)');w.setContentSize(W,h);await new Promise(r=>setTimeout(r,250));
   const img=await w.webContents.capturePage();fs.writeFileSync(`${OUT}/${v}.png`,img.toPNG());w.setContentSize(W,H)}
