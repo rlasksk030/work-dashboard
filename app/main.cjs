@@ -12,14 +12,59 @@ const getMain = () => win;
 const { createLogin, privateFile, explain } = require('./school-login.cjs');
 const { access } = require('./school-locks.cjs');
 const { schoolSheets } = require('./school-sheets.cjs');
+const {schoolTeam}=require('./school-team.cjs');
 const { roles } = require('./school-roles.cjs');
 function rights(user) {
   const file = path.join(app.getPath('userData'), 'school-roles-' + user.school + '.bin');
   return roles(login.readConfig(), privateFile(file, safeStorage), user);
 }
-function schoolAccount(user) {
-  return { ...user, mode:'school', role:rights(user).role };
+async function schoolAccount(user,signal) {
+  const cfg=login.readConfig();
+  if(!cfg.server)return { ...user, mode:'school', role:rights(user).role };
+  const file=path.join(app.getPath('userData'),'outbox-'+cfg.server.project+'-'+cfg.server.schoolId+'-'+user.id+'.bin');
+  const team=await schoolTeam({cfg,user,signal,store:privateFile(file,safeStorage),
+    createClient:require('@supabase/supabase-js').createClient});
+  delete user.proof;
+  return Object.assign(user,{mode:'school',team,role:team.role});
 }
+function blocked(user){
+  if(account===user&&win&&!win.isDestroyed())
+    createWindow({mode:'gate',retry:false,message:'학교 사용 승인을 다시 확인해 주세요.'});
+}
+ipcMain.handle('school:team',async(e,op,input)=>{
+  const who=account;
+  if(!canUse(e)||!who.team)return {error:'disabled'};
+  try{
+    const out=await who.team.dispatch(op,input);
+    if(!senderOK(e)||who!==account)return {error:'disabled'};
+    if(out.data)who.role=out.data.role;
+    return out;
+  }catch(err){
+    if(err.message==='denied')blocked(who);
+    return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'};
+  }
+});
+const {neisService,notifier}=require('./school-extras.cjs');
+let neis, desktopAlert;
+if(process.platform==='win32')app.setAppUserModelId('kr.school.workdashboard');
+const notify=notifier({show:options=>{
+  const {Notification}=require('electron');
+  if(process.platform!=='win32'||!Notification.isSupported())return false;
+  const owner=win;
+  desktopAlert=new Notification(options);
+  desktopAlert.on('click',()=>{
+    if(owner!==win||owner.isDestroyed())return;
+    if(owner.isMinimized())owner.restore();
+    owner.show();owner.focus();owner.webContents.send('school:bell');
+  });
+  desktopAlert.show();return true;
+}});
+ipcMain.handle('school:notify',(e,count)=>canUse(e)&&notify(count));
+ipcMain.handle('school:neis',async(e,refresh)=>{
+  if(!canUse(e)||account.mode!=='school')return {enabled:false};
+  const result=await neis(refresh===true);
+  return senderOK(e)?result:{enabled:false};
+});
 const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
 let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
@@ -30,7 +75,7 @@ const canUse = e => senderOK(e) && account.mode !== 'gate';
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
-    retry:account.retry
+    retry:account.retry, team:!!account.team, windows:process.platform==='win32'
   } : { mode:'gate' };
 });
 ipcMain.handle('school:login', async (e, restore) => {
@@ -39,7 +84,9 @@ ipcMain.handle('school:login', async (e, restore) => {
   try {
     const user = await login.signIn(restore === true, request.signal);
     if (user && !request.signal.aborted && senderOK(e)) {
-      createWindow(schoolAccount(user));
+      const next=await schoolAccount(user,request.signal);
+      if(request.signal.aborted||!senderOK(e)){next.team?.close();return {}}
+      createWindow(next);
     }
     return {};
   } catch (error) { return { message:explain(error) }; }
@@ -55,10 +102,12 @@ ipcMain.handle('school:logout', e => {
   createWindow({mode:'gate', retry:false});
   return true;
 });
-ipcMain.handle('school:lock', (e, op, input) => {
+ipcMain.handle('school:lock', async (e, op, input) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
-    if (rights(account).role !== account.role) throw Error();
+    const who=account;
+    const current=who.team?await who.team.verify():rights(who).role;
+    if (who!==account||!senderOK(e)||current!==who.role) throw Error();
     const file = path.join(app.getPath('userData'), 'school-locks-' + account.school + '.bin');
     return access(privateFile(file, safeStorage), account, op, input);
   } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
@@ -67,12 +116,19 @@ ipcMain.handle('school:lock', (e, op, input) => {
 ipcMain.handle('school:sheets', async (e,op,input) => {
   if(!canUse(e) || account.mode!=='school' || !sheetSession || account.expires<=Date.now())
     return {error:'account'};
+  const who=account;
+  if(who.team){
+    try{await who.team.verify();await who.team.refreshPeople()}catch{return {error:'account'}}
+    if(!senderOK(e)||account!==who)return {error:'account'};
+  }
   return sheetSession(op,input);
 });
-ipcMain.handle('school:roles', (e, op, target, expected) => {
+ipcMain.handle('school:roles', async (e, op, target, expected) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.role !== 'admin') throw Error();
-    const result = rights(account).manage(op, target, expected);
+    const who=account;
+    const result = who.team?await who.team.manage(op,target,expected):rights(who).manage(op, target, expected);
+    if(who!==account||!senderOK(e))throw Error();
     if (result.transferred) account.role = 'teacher';
     return result;
   } catch {
@@ -89,7 +145,15 @@ function scheduleRenewal(user) {
       const next = await login.signIn(true, request.signal);
       if (user !== account || request.signal.aborted) return;
       if (!next || next.partition !== user.partition) throw Error();
-      const refreshed = schoolAccount(next);
+      if(user.team){
+        const role=await user.team.renew(next.proof);
+        if(user!==account||request.signal.aborted)return;
+        user.role=role;user.expires=next.expires;
+        win.webContents.send('school:changed');
+        return scheduleRenewal(user);
+      }
+      if(next.proof)throw Error();
+      const refreshed = await schoolAccount(next,request.signal);
       if (refreshed.role !== account.role) return createWindow(refreshed);
       user.expires = refreshed.expires;
       account = user;
@@ -105,9 +169,11 @@ function createWindow(next) {
   const previous = win;
   sheetAbort?.abort();
   sheetAbort = new AbortController();
+  account?.team?.close();
+  desktopAlert?.close();
   account = next;
   sheetSession = next.mode==='school' ? schoolSheets({
-    login, user:next, signal:sheetAbort.signal,
+    login, user:next, signal:sheetAbort.signal, approved:next.team?.approved,
     active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
   }) : null;
   const partition = next.mode === 'gate' ? 'login' : next.partition;
@@ -128,6 +194,7 @@ function createWindow(next) {
     }
   });
   const current = win;
+  if(next.team)next.team.watch(()=>{if(win===current&&!current.isDestroyed())current.webContents.send('school:changed')});
   if (previous) previous.destroy();
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'index.html'));
@@ -147,6 +214,7 @@ function createWindow(next) {
     attempt?.abort();
     clearTimeout(renewal);
     sheetAbort?.abort();
+    account?.team?.close();
     win = null;
     if (aiWin && !aiWin.isDestroyed()) aiWin.destroy();
   });
@@ -218,6 +286,8 @@ app.whenReady().then(() => {
     ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'WorkDashboard') : userData;
   login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
     storage:safeStorage, openExternal:url => shell.openExternal(url) });
+  neis=neisService({dir:configDir,readConfig:login.readConfig,
+    cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
   let initial;
   try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }

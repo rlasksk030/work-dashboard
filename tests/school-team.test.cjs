@@ -1,0 +1,112 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {schoolTeam,command,serverPolicy}=require('../app/school-team.cjs');
+const {notifier,schedule}=require('../app/school-extras.cjs');
+const {receiveCode}=require('../app/school-login.cjs');
+const a=randomUUID(),b=randomUUID(),sid=randomUUID();
+const mail='teacher@school.example',other='other@school.example';
+const cfg={server:{schoolId:sid,project:'a'.repeat(20),key:'sb_publishable_'+'x'.repeat(24)},
+ members:new Map([[mail,{}],[other,{}]]),domain:'school.example',clientId:'example.apps.googleusercontent.com'};
+const input={op:'newEvent',reviewed:true,title:'가상 행사',date:'2027-03-01',time:'10:15',place:'회의실',
+ memo:'제외',locks:{},password:'제외',src:'원문'};
+test('허용한 업무 필드만 전달하며 잘못된 날짜, 비밀 키, 외부 주소, 미확인을 차단',()=>{
+ const c=command(input);
+ assert.deepEqual(Object.keys(c).sort(),['op','key','id','revision','title','date','time','place'].sort());
+ for(const v of [{date:'2026-02-29'},{time:'25:12'},{reviewed:false},{title:'  '},{op:'editEvent'},{op:'newRequest',kind:'check',targets:[a]}])
+  assert.throws(()=>command({...input,...v},new Map()));
+ for(const v of [{key:'sb_secret_test'},{project:'user.example'},{schoolId:'x'}])assert.throws(()=>serverPolicy({...cfg.server,...v}));
+});
+test('서버용 Google 로그인은 한 번 쓸 난수를 검증한 다음 두 서비스의 형식에 맞춰 전달',async()=>{
+ let nonce;
+ const flow=await receiveCode(cfg,async url=>{
+  const q=new URL(url).searchParams;nonce=q.get('nonce');
+  await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=demo');
+ },new AbortController().signal);
+ assert.equal(nonce,flow.nonce);
+ assert.equal(nonce,require('node:crypto').createHash('sha256').update(flow.rawNonce).digest('hex'));
+});
+function fixture(){
+ const state={role:'admin',up:true,events:[],requests:[],answers:[],lost:false,enabled:true,commands:[],current:a};
+ let saved;
+ const store={read:()=>saved,write:v=>{if(!state.disk)throw Error('disk');saved=structuredClone(v)}};
+ state.disk=true;
+ const createClient=(url,key,options)=>{
+  assert.equal(url,'https://'+cfg.server.project+'.supabase.co');
+  assert.equal(options.auth.persistSession,false);
+  const ok=data=>({data,status:200}),missing=()=>({error:{},status:0});
+  return {auth:{signInWithIdToken:async args=>{
+   assert.equal(args.provider,'google');return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
+  }},rpc:(name,body)=>{
+   if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
+   if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
+   if(name==='wd_manage_staff'){state.commands.push(body);return ok(null)}
+   throw Error(name);
+  },from(name){
+   let fields,patch,filters={};
+   const q={
+    eq(k,v){filters[k]=v;return q},order(){return q},range(){return q},
+    insert(v){
+     if(!state.up)return missing();
+     if(state.events.some(x=>x.id===v.id))return {error:{code:'23505'},status:409};
+     state.events.push({...v,revision:1,author_id:a});
+     if(state.lost){state.lost=false;return missing()}
+     return ok(null);
+    },
+    select(v){fields=v;return q},update(v){patch=v;return q},
+    then(cb,reject){try{
+     if(!state.up)return cb(missing());
+     if(name==='wd_members')return cb(ok(state.enabled?[{school_id:sid,staff_role:state.role}]:[]));
+     const rows=state[name.slice(3)].filter(x=>Object.keys(filters).every(k=>x[k]===filters[k]));
+     if(patch)for(const x of rows)Object.assign(x,patch,{revision:x.revision+1});
+     return cb(ok(rows.map(x=>Object.fromEntries(fields.split(',').map(k=>[k,x[k]])))));
+    }catch(e){return reject(e)}}
+   };return q;
+  },realtime:{disconnect(){}},channel(){return {on(type,opts,cb){assert.equal(opts.table,'wd_signal');state.ping=cb;return this},subscribe(){return this}}},removeChannel:async()=>{}};
+ };
+ const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient});
+ return {state,store,open};
+}
+test('오프라인 작성, 재시작, 실제 저장 후 응답 유실 재전송과 중복 방지',async()=>{
+ const {state,store,open}=fixture();
+ let t=await open();state.up=false;
+ const o=await t.dispatch('newEvent',input);assert.equal(o.offline,true);assert.equal(o.drafts.length,1);
+ assert.ok(!JSON.stringify(store.read()).includes('제외'));t.close();
+ state.up=true;t=await open();state.lost=true;
+ assert.equal((await t.dispatch('sync')).offline,true);
+ assert.equal((await t.dispatch('sync')).drafts.length,0);assert.equal(state.events.length,1);
+ const id=state.events[0].id;state.events[0].revision++;
+ const clash=await t.dispatch('editEvent',{...input,title:'다른 초안',id,revision:1});
+ assert.equal(clash.drafts[0].conflict,true);assert.equal(state.events[0].title,input.title);
+ await assert.rejects(t.dispatch('discard',{key:clash.drafts[0].key}));
+ assert.equal((await t.dispatch('discard',{key:clash.drafts[0].key,confirm:true})).drafts.length,0);
+ t.close();
+});
+test('수신 알림 분리, 요청 범위, 권한 해제, 명단 불일치와 저장 실패 시 차단',async()=>{
+ const {state,open}=fixture();let n=0;
+ const t=await open();t.watch(()=>n++);state.ping();assert.equal(n,1);
+ state.disk=false;await assert.rejects(t.dispatch('newEvent',input),/storage/);assert.equal(state.events.length,0);state.disk=true;
+ await t.dispatch('newRequest',{...input,targets:[b],kind:'poll'});
+ assert.deepEqual(state.requests[0].targets,[b]);assert.equal(state.requests[0].src,undefined);
+ await assert.rejects(t.manage('grant','unknown@school.example','teacher'));
+ state.role='teacher';await assert.rejects(t.manage('transfer',other,'teacher'));
+ state.enabled=false;await assert.rejects(t.dispatch('sync'),/denied/);t.close();state.ping();assert.equal(n,1);
+ state.enabled=true;state.current=b;await assert.rejects(open(),/denied/);
+});
+test('나이스는 지정 학교·해당 학년도만, 중복 제거, 불완전한 응답 거부',async()=>{
+ const codes={code:'0000000',office:'Z00'},row={ATPT_OFCDC_SC_CODE:'Z00',SD_SCHUL_CODE:'0000000',AA_YMD:'20270228',EVENT_NM:'예시 행사',EVENT_CNTNT:'불필요'};
+ const send=rows=>async(url,opts)=>{
+  const u=new URL(url);assert.equal(u.origin,'https://open.neis.go.kr');assert.equal(u.searchParams.get('AA_TO_YMD'),'20270228');
+  assert.equal(opts.redirect,'error');return {ok:true,json:async()=>({SchoolSchedule:[{head:[{list_total_count:rows.length},{RESULT:{CODE:'INFO-000'}}]},{row:rows}]})};
+ };
+ const fixture='x'.repeat(20);
+ assert.deepEqual(await schedule(codes,2026,fixture,send([row,row])),[{title:'예시 행사',date:'2027-02-28'}]);
+ for(const bad of [{SD_SCHUL_CODE:'1111111'},{AA_YMD:'20270229'},{EVENT_NM:''}])await assert.rejects(schedule(codes,2026,fixture,send([row,{...row,...bad}])));
+ await assert.rejects(schedule(codes,2026,fixture,send([])));
+});
+test('윈도우 알림에는 숫자만 포함하며 연속 알림은 제한',()=>{
+ let now=60000;const seen=[];const notify=notifier({show:v=>!!seen.push(v),clock:()=>now});
+ assert.equal(notify('내용'),false);assert.equal(notify(3),true);assert.equal(notify(3),false);now+=30001;assert.equal(notify(2),true);
+ assert.equal(seen.length,2);assert.ok(seen.every(x=>x.silent&&!x.body.includes('내용')));
+});

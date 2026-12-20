@@ -1,0 +1,156 @@
+'use strict';
+// 실제 렌더러와 합성 계정. 외부 네트워크와 실제 학교 자료는 사용하지 않습니다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'team-ui-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const actor=randomUUID(),other=randomUUID(),rid=randomUUID(),date=new Date().toLocaleDateString('sv-SE');
+const people=[{id:actor,email:'a@school.example',role:'admin'},{id:other,email:'second.teacher@school.example',role:'teacher'}];
+let data,delay,roster,exported,alerts;
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin',email:people[0].email,windows:true}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',()=>({enabled:false}));
+ipcMain.handle('school:roles',(_,op,email)=>{if(op==='approve')roster.find(r=>r.email===email).role='teacher';return {members:roster}});
+ipcMain.handle('school:neis',()=>({enabled:true,year:2026,at:Date.now(),items:[{date,title:'예시 학사 행사'}]}));
+ipcMain.handle('school:notify',(_,count)=>{alerts.push(count);return true});
+ipcMain.handle('dash:save-file',(_,name,text)=>{exported={name,cfg:JSON.parse(text)};return 'ok'});
+ipcMain.handle('school:team',(_,op,x)=>{
+ if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
+ if(op==='newRequest'){
+  const id=randomUUID();
+  data.requests.push({id,revision:1,author_id:actor,due:x.date,title:x.title,kind:x.kind});
+  for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null});
+ }
+ if(op==='answer'){
+  const a=data.answers.find(a=>a.request_id===x.id&&a.respondent_id===actor);
+  assert.equal(a.revision,x.revision);a.answer=x.answer;a.revision++;
+ }
+ if(delay)return {offline:true,drafts:[{key:randomUUID(),title:'전송 대기 중인 가상 일정'}]};
+ return {data,drafts:[]};
+});
+async function check(width){
+ delay=false;alerts=[];exported=null;
+ data={actor,people,role:'admin',requests:[{id:rid,title:'다음 학기 학교 공동 업무 준비 회의 참석 여부',due:date,kind:'poll',author_id:other}],
+  answers:[{request_id:rid,respondent_id:actor,revision:1,answer:null}],events:[]};
+ roster=[...people,{email:'pending.teacher@school.example',role:'pending'}];
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:width===1366?860:844,
+  webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'team'+width}});
+ const errors=[];
+ w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,160))});
+ const js=code=>w.webContents.executeJavaScript(code);
+ const click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
+ const value=(id,v)=>js('document.getElementById('+JSON.stringify(id)+').value='+JSON.stringify(v));
+ const until=async expr=>{for(let i=0;i<80;i++){if(await js(expr))return;await wait(50)}throw Error('대기 실패 '+expr+' '+JSON.stringify(errors))};
+ const nav=async id=>{
+  if(width<701){
+   if(await js('document.body.classList.contains("mfull")'))await click('#mback');
+   await click('[data-mtab="all"]');await click('[data-mgo="'+id+'"]');
+  }else await js('location.hash='+JSON.stringify(id));
+  await until('location.hash==="#'+id+'"');await wait(220);
+ };
+ async function shot(tag,selector){
+  await wait(160);
+  const issues=await js('('+function(selector){
+   const root=document.querySelector(selector),bad=[],vw=document.documentElement.clientWidth;
+   if(!root||root.offsetWidth===0)return ['영역 안 보임'];
+   if(document.documentElement.scrollWidth>vw+1||root.scrollWidth>root.clientWidth+2)bad.push('가로 넘침');
+   const controls=[...root.querySelectorAll('button,select,textarea,input,summary,a')].filter(x=>x.offsetWidth);
+   for(const [i,el] of controls.entries()){
+    const r=el.getBoundingClientRect(),name=el.id||el.innerText;
+    if(r.left<-1||r.right>vw+1)bad.push('화면 밖 '+name);
+    if(el.tagName==='BUTTON'&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2))bad.push('글자 잘림 '+name);
+    for(const other of controls.slice(i+1)){
+     const z=other.getBoundingClientRect();
+     if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+name);
+    }
+   }
+   return bad;
+  }.toString()+')('+JSON.stringify(selector)+')');
+  const img=await w.webContents.capturePage();
+  fs.writeFileSync(path.join(out,width+'-'+tag+'.png'),img.resize({width}).toPNG());
+  assert.deepEqual(issues,[],width+' '+tag+' '+JSON.stringify(issues));
+ }
+ await w.loadFile(path.join(__dirname,'../app/index.html'));
+ await js('window.confirm=()=>true;true');
+ await until('!!document.querySelector("[data-reply]")');
+ const tap=async selector=>{
+  const q=JSON.stringify(selector);
+  await js('document.querySelector('+q+').scrollIntoView({block:"center",behavior:"instant"});true');
+  await wait(100);
+  const [x,y,ok]=await js('('+function(selector){
+   const el=document.querySelector(selector),r=el.getBoundingClientRect();
+   const x=Math.floor(r.x+r.width/2),y=Math.floor(r.y+r.height/2);
+   return [x,y,el.contains(document.elementFromPoint(x,y))];
+  }.toString()+')('+q+')');
+  assert.ok(ok,'눌리는 위치가 가려짐 '+selector);
+  for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,x,y,button:'left',clickCount:1});
+  await wait(130);
+ };
+ const home=width<701?'#mapp':'#homeX';
+ const goHome=async()=>{if(width<701){await click('#mback');await click('[data-mtab=today]')}else await nav('home');await wait(150)};
+ await until('!!document.querySelector("'+home+' [data-reply=yes]")');
+ await tap(home+' [data-reply=yes]');
+ await until('!document.querySelector("'+home+' [data-reply=yes]")');
+ assert.equal(data.answers[0].answer,'yes');
+ await nav('req-poll');
+ const chosen='#linkedPolls [data-reply=yes]';
+ assert.equal(await js('document.querySelector("'+chosen+'").getAttribute("aria-pressed")'),'true');
+ await js('window.confirm=()=>false;true');await tap('#linkedPolls [data-reply=no]');
+ assert.equal(data.answers[0].answer,'yes');await js('window.confirm=()=>true;true');
+ console.log('FLOW',width,'오늘 참여 1회, 목록 반영, 변경 취소');
+ await nav('req-team');await shot('work','[data-p=team] .wdteam');
+ const aligned=await js(`(()=>{
+   const row=document.querySelector('#teamRequests .teamrequest').getBoundingClientRect(),q=document.querySelector('#teamRequests .teamquestion').getBoundingClientRect();
+   const b=[...document.querySelectorAll('#teamRequests [data-reply]')].map(x=>x.getBoundingClientRect());
+   return [Math.abs(row.right-b[2].right)<2,b.every(x=>x.top===b[0].top),innerWidth>700?b[0].left>=q.right:b[0].top>=q.bottom,b[0].height];
+ })()`);
+ assert.deepEqual(aligned.slice(0,3),[true,true,true]);if(width<701)assert.ok(aligned[3]>=44);
+ console.log('RIGHT',width,aligned);
+ await click('[data-teamnew="event"]');await value('tfTitle','가상 협의회');await value('tfPlace','회의실');
+ await click('#tfSafe');await click('#tfSend');await until('document.querySelector("#teamEvents").innerText.includes("가상 협의회")');
+ await click('[data-teamnew="check"]');await value('tfTitle','예시 자료 확인');await click('#tfAll');await click('#tfSafe');
+ await shot('request','#teamForm');await click('#tfSend');await until('document.querySelector("#teamRequests").innerText.includes("예시 자료 확인")');
+ assert.equal(data.requests.length,2);
+ await goHome();
+ await until('!!document.querySelector("'+home+' [data-reply=done]")');
+ await tap(home+' [data-reply=done]');
+ await until('!document.querySelector("'+home+' [data-reply=done]")');
+ assert.ok(data.answers.some(a=>a.answer==='done'&&a.respondent_id===actor));
+ await nav('req-ck');assert.equal(await js('document.querySelector("#linkedChecks [data-reply=done]").getAttribute("aria-pressed")'),'true');
+ await nav('sched-cal');
+ assert.ok(await js('document.querySelector("#dayview").textContent.includes("가상 협의회")'));
+ assert.ok(await js('!!document.querySelector("#dayview [data-eid^=deadline-]")'));
+ await tap('#dayview [data-eid^=deadline-]');
+ await until('location.hash==="#req-team"');
+ await nav('sched-week');
+ if(new Date().getDay()%6!==0)assert.ok(await js('!!document.querySelector("#wkedit [data-eid^=team-]")'));
+ await nav('req-team');
+ console.log('FLOW',width,'오늘 제출 완료 1회, 제출 목록·달력 연결, 마감에서 요청 1회, 학교 일정 반영');
+ delay=true;await click('#teamRefresh');await until('document.querySelector("#teamDrafts").innerText.includes("전송 대기")');
+ await shot('offline','[data-p=team] .wdteam');delay=false;
+ w.webContents.send('school:changed');await until('!document.getElementById("teamDrafts").innerText');
+ await nav('sched-cal');assert.ok(await js('document.getElementById("neisHint").textContent.includes("1건")'));
+ await click('#neisRefresh');await wait(120);await shot('calendar','[data-p="dayview"]');
+ assert.ok(await js('!JSON.stringify(localStorage).includes("가상 협의회")'));
+ await nav('set-accounts');await until('!!document.querySelector("[data-op=approve]")');
+ await shot('admin','#adminRoster');await click('[data-op=approve]');await shot('approval','#roleDialog');await click('#roleConfirm');
+ await until('!document.querySelector("[data-op=approve]")');
+ await nav('more');await click('#schoolSetup summary');
+ await js('document.getElementById("schoolSetup").scrollIntoView();true');
+ await shot('school','#schoolSetup');
+ for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
+ await click('#schoolForm button');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
+ assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);
+ assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 공동 업무, 응답, 등록, 대기, 달력, 승인, 설정 · '+width);
+}
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{
+ for(const n of [1366,390,320])await check(n);
+ app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});

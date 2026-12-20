@@ -14,3 +14,4 @@ supabase/.branches/
 .env.*
 !*.example
 desktop-oauth.json
+neis-key.txt

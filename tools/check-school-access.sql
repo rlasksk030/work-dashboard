@@ -20,6 +20,16 @@ begin
     or has_table_privilege('authenticated','public.wd_members','DELETE')
     or has_column_privilege('authenticated','public.wd_answers','respondent_id','UPDATE')
   then raise exception 'Check policies and column privileges'; end if;
+  if to_regclass('public.wd_signal') is not null then
+    if not (select relrowsecurity from pg_class where oid='public.wd_signal'::regclass)
+      or has_any_column_privilege('anon','public.wd_signal','SELECT,INSERT,UPDATE,REFERENCES')
+      or has_table_privilege('authenticated','public.wd_signal','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+      or has_function_privilege('anon','public.wd_people()','EXECUTE')
+      or has_function_privilege('anon','public.wd_manage_staff(text,text,text)','EXECUTE')
+      or has_function_privilege('anon','public.wd_new_request(uuid,uuid,text,text,date,uuid[])','EXECUTE')
+      or has_function_privilege('authenticated','wd_private.notify_team()','EXECUTE')
+    then raise exception 'Check school RPC and realtime grants';end if;
+  end if;
   if (select count(*) from pg_trigger where tgfoid='wd_private.next_revision()'::regprocedure
       and tgenabled='O') <> 3 then raise exception 'Check revision triggers'; end if;
 end;
