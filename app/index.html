@@ -1728,6 +1728,20 @@ body:not(.tb) .sm+select,body:not(.tb) select.sm{min-height:34px}
 /* 12-20 나나 "칸 너무 붙어 있잖아": 카드 칸 사이 띄우기 */
 body:not(.tb) .cards:not(#bview .cards){gap:18px 22px!important;border-top:0!important}
 body:not(.tb) #polls>*,body:not(.tb) #works>.cd{border-radius:8px}
+
+/* 폰에서 PC 화면 */
+#pcwrap{position:fixed;inset:0;z-index:300;background:#fff;display:flex;flex-direction:column}
+#pcwrap .pcbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #dde2e7;font-size:14px;flex:none}
+#pcwrap .pcbar .muted{flex:1;font-size:12px;color:#8a95a0}
+#pcwrap .pcbar button{min-height:36px;padding:4px 14px;border-radius:999px;border:1px solid #5f7489;background:#5f7489;color:#fff;font-weight:700;white-space:nowrap}
+#pcwrap .pcbox{flex:1;overflow:hidden;position:relative}
+#pcwrap iframe{border:0;transform-origin:0 0;display:block;max-width:none!important;min-width:0!important}
+#pcwrap .pcfail{padding:20px;font-size:15px}
+body.pcon{overflow:hidden}
+.mtop .mtr button[data-pcview]{font-size:13px}
+html.inpc #mapp{display:none!important}
+
+#pcwrap .pcbar b{font-size:15px}#pcwrap .pcbar button{font-size:14px!important;min-height:34px!important;padding:3px 14px!important}
 </style>
 </head>
 <body>
@@ -3793,7 +3807,7 @@ function drawMapp(){const el=$('mapp');if(!el)return;const on=mOn();el.hidden=!o
    body=`${seg}<div class="mwk"><button type="button" data-mm="-1" aria-label="지난달">‹</button><b>${first.getFullYear()}년 ${first.getMonth()+1}월</b><button type="button" data-mm="1" aria-label="다음 달">›</button>${first.getMonth()!==TODAY.getMonth()||first.getFullYear()!==TODAY.getFullYear()?'<button type="button" data-mm="0">이번 달</button>':''}</div>
    <div class="mmg">${['일','월','화','수','목','금','토'].map((w,i)=>`<div class="mmh${i===0?' sun':''}">${w}</div>`).join('')}${grid}</div><div class="mleg"><span><i class="s"></i>학교 업무</span><span><i class="m"></i>내 업무</span></div>${mDay(pd(mSel))}`}}
  else if(mTab==='todo'){body=`<section class="mday"><h3>할 일</h3><div class="mtodo">${todoHtml(D,false)}</div></section>`}
- else{const G=MENU.filter(m=>m[0]!=='home');body=`<div class="msearch"><input id="mq" type="search" placeholder="일정·조사·안내 찾기" value="${esc(mQ)}" aria-label="찾기"></div><div id="mqres">${mSearch(mQ)}</div>`+G.map(m=>`<section class="mday"><h3>${esc(m[1])}</h3>${m[2].filter(x=>!x[3]&&!TAB_SKIP.has(x[0])&&(x[0]!=='set-accounts'||isAdmin())).map(x=>`<button type="button" class="mrow" data-mgo="${x[0]}">${esc(x[1])}<span>›</span></button>`).join('')}</section>`).join('')}
+ else{const G=MENU.filter(m=>m[0]!=='home');body=`<button type="button" class="mrow mpcrow" data-pcview="1">PC 화면으로 보기<span>›</span></button><div class="msearch"><input id="mq" type="search" placeholder="일정·조사·안내 찾기" value="${esc(mQ)}" aria-label="찾기"></div><div id="mqres">${mSearch(mQ)}</div>`+G.map(m=>`<section class="mday"><h3>${esc(m[1])}</h3>${m[2].filter(x=>!x[3]&&!TAB_SKIP.has(x[0])&&(x[0]!=='set-accounts'||isAdmin())).map(x=>`<button type="button" class="mrow" data-mgo="${x[0]}">${esc(x[1])}<span>›</span></button>`).join('')}</section>`).join('')}
  const tabs=[['today','오늘'],['sched','일정'],['todo','할 일'+(nT?` <i>${nT}</i>`:'')],['all','전체']];
  el.innerHTML=`<div class="mtop"><b>업무 대시보드</b><span class="mtr"><button type="button" data-mfind="1">찾기</button><button type="button" class="mnew pri" data-mnew="1" aria-expanded="${mAdd}">＋ 넣기</button><button type="button" id="mbell" aria-label="알림">알림${$('belln')&&!$('belln').hidden&&$('belln').textContent?` <i>${esc($('belln').textContent)}</i>`:''}</button></span></div><div class="mbody">${body}</div>${mAdd?mAddSheet():''}<nav class="mnav">${tabs.map(([k,n])=>`<button type="button" data-mtab="${k}" ${k===mTab?'aria-current="page"':''}>${n}</button>`).join('')}</nav>`}
 
@@ -3944,6 +3958,17 @@ function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.f
   say('여기는 파일을 받는 칸이 아니에요. 파일 올리기 단추가 있는 칸에 놓아 주세요.')});
  document.addEventListener('paste',e=>{const im=clipImgs(e);if(!im.length)return;const a=document.activeElement;
   const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);if(!inp){say('이 화면에는 캡처를 넣는 칸이 없어요.');return}e.preventDefault();feedInput(inp,inp.multiple?im:im.slice(0,1));const l=inp.closest('label');l&&l.scrollIntoView&&l.scrollIntoView({block:'nearest'})});
+})();
+</script>
+<script>
+/* 12-20 나나 "PC 버전도 폰에서 보고 싶어": 폰에서 PC 화면(1366px)을 그대로 띄워 폰 너비에 맞게 줄여 보여 줘요. 같은 저장소를 써서 고친 내용이 그대로 남아요. */
+(()=>{const PCW=1366;if(window.name==='pcframe'){document.documentElement.classList.add('inpc');return}
+ function fit(){const w=document.getElementById('pcwrap');if(!w)return;const f=w.querySelector('iframe'),bar=w.querySelector('.pcbar');const s=Math.min(1,innerWidth/PCW),h=innerHeight-bar.offsetHeight;f.style.width=PCW+'px';f.style.height=Math.ceil(h/s)+'px';f.style.transform=`scale(${s})`}
+ function open(){if(document.getElementById('pcwrap'))return;const w=document.createElement('div');w.id='pcwrap';w.innerHTML=`<div class="pcbar"><b>PC 화면</b><span class="muted">두 손가락으로 벌리면 크게 볼 수 있어요</span><button type="button" id="pcclose">폰 화면으로</button></div><div class="pcbox"><iframe name="pcframe" title="PC 화면" src="${location.href.split('#')[0]}#home"></iframe><p class="pcfail" hidden>이 화면에서는 PC 화면을 띄우지 못했어요. 컴퓨터나 태블릿에서 열어 주세요.</p></div>`;document.body.appendChild(w);document.body.classList.add('pcon');fit();
+  const f=w.querySelector('iframe');const t=setTimeout(()=>{let ok=false;try{ok=!!(f.contentDocument&&f.contentDocument.getElementById('mapp'))}catch{}if(!ok){f.hidden=true;w.querySelector('.pcfail').hidden=false}},6000);f.addEventListener('load',()=>{try{if(f.contentDocument&&f.contentDocument.getElementById('mapp'))clearTimeout(t)}catch{}})}
+ function close(){const w=document.getElementById('pcwrap');if(!w)return;w.remove();document.body.classList.remove('pcon');location.reload()}
+ document.addEventListener('click',e=>{if(e.target.closest('[data-pcview]')){e.preventDefault();e.stopPropagation();open();return}if(e.target.id==='pcclose'){close()}},true);
+ addEventListener('resize',fit);
 })();
 </script>
 </body>
