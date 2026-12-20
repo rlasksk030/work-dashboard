@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.log
 shots/
+
+# PC별 학교 설정은 저장소에 보관하지 않음
+school-login*.json
+client_secret*.json

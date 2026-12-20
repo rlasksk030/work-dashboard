@@ -47,7 +47,6 @@ header{background:var(--card);color:var(--ink);position:sticky;top:0;z-index:20;
 .links a,.links span,.links button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:2px 12px;border-radius:999px;background:var(--soft);color:inherit;text-decoration:none;font-weight:500;font-size:15.5px;border:0;cursor:pointer}
 .links span{opacity:.75;font-weight:500}.links .fo::before{content:"📁";font-size:15px}.links .site::before{content:"↗";font-size:15px;opacity:.8}.links .ed{opacity:.8;font-weight:500}
 #gsearch{background:var(--soft);color:var(--ink);border:1px solid transparent;width:min(320px,60vw)}#gsearch:focus{border-color:var(--acc);background:var(--card)}
-.viewer{display:inline-flex;align-items:center;gap:6px;color:inherit;opacity:.9}.viewer select{background:var(--soft);color:var(--ink);border:0;min-height:36px}
 nav.tabsnav{display:flex;gap:2px;overflow-x:auto}
 nav.tabsnav a{flex:none;color:inherit;text-decoration:none;padding:8px 14px;border-radius:999px;font-size:16px;font-weight:500;opacity:.9;min-height:40px;display:inline-flex;align-items:center}
 nav.tabsnav a{color:var(--mut)}nav.tabsnav a:hover{background:var(--soft)}nav.tabsnav a[aria-current=page]{background:var(--schbg);color:var(--acc);opacity:1;font-weight:700}
@@ -651,7 +650,6 @@ table th{color:var(--mut);font-weight:600;font-size:13.5px}
  .hbar{gap:8px;padding-top:8px;padding-bottom:8px}
  .hright{width:100%;margin-left:0;gap:8px;flex-wrap:nowrap}
  #gsearch{flex:1 1 auto;min-width:0}
- .hright .viewer{display:none}
  #tabsnav{display:none}
  button,.filebtn{min-height:44px;padding:8px 14px;font-size:15px}
  button.sm,.filebtn.sm{min-height:40px;padding:6px 12px;font-size:14.5px}
@@ -801,8 +799,6 @@ header{background:var(--card);backdrop-filter:none;border-bottom:1px solid var(-
 header h1{font-size:16px;font-weight:600}
 .hright{flex-wrap:nowrap;gap:8px}
 #gsearch{width:240px;min-width:0}
-.hright .viewer{font-size:13px;color:var(--mut);white-space:nowrap}
-.hright .viewer select{min-height:32px;padding:0 8px;font-size:13px}
 #bell,#menubtn{min-height:36px;width:36px;padding:0}
 /* 왼쪽 메뉴: 아이콘 + 짧은 이름 */
 #side{background:var(--card);border-right:1px solid var(--line);padding:12px 8px}
@@ -1437,6 +1433,7 @@ body:not(.tb) .omc,body:not(.tb) .omc.has{background-image:none!important}
 #mapp{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;font-size:16px;color:var(--ink)}
 #mapp[hidden]{display:none}
 body.mobapp{overflow:hidden}
+html:not(.inpc) body.mobapp:not(.mfull)>:is(header,.shell){display:none!important}
 .mtop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);flex:none}
 .mtop>b{font-size:17px;font-weight:700}
 .mtr{display:flex;gap:8px}
@@ -1828,9 +1825,28 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
 .mvsel .mlocal{margin-left:auto;font-size:12px;color:#5f6a77;font-weight:600}
 @media(max-width:1100px){.localbadge{display:none}}
 .newmenu .nmsep{display:block;font-size:12px;font-weight:700;color:#5f6a77;padding:8px 12px 2px;border-top:1px solid #e1e5e9;margin-top:4px}
+body.booting>:not(#loginx){display:none!important}
+#loginx{overflow:auto;place-items:safe center;padding:20px;background:#f5f7f9}
+#loginx .lgcard{max-width:460px;min-width:0;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 10px 36px #35495f0c;border-radius:12px}
+#loginx .lgmark{width:32px;height:36px;border-radius:3px 7px 7px 3px;box-shadow:inset 6px 0 0 #0002}
+#loginx .lgmark::after{content:"";background:#e8ba7d}
+#loginx .lgrow{gap:10px;flex-wrap:wrap;justify-content:start}
+#loginx .lgrow button{min-height:46px;flex:1}
+#loginx .lgnote{padding-top:16px;border-top:1px solid var(--line);color:#566674}
+#loginx #lgstatus:not(:empty){margin:14px 0 0;color:#77422b}
+#loginfo,#accountLine,#locklog{overflow-wrap:anywhere}
+.admin .hright,.admin #aband,.admin #links,.admin #tabsnav{display:none!important}
+@media(max-width:450px){#loginx .lgcard{padding:24px 18px}#loginx .lgrow{flex-direction:column}#loginx h1{font-size:24px}}
+@media(max-width:389px){
+ .mtop{padding-left:10px;padding-right:10px;gap:4px}
+ .mtop>b{font-size:15px;white-space:nowrap}
+ .mtop .mtr{gap:5px}
+ .mtop .mtr button{white-space:nowrap!important;padding:0 8px!important;min-width:42px}
+ .mtop .mtr i{margin-left:0;padding:0 4px}
+}
 </style>
 </head>
-<body>
+<body class="booting">
 <div id="mapp" hidden></div>
 <button type="button" id="mback" hidden>← 폰 화면</button>
 <header>
@@ -1843,7 +1859,6 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
     <div class="newmenu" id="newmenu" hidden><a href="#sched-cal" data-new="ev">일정</a><a href="#req-cknew">체크리스트·제출 요청</a><a href="#req-pollnew">참여 조사</a><a href="#home" data-new="memo">메모</a><a href="#data-folder" data-new="fold">공유 폴더에 파일</a><span class="nmsep" aria-hidden="true">더 넣기</span><a href="#data-plan">계획서 올리기</a><a href="#data-training" data-new="tr">연수</a><a href="#data-sheet" data-new="owntbl">새 표</a><a href="#data-sheetadd">업무 시트 등록</a><a href="#data-folderadd">공유 폴더 등록</a></div></div>
    <button type="button" id="menubtn" class="sm onlyphone" aria-label="메뉴" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="localbadge onlypc" tabindex="0" title="서버를 연결하기 전이라 적은 내용은 이 컴퓨터에만 저장돼요. 알림·제출·조사도 아직 다른 선생님께 전달되지 않아요.">이 PC에만 저장 중</span><button type="button" id="bell" class="sm" aria-label="알림" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="belln" hidden></span></button><button type="button" id="nextev" class="sm" hidden></button><button type="button" id="pipbtn" class="sm" title="작은 창으로 띄워 다른 창 위에 두기">작은 창</button>
    
-   <label class="viewer small">보는 사람 <select id="viewer" aria-label="보는 사람 바꿔 보기 (미리보기)"></select></label>
   </div>
  </div>
  <div id="aband" class="aband" aria-label="월·메뉴 띠"></div>
@@ -1851,7 +1866,19 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
  <div class="subnav"><div class="wrap scroll" id="subnav" aria-label="작은 메뉴"></div></div>
 </header>
 
-<div id="loginx" hidden><div class="lgcard"><div class="lgmark" aria-hidden="true"></div><h1>업무 대시보드</h1><p>전북AI에 쓰는 <b>전북 AIEP(학교) 계정</b>으로 한 번만 로그인하면, 이 컴퓨터에서는 다음부터 바로 열려요.</p><div class="lgrow"><button type="button" class="pri" id="lgbtn">전북 AIEP 계정으로 로그인</button></div><p class="lgnote">미리보기라 실제 로그인은 하지 않아요. 실제 판에서는 구글(AIEP) 로그인 창이 뜨고, 학교 도메인 주소만 받아요. 선생님 주소 목록과 맞으면 바로 쓰고, 아니면 관리자 승인 뒤에 써요.</p></div></div>
+<div id="loginx" hidden>
+ <section class="lgcard" aria-labelledby="lgtitle">
+  <div class="lgmark" aria-hidden="true"></div>
+  <h1 id="lgtitle">업무 대시보드</h1>
+  <p>학교에서 쓰는 구글 계정으로 로그인해 주세요. 기본 브라우저에서 확인을 마치면 이 창으로 돌아와요.</p>
+  <div class="lgrow">
+   <button type="button" class="pri" id="lgbtn">학교 구글 계정으로 로그인</button>
+   <button type="button" id="lgcancel" hidden>로그인 취소</button>
+  </div>
+  <p role="status" id="lgstatus" aria-live="polite"></p>
+  <p class="lgnote">이 PC에서 로그인을 유지해요. 공용 PC에서는 사용 후 로그아웃해 주세요.</p>
+ </section>
+</div>
 <div id="sumx" hidden role="dialog" aria-modal="true" aria-labelledby="sumt"><div class="sumcard"><div class="row" style="justify-content:space-between;align-items:center"><h2 id="sumt" style="font-size:22px;margin:0"></h2><button type="button" class="sm" id="sumclose">닫기</button></div><div id="sumb"></div></div></div>
 <div class="shell"><aside id="side" aria-label="메뉴"></aside><main><div class="wrap">
  <nav id="tabs2" aria-label="안쪽 메뉴" hidden></nav><div id="hgtip"></div>
@@ -2036,11 +2063,11 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
    </div>
 <div data-v="info-locks" class="panel" data-p="locks" data-name="잠금 정보">
     <div class="ph"><h3>잠금 정보</h3><span class="scope sh">관리자가 넣고 교직원 모두가 봐요 · 가려 둠</span></div>
-    <p class="muted small" style="margin:0">학교 공용 아이디, 특별실 비밀번호처럼 학교가 함께 쓰는 정보를 대시보드 관리자가 넣어요. 승인된 교직원만 볼 수 있고, 평소에는 가려 두었다가 ‘보기’를 눌러야 보여요. 누가 언제 열어 봤는지 남아요. 실제 판에서는 서버에 암호화해서 저장하고, 물어보기·AI에는 절대 넘기지 않아요. 백업 파일에도 들어가지 않아요. 나이스·K-에듀파인 같은 개인 계정 비밀번호는 넣지 마세요.</p>
+    <p class="muted small" style="margin:0">나이스·K-에듀파인 등 개인 계정 비밀번호는 넣지 마세요. 학교 잠금 정보는 관리자만 등록하고 열람·복사할 때마다 기록해요. AI와 백업에서 제외해요.</p>
     <div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
-<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row"><label>홈 모양 <select id="homesel"><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small" style="margin:0">한 컴퓨터를 한 사람만 쓰니까 처음 한 번 로그인하면 이 컴퓨터에서 계속 유지돼요. 자리를 옮기거나 컴퓨터를 바꿀 때만 아래 단추를 써요.</p><div class="row" style="justify-content:flex-end"><button type="button" id="logout">로그아웃</button><button type="button" id="wipeme">이 PC에서 내 정보 지우기</button></div><p class="small" id="wipemsg" style="margin:0"></p></div></div>
+<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row"><label>홈 모양 <select id="homesel"><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span></p><div class="row" style="justify-content:flex-end"><button type="button" id="logout">로그아웃</button><button type="button" id="wipeme">이 PC의 내 업무 자료 지우기</button></div><p class="small" id="wipemsg" style="margin:0"></p></div></div>
 <div data-v="info-handover" class="panel full" data-p="handover" data-name="인수인계">
     <div class="ph"><h3>인수인계 묶음</h3><span class="row"><select id="howork" aria-label="업무 고르기"></select><button type="button" class="sm pri" id="hodl">묶음 내려받기</button></span></div>
     <p class="muted small" style="margin:0">고른 업무의 한 해 일정·체크리스트·계획서·파일·시트·업무 안내를 한곳에 모아요. 잠금 정보와 메모, 쪽지 원문은 넣지 않아요.</p>
@@ -2090,16 +2117,8 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
    </div>
 <div data-v="set-accounts" class="panel full" data-p="accounts" data-name="계정 관리">
     <div class="ph"><h3>선생님 계정 관리</h3><span class="scope sh">대시보드 관리자</span></div>
-    <p class="muted small" style="margin:0">대시보드 관리자는 계정 추가와 설정만 해요. 업무 내용, 주석, 체크리스트 현황은 볼 수 없어요. 실제 판에서는 학교 선생님만 로그인할 수 있어요.</p>
-    <div id="accts"></div>
-    <form id="acctf" class="row"><input id="acn" placeholder="이름" aria-label="이름" style="flex:1 1 120px"><input id="acg" placeholder="부서" aria-label="부서" style="flex:1 1 120px"><button class="pri">계정 추가</button></form>
-    <div class="dsec"><h4>주간업무를 쓸 수 있는 사람</h4><div class="row"><input id="wkeds" style="flex:1 1 260px" aria-label="주간업무를 쓸 수 있는 사람 (쉼표로)"><button type="button" class="sm pri" id="wkedsave">저장</button><span class="muted small" id="wkedmsg"></span></div><p class="muted small" style="margin:0">다른 선생님은 보기만 해요.</p></div>
-    <div class="dsec"><h4>가입 신청 (승인해야 쓸 수 있어요)</h4><div id="signups"></div>
-     <div class="row small"><label class="row"><input type="checkbox" id="oneacct"> 한 사람당 계정 하나만</label><label>허용 도메인 <input id="sdomain" placeholder="AIEP 학교 계정 주소의 @ 뒤" style="width:260px"></label></div>
-     <div class="box small" style="margin-top:8px"><b>로그인 방법은 하나예요.</b> 선생님은 전북AI에 쓰는 <b>전북 AIEP(학교) 구글 계정</b>으로 로그인해요. 비밀번호 확인은 구글(AIEP)이 해요. 허용 도메인 계정만 받고, 아래 ‘선생님 주소 목록’과 맞으면 바로 쓸 수 있으며, 맞지 않으면 대시보드 관리자가 승인해야 써요. 개인 구글 계정이나 아이디·비밀번호 가입은 없어요.<div style="margin-top:10px;display:flex;justify-content:flex-end"><button type="button" class="pri" disabled title="미리보기라 실제 로그인은 하지 않아요">전북 AIEP 계정으로 로그인</button></div></div>
-     <details class="small" open><summary>선생님 주소 목록 (가운데 *** 가린 주소, 자동 승인용)</summary><p class="muted" style="margin:6px 0">한 줄에 하나씩 붙여넣어요. 로그인한 AIEP 주소가 이 목록의 한 줄과 맞으면 승인 없이 바로 써요. ***는 가려진 글자 자리예요. 목록은 관리자만 봐요.</p><textarea id="smask" rows="4" placeholder="예: ki***na@aiep.example&#10;pa***00@aiep.example" style="width:100%"></textarea><div class="row" style="justify-content:flex-end"><span class="muted" id="smaskmsg"></span><button type="button" class="sm pri" id="smasksave">목록 저장</button></div></details>
-     <details class="small"><summary>새 선생님 가입 신청 해 보기 (미리보기)</summary><form id="supf" class="row"><input id="supn" placeholder="이름" aria-label="이름"><input id="supe" placeholder="AIEP 학교 계정 주소" aria-label="AIEP 학교 계정 주소"><button class="sm">AIEP 계정으로 가입 신청</button><span class="muted" id="supm"></span></form>
-      <div class="box" style="margin-top:6px">새 선생님 화면: "가입 신청을 받았어요. 대시보드 관리자가 승인하면 쓸 수 있어요." 승인 전에는 아무 내용도 보이지 않아요. 실제 판에서는 AIEP 구글 로그인으로 신청하고, 허용 도메인이 아닌 계정은 받지 않아요. 주소를 입력만 해서는 들어올 수 없어요.</div></details></div>
+    <p class="muted small keep" style="margin:0">현재 PC의 학교 설정에서 승인한 계정만 들어올 수 있어요. 명단과 권한 변경은 학교 설정 담당자에게 요청해 주세요.</p>
+    <div class="row"><span id="accountLine"></span><button id="adminLogout" type="button">로그아웃</button></div>
    </div>
  </div>
 </div></main></div>
@@ -2112,13 +2131,35 @@ body:not(.tb){--mut:#5f6a77;--wl-lab:#5f6a77}
 
 <script>
 if(window.dashApp&&window.dashApp.isDesktop)document.documentElement.classList.add('desk');
-{
+const loginContext = window.dashApp?.account || {mode:/Electron\//.test(navigator.userAgent)?'gate':'local'};
+if(loginContext.mode==='gate'){
+ const box=document.getElementById('loginx'), enter=document.getElementById('lgbtn');
+ const cancel=document.getElementById('lgcancel'), status=document.getElementById('lgstatus');
+ box.hidden=false;
+ async function signIn(restore){
+   if(enter.disabled)return;
+   enter.disabled=true;
+   enter.hidden=true;
+   cancel.hidden=false;
+   cancel.focus();
+   status.textContent=restore?'저장된 학교 계정을 확인하고 있어요.':'기본 브라우저에서 학교 계정을 선택해 주세요.';
+   try{const result=await window.dashApp.login(restore);status.textContent=result.message||''}
+   catch{status.textContent='로그인을 확인하지 못했어요. 다시 시도해 주세요.'}
+   finally{enter.disabled=false;enter.hidden=false;cancel.hidden=true;enter.focus()}
+ }
+ cancel.onclick=()=>window.dashApp?.cancelLogin();
+ enter.onclick=()=>signIn(false);
+ status.textContent=loginContext.message||'';
+ if(loginContext.retry)signIn(true);else enter.focus();
+}else{
+document.body.classList.remove('booting');
+const schoolMode=loginContext.mode==='school';
 /* ===== 어댑터: exe(Electron)로 옮길 때 이 부분만 바꿔요 =====
  Store: 지금은 이 브라우저(localStorage). 실제 판은 '함께 보는 칸' 자료(학교 달력, 참여 조사, 연수·업무분장 시트, 업무 안내, 잠금 정보)를 공유 서버에, 나머지는 내 계정 공간에 저장.
  Live: 실제 판은 공유 서버의 실시간 알림을 받아 다른 선생님이 바꾼 내용을 바로 다시 그림.
  Neis: 실제 판은 나이스 교육정보 개방 포털 학사일정을 인증키로 불러옴. 이 미리보기는 바깥 주소에 접속하지 못해 예시를 씀. */
 const KEY='work-dash-v2';
-const Store={load(){try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},save(s){try{localStorage.setItem(KEY,JSON.stringify(s));Store.bad=0}catch(err){if(!Store.bad||Date.now()-Store.bad>60000){Store.bad=Date.now();setTimeout(()=>{if(typeof toastMsg==='function')toastMsg('저장하지 못했어요. 저장 공간이 꽉 찼을 수 있어요. 설정 › 백업에서 백업 파일을 먼저 저장해 주세요.')},0)}}}};
+const Store={load(){try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},save(s){try{localStorage.setItem(KEY,JSON.stringify(s));Store.bad=0;return true}catch(err){if(!Store.bad||Date.now()-Store.bad>60000){Store.bad=Date.now();setTimeout(()=>{if(typeof toastMsg==='function')toastMsg('저장하지 못했어요. 저장 공간이 꽉 찼을 수 있어요. 설정 › 백업에서 백업 파일을 먼저 저장해 주세요.')},0)}return false}}};
 
 const WK=['일','월','화','수','목','금','토'];
 const pad=n=>String(n).padStart(2,'0');
@@ -2262,7 +2303,7 @@ function sample(){
   {id:'w6',name:'학생자치',owner:'나',members:['나'],keys:['학생자치회'],shared:false},
   {id:'w7',name:'특수·방과후',owner:'한도윤',members:['한도윤','설아라'],keys:['방과후','특수'],shared:false}];
  return{
-  works,accounts:['교감','교장'],
+  works,
   checklists:[ck1,ck2],folders,extList:{'나':['방과후 강사 김하늘','방과후 강사 이바다','외부 강사 최파랑']},lockLog:[],trainings:[{id:'tr1',name:'정보보안 원격 연수 (예시)',due:ymd(addD(TODAY,9)),target:'전체',how:'원격교육연수원 · 2시간',by:'오도담',done:{'오도담':1,'문윤슬':1},at:new Date().toISOString()}],plans:[],spends:[
    {id:'sx1',kind:'work',sheet:'budget',biz:'문화·체험 지원',title:'가을 현장체험 버스 임차',amt:650000,date:ymd(addD(TODAY,-80)),how:'캡처',inSheet:true},
    {id:'sx2',kind:'work',sheet:'budget',biz:'문화·체험 지원',title:'체험관 입장료',amt:400000,date:ymd(addD(TODAY,-60)),how:'캡처',inSheet:true},
@@ -2274,8 +2315,7 @@ function sample(){
    {id:'sx8',kind:'cls',biz:'학급운영비',title:'게시판 꾸미기 재료',amt:48000,date:ymd(addD(TODAY,-75)),how:'직접'},
    {id:'sx9',kind:'cls',biz:'학급운영비',title:'학급 단합 간식',amt:65000,date:ymd(addD(TODAY,-20)),how:'직접'},
    {id:'sx10',kind:'cls',biz:'학습준비물',title:'미술 재료 (수채화)',amt:132000,date:ymd(addD(TODAY,-45)),how:'캡처'},
-   {id:'sx11',kind:'cls',biz:'학습준비물',title:'과학 실험 키트',amt:96000,date:ymd(addD(TODAY,-15)),how:'직접'}],bud:{items:[{id:'bc1',kind:'cls',name:'학급운영비',b:300000},{id:'bc2',kind:'cls',name:'학습준비물',b:390000},{id:'bc3',kind:'cls',name:'졸업 준비',b:200000}]},nudges:[],ui:{palette:'',theme:'',pip:'todo',domain:'',oneAcct:true},ai:{kind:'inside',jbUrl:'',name:'ChatGPT',url:'https://chatgpt.com/'},
-  signups:[{id:uid(),name:'하늘솔',email:'예시-haneul@school.example',at:new Date(Date.now()-3600e3).toISOString(),state:'wait'},{id:uid(),name:'도하린',email:'예시-harin@gmail.example',at:new Date(Date.now()-7200e3).toISOString(),state:'wait'}],
+   {id:'sx11',kind:'cls',biz:'학습준비물',title:'과학 실험 키트',amt:96000,date:ymd(addD(TODAY,-15)),how:'직접'}],bud:{items:[{id:'bc1',kind:'cls',name:'학급운영비',b:300000},{id:'bc2',kind:'cls',name:'학습준비물',b:390000},{id:'bc3',kind:'cls',name:'졸업 준비',b:200000}]},nudges:[],ui:{palette:'',theme:'',pip:'todo'},ai:{kind:'inside',jbUrl:'',name:'ChatGPT',url:'https://chatgpt.com/'},
   events:[
    W(0,'참고','안전점검의 날'),W(0,'업무','학교도서관 개방','학생','12:20~13:00','도서실','표이음'),W(0,'업무','늘봄학교 운영 협의','','11:10~','돌봄교실','배마루'),
    W(1,'업무','학교운영위원회','위원','15:00~','교무실','문윤슬'),W(1,'업무','정보 보안 점검','전 교직원','','각 교실','강한별'),
@@ -2360,9 +2400,19 @@ function sample(){
   contacts:[['교장실','000-0001'],['교무실','000-0002'],['행정실','000-0003'],['급식실','000-0004'],['유치원','000-0005'],['FAX','000-0009']],
   due:{'아동학대 예방':ymd(wd(9)),'성희롱·성폭력 예방':ymd(wd(9)),'개인정보 보호':ymd(wd(1)),'청렴':ymd(wd(9)),'장애 인식 개선':ymd(wd(5)),'정보 보안':ymd(wd(5))}
  }}
-const FIELDS=['bud','contacts','extList','lockLog','trainings','spends','plans','nudges','signups','ui','ai','works','accounts','checklists','folders','events','logs','memos','polls','repeats','repDone','links','guides','locks','layout','sheets','due'];
+const FIELDS=['bud','contacts','extList','lockLog','trainings','spends','plans','nudges','ui','ai','works','checklists','folders','events','logs','memos','polls','repeats','repDone','links','guides','locks','layout','sheets','due'];
 function fill(s){const d=sample();for(const k of FIELDS)if(!s[k])s[k]=d[k];return s}
 let S=Store.load();if(!S||!S.events)S=sample();fill(S);
+function stripPreviewState(state){
+ delete state.ui.login;
+ if(schoolMode){
+  delete state.ui.masked;delete state.ui.domain;delete state.ui.oneAcct;
+  delete state.signups;delete state.accounts;
+  state.locks=[];state.lockLog=[]
+ }
+ return state;
+}
+stripPreviewState(S);
 (function bellMigrate(){if(!(S.ui||{}).nb1){const T=(n,o)=>({id:uid(),cal:'school',date:ymd(wd(n)),time:'',kind:'일정',sec:'업무',done:false,...o});
  S.events.push(T(3,{title:'졸업식 영상 상영 준비',owner:'문윤슬',by:'문윤슬',with:['나','강한별'],vp:false,pr:false,time:'14:00',place:'강당'}),T(6,{title:'학년말 학부모 상담 주간 안내',owner:'정라온',by:'정라온',with:['나'],changed:{before:'12월 21일(월)',at:new Date(Date.now()-5*3600e3).toISOString()}}));S.ui.nb1=1}})();
 (function pollMigrate(){if(!(S.ui||{}).pq){const d=sample();const p3=d.polls.find(x=>x.q);if(p3&&!S.polls.some(x=>x.q))S.polls.push(p3);S.ui.pq=1}})();
@@ -2378,15 +2428,13 @@ const PHONE=!!(window.matchMedia&&matchMedia('(max-width:899px)').matches);
 let sel=ymd(TODAY.getDay()%6===0?wd(0):TODAY),cur=new Date(pd(sel).getFullYear(),pd(sel).getMonth(),1),view=PHONE?'week':'month',sheetSel='training',cands=[],lastText='',pollSel=null,guideSel=null,guideEdit=false;
 let mcp=null,ai=null,dl=null;
 const shown=new Set();
-let V='나';
-const isAdmin=()=>V==='대시보드 관리자',isBoss=()=>/^(교감|교장)$/.test(V);
-function viewers(){return staff().map(s=>s.n).concat(S.accounts||[],['대시보드 관리자'])}
-function drawViewer(){const L=[...new Set(viewers())];$('viewer').innerHTML=L.map(n=>`<option ${n===V?'selected':''}>${esc(n)}</option>`).join('');
- document.body.classList.toggle('viewother',V!=='나');document.body.classList.toggle('admin',isAdmin());
- document.querySelectorAll('[data-own]').forEach(p=>{let n=p.querySelector(':scope>.ownnote');if(!n){n=document.createElement('p');n.className='ownnote';p.appendChild(n)}n.textContent=`나만 보는 칸이에요. 지금은 ${V} 선생님 화면이라 '나'의 내용은 보이지 않아요.`});
- $('vbanner').innerHTML=V==='나'?'':`<div class="box">${isAdmin()?'대시보드 관리자 화면이에요. 선생님 계정 추가와 설정만 할 수 있고, 업무 내용·주석·체크리스트 현황은 보이지 않아요. 반복 업무·설정 탭에서 계정을 관리해요.':`지금 <b>${esc(V)}</b> ${isBoss()?'':'선생님 '}화면으로 보는 중이에요. 함께 보는 칸은 똑같이 보이고, 주석·체크리스트 현황·참여 조사 결과는 이 사람이 볼 수 있는 것만 보여요.`} <button type="button" class="sm" id="vback">나로 돌아가기</button></div>`}
-$('viewer').onchange=e=>{V=e.target.value;renderAll()};
-document.addEventListener('click',e=>{if(e.target.id==='vback'){V='나';renderAll()}});
+const isAdmin=()=>schoolMode&&loginContext.role==='admin';
+const V=isAdmin()?'대시보드 관리자':'나', isBoss=()=>/^(교감|교장)$/.test(V);
+function drawViewer(){
+ document.body.classList.toggle('admin',isAdmin());
+ document.body.classList.toggle('viewother',isAdmin());
+ $('vbanner').textContent=isAdmin()?'관리자 계정으로 로그인했어요.':'';
+}
 function workOf(e){const W=S.works||[];return W.find(w=>w.id===e.work)||W.find(w=>w.keys.some(k=>(e.title||'').includes(k)))||W.find(w=>e.owner&&w.owner===e.owner)}
 function evOwner(e){return e.owner||e.by||(e.from&&staff().some(x=>x.n===e.from)?e.from:'나')}
 function evCanShare(e){return !isAdmin()&&e.cal==='school'&&e.kind!=='학사'&&!e.rep&&V===evOwner(e)}
@@ -2420,7 +2468,7 @@ function showTab(){let h=location.hash.slice(1);if(ALIAS[h]){history.replaceStat
  if(prevView&&prevView!==h&&!TAB_SKIP.has(prevView))fromView=prevView;prevView=h;drawSide(h);drawTip(h);if(h==='req-cknew')extChips('ck');if(h==='req-pollnew')extChips('p');
  grid.querySelectorAll(':scope>.panel').forEach(p=>p.classList.toggle('off',!(p.dataset.v||'').split(' ').includes(h)));
  document.querySelector('[data-hid="home"]').hidden=h!=='home';
- if(sub.grp==='sched'){$('view').value=view;drawCal()}if(h==='sched-week'){drawWeekEdit();if(S.ui.wkSheet)wkLoad(wkMon,$('wksmsg'))}else wkClean();if(h==='set-accounts')drawWkEds();
+ if(sub.grp==='sched'){$('view').value=view;drawCal()}if(h==='sched-week'){drawWeekEdit();if(S.ui.wkSheet)wkLoad(wkMon,$('wksmsg'))}else wkClean();
  $('vtitle').parentElement.parentElement.hidden=false;if(typeof renderHome==='function')renderHome()}
 let prevView='';
 const setHH=()=>{const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')};addEventListener('resize',setHH);setTimeout(setHH,0);
@@ -2884,8 +2932,6 @@ document.addEventListener('click',e=>{const r=e.target.closest('[data-wkren]');i
  const d=e.target.closest('[data-wkdel]');if(d){if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='한 번 더 누르면 지워요';return}const w=(S.works||[]).find(x=>x.id===d.dataset.wkdel);S.works=(S.works||[]).filter(x=>x.id!==d.dataset.wkdel);save();drawWorks();drawCal();toastMsg(`'${w?w.name:'업무'}'를 지웠어요. 일정은 그대로 남아요.`)}});
 $('works').addEventListener('change',e=>{const t=e.target;const w=(S.works||[]).find(x=>x.id===(t.dataset.wm||t.dataset.wsh));if(!w)return;
  if(t.dataset.wm){w.members=t.checked?[...new Set(w.members.concat(t.value))]:w.members.filter(n=>n!==t.value);if(!w.members.includes(w.owner))w.members.unshift(w.owner)}else w.shared=t.checked;save();drawWorks();drawCal()});
-function drawAccts(){const st=staff();$('accts').innerHTML=st.map(s=>`<div class="rp"><span class="tt">${esc(s.n)} <span class="tag">${esc(s.g)}</span></span><span class="muted small">선생님 계정</span></div>`).join('')+(S.accounts||[]).map(n=>`<div class="rp"><span class="tt">${esc(n)}</span><span class="muted small">관리자 계정(업무 내용은 공유받은 것만)</span></div>`).join('')}
-$('acctf').onsubmit=e=>{e.preventDefault();const n=$('acn').value.trim();if(!n)return;const du=findSheet(/업무\s*분장/);if(du)du.rows.push([n,$('acg').value.trim(),'']);$('acn').value='';$('acg').value='';save();renderAll()};
 
 /* ---------- weekly plan (주간업무계획 표) ---------- */
 const SECN={업무:'교육활동\n추진 업무',출장:'출장',참고:'주요\n참고사항'};
@@ -2993,13 +3039,13 @@ let ownSort=null,ownOrd=[];
 const ownNum=v=>{const t=String(v??'').replace(/[,\s원]/g,'');return t!==''&&!isNaN(+t)?+t:null};
 function drawOwn(sh){$('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
  $('srowf').hidden=true;$('addrow').hidden=true;$('reload').hidden=true;$('delsheet').hidden=true;$('stable').hidden=true;$('stable').innerHTML='';
- $('smeta').innerHTML=`<span class="small" style="color:var(--ink)"><b>대시보드 표</b> · 만든 사람 ${esc(sh.owner||V)}</span><span class="gsst" title="학교 구글 계정을 연결하면 학교 드라이브에 같은 이름의 구글 시트가 생기고, 여기서 고친 내용이 그 시트에 바로 저장돼요.">구글 시트 저장 · 학교 계정 연결 뒤 시작</span><span class="muted small">지금은 이 컴퓨터에 임시로 저장돼요.</span>`;
+ $('smeta').innerHTML=`<span class="small" style="color:var(--ink)"><b>대시보드 표</b> · 만든 사람 ${esc(sh.owner||V)}</span><span class="gsst" title="구글 시트 저장 기능이 연결되면 학교 드라이브에 같은 이름의 구글 시트가 생기고, 여기서 고친 내용이 그 시트에 바로 저장돼요.">구글 시트 저장 · 연결 전</span><span class="muted small">지금은 이 컴퓨터에 임시로 저장돼요.</span>`;
  const R=sh.rows;if(!R.length)R.push(['항목']);const w=Math.max(1,...R.map(r=>r.length));R.forEach(r=>{while(r.length<w)r.push('')});
  let order=R.slice(1).map((_,j)=>j+1);if(ownSort&&ownSort.id===sh.id){const c=ownSort.c,d=ownSort.d;order.sort((a,b)=>{const x=R[a][c],y=R[b][c],ex=!String(x??'').trim(),ey=!String(y??'').trim();if(ex||ey)return ex-ey;const nx=ownNum(x),ny=ownNum(y);const v=nx!=null&&ny!=null?nx-ny:String(x).localeCompare(String(y),'ko');return d*v})}
  ownOrd=order;const sums=[...Array(w)].map((_,c)=>{const N=R.slice(1).map(r=>ownNum(r[c])).filter(v=>v!=null);return N.length&&N.length>=R.slice(1).filter(r=>String(r[c]??'').trim()).length?N.reduce((a,b)=>a+b,0):null});
  let box=$('ownbox');if(!box){box=document.createElement('div');box.id='ownbox';$('stable').after(box)}
  box.innerHTML=`<div class="ownbar"><input class="ownname" data-ownname value="${esc(sh.name)}" aria-label="표 이름"><button type="button" class="sm" data-ownadd="row">＋ 줄</button><button type="button" class="sm" data-ownadd="col">＋ 칸</button><button type="button" class="sm" data-owncsv>엑셀로 내려받기</button><button type="button" class="sm" data-owndel>이 표 지우기</button></div>
- <p class="muted small" style="margin:4px 0 8px">학교 계정을 연결하면 이 표는 학교 드라이브의 구글 시트에 저장되고, 구글 시트에서 고친 내용도 여기 그대로 보여요. 엑셀이나 한글 표에서 여러 칸을 복사해 한 칸에 붙여넣으면 그 자리부터 칸이 채워져요. 제목 칸 옆 ▲▼로 정렬해요.${ownSort&&ownSort.id===sh.id?' <button type="button" class="linkish" data-ownsort="off">정렬 풀기</button>':''}</p>
+ <p class="muted small" style="margin:4px 0 8px">학교 계정 로그인과 구글 시트 저장은 별개예요. 현재 이 PC에만 저장해요. 엑셀이나 한글 표에서 여러 칸을 복사해 한 칸에 붙여넣으면 그 자리부터 칸이 채워져요. 제목 칸 옆 ▲▼로 정렬해요.${ownSort&&ownSort.id===sh.id?' <button type="button" class="linkish" data-ownsort="off">정렬 풀기</button>':''}</p>
  <div class="ownwrap"><table class="owntbl" style="--cw:${w}"><thead><tr><th class="rn"></th>${R[0].map((v,c)=>`<th><div class="oh"><input data-oc="${c}" data-or="0" value="${esc(v)}" aria-label="${c+1}번째 칸 제목" placeholder="${esc(col(c))}"><button type="button" class="osort" data-ownsort="${c}" aria-label="${esc(v||col(c))} 칸으로 정렬">${ownSort&&ownSort.id===sh.id&&ownSort.c===c?(ownSort.d>0?'▲':'▼'):'↕'}</button><button type="button" class="ox" data-owndc="${c}" aria-label="${c+1}번째 칸 지우기">×</button></div></th>`).join('')}</tr></thead>
  <tbody>${order.map((i,k)=>`<tr><th class="rn"><span>${k+1}</span><button type="button" class="ox" data-owndr="${i}" aria-label="${k+1}번째 줄 지우기">×</button></th>${R[i].map((v,c)=>`<td class="${ownNum(v)!=null?'num':''}"><input data-or="${i}" data-oc="${c}" value="${esc(v)}" aria-label="${esc((R[0][c]||col(c))+' '+(k+1)+'번째 줄')}"></td>`).join('')}</tr>`).join('')}</tbody>
  ${sums.some(v=>v!=null)?`<tfoot><tr><th class="rn">합계</th>${sums.map(v=>`<td class="num">${v==null?'':esc(v.toLocaleString('ko-KR'))}</td>`).join('')}</tr></tfoot>`:''}</table></div>`}
@@ -3178,23 +3224,80 @@ document.addEventListener('submit',e=>{const f=e.target.closest('[data-duf]');if
 $('dq').oninput=drawDuty;
 
 /* ---------- locks ---------- */
-function drawLocks(){const adm=isAdmin();$('lockf').hidden=!adm;$('lockloghd').hidden=!adm;
- $('lockrole').innerHTML=adm?'<b>관리자</b>로 보고 있어요. 넣고 고치고 지울 수 있어요.':'관리자가 넣은 학교 공용 정보예요. 고칠 것은 대시보드 관리자에게 알려 주세요.';
- $('locks').innerHTML=S.locks.length?S.locks.map(l=>`<div class="lock"><span class="nm"><b>${esc(l.name)}</b> <span class="tag">${esc(l.kind)}</span></span><code data-lv="${esc(l.id)}">●●●●●●</code>
+let lockRows=[];
+async function lockRequest(op,row){
+ try{
+  const result=await window.dashApp.lock(op,row);
+  if(!result.error)return result;
+  toastMsg(result.error)
+ }catch{toastMsg('잠금 정보를 처리할 수 없어요. 다시 시도해 주세요.')}
+ return null
+}
+function showLog(rows){
+ $('locklog').innerHTML=rows.map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')||'<p class="muted">아직 열어 본 사람이 없어요.</p>'
+}
+async function drawLocks(){
+ const adm=isAdmin();$('lockf').hidden=!adm;$('lockloghd').hidden=!adm;
+ $('lockrole').textContent=schoolMode?'이 PC의 같은 Windows 사용자에서만 공유돼요. 다른 PC에는 아직 전달되지 않아요.':'학교 로그인 연결 전에는 기존 PC 자료만 보여요. 실제 잠금 정보를 입력하지 마세요.';
+ const data=schoolMode?await lockRequest('list'):{items:S.locks,log:[]};
+ if(!data){$('locks').textContent='잠금 정보를 불러오지 못했어요.';return}
+ lockRows=data.items;
+ showLog(data.log);
+ $('locks').innerHTML=lockRows.length?lockRows.map(l=>`<div class="lock"><span class="nm"><b>${esc(l.name)}</b> <span class="tag">${esc(l.kind)}</span></span><code data-lv="${esc(l.id)}">●●●●●●</code>
  <button type="button" class="sm" data-lshow="${esc(l.id)}">보기</button><button type="button" class="sm" data-lcopy="${esc(l.id)}">복사</button>${adm?`<button type="button" class="sm" data-ledit="${esc(l.id)}">고치기</button><button type="button" class="sm" data-ldel2="${esc(l.id)}">지우기</button>`:''}</div>`).join(''):'<p class="muted small">관리자가 넣은 잠금 정보가 없어요.</p>';
- $('locklog').innerHTML=(S.lockLog||[]).slice(0,30).map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')||'<p class="muted">아직 열어 본 사람이 없어요.</p>'}
-function lockSeen(l,act){S.lockLog=S.lockLog||[];S.lockLog.unshift({at:new Date().toISOString(),who:V,name:l.name,act});S.lockLog=S.lockLog.slice(0,300);save();if(isAdmin())$('locklog').innerHTML=S.lockLog.slice(0,30).map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')}
+}
+async function readLock(item,op){
+ if(schoolMode){
+  const result=await lockRequest(op,{id:item.id});
+  if(!result)return null;
+  if(isAdmin())lockRequest('list').then(data=>{if(data)showLog(data.log)});
+  return result.value
+ }
+ const previous=S.lockLog;
+ S.lockLog=[{at:new Date().toISOString(),who:V,name:item.name,act:op==='show'?'보기':'복사'},...(previous||[])];
+ if(!save()){S.lockLog=previous;return null}
+ return item.value
+}
 const lockTimers={};
 $('locks').addEventListener('click',async e=>{const s=e.target.closest('[data-lshow]'),c=e.target.closest('[data-lcopy]'),d=e.target.closest('[data-ldel2]'),ed=e.target.closest('[data-ledit]');
- if(s){const l=S.locks.find(x=>x.id===s.dataset.lshow),el=document.querySelector(`[data-lv="${s.dataset.lshow}"]`);const open=s.textContent==='보기';
-  el.textContent=open?l.value:'●●●●●●';s.textContent=open?'가리기':'보기';clearTimeout(lockTimers[l.id]);if(open)lockSeen(l,'보기');
-  if(open)lockTimers[l.id]=setTimeout(()=>{const el2=document.querySelector(`[data-lv="${l.id}"]`),s2=document.querySelector(`[data-lshow="${l.id}"]`);if(el2)el2.textContent='●●●●●●';if(s2)s2.textContent='보기'},15000)}
- if(c){const l=S.locks.find(x=>x.id===c.dataset.lcopy);lockSeen(l,'복사');try{await navigator.clipboard.writeText(l.value);c.textContent='복사했어요';setTimeout(()=>c.textContent='복사',2000)}catch{c.textContent='복사가 막혔어요'}}
- if(ed&&isAdmin()){const l=S.locks.find(x=>x.id===ed.dataset.ledit);const row=ed.closest('.lock');row.innerHTML=`<form class="row" data-lform="${esc(l.id)}" style="flex:1"><input value="${esc(l.name)}" aria-label="이름" style="flex:1 1 140px"><input type="password" autocomplete="off" placeholder="새 값 (비우면 그대로)" aria-label="새 값" style="flex:1 1 140px"><button class="sm pri">저장</button><button type="button" class="sm" data-lcancel>그만두기</button></form>`;return}
+ if(s){
+  const l=lockRows.find(x=>x.id===s.dataset.lshow),el=s.closest('.lock').querySelector('code');
+  const open=s.textContent==='보기';
+  clearTimeout(lockTimers[l.id]);
+  if(!open){el.textContent='●●●●●●';s.textContent='보기';return}
+  s.disabled=true;
+  const value=await readLock(l,'show');
+  s.disabled=false;
+  if(value===null||!s.isConnected||!s.getClientRects().length)return;
+  el.textContent=value;s.textContent='가리기';
+  lockTimers[l.id]=setTimeout(()=>{el.textContent='●●●●●●';s.textContent='보기'},15000);
+  return
+ }
+ if(c){
+  const l=lockRows.find(x=>x.id===c.dataset.lcopy);
+  const value=await readLock(l,'copy');
+  if(value===null)return;
+  try{await navigator.clipboard.writeText(value);c.textContent='복사했어요'}catch{c.textContent='복사가 막혔어요'}
+  setTimeout(()=>c.textContent='복사',2000);return
+ }
+ if(ed&&isAdmin()){const l=lockRows.find(x=>x.id===ed.dataset.ledit);const row=ed.closest('.lock');row.innerHTML=`<form class="row" data-lform="${esc(l.id)}" style="flex:1"><input value="${esc(l.name)}" aria-label="이름" style="flex:1 1 140px"><input type="password" autocomplete="off" placeholder="새 값 (비우면 그대로)" aria-label="새 값" style="flex:1 1 140px"><button class="sm pri">저장</button><button type="button" class="sm" data-lcancel>그만두기</button></form>`;return}
  if(e.target.closest('[data-lcancel]')){drawLocks();return}
- if(d&&isAdmin()){if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='한 번 더';setTimeout(()=>{d.dataset.arm='';d.textContent='지우기'},4000);return}S.locks=S.locks.filter(x=>x.id!==d.dataset.ldel2);save();drawLocks()}});
-$('locks').addEventListener('submit',e=>{const f=e.target.closest('[data-lform]');if(!f||!isAdmin())return;e.preventDefault();const l=S.locks.find(x=>x.id===f.dataset.lform);const [n,v]=f.querySelectorAll('input');if(l){if(n.value.trim())l.name=n.value.trim();if(v.value)l.value=v.value;save()}drawLocks()});
-$('lockf').onsubmit=e=>{e.preventDefault();if(!isAdmin())return;const n=$('lkn').value.trim(),v=$('lkv').value;if(!n||!v)return;S.locks.push({id:uid(),name:n,kind:$('lkk').value,value:v});$('lkn').value='';$('lkv').value='';save();drawLocks()};
+ if(d&&isAdmin()){if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='한 번 더';setTimeout(()=>{d.dataset.arm='';d.textContent='지우기'},4000);return}if(await lockRequest('delete',{id:d.dataset.ldel2}))drawLocks()}});
+$('locks').addEventListener('submit',async e=>{
+ const f=e.target.closest('[data-lform]');if(!f||!isAdmin())return;e.preventDefault();
+ const [n,v]=f.querySelectorAll('input');
+ if(n.value.trim()&&await lockRequest('save',{id:f.dataset.lform,name:n.value.trim(),value:v.value}))drawLocks()
+});
+$('lockf').onsubmit=async e=>{
+ e.preventDefault();if(!isAdmin())return;
+ const name=$('lkn').value.trim(),value=$('lkv').value;
+ if(!name||!value)return;
+ const b=$('lockf').querySelector('button');if(b.disabled)return;b.disabled=true;
+ if(await lockRequest('save',{name,kind:$('lkk').value,value})){
+  $('lkn').value='';$('lkv').value='';drawLocks()
+ }
+ b.disabled=false
+};
 
 /* ---------- repeats ---------- */
 const ruleText=r=>r.rule==='weekly'?`매주 ${WK[+r.day]}요일`:+r.day===-1?'매달 마지막 날':`매달 ${r.day}일`;
@@ -3286,18 +3389,27 @@ $('logs').addEventListener('click',e=>{const b=e.target.closest('[data-dlog]');i
 
 /* ---------- backup ---------- */
 const bmsg=t=>$('bmsg').textContent=t;
-const backupJSON=sp=>JSON.stringify({...S,locks:undefined},null,sp);
+function backupJSON(sp){
+ const {locks,lockLog,accounts,signups,ui,...data}=S;
+ const {login,masked,domain,oneAcct,...prefs}=ui;
+ return JSON.stringify({...data,ui:prefs},null,sp)
+}
 $('bfile').onclick=async()=>{try{const r=await saveText(`업무대시보드_백업_${ymd(new Date())}.json`,backupJSON(1),'application/json');if(r!=='cancel')bmsg('백업 파일을 저장했어요.')}catch{bmsg('저장하지 못했어요. 백업 글 복사를 써 주세요.')}};if(window.dashApp&&window.dashApp.saveFile)$('bfile').hidden=false;
 $('bcopy').onclick=async()=>{try{await navigator.clipboard.writeText(backupJSON());bmsg('백업 글을 복사했어요. 메모장 등에 붙여넣어 보관하세요.')}catch{$('bin').value=backupJSON();$('bin').closest('details').open=true;bmsg('복사가 막혀서 아래 칸에 백업 글을 넣어 두었어요. 직접 복사해 주세요.')}};
 function restore(txt){let v;try{v=JSON.parse(txt);if(!v.events||!v.sheets)throw 0}catch{bmsg('백업을 읽지 못했어요.');return}
  const cnt=o=>`일정 ${(o.events||[]).length}개 · 체크리스트 ${(o.checklists||[]).length}개 · 시트·표 ${(o.sheets||[]).length}개 · 메모 ${(o.memos||[]).length}개`;
  const m=$('bmsg');m.innerHTML=`<b>지금 자료를 백업 내용으로 바꿀까요?</b><br>지금: ${esc(cnt(S))}<br>백업: ${esc(cnt(v))}<br>바꾸면 지금 자료는 사라져요. 필요하면 먼저 지금 자료를 백업해 두세요.<span class="row" style="margin-top:6px"><button type="button" class="sm pri" id="brok">백업으로 바꾸기</button><button type="button" class="sm" id="brno">그만두기</button></span>`;
  $('brno').onclick=()=>bmsg('되살리기를 그만뒀어요.');
- $('brok').onclick=()=>{v.locks=S.locks;S=fill(v);save();renderAll();bmsg('백업으로 되살렸어요.')}}
+ $('brok').onclick=()=>{
+  v.locks=S.locks;v.lockLog=S.lockLog;
+  const restored=stripPreviewState(fill(v));
+  if(!Store.save(restored)){bmsg('저장하지 못해 기존 자료를 유지했어요.');return}
+  S=restored;renderAll();bmsg('백업으로 되살렸어요.')
+ }}
 $('brestore').onclick=()=>restore($('bin').value);
 $('bload').onchange=async e=>{const f=e.target.files[0];if(f)restore(await f.text());e.target.value=''};
 let rsArm=false;$('reset').onclick=e=>{if(!rsArm){rsArm=true;e.target.textContent='한 번 더 누르면 지금 내용이 지워져요';setTimeout(()=>{rsArm=false;e.target.textContent='처음 예시로 되돌리기'},4000);return}
- rsArm=false;e.target.textContent='처음 예시로 되돌리기';S=sample();save();renderAll();bmsg('처음 예시로 되돌렸어요.')};
+ rsArm=false;e.target.textContent='처음 예시로 되돌리기';S=stripPreviewState(sample());save();renderAll();bmsg('처음 예시로 되돌렸어요.')};
 
 function drawDerived(){drawTraining();drawBudget();drawDuty();drawPollForm();drawCkForm()}
 //PLANREAD-START
@@ -3622,8 +3734,6 @@ document.addEventListener('click',e=>{const el=$('wkedit');if(!el||!el.contains(
  if(e.target.id==='wksnow'){wkLoad(wkMon,$('wksmsg'));return}
  const ro=e.target.closest('.wer.ro[data-eid]');if(ro){openEv(ro.dataset.eid)}});
 document.addEventListener('change',e=>{if(e.target.id==='wkson'){S.ui.wkSheet=e.target.checked;save();if(S.ui.wkSheet)wkLoad(wkMon,$('wksmsg'));else drawWeekEdit()}});
-$('wkedsave')&&($('wkedsave').onclick=()=>{S.ui.wkEditors=$('wkeds').value.split(/[,，\n]+/).map(x=>x.trim()).filter(Boolean);save();$('wkedmsg').textContent='저장했어요.'});
-function drawWkEds(){const i=$('wkeds');if(i)i.value=wkEditors().join(', ')}
 
 /* ---------- 알림: 한곳에 모으기 ---------- */
 const NK=[['assign','나에게 온 일','체크리스트·계획서로 나에게 배정된 일'],['with','함께하기','일정에 함께할 사람으로 들어감'],['due','마감','마감이 다가오는 일'],['change','일정 바뀜','내 일·함께하는 일의 날짜가 바뀜'],['req','요청 받음','참여 조사·제출 요청'],['nudge','다시 알림','담당자가 안 한 사람에게 보낸 알림'],['answers','내 조사 답','내가 올린 조사에 들어온 답 (모아서)'],['repeat','반복 업무','오늘·내일 반복 업무']];
@@ -3720,19 +3830,6 @@ document.addEventListener('click',e=>{const o=e.target.closest('[data-aiopen]');
 function extPrompt(q){const sn=askSnap();delete sn.메모;delete sn.메신저기록;return`아래는 초등학교 교사의 업무 대시보드 자료(JSON)예요. 이 자료로만 한국어로 짧게 답해 주세요. 자료에 없으면 없다고 말해 주세요. 날짜가 있는 할 일을 알려 줄 때는 한 줄에 하나씩 "날짜 / 할 일 / 담당" 형태로 써 주세요.\n\n질문: ${q}\n\n자료:\n${JSON.stringify(sn).slice(0,24000)}`}
 function showExt(q){$('aiext').hidden=false;$('aiq').value=extPrompt(q);$('aiexth').textContent=`${aiName()}에게 보낼 글 (고칠 수 있어요)`;{const c=aiCur();$('aifn').innerHTML=`${esc(aiName())} 화면 ${c&&c.url?`<button type="button" class="sm" data-aiopen="${esc(c.id)}">${esc(aiName())} 창 열기</button>`:' · 주소를 <a href="#ask-ai">AI 연결</a>에서 넣어 주세요'}`}$('ans').innerHTML=`<span class="muted">${esc(aiName())}에게 물어볼 글을 만들었어요. 복사해서 옆 AI 화면에 붙여넣으면 돼요.</span>`}
 $('aicopy').onclick=async()=>{try{await navigator.clipboard.writeText($('aiq').value);$('aimsg').textContent='복사했어요. AI 화면 입력칸에 붙여넣으세요.'}catch{$('aiq').select();$('aimsg').textContent='복사가 막혀 있어요. 글이 선택돼 있으니 Ctrl+C를 눌러 주세요.'}};
-/* ---------- 가입 승인 ---------- */
-function maskRe(m){m=m.trim().toLowerCase();if(!m||!m.includes('@'))return null;return new RegExp('^'+m.split(/\*+/).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[^@]+')+'$')}
-function maskHit(em){return(S.ui.masked||[]).some(m=>{const r=maskRe(m);return r&&r.test(em.trim().toLowerCase())})}
-function drawSignups(){const L=S.signups||[];$('smask').value=(S.ui.masked||[]).join('\n');$('oneacct').checked=S.ui.oneAcct!==false;$('sdomain').value=S.ui.domain||'';
- $('signups').innerHTML=L.filter(x=>x.state==='wait').map(x=>`<div class="li"><span class="tt">${esc(x.name)} <span class="muted small">${esc(x.email)} · ${esc(whenTxt(x.at))}</span>${S.ui.domain&&!x.email.toLowerCase().endsWith('@'+S.ui.domain.replace(/^@/,'').toLowerCase())?' <span class="tag chgt">학교 계정 아님</span>':''}</span><button class="sm pri" data-sok="${esc(x.id)}">승인</button><button class="sm" data-sno="${esc(x.id)}">거절</button></div>`).join('')||'<p class="muted small">기다리는 신청이 없어요.</p>'}
-$('signups').addEventListener('click',e=>{const ok=e.target.closest('[data-sok]'),no=e.target.closest('[data-sno]');const x=S.signups.find(y=>y.id===(ok||no||{}).dataset?.[ok?'sok':'sno']);if(!x)return;
- if(ok){x.state='ok';const du=findSheet(/업무\s*분장/);if(du&&!du.rows.some(r=>r[0]===x.name))du.rows.push([x.name,'','']);}else x.state='no';save();renderAll()});
-$('smasksave').onclick=()=>{S.ui.masked=$('smask').value.split(/\n+/).map(x=>x.trim()).filter(x=>x.includes('@'));save();$('smaskmsg').textContent=`${S.ui.masked.length}줄을 저장했어요.`};
-$('oneacct').onchange=e=>{S.ui.oneAcct=e.target.checked;save()};$('sdomain').onchange=e=>{S.ui.domain=e.target.value.trim();save();drawSignups()};
-$('supf').onsubmit=e=>{e.preventDefault();const n=$('supn').value.trim(),em=$('supe').value.trim();const m=$('supm');if(!n||!em){m.textContent='이름과 구글 계정을 넣어 주세요.';return}
- const dom=(S.ui.domain||'').replace(/^@/,'');if(!dom){m.textContent='관리자가 허용 도메인을 먼저 넣어야 신청을 받아요.';return}if(!em.toLowerCase().endsWith('@'+dom.toLowerCase())){m.textContent='전북 AIEP 학교 계정으로만 신청할 수 있어요.';return}
- if(S.ui.oneAcct!==false&&(S.signups.some(x=>x.state!=='no'&&(x.name===n||x.email===em))||staff().some(s=>s.n===n))){m.textContent='이미 등록했거나 신청한 사람이에요. 한 사람당 구글 계정 하나만 쓸 수 있어요.';return}
- const auto=maskHit(em);S.signups.unshift({id:uid(),name:n,email:em,at:new Date().toISOString(),state:auto?'ok':'wait',auto});if(auto){const du=findSheet(/업무\s*분장/);if(du&&!du.rows.some(r=>r[0]===n))du.rows.push([n,'',''])}save();drawSignups();m.textContent=auto?'선생님 주소 목록과 맞아 바로 쓸 수 있어요.':'목록에 없는 주소라 관리자가 승인하면 쓸 수 있어요.';$('supf').reset()};
 
 
 /* ---------- 품의서로 예산 정리 ---------- */
@@ -3771,14 +3868,31 @@ document.addEventListener('click',e=>{const d=e.target.closest('[data-spdel]');i
 
 
 
-/* ---------- 처음 한 번 로그인, 이후 이 컴퓨터에서 유지 ---------- */
-function drawLogin(){const on=!S.ui.login&&!isAdmin();$('loginx').hidden=!on;document.body.style.overflow=on?'hidden':'';
- const li=$('loginfo');if(li)li.textContent=S.ui.login?`${whenTxt(S.ui.login.at)}부터 이 컴퓨터에서 로그인 유지 중`:'로그인 전'}
-$('lgbtn').onclick=()=>{S.ui.login={at:new Date().toISOString(),who:V};save();drawLogin();toastMsg('로그인했어요. 이 컴퓨터에서는 다음부터 바로 열려요.')};
-$('logout').onclick=()=>{delete S.ui.login;save();drawLogin()};
+/* ---------- 학교 로그인과 PC별 저장 ---------- */
+function drawLogin(){
+ $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
+ $('accountLine').textContent=isAdmin()?loginContext.email:'';
+ $('accountHelp').textContent=schoolMode?'로그인을 유지해요. 이 계정의 업무 자료는 이 PC에만 저장돼요. 로그아웃해도 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
+ $('logout').hidden=!schoolMode;
+}
+async function signOut(){
+ try{if(await window.dashApp.logout())return}catch{}
+ toastMsg('로그아웃하지 못했어요. 다시 시도해 주세요.');
+}
+$('logout').onclick=$('adminLogout').onclick=signOut;
 let wipeArm=false;
-$('wipeme').onclick=()=>{const m=$('wipemsg');if(!wipeArm){wipeArm=true;$('wipeme').textContent='한 번 더 누르면 지워요';m.textContent='이 PC에 저장된 대시보드 자료가 모두 지워져요(일정·할 일·표·메모·쪽지 원문·잠금 정보·로그인). 필요하면 먼저 설정 › 백업에서 백업 파일을 저장해 두세요.';setTimeout(()=>{wipeArm=false;$('wipeme').textContent='이 PC에서 내 정보 지우기';m.textContent=''},8000);return}
- try{localStorage.removeItem('work-dash-v2')}catch{}location.hash='home';location.reload()};
+$('wipeme').onclick=()=>{
+ const m=$('wipemsg');
+ if(!wipeArm){
+  wipeArm=true;$('wipeme').textContent='한 번 더 누르면 지워요';
+  m.textContent=schoolMode?'현재 계정의 이 PC 자료(일정·할 일·표·메모·쪽지 원문)를 지우고 로그아웃해요. 다른 계정과 학교 잠금 정보는 유지돼요.':'이 PC의 혼자 쓰기 자료(일정·할 일·표·메모·쪽지 원문·잠금 정보)를 모두 지워요. 필요하면 먼저 백업해 주세요.';
+  setTimeout(()=>{wipeArm=false;$('wipeme').textContent='이 PC의 내 업무 자료 지우기';m.textContent=''},8000);
+  return
+ }
+ try{localStorage.removeItem(KEY)}catch{m.textContent='지우지 못했어요.';return}
+ if(schoolMode){signOut();return}
+ location.hash='home';location.reload()
+};
 
 /* ---------- 취합 보기 (담당자) ---------- */
 let sumKey='',sumOnly=false;
@@ -3940,7 +4054,7 @@ function homeTW(D){const base=TODAY.getDay()===0?addD(TODAY,-6):TODAY;const mon=
 
 /* ---------- 폰 전용 화면 (12-20 나나 "폰에 최적화되는 페이지 만들어") ---------- */
 const MOBQ=window.matchMedia?matchMedia('(max-width:700px)'):{matches:false};let mTab='today',mOff=0,mFull=false,mAdd=false,mQ='',mView='week',mMon=null,mSel=null;
-function mOn(){return MOBQ.matches&&!mFull}
+function mOn(){return !isAdmin()&&MOBQ.matches&&!mFull}
 function mDayList(d){const o={school:true,me:V==='나'};return allEvents(d,d).filter(e=>o[e.cal]||(e.kind==='학사')).sort(byTime)}
 function mEv(e){return`<button type="button" class="mev ${e.cal==='me'?'m':''} ${e.done?'done':''}" data-eid="${esc(e.id)}"><span class="mt">${esc(e.time||e.ttxt||(e.kind==='마감'?'마감':'종일'))}</span><span class="mx"><b>${esc(e.title)}</b>${[e.place,e.owner&&e.owner!==V?e.owner:''].filter(Boolean).length?`<span>${esc([e.place,e.owner&&e.owner!==V?e.owner:''].filter(Boolean).join(' · '))}</span>`:''}</span>${e.cal==='me'?'<span class="mk">내 업무</span>':''}</button>`}
 function mDay(d,label){const L=mDayList(d);return`<section class="mday${ymd(d)===ymd(TODAY)?' today':''}"><h3>${label||`${d.getMonth()+1}월 ${d.getDate()}일 ${WK[d.getDay()]}요일`}${holOf(d)?` <span class="hn">${holOf(d)}</span>`:''}${ymd(d)===ymd(TODAY)&&label!=='오늘'?' <span class="mtd">오늘</span>':''}</h3>${L.length?L.map(mEv).join(''):'<p class="mnone">일정 없음</p>'}</section>`}
@@ -3999,7 +4113,7 @@ function labelTables(){document.querySelectorAll('table.ptab,.sumtbl table').for
 new MutationObserver(()=>{clearTimeout(labelTables.t);labelTables.t=setTimeout(labelTables,30)}).observe(document.body,{childList:true,subtree:true});
 
 /* PC: 새로 만들기 = 한 칸 넣기 창 하나 (12-20 불편한 점 3·4) */
-function qOpen(){let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
+function qOpen(){if(isAdmin())return;let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
 function qClose(){const q=$('qadd');if(q){q.hidden=true;q.innerHTML=''}$('newbtn')&&$('newbtn').setAttribute('aria-expanded','false')}
 document.addEventListener('click',e=>{const q=$('qadd');if(!q||q.hidden)return;if(e.target.closest('[data-mclose]')){qClose();e.stopPropagation();return}
  const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>$('fup').click(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);
@@ -4011,8 +4125,8 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-mhome]')){mFull
  if(e.target.closest('[data-mfind]')){mTab='all';mAdd=false;drawMapp();const i=$('mq');i&&i.focus();return}});
 window.addEventListener('hashchange',()=>setTimeout(mShell,0));
 
-/* 머리줄 정리 (12-20 불편한 점 7): 미리보기용 '보는 사람'과 작은 창은 화면 설정으로 */
-(()=>{const row=document.querySelector('[data-p=moretiles] .row');const vw=document.querySelector('label.viewer');const pb=$('pipbtn');if(row&&vw)row.appendChild(vw);if(row&&pb){pb.classList.add('sm');row.appendChild(pb)}})();
+/* 작은 창 단추는 화면 설정에 둡니다. */
+(()=>{const row=document.querySelector('[data-p=moretiles] .row');const pb=$('pipbtn');if(row&&pb){pb.classList.add('sm');row.appendChild(pb)}})();
 function hpSet(L){S.ui.hcards=L;delete S.ui.hcols;save();renderHome()}
 /* 12-20 나나 "홈 화면 칸을 블록처럼 움직여서 배치": 손잡이(⠿)를 누른 채 끌거나, 한 번 눌러 나오는 단추로 옮기기.
    (끌어다 놓기는 마우스·터치 포인터로 직접 처리해요. 브라우저 기본 끌기는 미리보기 창 안에서 막힐 때가 있어요.) */
@@ -4063,7 +4177,7 @@ $('newbtn').onclick=e=>{if(!MOBQ.matches||mFull){const q=$('qadd');if(q&&!q.hidd
 new MutationObserver(()=>{const h=$('newmenu').hidden;document.body.classList.toggle('newopen',!h);$('newbtn').setAttribute('aria-expanded',!h)}).observe($('newmenu'),{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('click',e=>{if(!e.target.closest('.newwrap'))$('newmenu').hidden=true;const n=e.target.closest('[data-new]');if(n){$('newmenu').hidden=true;
  if(n.dataset.new==='owntbl')setTimeout(()=>$('ownnew').click(),80);if(n.dataset.new==='memo')setTimeout(()=>{$('memoin').focus()},50);if(n.dataset.new==='tr')setTimeout(()=>{if($('trnewf').hidden)$('trnewbtn').click()},60);if(n.dataset.new==='fold')setTimeout(()=>$('fup').click(),60);if(n.dataset.new==='ev')setTimeout(()=>{const f=$('nt');if(f){f.focus();f.scrollIntoView({block:'center'})}},80)}else if(e.target.closest('.newmenu a'))$('newmenu').hidden=true});
-function renderAll(){{const dl=$('stafflist');if(dl)dl.innerHTML=staff().map(x=>`<option value="${esc(x.n)}">${esc(x.pos||'')}</option>`).join('')}drawViewer();showTab();drawWorks();drawAccts();drawChecklists();drawFolders();drawLinks();renderTop();drawWeekList();drawPlans();drawNbar();drawHandover();drawAI();drawSignups();applyUI();drawSheets();drawDerived();drawRepeats();drawPolls();drawGuides();drawLocks();applyLayout('home')}
+function renderAll(){{const dl=$('stafflist');if(dl)dl.innerHTML=staff().map(x=>`<option value="${esc(x.n)}">${esc(x.pos||'')}</option>`).join('')}drawViewer();showTab();drawWorks();drawChecklists();drawFolders();drawLinks();renderTop();drawWeekList();drawPlans();drawNbar();drawHandover();drawAI();applyUI();drawSheets();drawDerived();drawRepeats();drawPolls();drawGuides();drawLocks();applyLayout('home')}
 renderAll();
 
 /* ---------- reload-safe draft ---------- */
@@ -4080,7 +4194,7 @@ if(hot){hot.snapshot&&hot.snapshot(()=>({draft:$('drop').value,q:$('q').value,me
 </script>
 <script>
 /* ===== 윈도우 앱(exe)에서만: 버전·업데이트 확인 줄 ===== */
-(function(){const A=window.dashApp;if(!A)return;document.body.classList.add('isapp');
+(function(){const A=window.dashApp;if(!A||loginContext.mode==='gate')return;document.body.classList.add('isapp');
  const P={checking:'새 버전이 있는지 확인하는 중이에요.',current:'가장 새 버전이에요.',available:'새 버전이 있어요.',downloading:'새 버전을 내려받는 중이에요.','ready-on-quit':'대시보드를 닫으면 새 버전이 설치돼요.','check-error':'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',error:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.',dev:'개발용으로 실행 중이에요.'};
  function put(){const host=document.querySelector('[data-p="moretiles"]');if(!host||document.getElementById('appver'))return;const d=document.createElement('div');d.className='panel';d.id='appver';d.style.marginBottom='12px';
   d.innerHTML='<div class="ph"><h3>프로그램 정보</h3></div><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="small">업무 대시보드 <b id="appvn">-</b> <span class="muted" id="appvs"></span></span><button type="button" class="sm" id="appchk">업데이트 확인</button></div>';
@@ -4090,6 +4204,7 @@ if(hot){hot.snapshot&&hot.snapshot(()=>({draft:$('drop').value,q:$('q').value,me
 })();
 </script>
 <script>
+if(loginContext.mode!=='gate'){
 /* 12-20 나나 "캡처는 다 끌어와서 넣을 수 있으면 좋겠어": 파일 받는 칸은 모두 끌어다 놓기·붙여넣기(Ctrl+V) */
 function feedInput(inp,files){if(!inp||!files.length)return;const dt=new DataTransfer();[...files].forEach(f=>dt.items.add(f));inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}))}
 function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.filter(i=>i.kind==='file'&&/^image\//.test(i.type)).map(i=>{const f=i.getAsFile();if(!f)return null;const ext=(f.type.split('/')[1]||'png').replace('jpeg','jpg');return f.name&&f.name!=='image.png'?f:new File([f],'캡처 '+new Date().toLocaleString('ko-KR',{hour12:false}).replace(/[.:]/g,'').replace(/\s+/g,' ').trim()+'.'+ext,{type:f.type})}).filter(Boolean)}
@@ -4111,10 +4226,11 @@ function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.f
  document.addEventListener('paste',e=>{const im=clipImgs(e);if(!im.length)return;const a=document.activeElement;
   const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);if(!inp){say('이 화면에는 캡처를 넣는 칸이 없어요.');return}e.preventDefault();feedInput(inp,inp.multiple?im:im.slice(0,1));const l=inp.closest('label');l&&l.scrollIntoView&&l.scrollIntoView({block:'nearest'})});
 })();
+}
 </script>
 <script>
 /* 12-20 나나 "PC 버전도 폰에서 보고 싶어": 폰에서 PC 화면(1366px)을 그대로 띄워 폰 너비에 맞게 줄여 보여 줘요. 같은 저장소를 써서 고친 내용이 그대로 남아요. */
-(()=>{const PCW=1366;if(window.name==='pcframe'){document.documentElement.classList.add('inpc');return}
+(()=>{if(loginContext.mode==='gate')return;const PCW=1366;if(window.name==='pcframe'){document.documentElement.classList.add('inpc');return}
  function fit(){const w=document.getElementById('pcwrap');if(!w)return;const f=w.querySelector('iframe'),bar=w.querySelector('.pcbar'),inn=w.querySelector('.pcin');const b=Math.min(1,innerWidth/PCW),s=Math.min(1,b*(w.dataset.z==='2'?2:1)),h=innerHeight-bar.offsetHeight,ih=Math.ceil(h/b);f.style.width=PCW+'px';f.style.height=ih+'px';f.style.transform=`scale(${s})`;if(inn){inn.style.width=Math.ceil(PCW*s)+'px';inn.style.height=Math.ceil(ih*s)+'px'}}
  function open(){try{localStorage.setItem('work-dash-view','pc')}catch{}if(document.getElementById('pcwrap'))return;const w=document.createElement('div');w.id='pcwrap';w.innerHTML=`<div class="pcbar"><span class="mvsel pcsel" role="group" aria-label="화면 고르기"><button type="button" id="pcclose" aria-pressed="false">폰 화면</button><button type="button" aria-pressed="true">PC 화면</button></span><button type="button" class="pczoom" id="pczoom" aria-pressed="false">크게 보기</button></div><div class="pcbox"><div class="pcin"><iframe name="pcframe" title="PC 화면" src="${location.href.split('#')[0]}#home"></iframe></div><p class="pcfail" hidden>이 화면에서는 PC 화면을 띄우지 못했어요. 컴퓨터나 태블릿에서 열어 주세요.</p></div>`;document.body.appendChild(w);document.body.classList.add('pcon');fit();
   const f=w.querySelector('iframe');const t=setTimeout(()=>{let ok=false;try{ok=!!(f.contentDocument&&f.contentDocument.getElementById('mapp'))}catch{}if(!ok){f.hidden=true;w.querySelector('.pcfail').hidden=false}},6000);f.addEventListener('load',()=>{try{if(f.contentDocument&&f.contentDocument.getElementById('mapp'))clearTimeout(t)}catch{}})}
