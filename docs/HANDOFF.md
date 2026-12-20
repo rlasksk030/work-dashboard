@@ -11,15 +11,17 @@
 | `app/preload.cjs` | 화면에 `window.dashApp`(버전·업데이트 확인·폴더 열기)만 내보냄 |
 | `app/updates.cjs` | electron-updater 자동 업데이트(켜고 5초 뒤 + 4시간마다 확인, "지금 업데이트/나중에" 창, 업데이트 전 localStorage를 userData/update-backup에 한 벌 저장) |
 | `electron-builder.json` | NSIS 설치 파일(사용자별 설치, 한국어), publish = GitHub `rlasksk030/work-dashboard` |
-| `.github/workflows/release.yml` | `v*` 태그를 올리면 windows-latest에서 설치 파일을 만들어 Release에 올림 |
+| `.github/workflows/release.yml` | main에 버전이 바뀐 변경이 합쳐지면 windows-latest에서 설치 파일을 만들어 Release(v버전)에 올림. 같은 버전 Release가 있으면 건너뜀 |
 
 `index.html` 안에서 `window.dashApp`이 있으면 exe로 실행 중입니다(설정 › 화면 설정 아래 '프로그램 정보' 줄이 생김).
 
 ## 새 버전 내는 법
 
-1. `package.json`의 `version`을 올립니다(예: 0.1.0 → 0.1.1).
-2. 커밋하고 같은 이름의 태그를 올립니다: `git tag v0.1.1 && git push origin main v0.1.1`
-3. Actions가 끝나면 Release에 `exe`·`blockmap`·`latest.yml`이 올라가고, 설치된 PC에 업데이트 창이 뜹니다.
+1. 작업 가지에서 고치고 `package.json`의 `version`을 올립니다(예: 0.1.0 → 0.1.1). 웹 미리보기와 같은 화면이므로 `app/index.html`을 고친 경우 미리보기도 같은 파일로 맞춥니다.
+2. Draft PR을 만들고, 나나가 합치면(merge) Actions가 설치 파일을 만들어 Release `v0.1.1`에 `exe`·`blockmap`·`latest.yml`을 올립니다. 합치는 것이 곧 배포 승인입니다.
+3. 설치된 PC는 다음에 켤 때(또는 4시간 안에) 업데이트 창을 띄웁니다.
+
+참고: 이 Claude 환경에서는 git 태그를 올릴 수 없어서 태그 대신 main 합치기로 배포합니다. Release와 태그는 Actions(electron-builder)가 만듭니다.
 
 자동 업데이트는 저장소가 **공개**여야 동작합니다(비공개면 설치된 PC가 Release를 읽지 못함). 저장소에는 비밀값·실제 개인정보를 넣지 않습니다.
 
@@ -42,4 +44,4 @@
 
 ## 확인 상태
 
-- v0.1.0: 리눅스에서 앱 묶음(win-unpacked)까지 만들어 봄. NSIS 설치 파일은 wine이 없어 Actions(윈도우)에서 만듦. 실제 윈도우에서 설치·업데이트 동작은 아직 미검증 — 나나가 학교 PC에서 확인할 예정.
+- v0.1.0: 리눅스에서 앱 묶음(win-unpacked)까지 만들어 봄. NSIS 설치 파일은 wine이 없어 Actions(윈도우)에서 만듦. 첫 Release는 PR #1을 main에 합치면 만들어짐. 실제 윈도우에서 설치·업데이트 동작은 아직 미검증 — 나나가 학교 PC에서 확인할 예정.

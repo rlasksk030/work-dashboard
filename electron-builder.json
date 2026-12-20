@@ -39,7 +39,8 @@
     {
       "provider": "github",
       "owner": "rlasksk030",
-      "repo": "work-dashboard"
+      "repo": "work-dashboard",
+      "releaseType": "release"
     }
   ]
 }
