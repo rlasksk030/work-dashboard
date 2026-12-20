@@ -93,13 +93,18 @@ function plan(base, local, remote, deletes=[]) {
   if (requests.length>3000) fail('size');
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
-function schoolSheets({login,user,signal,active,send=fetch}) {
+function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   let access, pending;
   const locks=new Set();
   function check(){
     const cfg=login.readConfig(), member=cfg?.members.get(user.email);
     if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
         cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
+    if(approved){
+      const allowed=approved();
+      if(!allowed.has(user.email))fail('account');
+      return {...cfg,members:new Map([...cfg.members].filter(([email])=>allowed.has(email)))};
+    }
     return cfg;
   }
   async function token(connect=false) {

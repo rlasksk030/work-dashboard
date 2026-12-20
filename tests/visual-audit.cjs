@@ -1,0 +1,94 @@
+const {app,BrowserWindow,ipcMain}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const p=fs.mkdtempSync(path.join(os.tmpdir(),'wd-audit-'));
+app.setPath('userData',p);app.setPath('sessionData',p);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+ipcMain.on('school:state',e=>e.returnValue={mode:'local'});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:app.getVersion()}));
+const out=process.env.WD_SHOTS||path.join(p,'shots');fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function audit(){
+ const vw=document.documentElement.clientWidth,result={overflow:document.documentElement.scrollWidth-vw,clip:[],overlap:[],small:{},light:{}};
+ result.rows={};for(const sel of ['#tabs2 a','#polls .polltools button','.wkvw button','.wktools>*','.calbar .seg2 button']){const bs=[...document.querySelectorAll(sel)].filter(e=>e.offsetWidth);if(bs.length)result.rows[sel]=bs.slice(0,sel.includes('poll')?4:6).map(b=>{let r=b.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),b.scrollWidth>b.clientWidth+1]})}
+ const px=e=>e.getBoundingClientRect(),all=[...document.querySelectorAll('body *')].filter(e=>e.offsetWidth>0&&e.offsetHeight>0&&!e.closest('[hidden]')&&(!e.closest('details:not([open])')||e.matches('details:not([open])>summary'))&&getComputedStyle(e).visibility==='visible');
+ const key=e=>e.tagName+'#'+(e.id||'')+'.'+e.className.toString().slice(0,32);
+ const lum=s=>s.split(/[^0-9.]+/).filter(Boolean).slice(0,3).reduce((a,x,i)=>a+[.2126,.7152,.0722][i]*(x<=10?x/3294.6:((x/255+.055)/1.055)**2.4),0);
+ const btns=all.filter(e=>e.matches('button,a,select,summary,input[type="submit"]'));
+ for(const [i,b] of btns.entries()){
+  const r=px(b),k=key(b);
+  if(r.height<30&&vw<701)result.small[k]=(result.small[k]||0)+1;
+  if((b.scrollWidth>b.clientWidth+3||b.scrollHeight>b.clientHeight+3)&&getComputedStyle(b).display!=='inline'&&getComputedStyle(b).overflow!=='visible'&&!b.closest('.scrollx,.mnav,.wkt,.ownwrap'))result.clip.push(k);
+  for(const c of btns.slice(i+1)){
+   if(b.contains(c)||c.contains(b)||b.closest('header,aside,#side,#mtop2,.mnav')||c.closest('header,aside,#side,#mtop2,.mnav'))continue;
+   const z=px(c);
+   if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>3&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>3)result.overlap.push(k+' '+key(c));
+  }
+ }
+ for(const el of all){
+  if(el.children.length||!el.textContent.trim()||!el.matches('p,span,b,a,button,label,div,h1,h2,h3,h4,small,summary,th,td'))continue;
+  let bg='white';
+  for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(c.startsWith('rgb(')){bg=c;break}}
+  const c=getComputedStyle(el),x=lum(c.color),y=bg==='white'?1:lum(bg);
+  const contrast=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  if(contrast<4.5&&parseFloat(c.fontSize)<18){
+   const k=key(el)+' '+c.color+' '+contrast.toFixed(1);result.light[k]=(result.light[k]||0)+1;
+  }
+ }
+ return result;
+}
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{
+ const report={};
+ const menu=fs.readFileSync('app/index.html','utf8').split('const MENU=')[1].split('];')[0]+']';
+ const pages=[...menu.matchAll(/\['([a-z0-9-]+)','[^']*','[^']*'/g)].map(m=>m[1]).filter(x=>!['home-layout','set-accounts'].includes(x));
+ if(!pages.includes('home')||!pages.includes('req-poll')||!pages.includes('sched-cal'))throw Error('메뉴 확인 필요');
+ for(const width of [1366,390,320]){
+  const w=new BrowserWindow({width,height:855,show:false,useContentSize:true,webPreferences:{partition:'audit-'+width,contextIsolation:true,sandbox:true,preload:path.resolve('app/preload.cjs')}});
+  const js=code=>w.webContents.executeJavaScript(code);
+  await w.loadFile(path.resolve('app/index.html'));
+  for(const id of pages){
+   if(width!==1366&&id!=='home')await js("(()=>{let b=document.createElement('button');b.hidden=true;b.dataset.mgo='"+id+"';document.body.append(b);b.click();b.remove()})()");
+   else await js("location.hash='"+id+"'");
+   await wait(190);
+   await js('window.scrollTo(0,0)');await wait(110);
+   const idw=width+'-'+id;
+   if(id==='req-poll'){
+    await js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.sampleText=t}});window.confirm=()=>false;document.querySelector('[data-pcopy]').click();true");
+    await wait(80);
+    if(!await js("window.sampleText?.includes('가능')&&document.querySelector('[data-pmsg]').textContent.includes('복사했어요')"))throw Error('복사 실패');
+    if(!await js("(()=>{const b=document.querySelector('[data-pdel]');b.click();return b.isConnected})()"))throw Error('취소 실패');
+    console.log('FLOW',width,'결과 복사 1회, 삭제 취소 유지');
+    await js("document.querySelector('[data-pmsg]').textContent='';true");
+   }
+   if(id==='sched-cal'){
+    const click=s=>js('document.querySelector('+JSON.stringify(s)+').click();true');
+    await click('[data-cv=month]');await click('#next');await click('#today');await click('[data-cv=week]');
+    if(!await js("document.querySelector('[data-cv=week]').getAttribute('aria-pressed')==='true'"))throw Error('전환 실패');
+    await js("document.getElementById('drop').focus();true");await wait(90);
+    if(!await js("document.getElementById('extract').offsetWidth>0"))throw Error('일정 추출 단추');
+    await js("document.activeElement.blur();window.scrollTo(0,0);true");await wait(150);
+   }
+   report[idw]=await js('('+audit.toString()+')()');
+   const img=await w.webContents.capturePage();
+   fs.writeFileSync(path.join(out,idw+'.png'),img.resize({width}).toPNG());
+  }
+  if(width!==1366){
+   await js("document.querySelector('#mback').click();true");
+   for(const k of ['today','sched','todo','all']){
+    await js("document.querySelector('[data-mtab="+k+"]').click();true");await wait(120);
+    const name=width+'-phone-'+k;
+    report[name]=await js('('+audit.toString()+')()');
+    fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+   }
+  }
+  w.destroy();fs.writeFileSync(path.join(out,'audit.json'),JSON.stringify(report,null,1));console.log(width,Object.keys(report).length);
+ }
+ for(const [key,r] of Object.entries(report)){
+  if(r.overflow>1||r.clip.length||r.overlap.length)throw Error(key+' 레이아웃 점검 필요');
+  if(key.startsWith('1366-'))continue;
+  for(const [sel,boxes] of Object.entries(r.rows)){
+   if(boxes.some(b=>b[4]||b[3]<44||b[1]!==boxes[0][1]))throw Error(key+' '+sel+' 한 줄·터치 크기 확인');
+  }
+ }
+ app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});

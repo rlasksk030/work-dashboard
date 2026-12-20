@@ -16,10 +16,11 @@ const messages = {
   network: 'Google에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
   verify: '로그인을 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
   storage: '이 PC에서 로그인 정보를 안전하게 저장할 수 없어요. 학교 담당자에게 문의해 주세요.',
+  approval: '학교 서버의 승인 명단과 계정 연결을 확인해 주세요. 처음 로그인했다면 학교 담당자에게 승인을 요청해 주세요.',
   policy: '학교에서 이 앱을 사용할 수 있는지 계정 관리자에게 확인해 주세요.'
 };
 function fail(key) { throw new Error(messages[key]); }
-const explain = e => Object.values(messages).includes(e?.message) ? e.message : messages.verify;
+const explain = e => e?.message==='denied' ? messages.approval : Object.values(messages).includes(e?.message) ? e.message : messages.verify;
 
 function policy(data) {
   if (!data || typeof data.domain !== 'string' || !/^[a-z0-9.-]+\.[a-z]+$/i.test(data.domain)
@@ -39,7 +40,9 @@ function policy(data) {
   const school = hash(JSON.stringify([data.schoolId, domain]));
   const sharedFolder=data.sheets?.sharedFolderId;
   if(sharedFolder!=null && (typeof sharedFolder!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(sharedFolder))) fail('config');
-  return { domain, school, members, sheets:data.sheets?.enabled === true, sharedFolder,
+  const server=require('./school-team.cjs').serverPolicy(data.server);
+  const neis=data.neis?require('./school-extras.cjs').codes(data.neis):null;
+  return { domain, school, members, server, neis, sheets:data.sheets?.enabled === true, sharedFolder,
     clientId:data.clientId, clientSecret:data.clientSecret };
 }
 
@@ -55,7 +58,8 @@ function authorize(cfg, claims) {
 
 const fileScope = 'https://www.googleapis.com/auth/drive.file';
 function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false) {
-  const state = random(), nonce = random(), verifier = random();
+  const state = random(), rawNonce = random(), verifier = random();
+  const nonce = cfg.server && !files ? createHash('sha256').update(rawNonce).digest('hex') : rawNonce;
   return new Promise((resolve, reject) => {
     let redirect, timer, finished = false;
     const stop = (err, answer) => {
@@ -83,7 +87,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       const ok = !error && code && url.searchParams.getAll('code').length === 1;
       const reason = error === 'access_denied' ? 'cancel' : error === 'admin_policy_enforced' ? 'policy' : 'verify';
       res.writeHead(200, headers).end('업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
-      stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce });
+      stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
     });
     server.on('error', () => stop(new Error(messages.browser)));
     server.listen(0, '127.0.0.1', async () => {
@@ -200,7 +204,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       if (!refresh || typeof refresh !== 'string') fail('verify');
       if (signal.aborted) fail('cancel');
       session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh, ...(saved?.files ? {files:saved.files} : {}) });
-      return { ...user, school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
+      return { ...user, ...(latest.server?{proof:{ token:tokens.id_token, nonce:flow?.rawNonce }}:{}), school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
       if (restore && [messages.verify, messages.denied].includes(explain(e))) session.clear();
