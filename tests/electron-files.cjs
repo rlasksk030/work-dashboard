@@ -1,0 +1,131 @@
+'use strict';
+// 외부 통신 없이 실제 preload 경계를 통과하는 시험 파일만 사용한다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-files-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');
+fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const folderId='fixtureSchoolFolder',errors=[];
+let history,stored,offline,mode;
+ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',async(e,op,x)=>{
+ if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
+ if(op==='folderFiles')return {files:[...stored.values()]};
+ if(op!=='uploadFile')throw Error('unknown');
+ history.push(x.key);
+ if(!(x.bytes instanceof Uint8Array)||Buffer.from(x.bytes).toString()!=='fixture-contents'||!x.confirmed||x.folder!==folderId){
+   errors.push('잘못된 제출 요청');return {error:'confirm'};
+ }
+ if(offline)return {error:'network'};
+ if(!stored.has(x.key))stored.set(x.key,{driveId:x.key,name:x.name,url:'https://drive.google.com/file/d/'+x.key+'/view'});
+ return {file:stored.get(x.key)};
+});
+async function check(width,local=false){
+ mode=local?'local':'school';offline=true;history=[];stored=new Map();
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{contextIsolation:true,
+   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'file-test-'+width+mode}});
+ w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
+ const run=s=>w.webContents.executeJavaScript(s);
+ const click=async q=>{assert.ok(await run('!!document.querySelector('+JSON.stringify(q)+')'),q);await run('document.querySelector('+JSON.stringify(q)+').click();true')};
+ const until=async expr=>{
+  for(let i=0;i<80;i++){if(await run(expr))return;await wait(50)}
+  throw Error(expr+' / '+await run('document.querySelector("#sheetError")?.textContent'));
+ };
+ const shot=async name=>{
+  await wait(150);
+  const issues=await run('('+function(){
+   const root=document.querySelector('dialog[open]')||document.querySelector('[data-p=fview]');
+   const bad=[],width=document.documentElement.clientWidth;
+   if(root.scrollWidth>root.clientWidth+1||document.documentElement.scrollWidth>width+1)bad.push('overflow');
+   const btns=[...root.querySelectorAll('button,a,select')].filter(n=>n.offsetWidth);
+   btns.forEach((n,i)=>{
+    const p=n.getBoundingClientRect();
+    if(p.left<0||p.right>width+1||(n.tagName==='BUTTON'&&(n.scrollWidth>n.clientWidth+2||n.scrollHeight>n.clientHeight+2)))bad.push(n.textContent);
+    for(const b of btns.slice(i+1)){
+     const r=b.getBoundingClientRect();
+     if(Math.min(p.right,r.right)>Math.max(p.left,r.left)+2&&Math.min(p.bottom,r.bottom)>Math.max(p.top,r.top)+2)bad.push('overlap');
+    }
+   });
+   return bad;
+  }.toString()+')()');
+  fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+  assert.deepEqual(issues,[],name+': '+issues);
+ };
+ await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'req-ck'});
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="req-ck"]')}
+ await click('#ckmine');
+ await until('document.querySelector("#cks [data-pickfile]")?.offsetWidth>0');
+ if(!local)await until('!document.querySelector("#pickFolderFiles").hidden');
+ await run(`window.chooseTestFile=(input,n)=>{
+  const dt=new DataTransfer();
+  dt.items.add(new File(['fixture-contents'],n+'.hwpx'));
+  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ const originalInputClick=HTMLInputElement.prototype.click;
+ HTMLInputElement.prototype.click=function(){if(this.type!=='file')return originalInputClick.call(this);chooseTestFile(this,'교직원_공동업무_계획서_확인용_긴_이름_줄바꿈_시험')};true`);
+ const open='#cks [data-pickfile]';
+ await click(open);
+ if(local){assert.equal(await run('document.querySelector("#sheetDialog").open'),false);assert.equal(history.length,0);w.destroy();return}
+ await shot('confirm');await click('#sheetCancel');assert.equal(history.length,0);
+ await click(open);await click('#sheetAccept');
+ await until('document.querySelector("#sheetError").textContent.includes("연결")');
+ assert.equal(history.length,1);assert.equal(stored.size,0);
+ await shot('retry');offline=false;await click('#sheetAccept');
+ await until('!document.querySelector("#sheetDialog").open');
+ assert.equal(history.length,2);assert.equal(history[0],history[1]);assert.equal(stored.size,1);
+ assert.equal(await run('document.querySelector("#cks").innerText.includes("저장 확인")'),true);
+ assert.equal(await run('localStorage.getItem("work-dash-v2").includes("fixture-contents")'),false);
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-folder"]')}else await run('location.hash="data-folder"');
+ await until('document.querySelector("#pickFolderFiles").offsetWidth>0');
+ await click('#freload');
+ await until('document.querySelectorAll("#files a").length===1');
+ await shot('saved');
+ const centers=await run(`(()=>{
+  const n=document.getElementById('mini-toast'),b=n.getBoundingClientRect(),t=document.createRange();
+  t.selectNodeContents(n);
+  return {align:getComputedStyle(n).textAlign,box:Math.abs(b.x+b.width/2-innerWidth/2),
+    lines:[...t.getClientRects()].map(r=>Math.abs(r.x+r.width/2-(b.x+b.width/2))),over:n.scrollWidth-n.clientWidth};
+ })()`);
+ assert.equal(centers.align,'center');assert.ok(centers.box<=1&&centers.over<=1);
+ assert.ok(centers.lines.length&&centers.lines.every(d=>d<=1),JSON.stringify(centers));
+ console.log('CENTER',width,JSON.stringify(centers));
+ await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
+ await shot('folder');
+ await run("window.realSave=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw Error('test')};true");
+ await click('#sheetAccept');
+ await until('document.querySelector("#sheetError").textContent.includes("기록할 공간")');
+ const sent=history.length;
+ await run('Storage.prototype.setItem=window.realSave;true');
+ await click('#sheetAccept');await until('document.querySelectorAll("#files a").length===2');
+ assert.equal(sent,history.length);assert.equal(stored.size,2);
+ // 계획서 일정을 등록해도 파일 공유를 따로 선택하지 않으면 전송하지 않는다.
+ await run("window.planFixture=()=>{const dt=new DataTransfer(),i=document.getElementById('planfile');dt.items.add(new File(['fixture-contents'],'계획서.txt'));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))};planFixture();true");
+ await until('!!document.getElementById("pfold")');
+ assert.equal(await run('document.getElementById("pfold").checked'),false);
+ await click('#planreg');assert.equal(stored.size,2);
+ await run('planFixture();true');await until('!!document.getElementById("pfold")');
+ await click('#pfold');await click('#planreg');
+ assert.equal(await run('document.getElementById("sheetDialog").open'),false);
+ await click('#ppii');await click('#planreg');
+ await until('document.getElementById("sheetDialog").open');await click('#sheetAccept');
+ await until('!document.getElementById("sheetDialog").open');
+ assert.equal(stored.size,3);
+ await run(`(()=>{const dt=new DataTransfer(),i=document.querySelector('#fup');
+  for(const n of ['첫째','둘째'])dt.items.add(new File(['fixture-contents'],n+'.hwpx'));
+  i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+ await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+ assert.equal(stored.size,5);
+ w.destroy();
+}
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{
+ for(const n of [1366,390,320]){await check(n);console.log('PASS files',n)}
+ await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local 320 and console');app.exit(0);
+}).catch(e=>{console.error(e,errors);app.exit(1)});
