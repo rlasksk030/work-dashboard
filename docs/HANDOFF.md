@@ -84,3 +84,6 @@ MODE=pc    xvfb-run -a npx electron --no-sandbox tools/screen-check.cjs
 
 ## v0.1.3 (2026-12-20)
 - 폰 화면 '전체' 탭에 'PC 화면으로 보기': 같은 페이지를 1366px iframe(name=pcframe)으로 띄워 폰 너비에 맞게 줄임. 같은 저장소를 쓰고, 닫으면 다시 불러옴. iframe을 못 띄우는 곳에서는 6초 뒤 안내 글.
+
+## v0.1.4 (2026-12-20)
+- 폰 화면 위에 '폰 화면 | PC 화면' 고르기. 고른 쪽을 localStorage `work-dash-view`에 기억해서 다음에 열 때도 그대로.
