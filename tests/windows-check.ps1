@@ -56,16 +56,31 @@ Write-Output "START $version PASS"
 if ($Published) {
   Add-Type -AssemblyName UIAutomationClient
   Add-Type -AssemblyName UIAutomationTypes
+  # 소유 창이 있는 대화상자는 UI 자동화의 최상위 목록에서 빠질 수 있다.
+  Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class DashboardDialog {
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+  public static extern IntPtr FindWindow(string cls, string caption);
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+}
+'@
   $button=Wait-DashboardCondition {
-    $condition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$window.Id)
-    $wins=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,$condition)
-    foreach ($win in $wins) {
-      if ($win.Current.Name -ne '업무 대시보드 업데이트') {continue}
-      $match=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'지금 업데이트')
-      $action=$win.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$match)
-      if ($action) {return $action}
+    $handle=[DashboardDialog]::FindWindow('#32770','업무 대시보드 업데이트')
+    if ($handle -eq [IntPtr]::Zero) {return}
+    [uint32]$owner=0
+    [void][DashboardDialog]::GetWindowThreadProcessId($handle,[ref]$owner)
+    if ($owner -ne $window.Id) {return}
+    $win=[System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    $match=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
+    $buttons=$win.FindAll([System.Windows.Automation.TreeScope]::Descendants,$match)
+    foreach ($action in $buttons) {
+      if ($action.Current.Name.Replace('&','') -eq '지금 업데이트') {return $action}
     }
-  } 60 '업데이트 안내'
+  } 55 '업데이트 안내'
+  Write-Output 'UPDATE BUTTON FOUND'
   $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
   $running=Wait-DashboardCondition {
     $new=Get-DashboardWindow

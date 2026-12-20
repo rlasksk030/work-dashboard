@@ -33,7 +33,10 @@ jobs:
         shell: pwsh
         run: ./tests/windows-check.ps1 -Published
       - name: 변경된 코드로 시험 설치 파일 만들기
+        id: build
+        if: ${{ !cancelled() && steps.released.outcome != 'skipped' }}
         run: npx electron-builder --win nsis --x64 --publish never
       - name: 새 설치판 시작과 윈도우 알림 호출
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/windows-check.ps1

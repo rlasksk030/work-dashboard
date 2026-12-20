@@ -681,6 +681,13 @@ table th{color:var(--mut);font-weight:600;font-size:13.5px}
 #belln{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 #npanel{position:fixed;top:64px;right:16px;z-index:70;width:min(420px,calc(100vw - 24px));max-height:min(640px,calc(100vh - 90px));overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px #0000001f}
 #npanel[hidden]{display:none}
+#npanel .nph{z-index:1}
+#npanel .nph button,#npanel #nallread{min-width:44px;min-height:44px;padding:0 9px;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:var(--acc)}
+#npanel .nph button[aria-pressed=true]{box-shadow:inset 0 -2px var(--acc)!important;font-weight:700}
+#npanel .nph button:hover,#npanel #nallread:hover{background:var(--soft)!important}
+#npanel .nitem{overflow-wrap:anywhere;min-width:0}
+#npanel .npb{grid-template-columns:minmax(0,1fr)}
+#npanel .nitem.hot .nk{color:#a03945}
 .nph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
 .npb{padding:8px 10px 12px;display:grid;gap:2px}
 .nitem{display:grid;gap:2px;text-align:left;width:100%;border:0;border-radius:8px;background:none;box-shadow:none;padding:10px 10px;min-height:0;font-weight:500}
@@ -2217,7 +2224,7 @@ body .mev .event-lines{width:100%}
    <input id="gsearch" type="search" placeholder="찾기 또는 물어보기" aria-label="찾기 또는 물어보기">
    <div class="newwrap"><button type="button" class="pri" id="newbtn" aria-expanded="false" aria-label="새로 만들기"><span class="nbi" aria-hidden="true">＋</span><span class="nbt">새로 만들기</span></button>
     <div class="newmenu" id="newmenu" hidden><a href="#sched-cal" data-new="ev">일정</a><a href="#req-cknew">체크리스트·제출 요청</a><a href="#req-pollnew">참여 조사</a><a href="#home" data-new="memo">메모</a><a href="#data-folder" data-new="fold">공유 폴더에 파일</a><span class="nmsep" aria-hidden="true">더 넣기</span><a href="#data-plan">계획서 올리기</a><a href="#data-training" data-new="tr">연수</a><a href="#data-sheet" data-new="owntbl">새 시트</a><a href="#data-sheetadd">업무 시트 등록</a><a href="#data-folderadd">공유 폴더 등록</a></div></div>
-   <button type="button" id="menubtn" class="sm onlyphone" aria-label="메뉴" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="localbadge onlypc" tabindex="0" title="서버를 연결하기 전이라 적은 내용은 이 컴퓨터에만 저장돼요. 알림·제출·조사도 아직 다른 선생님께 전달되지 않아요.">이 PC에만 저장 중</span><button type="button" id="bell" class="sm" aria-label="알림" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="belln" hidden></span></button><button type="button" id="nextev" class="sm" hidden></button><button type="button" id="pipbtn" class="sm" title="작은 창으로 띄워 다른 창 위에 두기">작은 창</button>
+   <button type="button" id="menubtn" class="sm onlyphone" aria-label="메뉴" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="localbadge onlypc" tabindex="0" title="서버를 연결하기 전이라 적은 내용은 이 컴퓨터에만 저장돼요. 알림·제출·조사도 아직 다른 선생님께 전달되지 않아요.">이 PC에만 저장 중</span><button type="button" id="bell" aria-controls="npanel" class="sm" aria-label="알림" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="belln" hidden></span></button><button type="button" id="nextev" class="sm" hidden></button><button type="button" id="pipbtn" class="sm" title="작은 창으로 띄워 다른 창 위에 두기">작은 창</button>
    
   </div>
  </div>
@@ -5015,7 +5022,7 @@ function notifs(){const st=nSet(),out=[],now=new Date(),t=ymd(TODAY),push=o=>{if
  sharedNotices(push,st,t);const R=nRead();out.forEach(o=>o.read=!!R[o.key]);return out.sort((a,b)=>(a.read-b.read)||String(a.at).localeCompare(String(b.at)))}
 function nQuietNow(){const q=nSet().quiet;if(!q||!q.on)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes(),hm=s=>{const [h,mm]=String(s).split(':').map(Number);return h*60+(mm||0)};if(q.wk&&d.getDay()%6===0)return true;const a=hm(q.from),b=hm(q.to);return a>b?(m>=a||m<b):(m>=a&&m<b)}
 let nTab='list';
-function drawBell(){const L=notifs(),u=L.filter(x=>!x.read).length;const b=$('belln');if(b){b.hidden=!u;b.textContent=u>99?'99+':u}const mb=$('mbell');if(mb)mb.innerHTML='알림'+(u?` <i>${u>99?'99+':u}</i>`:'');const bl=$('bell');if(bl)bl.setAttribute('aria-label',u?`알림, 안 읽은 것 ${u}개`:'알림');if(!$('npanel').hidden)drawNpanel()}
+function drawBell(){const L=notifs(),u=L.filter(x=>!x.read).length;const b=$('belln');if(b){b.hidden=!u;b.textContent=u>99?'99+':u}const mb=$('mbell');if(mb)mb.innerHTML='알림'+(u?` <i>${u>99?'99+':u}</i>`:'');for(const bl of document.querySelectorAll('#bell,#mbell'))bl.setAttribute('aria-label',u?`알림, 안 읽은 것 ${u}개`:'알림');if(!$('npanel').hidden)drawNpanel()}
 function drawNpanel(){const el=$('npanel'),st=nSet();const L=notifs();
  const head=`<div class="nph"><b>알림</b><span class="row" style="gap:4px"><button type="button" class="sm" data-ntab="list" aria-pressed="${nTab==='list'}">목록</button><button type="button" class="sm" data-ntab="set" aria-pressed="${nTab==='set'}">설정</button><button type="button" class="sm" id="npx" aria-label="알림 닫기">닫기</button></span></div>`;
  if(nTab==='set'){const q=st.quiet;el.innerHTML=head+`<div class="npb"><div class="nsec"><b class="small">받을 알림</b>${NK.map(([k,n,d])=>`<label class="nsw"><span><span>${esc(n)}</span><span class="muted small">${esc(d)}</span></span><input type="checkbox" data-nk="${k}" ${st[k]?'checked':''}></label>`).join('')}</div>
@@ -5024,14 +5031,18 @@ function drawNpanel(){const el=$('npanel'),st=nSet();const L=notifs();
   <div class="nsec"><b class="small">받는 곳</b><p class="small">알림은 위쪽 종 모양 단추에서 확인할 수 있어요.</p>${loginContext.windows?'<label class="row"><input type="checkbox" id="deskNotify" '+(st.desktop?'checked':'')+'> 윈도우 알림 받기</label><p class="small">앱이 열려 있을 때 업무 건수만 조용히 표시해요. 방해 금지 시간에는 목록에만 남아요.</p>':'<p class="small">윈도우 설치판에서 시스템 알림을 켤 수 있어요.</p>'}</div></div>`;return}
  const u=L.filter(x=>!x.read);const row=o=>`<button type="button" class="nitem${o.read?' read':''}${o.hot?' hot':''}" data-nkey="${esc(o.key)}"><span class="nk">${esc((NK.find(x=>x[0]===o.k)||['',''])[1])}</span><span class="nt2">${esc(o.txt)}</span><span class="muted small">${esc(o.sub||'')}</span></button>`;
  el.innerHTML=head+`<div class="npb">${nQuietNow()?'<p class="muted small" style="margin:0 0 6px">지금은 방해 금지 시간이라 팝업 없이 여기에만 쌓여요.</p>':''}${L.length?`${u.length?`<div class="row" style="justify-content:space-between"><span class="small">안 읽은 알림 ${u.length}개</span><button type="button" class="sm" id="nallread">모두 읽음</button></div>`:''}${L.map(row).join('')}`:'<p class="muted">새 알림이 없어요.</p>'}</div>`}
-function nOpen(on){const p=$('npanel');p.hidden=!on;$('bell').setAttribute('aria-expanded',on);if(on){nTab='list';drawNpanel()}}
-document.addEventListener('click',e=>{if(e.target.closest('#bell')){nOpen($('npanel').hidden);return}
+function nOpen(on){const p=$('npanel');p.hidden=!on;for(const b of document.querySelectorAll('#bell,#mbell'))b.setAttribute('aria-expanded',String(on));if(on){nTab='list';drawNpanel();p.scrollTop=0}}
+document.addEventListener('click',e=>{if(e.target.closest('#bell,#mbell')){nOpen($('npanel').hidden);return}
  const p=$('npanel');if(p.hidden)return;
  if(e.target.id==='npx'){nOpen(false);return}
- const tb=e.target.closest('[data-ntab]');if(tb){nTab=tb.dataset.ntab;drawNpanel();return}
+ const tb=e.target.closest('[data-ntab]');if(tb){nTab=tb.dataset.ntab;drawNpanel();p.scrollTop=0;return}
  if(e.target.id==='nallread'){const R=nRead();notifs().forEach(o=>R[o.key]=1);save();drawBell();drawNpanel();return}
  const it=e.target.closest('[data-nkey]');if(it){const o=notifs().find(x=>x.key===it.dataset.nkey);nRead()[it.dataset.nkey]=1;save();nOpen(false);drawBell();if(!o)return;
-  if(o.teamRequest){goTeam(o.teamRequest);return}if(o.go==='#req-team'&&mOn()){mFull=true;drawMapp()}if(o.eid){const ev=findEv(o.eid);if(ev){location.hash='#sched-cal';setTimeout(()=>{goDate(ev.date);openEv(ev.id)},0)}}else{if(o.ck)ckSel=o.ck;if(o.poll)pollSel=o.poll;location.hash=o.go||'#home';setTimeout(()=>{if(o.ck)drawChecklists();if(o.poll)drawPolls()},0)}return}
+  if(o.teamRequest){goTeam(o.teamRequest);return}if(mOn()&&(o.go||o.eid)){mFull=true;mAdd=false;drawMapp()}
+  if(o.eid){const ev=findEv(o.eid);if(ev){location.hash='#sched-cal';setTimeout(()=>{goDate(ev.date);openEv(ev.id)},0)}}else{if(o.ck)ckSel=o.ck;if(o.poll)pollSel=o.poll;location.hash=o.go||'#home';setTimeout(()=>{
+   if(o.ck)drawChecklists();if(o.poll)drawPolls();
+   if(o.ck||o.poll)document.querySelector(o.ck?'.ckl.on':'.poll.on')?.scrollIntoView({block:'center'});
+  },0)}return}
  if(!e.target.closest('#npanel'))nOpen(false)});
 document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#npanel'))return;const st=nSet();
  if(t.dataset.nk){st[t.dataset.nk]=t.checked?1:0}
@@ -5437,7 +5448,7 @@ function drawMapp(){const el=$('mapp');if(!el)return;const on=mOn();el.hidden=!o
  else{const G=MENU.filter(m=>m[0]!=='home');body=`<button type="button" class="mrow mpcrow" data-pcview="1">PC 화면으로 보기<span>›</span></button><div class="msearch"><input id="mq" type="search" placeholder="일정·조사·안내 찾기" value="${esc(mQ)}" aria-label="찾기"></div><div id="mqres">${mSearch(mQ)}</div>`+G.map(m=>`<section class="mday"><h3>${esc(m[1])}</h3>${m[2].filter(x=>!x[3]&&!TAB_SKIP.has(x[0])&&(x[0]!=='set-accounts'||isAdmin())).map(x=>`<button type="button" class="mrow" data-mgo="${x[0]}">${esc(x[1])}<span>›</span></button>`).join('')}</section>`).join('')}
  const tabs=[['today','오늘'],['sched','일정'],['todo','할 일'+(nT?` <i>${nT}</i>`:'')],['all','전체']];
  if(mTab==='today')body=teamHome()+body;
- el.innerHTML=`<div class="mtop"><b>업무 대시보드</b><span class="mtr"><button type="button" data-mfind="1">찾기</button><button type="button" class="mnew pri" data-mnew="1" aria-expanded="${mAdd}">＋ 넣기</button><button type="button" id="mbell" aria-label="알림">알림${$('belln')&&!$('belln').hidden&&$('belln').textContent?` <i>${esc($('belln').textContent)}</i>`:''}</button></span></div><div class="mvsel" role="group" aria-label="화면 고르기"><span>화면</span><button type="button" aria-pressed="true">폰 화면</button><button type="button" data-pcview="1" aria-pressed="false">PC 화면</button><span class="mlocal">${schoolChannel?'공동 업무 '+esc(serverState):'이 기기에만 저장 중'}</span></div><div class="mbody">${body}</div>${mAdd?mAddSheet():''}<nav class="mnav">${tabs.map(([k,n])=>`<button type="button" data-mtab="${k}" ${k===mTab?'aria-current="page"':''}>${n}</button>`).join('')}</nav>`}
+ el.innerHTML=`<div class="mtop"><b>업무 대시보드</b><span class="mtr"><button type="button" data-mfind="1">찾기</button><button type="button" class="mnew pri" data-mnew="1" aria-expanded="${mAdd}">＋ 넣기</button><button type="button" id="mbell" aria-controls="npanel" aria-expanded="${!$('npanel').hidden}" aria-label="${esc($('bell').getAttribute('aria-label'))}">알림${$('belln')&&!$('belln').hidden&&$('belln').textContent?` <i>${esc($('belln').textContent)}</i>`:''}</button></span></div><div class="mvsel" role="group" aria-label="화면 고르기"><span>화면</span><button type="button" aria-pressed="true">폰 화면</button><button type="button" data-pcview="1" aria-pressed="false">PC 화면</button><span class="mlocal">${schoolChannel?'공동 업무 '+esc(serverState):'이 기기에만 저장 중'}</span></div><div class="mbody">${body}</div>${mAdd?mAddSheet():''}<nav class="mnav">${tabs.map(([k,n])=>`<button type="button" data-mtab="${k}" ${k===mTab?'aria-current="page"':''}>${n}</button>`).join('')}</nav>`}
 
 function mSearch(q){q=(q||'').trim();if(!q)return'';const E=S.events.concat(sharedEvents).filter(e=>(e.title||'').includes(q)).sort(byTime).slice(-12).reverse();const P=S.polls.filter(p=>p.title.includes(q)),C=S.checklists.filter(c=>c.title.includes(q)),G=S.guides.filter(g=>[g.title,g.steps].join(' ').includes(q));
  const row=(t,tag,go,attr='')=>`<button type="button" class="mrow" data-mgo="${go}" ${attr}>${esc(t)} <span>${tag} ›</span></button>`;
@@ -5470,7 +5481,6 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-mtab]');if
  const w=e.target.closest('[data-mw]');if(w){mOff=w.dataset.mw==='0'?0:mOff+(+w.dataset.mw);drawMapp();return}
  const g=e.target.closest('[data-mgo]');if(g&&!(($('qadd')||{}).contains&&$('qadd').contains(g))){if(g.dataset.mpaste)setTimeout(()=>$('drop').focus(),100);if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},120);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),120);mFull=true;mAdd=false;if(g.dataset.mpoll)pollSel=g.dataset.mpoll;if(g.dataset.mck)ckSel=g.dataset.mck;if(g.dataset.mguide)guideSel=g.dataset.mguide;location.hash=g.dataset.mgo;drawMapp();try{window.scrollTo(0,0)}catch(_){}return}
  if(e.target.closest('#mback')){mFull=false;drawMapp();return}
- if(e.target.closest('#mbell')){if(typeof nOpen==='function')nOpen();else $('bell').click();return}
  if(e.target.closest('[data-mnew]')){mAdd=!mAdd;drawMapp();if(mAdd){const f=$('mft');f&&f.focus()}return}});
 if(MOBQ.addEventListener)MOBQ.addEventListener('change',drawMapp);
 
