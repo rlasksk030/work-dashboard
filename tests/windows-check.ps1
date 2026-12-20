@@ -14,7 +14,7 @@ function Wait-DashboardCondition([scriptblock]$Check, [int]$Seconds, [string]$La
   throw "기다린 시간 초과 $Label"
 }
 function Get-DashboardWindow {
-  Get-Process -Name '업무 대시보드' -ErrorAction SilentlyContinue |
+  Get-Process -Name $script:processName -ErrorAction SilentlyContinue |
     Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -eq $script:exe } | Select-Object -First 1
 }
 function Get-DashboardVersion {
@@ -36,8 +36,18 @@ $proc=Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait
 if ($proc.ExitCode -ne 0) {throw "설치 실패 $($proc.ExitCode)"}
 $shortcut=Join-Path ([Environment]::GetFolderPath('Programs')) '업무 대시보드.lnk'
 if (!(Test-Path $shortcut)) {throw '시작 메뉴 바로가기 없음'}
-$exe=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
-if (!(Test-Path -LiteralPath $exe) -or [IO.Path]::GetFileName($exe) -ne '업무 대시보드.exe') {throw '실행 경로 불일치'}
+$programs=Join-Path $env:LOCALAPPDATA 'Programs'
+# 비한국어 Windows에서 바로가기 COM이 반환하는 짧은 이름 대신 설치 폴더와 제품 버전을 대조한다.
+$found=@(Get-ChildItem -LiteralPath $programs -File -Recurse -Filter '*.exe' |
+  Where-Object { $_.Name -in @('업무 대시보드.exe','work-dashboard.exe') -and
+    (Test-Path -LiteralPath (Join-Path $_.DirectoryName 'resources\app.asar')) })
+if ($found.Count -ne 1) {
+  Get-ChildItem -LiteralPath $programs -File -Filter '*.exe' -Depth 1 | Select-Object Name
+  throw "앱 실행 파일 수 불일치 $($found.Count)"
+}
+$exe=$found[0].FullName
+$processName=$found[0].BaseName
+Write-Output "EXECUTABLE $processName"
 if ((Get-DashboardVersion) -ne $version) {throw "설치 버전 불일치 $(Get-DashboardVersion)"}
 Write-Output "INSTALL $version PASS | Authenticode $((Get-AuthenticodeSignature $exe).Status)"
 Start-Process -FilePath $exe
