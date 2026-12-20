@@ -1751,6 +1751,38 @@ html.inpc #mapp{display:none!important}
 #pcwrap .pcbar .pcsel{padding:0;border:0}
 #pcwrap .pcbar .pcsel button{background:#fff!important;color:#5f7489!important;min-height:30px!important;padding:2px 14px!important;font-size:13px!important}
 #pcwrap .pcbar .pcsel button[aria-pressed=true]{background:#5f7489!important;color:#fff!important}
+
+/* 12-20 다시 점검 */
+.wkimp{display:block!important}
+.wkimp>b{display:block;margin-bottom:4px}
+@media(max-width:700px){
+ .bpart .kpis{grid-template-columns:1fr!important}
+ .wkh>.row:first-child{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .wkh .wkvw{flex:1 0 100%}
+ .wkh .wkvw .sm{flex:1}
+ .wkh .wkr{flex:1;text-align:center;font-size:15px}
+}
+
+.panel>p.muted.small.keep{display:block!important;margin-top:10px!important}
+
+@media(max-width:700px){
+ table.wkmon{min-width:0!important}
+ table.wkmon td{height:84px;padding:3px 3px 6px}
+ table.wkmon .wmi{font-size:11px;padding:1px 0}
+ table.wkmon .wmi i{display:none}
+ table.wkmon .wmi:nth-of-type(n+5){display:none}
+ table.wkmon .wmd{font-size:12.5px}
+ table.wkmon .wmd .hn{display:block;font-size:10px}
+}
+
+table.wkmon{display:table!important;width:100%!important;overflow:visible!important}
+
+@media(max-width:700px){table.wkmon .wmi{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;word-break:keep-all;line-height:1.25;margin-bottom:3px}}
+
+table.wkmon button,table.wkmon button.wmi,table.wkmon button.wmd{border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;min-height:0!important;width:auto;justify-content:flex-start!important}
+table.wkmon button.wmi{display:block!important;width:100%!important;padding:2px 0!important;font-weight:400!important;color:var(--wl-ink,#4a535d)!important}
+table.wkmon button.wmd{padding:2px 0!important;font-weight:800!important;color:#2f4a68!important}
+table.wkmon button.wmi:hover{background:var(--wl-band,#e5e9ed)!important}
 </style>
 </head>
 <body>
@@ -1974,7 +2006,7 @@ html.inpc #mapp{display:none!important}
     <label class="row"><input type="radio" name="aik" value="inside"> 대시보드 안 (대시보드 자료에서 바로 찾기)</label>
     <div id="ailist" class="ailist"></div>
     <div class="row"><select id="ainew" aria-label="더할 AI"><option>전북AI</option><option>ChatGPT</option><option>Gemini</option><option>Claude</option><option>뤼튼</option><option value="">직접 적기</option></select><button type="button" class="sm" id="aiadd">＋ AI 더하기</button></div>
-    <p class="muted small" style="margin:0">AI를 여러 개 넣어 두고 물어볼 때마다 골라 쓸 수 있어요. 전북AI에서 만든 챗봇처럼 주소가 따로 있는 것도 하나씩 넣으면 돼요. 전북AI와 흔한 무료 AI는 다른 프로그램이 바로 연결할 공개 통로가 없어서, exe 판에서는 '열기'를 누르면 대시보드 옆에 그 AI 창이 따로 떠요. 처음 한 번 각자 계정(전북AI는 AIEP)으로 로그인하면 다음부터는 로그인한 채로 열려요. 미리보기 페이지에서는 새 탭으로 열려요. 따로 돈이 들지 않아요.</p>
+    <p class="muted small keep" style="margin:0">AI를 여러 개 넣어 두고 물어볼 때마다 골라 쓸 수 있어요. 전북AI에서 만든 챗봇처럼 주소가 따로 있는 것도 하나씩 넣으면 돼요. 전북AI와 흔한 무료 AI는 다른 프로그램이 바로 연결할 공개 통로가 없어서, exe 판에서는 '열기'를 누르면 대시보드 옆에 그 AI 창이 따로 떠요. 처음 한 번 각자 계정(전북AI는 AIEP)으로 로그인하면 다음부터는 로그인한 채로 열려요. 미리보기 페이지에서는 새 탭으로 열려요. 따로 돈이 들지 않아요.</p>
    </div>
 <div data-v="ask" class="panel full"><div class="row small" id="aipick"></div>
    <form id="askf" class="row"><input id="q" style="flex:1 1 260px" placeholder="예: 필수 연수 누가 체크 안 했어?" aria-label="질문"><button class="pri">묻기</button></form>
@@ -3064,10 +3096,13 @@ $('lockf').onsubmit=e=>{e.preventDefault();if(!isAdmin())return;const n=$('lkn')
 /* ---------- repeats ---------- */
 const ruleText=r=>r.rule==='weekly'?`매주 ${WK[+r.day]}요일`:+r.day===-1?'매달 마지막 날':`매달 ${r.day}일`;
 function drawRepeats(){$('rlist').innerHTML=S.repeats.length?S.repeats.map(r=>{const n=repDates(r,TODAY,addD(TODAY,62))[0];return`<div class="rp"><span class="tt"><b>${esc(r.title)}</b> <span class="tag t-${r.cal}">${CALN[r.cal]}</span> <span class="tag">${esc(r.kind)}</span></span>
- <span class="small">${esc(ruleText(r))}${r.time?' '+esc(r.time):''}</span><span class="muted small">${n?'다음: '+esc(md(n)):''}</span><button class="sm" data-rdel="${esc(r.id)}">지우기</button></div>`}).join(''):'<p class="muted">등록된 반복 업무가 없어요.</p>'}
+ <span class="small">${esc(ruleText(r))}${r.time?' '+esc(r.time):''}</span><span class="muted small">${n?'다음: '+esc(md(n)):''}</span><button class="sm" data-redit="${esc(r.id)}">고치기</button><button class="sm" data-rdel="${esc(r.id)}">지우기</button></div>`}).join(''):'<p class="muted">등록된 반복 업무가 없어요.</p>'}
 function rdOpts(){$('rd').innerHTML=$('rr').value==='weekly'?WK.map((w,i)=>`<option value="${i}" ${i===1?'selected':''}>${w}요일</option>`).join(''):[...Array(31)].map((_,i)=>`<option value="${i+1}">${i+1}일</option>`).join('')+'<option value="-1">마지막 날</option>'}
 $('rr').onchange=rdOpts;rdOpts();
-$('radd').onsubmit=e=>{e.preventDefault();const t=$('rt').value.trim();if(!t)return;S.repeats.push({id:uid(),title:t,rule:$('rr').value,day:+$('rd').value,time:$('rtm').value,cal:$('rc').value,kind:$('rk').value});$('rt').value='';save();drawRepeats();renderTop()};
+function radReset(){const f=$('radd');delete f.dataset.edit;$('rt').value='';f.querySelector('.pri').textContent='반복 업무 추가';const x=$('rcancel');if(x)x.remove()}
+$('radd').onsubmit=e=>{e.preventDefault();const t=$('rt').value.trim();if(!t)return;const v={title:t,rule:$('rr').value,day:+$('rd').value,time:$('rtm').value,cal:$('rc').value,kind:$('rk').value};const ed=$('radd').dataset.edit;
+ if(ed){const r=S.repeats.find(x=>x.id===ed);if(r)Object.assign(r,v);toastMsg('반복 업무를 고쳤어요.')}else S.repeats.push({id:uid(),...v});radReset();save();drawRepeats();renderTop()};
+$('rlist').addEventListener('click',e=>{const b=e.target.closest('[data-redit]');if(!b)return;const r=S.repeats.find(x=>x.id===b.dataset.redit);if(!r)return;const f=$('radd');f.dataset.edit=r.id;$('rt').value=r.title;$('rr').value=r.rule;rdOpts();$('rd').value=String(r.day);$('rtm').value=r.time||'';$('rc').value=r.cal;$('rk').value=r.kind;f.querySelector('.pri').textContent='고치기';if(!$('rcancel'))f.insertAdjacentHTML('beforeend','<button type="button" class="sm" id="rcancel">그만두기</button>');$('rcancel').onclick=radReset;$('rt').focus();f.scrollIntoView&&f.scrollIntoView({block:'nearest'})});
 $('rlist').addEventListener('click',e=>{const b=e.target.closest('[data-rdel]');if(b){if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='지우기'}},4000);return}S.repeats=S.repeats.filter(r=>r.id!==b.dataset.rdel);save();drawRepeats();renderTop()}});
 
 /* ---------- links ---------- */
