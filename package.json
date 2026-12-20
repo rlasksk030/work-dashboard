@@ -1,0 +1,21 @@
+{
+  "name": "work-dashboard",
+  "productName": "업무 대시보드",
+  "version": "0.1.0",
+  "private": true,
+  "description": "교사용 학교 업무 대시보드",
+  "author": "rlasksk030",
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "release:win": "electron-builder --win nsis --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "40.10.6",
+    "electron-builder": "26.15.3"
+  }
+}

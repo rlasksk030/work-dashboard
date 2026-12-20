@@ -1,0 +1,45 @@
+{
+  "appId": "kr.school.workdashboard",
+  "productName": "업무 대시보드",
+  "directories": {
+    "output": "dist",
+    "buildResources": "build"
+  },
+  "files": [
+    "app/**/*",
+    "package.json"
+  ],
+  "asar": true,
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "업무 대시보드",
+    "deleteAppDataOnUninstall": false,
+    "installerLanguages": [
+      "ko_KR"
+    ],
+    "language": "1042",
+    "artifactName": "work-dashboard-setup-${version}.exe"
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "rlasksk030",
+      "repo": "work-dashboard"
+    }
+  ]
+}
