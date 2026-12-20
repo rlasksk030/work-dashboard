@@ -1672,6 +1672,62 @@ body:not(.tb) #homeX .hB .kpi,body:not(.tb) #homeX .hB .stat{background:#fff}
 @media(max-width:700px){body:not(.tb) #homeX .hB{margin:0;padding:10px}}
 
 .hc p.empty a,.hc p a{white-space:nowrap}
+
+.hgrip{touch-action:none}
+.hghost{position:fixed;z-index:9999;pointer-events:none;background:#fff;border:1px solid var(--wl-slate,#5f7489);padding:6px 12px;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.15);border-radius:6px}
+body.hdragging,body.hdragging *{cursor:grabbing!important;user-select:none!important}
+.hgmenu{display:inline-flex;flex-wrap:wrap;gap:4px;font-size:13px;font-weight:500;margin-left:4px}
+.hgmenu .sm{min-height:28px;padding:2px 8px;font-size:13px}
+
+/* 12-20 나나 "학교 일정은 다른 색, 내 일정만 빨간색" */
+body:not(.tb){--my-red:#c23b3b;--sch-blue:#4f6f95}
+body:not(.tb) .ev2.ev2,body:not(.tb) .hx .ev2.ev2,body:not(.tb) .oi.oi,body:not(.tb) .wle.wle,body:not(.tb) .pill.pill{box-shadow:inset 2px 0 0 var(--sch-blue)!important}
+body:not(.tb) .ev2 .tm,body:not(.tb) .wle .tm,body:not(.tb) .oi .tm{color:var(--sch-blue)!important}
+body:not(.tb) .ev2.k-note.k-note,body:not(.tb) .ev2.nei.nei,body:not(.tb) .oi.k-note.k-note,body:not(.tb) .oi.k-nei.k-nei,body:not(.tb) .wle.nei.nei,body:not(.tb) .pill.nei.nei{box-shadow:inset 2px 0 0 #c9d1da!important}
+body:not(.tb) .ev2.k-note .tm,body:not(.tb) .ev2.nei .tm,body:not(.tb) .wle.nei .tm{color:var(--wl-lab)!important}
+body:not(.tb) .ev2.m.m,body:not(.tb) .hx .ev2.m.m,body:not(.tb) .oi.k-me.k-me,body:not(.tb) .wle.m.m,body:not(.tb) .pill.m.m,body:not(.tb) .one .pill.m.m{box-shadow:inset 3px 0 0 var(--my-red)!important;color:var(--my-red)!important}
+body:not(.tb) .ev2.m .tm,body:not(.tb) .oi.k-me .tm,body:not(.tb) .wle.m .tm{color:var(--my-red)!important}
+body:not(.tb) .tog button[aria-pressed=true].s{color:var(--sch-blue)!important;border-bottom-color:var(--sch-blue)!important}
+body:not(.tb) .tog button[aria-pressed=true].m{color:var(--my-red)!important;border-bottom-color:var(--my-red)!important}
+
+/* 12-20 나나 "요일도 색 구분": 날짜 줄을 옅은 띠로, 오늘은 진하게 */
+body:not(.tb) .dayh{background:#eaf0f6!important;color:#2f4a68!important;padding:7px 12px!important;margin:16px 0 8px!important;border-radius:4px;font-weight:800}
+body:not(.tb) .dayh:first-of-type{margin-top:4px!important}
+body:not(.tb) .dayh .w{color:#5b7594!important;font-weight:600}
+body:not(.tb) .dayh.today{background:var(--sch-blue,#4f6f95)!important;color:#fff!important}
+body:not(.tb) .dayh.today .w{color:#e4ecf5!important}
+
+/* 12-20 나나 "왜 이 두 개만 칸이 작아": 주간업무 넣기 칸 너비 고르게 */
+.wkf1r{display:flex!important;flex-wrap:wrap;gap:10px 12px!important}
+.wkf1r>label{flex:1 1 140px;min-width:140px}
+.wkf1r>label:nth-child(1){flex:0 0 170px}
+.wkf1r>label:nth-child(2){flex:0 0 150px}
+.wkf1r>label.wide{flex:2 1 260px}
+
+.wkvw{display:inline-flex;gap:0;margin-right:6px}
+.wkvw .sm{border-radius:0}.wkvw .sm:first-child{border-radius:999px 0 0 999px}.wkvw .sm:last-child{border-radius:0 999px 999px 0;margin-left:-1px}
+.wkvw .sm[aria-pressed=true]{background:var(--wl-slate,#5f7489);color:#fff;border-color:var(--wl-slate,#5f7489)}
+table.wkmon{width:100%;border-collapse:collapse;table-layout:fixed;min-width:640px}
+table.wkmon th{font-size:13px;color:var(--wl-lab,#8a95a0);font-weight:700;padding:6px;border-bottom:2px solid var(--wl-slate,#5f7489);text-align:left}
+table.wkmon td{vertical-align:top;border:1px solid #e1e5e9;padding:4px 6px 8px;height:118px}
+table.wkmon td.out{background:#f7f8fa}table.wkmon td.out .wmd{color:#b5bcc4}
+table.wkmon td.today{background:#eef3f9}
+table.wkmon .wmd{display:block;border:0;background:none;padding:2px 0;font-weight:800;font-size:14px;color:#2f4a68;min-height:0;cursor:pointer}
+table.wkmon .wmi{display:block;width:100%;border:0;background:none;text-align:left;padding:2px 0;font-size:13px;line-height:1.35;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wl-ink,#4a535d);cursor:pointer}
+table.wkmon .wmi i{font-style:normal;color:var(--sch-blue,#4f6f95);font-weight:700}
+table.wkmon .wmi:hover{background:var(--wl-band,#e5e9ed)}
+table.wkmon .wmore{border:0;background:none;padding:0;font-size:12px;color:var(--wl-slate,#5f7489);min-height:0;text-decoration:underline}
+
+/* 12-20 나나 "드롭다운 칸만 왜 작아": 고르기 칸을 글 칸과 같은 높이로 */
+body:not(.tb) select{min-height:40px;padding:6px 30px 6px 12px;font-size:15px;box-sizing:border-box}
+body:not(.tb) input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]){min-height:40px;box-sizing:border-box}
+body:not(.tb) .sm+select,body:not(.tb) select.sm{min-height:34px}
+
+.hB .cols>div:empty{border:1px dashed #cfd6dd;border-radius:8px;min-height:120px}
+
+/* 12-20 나나 "칸 너무 붙어 있잖아": 카드 칸 사이 띄우기 */
+body:not(.tb) .cards:not(#bview .cards){gap:18px 22px!important;border-top:0!important}
+body:not(.tb) #polls>*,body:not(.tb) #works>.cd{border-radius:8px}
 </style>
 </head>
 <body>
@@ -3340,13 +3396,13 @@ setInterval(drawNbar,30000);
 
 /* ---------- 주간업무: 시트 없이 바로 쓰기 ---------- */
 const WSEC=[['업무','교육활동'],['출장','출장'],['참고','특별사항']];
-let wkMon=null,wkUndo=null;
+let wkMon=null,wkUndo=null,wkView='w';
 function wkEditors(){return Array.isArray(S.ui.wkEditors)?S.ui.wkEditors:['나','문윤슬','서새봄']}
 function canWeek(){return isAdmin()||wkEditors().includes(V)}
 function wkRows(k,sec){return S.events.filter(e=>e.cal==='school'&&e.date===k&&(e.sec||'업무')===sec&&e.kind!=='학사'&&!e.rep).sort((a,b)=>(a.ord??99)-(b.ord??99)||(a.time||'99').localeCompare(b.time||'99'))}
 function wkTime(v){const m=String(v||'').match(/(\d{1,2})[:시]\s*(\d{2})?/);if(!m)return'';let h=+m[1];if(/오후|PM/i.test(v)&&h<12)h+=12;return String(h).padStart(2,'0')+':'+(m[2]||'00')}
 let wkEditId=null;
-function drawWeekEdit(){const el=$('wkedit');if(!el)return;if(!wkMon)wkMon=addD(pd(sel),-((pd(sel).getDay()+6)%7));if(wkMon.getDay()===0)wkMon=addD(wkMon,1);
+function drawWeekEdit(){const el=$('wkedit');if(!el)return;if(wkView==='m'){drawWkMonth(el);return}if(!wkMon)wkMon=addD(pd(sel),-((pd(sel).getDay()+6)%7));if(wkMon.getDay()===0)wkMon=addD(wkMon,1);
  const can=canWeek(),ds=[0,1,2,3,4].map(i=>addD(wkMon,i)),f=ds[0],l=ds[4];const ed=wkEditId&&S.events.find(x=>x.id===wkEditId);if(wkEditId&&!ed)wkEditId=null;
  const keep=el.querySelector('#wkfd');const dSel=ed?ed.date:(keep&&ds.some(d=>ymd(d)===keep.value)?keep.value:ymd(ds.find(d=>ymd(d)>=ymd(TODAY))||ds[0]));const sSel=ed?(ed.sec||'업무'):(el.querySelector('#wkfs')||{}).value||'업무';
  const txt=e=>[e.target,e.ttxt||e.time,e.place,e.owner].filter(Boolean).join(' · ');
@@ -3363,11 +3419,21 @@ function drawWeekEdit(){const el=$('wkedit');if(!el)return;if(!wkMon)wkMon=addD(
   <label>장소<input id="wkfp" value="${v('place')}" placeholder="예: 강당"></label>
   <label>담당자<input id="wkfo" value="${v('owner')}" list="stafflist" placeholder="업무명을 쓰면 들어가요"></label></div>
   <div class="wkf1b"><button type="submit" class="pri">${ed?'고치기':'넣기'}</button>${ed?`<button type="button" id="wkfx">그만 고치기</button><button type="button" id="wkfdel">이 줄 지우기</button>`:''}<span class="muted small" id="wkemsg"></span></div></form>`:'';
- el.innerHTML=`<div class="wkh"><div class="row"><button type="button" class="sm" data-wkgo="-7" aria-label="지난주">‹</button><b class="wkr">${esc(md(f))} ~ ${esc(md(l))}</b><button type="button" class="sm" data-wkgo="7" aria-label="다음 주">›</button><button type="button" class="sm" data-wkgo="0">이번 주</button></div>
+ el.innerHTML=`<div class="wkh"><div class="row"><span class="seg wkvw"><button type="button" class="sm" data-wkview="w" aria-pressed="true">주간</button><button type="button" class="sm" data-wkview="m" aria-pressed="false">월간</button></span><button type="button" class="sm" data-wkgo="-7" aria-label="지난주">‹</button><b class="wkr">${esc(md(f))} ~ ${esc(md(l))}</b><button type="button" class="sm" data-wkgo="7" aria-label="다음 주">›</button><button type="button" class="sm" data-wkgo="0">이번 주</button></div>
   <div class="row">${can?`<button type="button" class="sm" id="wkcopy">지난주 복사</button><a class="small" href="#set-repeat">반복 일정</a>`:'<span class="muted small">보기만 할 수 있어요. 쓰는 사람은 관리자가 정해요.</span>'}</div></div>
  ${form}
  <div class="wktab">${ds.map(d=>{const k=ymd(d);const secs=WSEC.map(([sec,nm])=>{const R=wkRows(k,sec);return R.length?`<div class="wes"><div class="wesh">${nm}</div><div class="wesl">${R.map(row).join('')}</div></div>`:''}).join('');return`<section class="wed${k===ymd(TODAY)?' today':''}${holOf(d)?' hol':''}"><h4>${esc(md(d))}${holOf(d)?` <span class="hn">${holOf(d)}</span>`:''}</h4>${secs||'<p class="muted small wnone">일정 없음</p>'}</section>`}).join('')}</div>
  ${wkSheetBox(can)}`}
+/* 12-20 나나 "주간 업무를 월 단위로도": 한 달을 월~금 칸으로, 칸마다 주간업무 줄 */
+function drawWkMonth(el){const m0=new Date(wkMon.getFullYear(),wkMon.getMonth()+(wkMon.getDate()>24&&addD(wkMon,4).getMonth()!==wkMon.getMonth()?1:0),1);const y=m0.getFullYear(),mo=m0.getMonth();
+ let d=addD(m0,-((m0.getDay()+6)%7));const weeks=[];while(true){const wk=[0,1,2,3,4].map(i=>addD(d,i));if(wk.every(x=>x.getMonth()!==mo)&&weeks.length)break;if(wk.some(x=>x.getMonth()===mo))weeks.push(wk);d=addD(d,7);if(weeks.length>6)break}
+ const cell=x=>{const k=ymd(x);const L=WSEC.flatMap(([sec,nm])=>wkRows(k,sec).map(e=>({e,nm})));const out=x.getMonth()!==mo;
+  return`<td class="${out?'out':''}${k===ymd(TODAY)?' today':''}${holOf(x)?' hol':''}"><button type="button" class="wmd" data-wkday="${k}">${x.getDate()}${holOf(x)?` <span class="hn">${esc(holOf(x))}</span>`:''}</button>${L.slice(0,6).map(({e})=>`<button type="button" class="wmi" data-eid="${esc(e.id)}" title="${esc(e.title)}">${e.ttxt||e.time?`<i>${esc(e.ttxt||e.time)}</i> `:''}${esc(e.title)}</button>`).join('')}${L.length>6?`<button type="button" class="wmore" data-wkday="${k}">+${L.length-6}개 더</button>`:''}</td>`};
+ el.innerHTML=`<div class="wkh"><div class="row"><span class="seg wkvw"><button type="button" class="sm" data-wkview="w" aria-pressed="false">주간</button><button type="button" class="sm" data-wkview="m" aria-pressed="true">월간</button></span><button type="button" class="sm" data-wkmo="-1" aria-label="지난달">‹</button><b class="wkr">${y}년 ${mo+1}월 주간업무</b><button type="button" class="sm" data-wkmo="1" aria-label="다음 달">›</button><button type="button" class="sm" data-wkmo="0">이번 달</button></div><div class="row"><span class="muted small">날짜를 누르면 그 주로 가서 쓰고 고칠 수 있어요.</span></div></div>
+ <div class="scroll"><table class="wkmon"><thead><tr>${['월','화','수','목','금'].map(w=>`<th>${w}</th>`).join('')}</tr></thead><tbody>${weeks.map(wk=>`<tr>${wk.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`}
+document.addEventListener('click',e=>{const v=e.target.closest('[data-wkview]');if(v){wkView=v.dataset.wkview;drawWeekEdit();return}
+ const mm=e.target.closest('[data-wkmo]');if(mm){const n=+mm.dataset.wkmo;const base=n?new Date(wkMon.getFullYear(),wkMon.getMonth()+n,1):new Date(TODAY);wkMon=addD(base,-((base.getDay()+6)%7));if(n&&wkMon.getMonth()!==base.getMonth())wkMon=addD(wkMon,7);drawWeekEdit();if(S.ui.wkSheet)wkLoad(wkMon,$('wksmsg'));return}
+ const dd=e.target.closest('[data-wkday]');if(dd){const x=pd(dd.dataset.wkday);wkMon=addD(x,-((x.getDay()+6)%7));wkView='w';drawWeekEdit();setTimeout(()=>{const f=$('wkfd');if(f){f.value=dd.dataset.wkday}},0);return}});
 function wkSheetBox(can){const sh=findSheet(/주간\s*업무/);const on=!!S.ui.wkSheet;
  if(!sh)return can?`<div class="wkimp small"><b>구글 시트</b> 없이도 여기서 바로 쓰면 돼요. 이미 쓰는 주간업무계획 시트가 있으면 <a href="#data-sheetadd">시트 등록</a>을 하면 함께 보여요.</div>`:'';
  return`<div class="wkimp small"><b>구글 시트</b> ‘${esc(sh.name)}’ ${can?`<label class="row" style="display:inline-flex"><input type="checkbox" id="wkson" ${on?'checked':''}> 계속 읽어 와서 함께 보기</label> <button type="button" class="sm" id="wksnow">지금 읽기</button>`:on?'에서 읽어 와 함께 보여요.':''} <span class="muted" id="wksmsg">${on&&S.ui.wkAt?'마지막으로 읽은 때 '+esc(whenTxt(S.ui.wkAt)):''}</span><div class="muted">‘시트’ 표시가 붙은 줄은 시트에서 고쳐요. 나머지는 여기서 쓴 줄이에요.</div></div>`}
@@ -3623,7 +3689,7 @@ function drawTabs2(h,sub){const el=$('tabs2');if(!el)return;const g=MENU.find(m=
 const HC=[['stats','숫자 요약','오늘 챙길 일·이번 주 마감·답할 조사·제출 현황 숫자'],['week','이번 주 일정','학교 업무·내 업무 (달력 중심에서는 늘 크게 보여요)'],['todo','할 일','밀린 마감, 오늘, 내게 온 요청'],['cap','쪽지·계획서 넣기','JB메신저 쪽지 붙여넣기, 계획서 끌어다 놓기'],['sub','제출 현황','내가 보낸 체크리스트 진행과 남은 사람'],['poll','참여 조사','답할 조사와 내가 낸 조사 응답 수'],['next','다음 일정','시간이 정해진 가까운 일정 3개'],['mini','작은 달력','이번 달 한눈에, 누르면 그날로'],['links','바로가기','자주 쓰는 사이트·폴더'],['budget','예산 남은 돈','예산 시트의 남은 금액'],['train','연수 이수','필수 연수 내 이수와 전체 현황'],['memo','빠른 메모','이 컴퓨터에만 저장되는 메모']];
 const HC_DEF=['stats','week','todo','cap','sub','memo'];
 function hcList(){const L=Array.isArray(S.ui.hcards)?S.ui.hcards.filter(k=>HC.some(c=>c[0]===k)):HC_DEF.slice();return L}
-function hcard(k,D,ds){const box=(t,b,x='')=>`<div class="hc" data-hk="${k}"><h2 class="hs" ${x?'style="justify-content:space-between"':''}>${ds==='B'&&k!=='stats'?`<span class="hgrip" draggable="true" data-hgrip="${k}" title="끌어서 자리 옮기기" aria-label="${esc(t.replace(/<[^>]+>/g,''))} 칸 옮기기">⠿</span>`:''}${t}${x}</h2>${b}</div>`;
+function hcard(k,D,ds){const box=(t,b,x='')=>`<div class="hc" data-hk="${k}"><h2 class="hs" ${x?'style="justify-content:space-between"':''}>${ds==='B'&&k!=='stats'?`<span class="hgrip" tabindex="0" role="button" data-hgrip="${k}" title="끌어서 옮기거나 눌러서 옮길 곳 고르기" aria-label="${esc(t.replace(/<[^>]+>/g,''))} 칸 옮기기">⠿</span>`:''}${t}${x}</h2>${b}</div>`;
  const c=D.own[0];
  if(k==='stats'){const wkDl=D.wk.filter(e=>e.kind==='마감').length,cd=c?c.items.filter(i=>i.done).length:0;
   if(ds==='C'){const st=(a,v,h)=>`<a href="${h}"><div class="k">${a}</div><div class="v">${v}</div></a>`;return box('요약',`<div class="mini2">${st('오늘 챙길 일',D.today.length+D.late.length+D.cks.length,'#home')}${st('이번 주 마감',wkDl,'#sched-cal')}${st('답할 조사',D.polls.length,'#req-poll')}${st('제출',c?cd+'/'+c.items.length:'0','#req-ck')}</div>`)}
@@ -3631,8 +3697,8 @@ function hcard(k,D,ds){const box=(t,b,x='')=>`<div class="hc" data-hk="${k}"><h2
   return`<div class="stats" data-hk="stats">${st('오늘 챙길 일',D.today.length+D.late.length+D.cks.length,'#home')}${st('이번 주 마감',wkDl,'#sched-cal')}${st('답할 참여 조사',D.polls.length,'#req-poll')}${c?st(esc(c.title),`${cd}<small> / ${c.items.length} 완료</small>`,'#req-ck'):st('내 제출 요청','0','#req-ck')}</div>`}
  if(k==='week')return box('이번 주 일정',weekListHtml(nextDays(5)),togHtml());
  if(k==='todo')return box(`할 일 <span class="cnt">${D.late.length+D.today.length+D.cks.length+D.polls.length+D.wk.length}</span>`,todoHtml(D,ds==='C'));
- if(k==='cap')return`<div class="hc" data-hk="cap"><h2 class="hs">${ds==='B'?'<span class="hgrip" draggable="true" data-hgrip="cap" title="끌어서 자리 옮기기" aria-label="쪽지·계획서 넣기 칸 옮기기">⠿</span>':''}쪽지·계획서 넣기</h2><div id="capslot"></div></div>`;
- if(k==='memo')return`<div class="hc" data-hk="memo"><h2 class="hs">${ds==='B'?'<span class="hgrip" draggable="true" data-hgrip="memo" title="끌어서 자리 옮기기" aria-label="빠른 메모 칸 옮기기">⠿</span>':''}빠른 메모</h2><div id="memoslot"></div></div>`;
+ if(k==='cap')return`<div class="hc" data-hk="cap"><h2 class="hs">${ds==='B'?'<span class="hgrip" tabindex="0" role="button" data-hgrip="cap" title="끌어서 옮기거나 눌러서 옮길 곳 고르기" aria-label="쪽지·계획서 넣기 칸 옮기기">⠿</span>':''}쪽지·계획서 넣기</h2><div id="capslot"></div></div>`;
+ if(k==='memo')return`<div class="hc" data-hk="memo"><h2 class="hs">${ds==='B'?'<span class="hgrip" tabindex="0" role="button" data-hgrip="memo" title="끌어서 옮기거나 눌러서 옮길 곳 고르기" aria-label="빠른 메모 칸 옮기기">⠿</span>':''}빠른 메모</h2><div id="memoslot"></div></div>`;
  if(k==='links')return box('바로가기',linksHtml());
  if(k==='sub')return box('제출 현황',D.own.length?D.own.slice(0,3).map(x=>{const d=x.items.filter(i=>i.done).length,n=x.items.length,left=[...new Set(x.items.filter(i=>!i.done).map(i=>i.who))];return`<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-weight:700"><span>${esc(x.title)}</span><span>${d}/${n}</span></div><div class="bar" style="margin:8px 0 4px"><i style="width:${n?Math.round(d/n*100):0}%"></i></div><div class="sub2">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</div></div>`}).join('')+'<a href="#req-ck">전체 보기</a>':'<p class="empty">내가 보낸 체크리스트가 없어요. <a href="#req-cknew">새로 만들기</a></p>');
  if(k==='poll'){const mine=S.polls.filter(p=>p.owner===V&&p.date>=D.t);return box('참여 조사',(D.polls.length?D.polls.map(pollRow).join(''):'<p class="empty">답할 조사가 없어요.</p>')+(mine.length?`<div class="grp"><h3>내가 낸 조사</h3>${mine.map(p=>{const a=Object.keys(p.answers||{}).length;return`<div class="tk"><span class="tt">${esc(p.title)}<span class="sub2">${esc(md(pd(p.date)))} · ${a}/${p.targets.length}명 답함</span></span><a class="dd" href="#req-poll">보기</a></div>`}).join('')}</div>`:''))}
@@ -3781,17 +3847,33 @@ window.addEventListener('hashchange',()=>setTimeout(mShell,0));
 /* 머리줄 정리 (12-20 불편한 점 7): 미리보기용 '보는 사람'과 작은 창은 화면 설정으로 */
 (()=>{const row=document.querySelector('[data-p=moretiles] .row');const vw=document.querySelector('label.viewer');const pb=$('pipbtn');if(row&&vw)row.appendChild(vw);if(row&&pb){pb.classList.add('sm');row.appendChild(pb)}})();
 function hpSet(L){S.ui.hcards=L;delete S.ui.hcols;save();renderHome()}
-/* 12-20 나나 "홈 화면 칸을 블록처럼 움직여서 배치": 카드형 홈에서 칸 제목 왼쪽 손잡이(⠿)를 끌어 원하는 자리에 놓기 */
-(()=>{let dk=null,mark=null;const clr=()=>{document.querySelectorAll('.hdb,.hda,.hde').forEach(x=>x.classList.remove('hdb','hda','hde'));mark=null};
- const where=e=>{const hc=e.target.closest&&e.target.closest('.hB .cols .hc');if(hc&&hc.dataset.hk!==dk){const r=hc.getBoundingClientRect();return{col:+hc.parentElement.dataset.hcol,k:hc.dataset.hk,after:e.clientY>r.top+r.height/2,el:hc}}
-  const col=e.target.closest&&e.target.closest('.hB .cols>[data-hcol]');if(col)return{col:+col.dataset.hcol,k:null,el:col};return null};
- document.addEventListener('dragstart',e=>{const g=e.target.closest&&e.target.closest('[data-hgrip]');if(!g)return;dk=g.dataset.hgrip;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/x-hcard',dk);const hc=g.closest('.hc');try{e.dataTransfer.setDragImage(hc,24,20)}catch{}setTimeout(()=>hc.classList.add('hdrag'),0)});
- document.addEventListener('dragend',()=>{document.querySelectorAll('.hdrag').forEach(x=>x.classList.remove('hdrag'));clr();dk=null});
- document.addEventListener('dragover',e=>{if(!dk)return;const w=where(e);if(!w)return;e.preventDefault();e.dataTransfer.dropEffect='move';clr();w.el.classList.add(w.k?(w.after?'hda':'hdb'):'hde');mark=w});
- document.addEventListener('drop',e=>{if(!dk)return;const w=where(e)||mark;clr();if(!w){dk=null;return}e.preventDefault();e.stopPropagation();
-  const cols=[...document.querySelectorAll('.hB .cols>[data-hcol]')].map(c=>[...c.querySelectorAll(':scope>.hc[data-hk]')].map(x=>x.dataset.hk));while(cols.length<3)cols.push([]);
-  cols.forEach(c=>{const i=c.indexOf(dk);if(i>=0)c.splice(i,1)});const c=cols[w.col]||cols[0];let at=c.length;if(w.k){const i=c.indexOf(w.k);if(i>=0)at=i+(w.after?1:0)}c.splice(at,0,dk);
-  S.ui.hcols=cols.slice(0,3);const flat=cols.flat();if(Array.isArray(S.ui.hcards)||true){const L=hcList();S.ui.hcards=[...(L.includes('stats')?['stats']:[]),...flat.filter(k=>L.includes(k))]}save();dk=null;renderHome();if(typeof toastMsg==='function')toastMsg('칸 자리를 옮겼어요. 이 컴퓨터에 기억해 둘게요.')},true);
+/* 12-20 나나 "홈 화면 칸을 블록처럼 움직여서 배치": 손잡이(⠿)를 누른 채 끌거나, 한 번 눌러 나오는 단추로 옮기기.
+   (끌어다 놓기는 마우스·터치 포인터로 직접 처리해요. 브라우저 기본 끌기는 미리보기 창 안에서 막힐 때가 있어요.) */
+function hColsNow(){const cols=[...document.querySelectorAll('.hB .cols>[data-hcol]')].map(c=>[...c.querySelectorAll(':scope>.hc[data-hk]')].map(x=>x.dataset.hk));while(cols.length<3)cols.push([]);return cols}
+function hColsSave(cols,msg){S.ui.hcols=cols.slice(0,3);const L=hcList();S.ui.hcards=[...(L.includes('stats')?['stats']:[]),...cols.flat().filter(k=>L.includes(k))];save();renderHome();if(msg)toastMsg(msg)}
+function hMove(k,how){const cols=hColsNow();let ci=cols.findIndex(c=>c.includes(k));if(ci<0)return;let i=cols[ci].indexOf(k);cols[ci].splice(i,1);
+ if(how==='top')cols[ci].unshift(k);else if(how==='up')cols[ci].splice(Math.max(0,i-1),0,k);else if(how==='down')cols[ci].splice(Math.min(cols[ci].length,i+1),0,k);
+ else if(how==='left'||how==='right'){const nc=Math.max(0,Math.min(2,ci+(how==='left'?-1:1)));cols[nc].splice(Math.min(i,cols[nc].length),0,k);ci=nc}
+ hColsSave(cols,'칸 자리를 옮겼어요.');setTimeout(()=>{const g=document.querySelector(`[data-hgrip="${k}"]`);if(g){g.focus();g.closest('.hc').scrollIntoView&&g.closest('.hc').scrollIntoView({block:'nearest'})}},0)}
+(()=>{let D=null;const clr=()=>{document.querySelectorAll('.hdb,.hda,.hde').forEach(x=>x.classList.remove('hdb','hda','hde'))};
+ const target=(x,y)=>{const el=document.elementFromPoint(x,y);if(!el)return null;const hc=el.closest('.hB .cols .hc');if(hc&&hc.dataset.hk!==D.k){const r=hc.getBoundingClientRect();return{col:+hc.parentElement.dataset.hcol,k:hc.dataset.hk,after:y>r.top+Math.min(r.height/2,90),el:hc}}
+  const col=el.closest('.hB .cols>[data-hcol]');if(col){const kids=[...col.querySelectorAll(':scope>.hc[data-hk]')].filter(h=>h.dataset.hk!==D.k);const first=kids[0];if(first&&y<first.getBoundingClientRect().top)return{col:+col.dataset.hcol,k:first.dataset.hk,after:false,el:first};return{col:+col.dataset.hcol,k:null,el:col}}return null};
+ const closeMenu=()=>document.querySelectorAll('.hgmenu').forEach(m=>m.remove());
+ document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('[data-hgrip]');if(!g||e.button>0)return;e.preventDefault();D={k:g.dataset.hgrip,g,x0:e.clientX,y0:e.clientY,moved:false,ghost:null,w:null,id:e.pointerId};try{g.setPointerCapture(e.pointerId)}catch{}});
+ document.addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.id)return;if(!D.moved&&Math.hypot(e.clientX-D.x0,e.clientY-D.y0)<6)return;
+  if(!D.moved){D.moved=true;closeMenu();const hc=D.g.closest('.hc');hc.classList.add('hdrag');const gh=document.createElement('div');gh.className='hghost';gh.textContent=(hc.querySelector('h2')||{}).innerText?.replace('⠿','').trim().split('\n')[0]||'칸';document.body.appendChild(gh);D.ghost=gh;document.body.classList.add('hdragging')}
+  D.ghost.style.left=e.clientX+12+'px';D.ghost.style.top=e.clientY+12+'px';
+  const H=window.innerHeight;if(e.clientY<70)window.scrollBy(0,-18);else if(e.clientY>H-70)window.scrollBy(0,18);
+  const w=target(e.clientX,e.clientY);clr();D.w=w;if(w)w.el.classList.add(w.k?(w.after?'hda':'hdb'):'hde')});
+ const end=e=>{if(!D||(e.pointerId!==undefined&&e.pointerId!==D.id))return;const d=D;D=null;clr();document.body.classList.remove('hdragging');document.querySelectorAll('.hdrag').forEach(x=>x.classList.remove('hdrag'));if(d.ghost)d.ghost.remove();
+  if(!d.moved){if(e.type==='pointerup')hMenu(d.g);return}const w=d.w;if(!w||e.type==='pointercancel')return;
+  const cols=hColsNow();cols.forEach(c=>{const i=c.indexOf(d.k);if(i>=0)c.splice(i,1)});const c=cols[w.col]||cols[0];let at=c.length;if(w.k){const i=c.indexOf(w.k);if(i>=0)at=i+(w.after?1:0)}c.splice(at,0,d.k);hColsSave(cols,'칸 자리를 옮겼어요. 이 컴퓨터에 기억해 둘게요.')};
+ document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+ document.addEventListener('keydown',e=>{const g=e.target.closest&&e.target.closest('[data-hgrip]');if(!g)return;const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(m){e.preventDefault();hMove(g.dataset.hgrip,m)}else if(e.key==='Enter'||e.key===' '){e.preventDefault();hMenu(g)}});
+ function hMenu(g){const open=g.parentElement.querySelector('.hgmenu');closeMenu();if(open)return;const k=g.dataset.hgrip;const cols=hColsNow();const ci=cols.findIndex(c=>c.includes(k)),i=ci>=0?cols[ci].indexOf(k):-1;
+  const b=(how,l,dis)=>`<button type="button" class="sm" data-hmv="${how}" ${dis?'disabled':''}>${l}</button>`;
+  g.insertAdjacentHTML('afterend',`<span class="hgmenu" role="group" aria-label="칸 옮기기">${b('top','맨 위로',i<=0)}${b('up','위로',i<=0)}${b('down','아래로',ci<0||i>=cols[ci].length-1)}${b('left','왼쪽 칸',ci<=0)}${b('right','오른쪽 칸',ci>=2||ci<0)}</span>`)}
+ document.addEventListener('click',e=>{const m=e.target.closest('[data-hmv]');if(m){const g=m.closest('h2').querySelector('[data-hgrip]');hMove(g.dataset.hgrip,m.dataset.hmv);return}if(!e.target.closest('.hgmenu,[data-hgrip]'))closeMenu()});
 })();
 
 document.addEventListener('click',e=>{if(e.target.closest('#hpickbtn')){hpickOpen=!hpickOpen;renderHome();if(hpickOpen){const h=$('hpick');h&&h.scrollIntoView&&h.scrollIntoView({block:'nearest'})}return}
