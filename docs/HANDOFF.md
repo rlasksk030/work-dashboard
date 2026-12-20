@@ -81,3 +81,6 @@ MODE=pc    xvfb-run -a npx electron --no-sandbox tools/screen-check.cjs
 - AI: 여러 개 등록(`S.ai.list`, 처음엔 전북AI). '내 AI로 더 정확히 뽑기'는 고른 AI에 보낼 글을 만들고 답을 붙여넣어 일정 후보로 바꿈. exe에서는 `dashApp.openAI(url)`이 대시보드 옆에 AI 창을 띄움(`persist:ai` 저장소, https만). 업무 안내마다 챗봇 주소(`g.bot`).
 - 추가·고치기·지우기: 일정(창 안에서 제목 고치기·지우기), 계획서 지우기, 업무 공유 업무 더하기·고치기·지우기, 업무분장 사람 더하기·고치기·지우기(업무분장표 시트 줄을 고침), 예산 시트 사업 빼기(시트는 그대로)·쓴 내역 고치기.
 - 릴리스: electron-builder가 직접 올리면서 v0.1.1 Release가 둘로 겹쳐(태그로 latest.yml이 안 받아짐) 업데이트가 안 될 수 있었음. 이제 `--publish never`로 만들고 gh로 한 번에 올림. 같은 태그로 겹친 빈 Release는 워크플로가 지움.
+
+## v0.1.3 (2026-12-20)
+- 폰 화면 '전체' 탭에 'PC 화면으로 보기': 같은 페이지를 1366px iframe(name=pcframe)으로 띄워 폰 너비에 맞게 줄임. 같은 저장소를 쓰고, 닫으면 다시 불러옴. iframe을 못 띄우는 곳에서는 6초 뒤 안내 글.
