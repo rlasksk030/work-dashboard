@@ -6,3 +6,11 @@ shots/
 # PC별 학교 설정은 저장소에 보관하지 않음
 school-login*.json
 client_secret*.json
+
+# 로컬 프로젝트 참조와 비공개 설정
+supabase/.temp/
+supabase/.branches/
+.env
+.env.*
+!*.example
+desktop-oauth.json
