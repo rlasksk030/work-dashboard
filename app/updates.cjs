@@ -29,6 +29,12 @@ module.exports = function setupUpdates(getMain, getScope) {
       const data = JSON.parse(raw);
       delete data.locks;
       delete data.lockLog;
+      // 대상 명단과 보류 요청을 백업에서 다시 실행하지 않도록 로컬 표만 남깁니다.
+      for (const sh of data.sheets || []) {
+        if (sh.gsId || sh.publish) {sh.own=true;sh.live=false;sh.url='';delete sh.sid;}
+        for (const k of ['gsId','gsBase','team','publish','pending','pendingShare','shareCheck','audience',
+          'cuts','editable','managed','trashable','clash','draftChoice']) delete sh[k];
+      }
       delete data.signups;
       delete data.accounts;
       if (data.ui) {

@@ -37,7 +37,10 @@ function policy(data) {
     members.set(email, { role: m.role, subject: m.subject });
   }
   const school = hash(JSON.stringify([data.schoolId, domain]));
-  return { domain, school, members, clientId:data.clientId, clientSecret:data.clientSecret };
+  const sharedFolder=data.sheets?.sharedFolderId;
+  if(sharedFolder!=null && (typeof sharedFolder!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(sharedFolder))) fail('config');
+  return { domain, school, members, sheets:data.sheets?.enabled === true, sharedFolder,
+    clientId:data.clientId, clientSecret:data.clientSecret };
 }
 
 function authorize(cfg, claims) {
@@ -50,7 +53,8 @@ function authorize(cfg, claims) {
   return { email, id, role: member.role, partition: 'persist:school-' + id + '-' + member.role };
 }
 
-function receiveCode(cfg, openExternal, signal, timeout = 180000) {
+const fileScope = 'https://www.googleapis.com/auth/drive.file';
+function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false) {
   const state = random(), nonce = random(), verifier = random();
   return new Promise((resolve, reject) => {
     let redirect, timer, finished = false;
@@ -88,7 +92,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000) {
       signal.addEventListener('abort', cancel, {once:true});
       timer = setTimeout(() => stop(new Error(messages.timeout)), timeout);
       const query = new URLSearchParams({ client_id:cfg.clientId, redirect_uri:redirect, response_type:'code',
-        scope:'openid email', access_type:'offline', prompt:'select_account consent', hd:cfg.domain,
+        scope:files ? 'openid email ' + fileScope : 'openid email', access_type:'offline', prompt:'select_account consent', hd:cfg.domain,
         state, nonce, code_challenge:hash(verifier), code_challenge_method:'S256' });
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
       catch { stop(new Error(messages.browser)); }
@@ -195,7 +199,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       const refresh = tokens.refresh_token || saved?.refresh;
       if (!refresh || typeof refresh !== 'string') fail('verify');
       if (signal.aborted) fail('cancel');
-      session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh });
+      session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh, ...(saved?.files ? {files:saved.files} : {}) });
       return { ...user, school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
@@ -203,6 +207,29 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       throw e;
     }
   }
-  return { readConfig, signIn, logout: session.clear };
+  // 학교 로그인과 파일 동의를 분리합니다. 다른 계정의 권한은 수락하지 않습니다.
+  async function fileToken(user, interactive, signal) {
+    const cfg=readConfig(), saved=session.read();
+    if (!cfg?.sheets || user.school!==cfg.school || user.clientId!==cfg.clientId ||
+        saved?.id!==user.id || saved.clientId!==cfg.clientId || saved.school!==cfg.school) fail('denied');
+    if (!interactive && !saved.files) return null;
+    const flow=interactive ? await receiveCode(cfg,openExternal,signal,180000,true) : null;
+    const tokens=await request(cfg,flow ? {grant_type:'authorization_code',code:flow.code,
+      code_verifier:flow.verifier,redirect_uri:flow.redirect} :
+      {grant_type:'refresh_token',refresh_token:saved.files},signal);
+    const claims=flow || tokens.id_token ? await validate(cfg,tokens.id_token,flow?.nonce)
+      : await userInfo(tokens,signal);
+    const latest=readConfig(), now=session.read();
+    if (!latest?.sheets || latest.clientId!==cfg.clientId || authorize(latest,claims).id!==user.id ||
+        user.subject!==claims.sub || claims.email.toLowerCase()!==user.email || now?.id!==user.id ||
+        signal.aborted || user.expires<=Date.now() || !tokens.access_token ||
+        !Number.isInteger(tokens.expires_in) || tokens.expires_in<90 ||
+        !String(tokens.scope||'').split(' ').includes(fileScope)) fail('denied');
+    const files=tokens.refresh_token || now.files;
+    if (!files) fail('verify');
+    session.write({...now, files});
+    return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
+  }
+  return { readConfig, signIn, fileToken, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };

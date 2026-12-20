@@ -1880,6 +1880,58 @@ body.booting>:not(#loginx){display:none!important}
  .mtop .mtr i{margin-left:0;padding:0 4px}
 }
 </style>
+<style>
+/* 업무 시트는 편집 영역 안에서만 가로로 이동합니다. */
+#sheetDialog{width:min(460px,calc(100vw - 24px));max-width:100%;max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:22px;color:var(--ink);background:#fff;border:1px solid #adbfd2;border-radius:12px;box-shadow:0 14px 48px #24395224}
+#sheetDialog::backdrop{background:rgb(27 42 62 / 32%)}
+#sheetDialog h3{font-size:19px;margin:0 0 15px}
+#sheetDialog label,#sheetDialog p,#sheetDialog small,#sheetDialog fieldset,#sheetDialog select{min-width:0;overflow-wrap:anywhere;white-space:normal}
+#sheetDialog input:not([type=checkbox],[type=radio]),#sheetDialog select{width:100%;min-height:42px;box-sizing:border-box;margin:6px 0 12px}
+#sheetDialog fieldset{border:0;padding:0;margin:4px 0 10px}
+#sheetDialog legend,#sheetDialog .slabel{font-weight:750;padding:0}
+#sheetDialog .soption{display:flex;align-items:center;gap:10px;min-height:43px;padding:4px 9px;line-height:1.45;cursor:pointer}
+#sheetDialog .soption:has(input[type=radio]:checked){background:#edf3f8;color:#304c70;border-radius:6px;font-weight:750}
+#sheetDialog .soption input{margin:0;flex:0 0 17px;height:17px;width:17px;min-height:0;padding:0;accent-color:#425f81}
+#sheetDialog .soption small{display:block;color:#526273;font-weight:400;font-size:13px}
+#sheetDialog .speople{max-height:160px;overflow:auto;margin-left:12px;border-left:2px solid #ccd9e6}
+#sheetDialog .sbuttons{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:10px 0 0}
+#sheetDialog p{font-size:14px;line-height:1.55;margin:10px 0}
+#sheetDialog .snotice,#sheetNote{font-size:13px;color:#475a70;background:#f3f6fa;padding:10px 12px;border-radius:5px}
+#sheetError:empty,#sheetNote:empty{display:none}
+#sheetError,#smeta .warn{color:#98381e;font-weight:650}
+#sheetDialog button,#sheetDialog a.btnlike{min-height:40px}
+#sheetDialog :focus-visible,#ownbox button:focus-visible,#smeta button:focus-visible{outline:2px solid #315e91;outline-offset:1px}
+#smeta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0;overflow-wrap:anywhere;min-width:0}
+#smeta .gsst{white-space:normal;color:#365579;font-size:13px;line-height:1.45}
+#smeta .gsst[data-ok=true]::before{background:#277460}
+#smeta .gsst[data-wait=true]::before{background:#a4630b}
+#smeta .swarn{flex:1 0 100%;font-size:14px}
+#sheetSwitch{display:none}
+@media(max-width:700px){
+ #stabs{display:none!important}
+ #sheetSwitch{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;font-size:16px}
+ [data-p="sheet"] .ph>h3{display:none}
+ #sheetNote{margin:6px 0}
+}
+#sheetTools{display:flex;flex-wrap:wrap;gap:6px}
+#stabs{gap:5px;flex-wrap:wrap}
+#stabs button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#ownbox .ownbar .ownname{min-width:0;width:100%;font-size:17px}
+#ownbox table.owntbl th.rn .ox{display:inline-block;position:static;width:auto}
+#ownbox table.owntbl th.rn span{display:block;visibility:visible;line-height:1.1;padding-top:4px}
+#ownbox table.owntbl th.rn .ox.arm{font-size:11px;padding:1px!important}
+#ownbox table.owntbl .ox,#ownbox table.owntbl .osort{min-width:32px;min-height:32px!important;color:#435c78}
+#ownbox .ownwrap{max-height:65vh}
+#ownbox input:read-only{color:#40546a}
+@media(max-width:700px){
+ #sheetDialog{padding:16px}
+ #sheetDialog button,#sheetTools button,#sheetTools a,#smeta button,#ownbox .ownbar button,#stabs button{min-height:42px!important}
+ #ownbox table.owntbl .ox,#ownbox table.owntbl .osort{min-width:38px;min-height:38px!important}
+ #ownbox table.owntbl{width:calc(46px + var(--cw)*178px)}#ownbox table.owntbl th,#ownbox table.owntbl td{width:178px}
+ #ownbox table.owntbl th.rn{width:46px;min-width:46px}
+ #ownbox table.owntbl input{min-height:44px!important;font-size:16px}
+}
+</style>
 </head>
 <body class="booting">
 <div id="mapp" hidden></div>
@@ -1891,7 +1943,7 @@ body.booting>:not(#loginx){display:none!important}
   <div class="hright">
    <input id="gsearch" type="search" placeholder="찾기 또는 물어보기" aria-label="찾기 또는 물어보기">
    <div class="newwrap"><button type="button" class="pri" id="newbtn" aria-expanded="false" aria-label="새로 만들기"><span class="nbi" aria-hidden="true">＋</span><span class="nbt">새로 만들기</span></button>
-    <div class="newmenu" id="newmenu" hidden><a href="#sched-cal" data-new="ev">일정</a><a href="#req-cknew">체크리스트·제출 요청</a><a href="#req-pollnew">참여 조사</a><a href="#home" data-new="memo">메모</a><a href="#data-folder" data-new="fold">공유 폴더에 파일</a><span class="nmsep" aria-hidden="true">더 넣기</span><a href="#data-plan">계획서 올리기</a><a href="#data-training" data-new="tr">연수</a><a href="#data-sheet" data-new="owntbl">새 표</a><a href="#data-sheetadd">업무 시트 등록</a><a href="#data-folderadd">공유 폴더 등록</a></div></div>
+    <div class="newmenu" id="newmenu" hidden><a href="#sched-cal" data-new="ev">일정</a><a href="#req-cknew">체크리스트·제출 요청</a><a href="#req-pollnew">참여 조사</a><a href="#home" data-new="memo">메모</a><a href="#data-folder" data-new="fold">공유 폴더에 파일</a><span class="nmsep" aria-hidden="true">더 넣기</span><a href="#data-plan">계획서 올리기</a><a href="#data-training" data-new="tr">연수</a><a href="#data-sheet" data-new="owntbl">새 시트</a><a href="#data-sheetadd">업무 시트 등록</a><a href="#data-folderadd">공유 폴더 등록</a></div></div>
    <button type="button" id="menubtn" class="sm onlyphone" aria-label="메뉴" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="localbadge onlypc" tabindex="0" title="서버를 연결하기 전이라 적은 내용은 이 컴퓨터에만 저장돼요. 알림·제출·조사도 아직 다른 선생님께 전달되지 않아요.">이 PC에만 저장 중</span><button type="button" id="bell" class="sm" aria-label="알림" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="belln" hidden></span></button><button type="button" id="nextev" class="sm" hidden></button><button type="button" id="pipbtn" class="sm" title="작은 창으로 띄워 다른 창 위에 두기">작은 창</button>
    
   </div>
@@ -2020,8 +2072,14 @@ body.booting>:not(#loginx){display:none!important}
     </form>
    </div>
 <div data-v="data-sheet" class="panel full" data-p="sheet" data-name="시트 보기">
-    <div class="ph"><h3>등록한 시트</h3><span class="row"><button type="button" class="sm pri" id="ownnew">＋ 새 표 만들기</button><a class="sm btnlike" href="#data-sheetadd">＋ 구글 시트 등록</a><span class="scope sh">함께 보는 칸</span></span></div>
-    <div class="tabs" id="stabs" role="tablist"></div>
+    <div class="ph"><h3>내 시트 목록</h3><div id="sheetTools">
+     <button type="button" class="sm pri" id="ownnew">＋ 새 시트</button>
+     <button type="button" class="sm" id="sheetOpen">기존 시트 열기</button>
+     <button type="button" class="sm" id="sheetConnect" hidden>학교 드라이브 연결</button>
+    </div></div>
+    <p id="sheetNote" role="status"></p>
+    <select id="sheetSwitch" aria-label="업무 시트 선택"></select>
+    <div class="tabs" id="stabs" role="tablist" aria-label="업무 시트 목록"></div>
     <div id="smeta" class="sheetmeta"></div>
     <div class="scroll" id="stable"></div>
     <details class="box" id="srowf" style="background:var(--bg)"></details>
@@ -2169,6 +2227,7 @@ body.booting>:not(#loginx){display:none!important}
 </div></main></div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
 <div id="pipmini" hidden><div class="pmh"><b id="pipmt"></b><span class="muted small">미리보기에서는 이 페이지 안에 떠요</span><button type="button" class="sm" id="pipx">닫기</button></div><div id="pipmb"></div></div>
+<dialog id="sheetDialog" aria-labelledby="sheetHeading"></dialog>
 <div id="npanel" hidden role="dialog" aria-label="알림"></div>
 <div id="msheet" hidden role="dialog" aria-label="메뉴"></div>
 <aside id="evd" class="drawer" hidden role="dialog" aria-label="일정 자세히"><div class="dh"><h3 id="evdt"></h3><button type="button" class="sm" id="evdx">닫기</button></div><div id="evdb"></div></aside>
@@ -2490,7 +2549,7 @@ const MENU=[
  ['home','오늘',[['home','오늘','']],'오늘'],
  ['sched','일정',[['sched-week','주간업무','주간업무계획을 여기서 바로 써요. 쓰면 학교 달력과 담당자 할 일에 바로 들어가요.'],['sched-cal','달력','옥구 알리미 일정보기처럼 3일·1주·월간으로 봐요. 교육활동은 남색 선, 출장은 진한 회색 선, 특별사항은 옅은 회색 선, 내 업무는 초록 선으로 나눠요. 일정을 누르면 옆에 자세한 내용이 열려요.'],['data-plan','계획서','한글 계획서를 올리면 일정과 담당자를 뽑아 확인한 뒤 등록해요.'],['set-repeat','반복 업무','매달·매주 되풀이되는 일이에요.'],['msg-log','쪽지 기록','붙여넣은 쪽지 원문을 모아 둬요.']],'일정'],
  ['req','요청·제출',[['req-ck','제출','행사 준비, 학년별 파일 제출처럼 나눠 하는 일이에요.'],['req-poll','참여 조사','회의·연수·워크숍 참여 여부를 모아요.'],['data-training','연수 이수','누구나 연수를 등록하고, 누가 이수했는지 함께 봐요.'],['req-cknew','새 제출 요청','할 일을 사람별로 한 번에 나눠 보내요.',1],['req-pollnew','새 조사','일정과 대상을 정해 참여 여부를 물어요.',1]],'요청'],
- ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','구글 시트를 등록하거나, 여기서 바로 표를 만들어 써요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
+ ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','시트를 만들고 학교 계정으로 함께 편집해요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
  ['budget','예산',[['data-budget','예산','업무 예산과 학급 예산, 그동안 쓴 내역이에요.']],'예산'],
  ['info','업무 정보',[['info-duty','업무분장','이 업무 누가 담당인지 찾아요.'],['info-guide','업무 안내','업무별 처리 절차와 자주 묻는 것이에요.'],['info-works','업무 공유','업무별로 함께할 사람을 정해요. 일정 하나만 함께할 때는 그 일정 옆 칸에서 골라요.'],['info-locks','잠금 정보','학교 공용 아이디·실 비밀번호. 관리자가 넣고 교직원 모두가 봐요.'],['ask','물어보기','대시보드 내용을 읽고 답해요.']],'정보'],
  ['more','설정',[['more','화면 설정',''],['set-links','바로가기','위쪽 사이트·폴더 바로가기를 고쳐요.'],['set-backup','백업','자료를 백업하고 되살려요.'],['ask-ai','AI 연결','전북AI나 각자 쓰는 AI를 대시보드 안에서 써요.',1],['set-accounts','관리자 설정','학교 계정의 관리자 권한을 관리해요.'],['home-layout','홈 꾸미기','',1]],'설정']];
@@ -2500,7 +2559,7 @@ const SUBS=MENU.flatMap(m=>m[2].map(x=>({grp:m[0],id:x[0],name:x[1],desc:x[2],hi
 let curView='home';
 function showTab(){let h=location.hash.slice(1);if(ALIAS[h]){history.replaceState(null,'','#'+ALIAS[h]);h=ALIAS[h]}
  if(h==='set-accounts'&&!isAdmin()){h='home';history.replaceState(null,'','#home')}
- if(!SUBS.find(x=>x.id===h))h='home';if(h==='home-layout'){history.replaceState(null,'','#home');h='home';hpickOpen=true}curView=h;const sub=SUBS.find(x=>x.id===h);
+ if(!SUBS.find(x=>x.id===h))h='home';if(h==='home-layout'){history.replaceState(null,'','#home');h='home';hpickOpen=true}curView=h;if(h==='data-sheet')queueMicrotask(scheduleFiles);const sub=SUBS.find(x=>x.id===h);
  $('tabsnav').innerHTML=MENU.filter(m=>m[0]!=='more').map(m=>`<a href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''}>${esc(m[1])}</a>`).join('');
  drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]&&(x[0]!=='set-accounts'||isAdmin()));
  $('subnav').innerHTML=sub.hid?`<a class="back" href="#${g[2][0][0]}">‹ ${esc(g[1])}</a><a href="#${h}" aria-current="page">${esc(sub.name)}</a>`:vis.length>1?vis.map(x=>`<a href="#${x[0]}" ${x[0]===h?'aria-current="page"':''}>${esc(x[1])}</a>`).join(''):'';
@@ -3044,23 +3103,361 @@ async function wkLoad(d,m){m=m||{set textContent(v){},set innerHTML(v){}};let sh
 const sheet=()=>S.sheets.find(s=>s.id===sheetSel)||S.sheets[0];
 const col=n=>{let s='';n++;while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-1-r)/26|0}return s};
 const cellA1=(sh,r,c)=>`'${sh.tab.replace(/'/g,"''")}'!${col(sh.c0+c)}${sh.r0+r}`;
-const sheetMode={};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-smode]');if(b){sheetMode[sheet().id]=b.dataset.smode;drawSheets()}});
+// 업무 시트. 연결 전 로컬 표는 나중에 사용자가 명시적으로 선택할 때만 올립니다.
+const sheetApi=schoolMode && window.dashApp?.sheets;
+const sheetDialog=$('sheetDialog');
+let drive={enabled:false,connected:false,staff:[]};
+const fileJobs=new Set(), fileTimers=new Map(), fileAlerts=new Map();
+const sLabels={private:'나만 보기',some:'일부 공유',all:'전체 공유'};
+const sErrors={
+ folder:'학교 공유 폴더의 편집 권한과 승인 명단이 일치해야 해요. 담당자에게 확인해 주세요.',
+ connect:'학교 드라이브를 다시 연결해 주세요.',account:'학교 계정으로 다시 로그인해 주세요.',
+ permission:'학교 계정의 파일 접근 권한이나 앱 접근 허용 여부를 확인해 주세요.',
+ disabled:'학교 드라이브 연결 전이에요.',busy:'이 시트를 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',
+ network:'연결이 원활하지 않아요. 잠시 뒤 다시 시도해요.',size:'한 탭은 2,000행, 100열, 2만 칸까지 지원해요. 큰 표는 나눠 주세요.',
+ acl:'공유 권한이 바뀌었거나 다른 유형의 권한이 있어요. 대상과 권한을 다시 확인해 주세요.',
+ people:'학교 승인 명단과 공유할 선생님을 다시 확인해 주세요.',tab:'원래 탭을 찾지 못했어요. 원본 탭을 확인해 주세요.',
+ duplicate:'같은 시트가 여러 개 발견되어 자동 저장을 멈췄어요.',name:'시트 이름을 160자 이내로 적어 주세요.',
+ rejected:'구글에서 요청을 승인하지 않았어요. 원본과 권한을 확인해 주세요.'
+};
+async function sheetCall(op,input){
+ if(!sheetApi)throw Error(sErrors.disabled);
+ const result=await sheetApi(op,input).catch(()=>({error:'failed'}));
+ if(!result || result.error){
+  if(result?.error==='connect'){drive.connected=false;sheetNotice()}
+  throw Object.assign(Error(sErrors[result?.error]||'구글 시트 작업에 실패했어요. 다시 확인해 주세요.'),{kind:result?.error});
+ }
+ return result;
+}
+function sheetNotice(){
+ const badge=document.querySelector('.localbadge');
+ if(badge&&drive.connected){
+  badge.textContent='업무 시트 연결됨';
+  badge.title='연결한 구글 시트만 학교 드라이브에 저장돼요. 나머지 업무 자료는 이 PC에만 남아요.';
+ }else if(badge){
+  badge.textContent='이 PC에만 저장 중';badge.title='연결되지 않은 자료는 다른 선생님께 전달되지 않아요.';
+ }
+ $('sheetConnect').hidden=!drive.enabled || drive.connected;
+ $('sheetNote').textContent=drive.connected?'연결된 시트는 자동 저장돼요. 학생 개인정보나 비공개 자료는 입력하지 마세요.':
+  drive.enabled?'학교 드라이브에 연결하면 구글 시트를 만들고 함께 편집할 수 있어요. 지금은 이 PC에만 저장해요.':
+  '학교 드라이브 연결 전 · 지금은 이 PC에만 저장돼요. 공유 대상도 실제로 적용되지 않아요.';
+}
+async function sheetStatus(){
+ if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false}
+ sheetNotice();
+}
+function sForm(heading,body,action,submit){
+ const d=sheetDialog;
+ d.innerHTML='<form id="sheetForm"><h3 id="sheetHeading">'+esc(heading)+'</h3>'+body+
+  '<p role="alert" id="sheetError"></p><div class="sbuttons"><button type="button" id="sheetCancel">취소</button><button class="pri" id="sheetAccept">'+esc(action)+'</button></div></form>';
+ const form=$('sheetForm');
+ if(!d.open)d.showModal();
+ $('sheetCancel').onclick=()=>d.close();
+ d.oncancel=e=>{if(form.ariaBusy==='true')e.preventDefault()};
+ form.onsubmit=async e=>{
+  e.preventDefault();if(form.ariaBusy==='true')return;
+  const ok=$('sheetAccept'), back=$('sheetCancel'),error=$('sheetError');
+  ok.disabled=back.disabled=true;form.ariaBusy='true';error.textContent='';
+  try{await submit(form);if(form.isConnected)d.close()}
+  catch(e){error.textContent=e.message||'처리하지 못했어요.'}
+  finally{ok.disabled=back.disabled=false;form.ariaBusy='false'}
+ };
+ (d.querySelector('[autofocus]')||$('sheetCancel')).focus();
+}
+$('sheetConnect').onclick=()=>sForm('학교 드라이브 연결',
+ '<p>기본 브라우저에서 지금 로그인한 학교 계정을 선택해 주세요. 이 앱에서 만들거나 앱에 허용한 파일에만 접근합니다.</p><p class="snotice">기존 PC 자료를 자동으로 올리지 않아요. 학생 개인정보와 비공개 자료는 올리지 마세요.</p>',
+ '학교 계정으로 연결',async()=>{
+  await sheetCall('connect');await sheetStatus();if(!drive.connected)throw Error(sErrors.connect);
+  drawSheets();scheduleFiles();
+ });
+function sChoose(sh,previous){
+ const creating=!sh, linked=!!sh?.gsId, online=drive.connected;
+ const choices=schoolMode?drive.staff:['예시 교사 1','예시 교사 2','예시 교사 3'];
+ const selected=previous || sh?.draftChoice?.people || [];
+ const scope=previous?(previous.length===0?'private':previous.length===choices.length&&previous.every(m=>choices.includes(m))?'all':'some'):sh?.draftChoice?.scope||'private';
+ const item=(v,desc)=>'<label class="soption"><input type="radio" name="share" value="'+v+'" '+(v===scope?'checked':'')+(v!=='private'&&!choices.length?' disabled':'')+'><span>'+sLabels[v]+'<small>'+esc(desc)+'</small></span></label>';
+ const head=creating?'새 시트 만들기':linked?'공유 설정':online?'학교 드라이브에 저장':'공유 범위 설정';
+ const label=creating?(online?'만들고 저장':'이 PC에 만들기'):linked?'변경 확인':online?'저장 확인':'설정 저장';
+ const info=online?'학교 계정의 드라이브에 저장해요. 공유 대상에게 편집 권한을 줍니다.':
+  '지금은 이 PC에만 저장해요. '+(schoolMode?'연결 후 직접 공유해 주세요.':'공유 대상은 연습용이며 실제 전송되지 않아요.');
+ sForm(head,(creating?'<label class="slabel">시트 이름<input autofocus required maxlength="160" name="title" placeholder="예) 교직원 연수 신청"></label>':'<p><b>'+esc(sh.name)+'</b></p>')+
+  '<fieldset><legend>공유 범위</legend>'+item('private','내 학교 계정에서만 사용')+item('all',choices.length?'나를 제외한 승인 교직원 '+choices.length+'명':'추가로 등록된 교직원이 없어요')+
+  item('some','함께 편집할 선생님 선택')+'<div class="speople" id="sheetPeople">'+choices.map((m,i)=>'<label class="soption"><input type="checkbox" name="person" value="'+i+'" '+(selected.includes(m)?'checked':'')+'><span>'+esc(m)+'</span></label>').join('')+'</div></fieldset>'+
+  '<p class="snotice">'+esc(info)+'</p><label class="soption"><input type="checkbox" required name="safe"><span>학생 개인정보와 비공개 자료가 없어요.</span></label>',label,form=>{
+    const data=new FormData(form), name=creating?data.get('title').trim():sh.name;
+    if(!name)throw Error(sErrors.name);
+    const scope=data.get('share');
+    const people=scope==='private'?[]:scope==='all'?choices.slice():data.getAll('person').map(i=>choices[Number(i)]);
+    if(scope!=='private'&&!people.length)throw Error('함께 편집할 선생님을 선택해 주세요.');
+    const choice={scope,people};
+    const commit=async()=>{
+      if(online && !drive.connected)throw Error(sErrors.connect);
+      if(linked){
+        try{
+          await sheetCall('share',{id:sh.gsId,choice,previous,confirmed:true});
+          sh.audience=choice;delete sh.pendingShare;delete sh.shareCheck;fileAlerts.delete(sh);
+        }catch(err){
+          delete sh.audience;fileAlerts.set(sh,'공유 변경이 일부만 적용됐을 수 있어요. 공유 설정에서 다시 확인해 주세요.');
+          save();paintFile(sh);throw err;
+        }
+        save();paintFile(sh);return;
+      }
+      const entry=sh||{id:uid(),name,own:true,owner:V,url:'',live:false,rows:[['항목','담당','날짜','메모'],['','','',''],['','','',''],['','','','']]};
+      if(creating)S.sheets.push(entry);
+      if(online){
+        entry.publish={key:crypto.randomUUID(),choice,team:scope==='all'&&!!drive.team};delete entry.draftChoice;
+      }else entry.draftChoice=choice;
+      if(!save()){
+        if(creating)S.sheets.pop();else delete entry.publish;
+        throw Error('PC 저장 공간을 확인해 주세요. 아직 올리지 않았어요.');
+      }
+      selectFile(entry);if(online)flushFile(entry);
+    };
+    if(online && (linked||people.length||!creating)){
+      const removed=(previous||[]).filter(m=>!people.includes(m));
+      const describe=people.length?'편집할 선생님 '+people.length+'명 · '+people.map(esc).join(', '):'내 학교 계정만 볼 수 있어요.';
+      sForm('저장과 공유 확인','<p><b>'+esc(name)+'</b> · '+sLabels[scope]+'</p><p>'+describe+'</p>'+
+        '<p>저장 위치 · '+(!linked&&scope==='all'&&drive.team?'학교 공유 드라이브 (폴더 권한이 적용되어 파일에서 개인별 회수가 불가능해요)':'학교 계정의 내 드라이브')+'</p>'+
+        (removed.length?'<p>권한을 회수할 대상 · '+removed.map(esc).join(', ')+'</p>':'')+
+        '<p class="snotice">현재 승인 명단을 기준으로 적용합니다. 명단이 바뀌면 공유 대상을 다시 확인하세요.</p>','확인하고 적용',commit);
+    }else return commit();
+  });
+ const update=()=>{$('sheetPeople').hidden=$('sheetForm').elements.share.value!=='some'};
+ $('sheetForm').onchange=update;update();
+}
+$('ownnew').onclick=()=>sChoose();
+function selectFile(sh){
+ sheetSel=sh.id;ownSort=null;
+ if(location.hash!=='#data-sheet')location.hash='data-sheet';
+ drawSheets();drawDerived();
+}
+function timeOfSave(){return new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
+function asBase(doc){return {id:doc.id,name:doc.name,tab:doc.tab,height:doc.height,width:doc.width,rows:doc.rows.map(r=>r.slice())}}
+function fromDrive(sh,doc){
+ Object.assign(sh,{gsId:doc.id,url:'https://docs.google.com/spreadsheets/d/'+doc.id+'/edit',sid:doc.id,
+  own:true,live:false,name:doc.name,rows:doc.rows.map(r=>r.slice()),tab:doc.tabName,gsBase:asBase(doc),
+  team:doc.team,managed:doc.managed,trashable:doc.trashable,editable:doc.editable,at:timeOfSave(),pending:false,cuts:[]});
+ delete sh.clash;
+}
+async function importFile(id,tab){
+ const existing=S.sheets.find(s=>s.gsId===id&&s.gsBase?.tab===tab);
+ if(existing){selectFile(existing);flushFile(existing);return}
+ const {doc}=await sheetCall('read',{id,tab});
+ if(tab==null && doc.tabs.length>1){
+  sForm('불러올 탭 선택','<label>시트 탭<select name="tab">'+doc.tabs.map(t=>'<option value="'+t.tab+'">'+esc(t.name)+'</option>').join('')+'</select></label>',
+   '탭 열기',f=>importFile(id,Number(f.elements.tab.value)));return;
+ }
+ const opened=S.sheets.find(s=>s.gsId===id&&s.gsBase?.tab===doc.tab);
+ if(opened){selectFile(opened);flushFile(opened);return}
+ const sh={id:uid(),owner:doc.managed?'나':'학교 드라이브'};
+ fromDrive(sh,doc);S.sheets.push(sh);
+ if(!save()){S.sheets.pop();throw Error('PC 저장 공간을 확인해 주세요.')}
+ selectFile(sh);
+}
+$('sheetOpen').onclick=async()=>{
+ if(!drive.connected){location.hash='data-sheetadd';return}
+ sForm('기존 시트 열기','<label>앱에 허용된 학교 시트<select name="file" id="schoolFiles"><option value="">주소로 선택</option></select></label>'+
+  '<label>또는 구글 시트 주소<input id="fileUrl" type="url" placeholder="https://docs.google.com/spreadsheets/…"></label>'+
+  '<p class="snotice" id="fileHelp">학교 드라이브 목록을 읽는 중…</p><label class="soption"><input required type="checkbox">학생 개인정보와 비공개 자료가 없어요.</label>',
+  '대시보드에서 열기',f=>{
+    const val=$('fileUrl').value.trim(),id=val?val.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]{10,180})(?:[/?#]|$)/)?.[1]:f.elements.file.value;
+    if(!id)throw Error('시트를 고르거나 정확한 주소를 적어 주세요.');
+    return importFile(id);
+  });
+ const picker=$('schoolFiles'),help=$('fileHelp');
+ try{const {files}=await sheetCall('list');
+  files.forEach(f=>picker.add(new Option(f.name,f.id)));
+  help.textContent='앱에 허용된 파일만 보여요. 주소를 입력해도 원래 접근 권한은 바뀌지 않아요.';
+ }catch(err){help.textContent=err.message}
+};
+
+function fileChanged(sh,cut){
+ if(cut && sh.gsBase)(sh.cuts??=[]).push(cut);
+ if(sh.gsId||sh.publish)sh.pending=true;
+ if(save()){
+  sh.atLocal=timeOfSave();
+  if(!sh.clash)fileAlerts.delete(sh);
+  queueFile(sh);
+ }else fileAlerts.set(sh,'PC 저장 실패 · 창을 닫기 전에 표를 내려받아 보관해 주세요.');
+ paintFile(sh);
+}
+function queueFile(sh){
+ clearTimeout(fileTimers.get(sh));
+ if(!drive.connected||sh.clash||(!sh.pending&&!sh.publish))return;
+ fileTimers.set(sh,setTimeout(()=>{fileTimers.delete(sh);flushFile(sh)},800));
+}
+function scheduleFiles(){
+ for(const sh of S.sheets)if(sh.gsId||sh.publish){
+  if(sh.pending||sh.publish||sh.pendingShare||sh===sheet()&&curView==='data-sheet')flushFile(sh);
+ }
+}
+function sameGrid(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+function keepMine(sh,other){
+ sh.clash=other;sh.pending=true;
+ fileAlerts.set(sh,'다른 수정이 겹쳤어요. 내 수정본을 이 PC에 따로 남긴 후 구글 원본을 열 수 있어요.');
+}
+function paintFile(sh){
+ if(sheet()!==sh || !sh.own)return;
+ const unlinked=!sh.gsId&&!sh.publish;
+ const delButton=$('ownbox')?.querySelector('[data-owndel]');
+ if(delButton)delButton.textContent=sh.gsId||sh.publish?.file?'목록에서 빼기':'시트 지우기';
+ let state=unlinked?'이 PC에만 저장':sh.clash?'수정 충돌':fileJobs.has(sh)?(sh.pending||sh.publish?'저장 중…':'확인 중…'):
+   sh.publish||sh.pending?'저장 대기':!navigator.onLine?'오프라인 · PC 사본':!drive.connected?'연결 전 · PC 사본':sh.pendingShare?'공유 확인 필요':'구글 저장됨 · '+(sh.at||'');
+ if(Store.bad)state='PC 저장 실패';else if(!unlinked&&fileAlerts.has(sh)&&!sh.clash&&!fileJobs.has(sh))state=sh.pending||sh.publish?'저장 대기':'연결 확인 필요';
+ const scope=sh.audience?.scope || sh.draftChoice?.scope;
+ const scopeLabel=unlinked?(scope&&scope!=='private'?sLabels[scope]+' 예정 · 미공유':'나만 보기'):
+  sh.team?'전체 공유 · 학교 폴더':sh.pendingShare?'공유 대기':sh.publish?'연결 대기':sh.managed?(scope?sLabels[scope]:'내 시트'):'원본 권한 적용';
+ const disabled=fileJobs.has(sh)?' disabled':'';
+ let out='<span class="gsst" role="status" data-ok="'+!!(sh.gsId&&drive.connected&&navigator.onLine&&!sh.pending&&!Store.bad&&!fileAlerts.has(sh))+'" data-wait="'+!!(sh.pending||sh.publish)+'">'+esc(state)+'</span>'+
+  '<span class="small">'+esc(scopeLabel)+(sh.gsId?' · '+esc(sh.tab)+(sh.editable?'':' · 보기 전용'):'')+'</span>';
+ if(unlinked)out+='<button type="button" class="sm" data-cloud="options">'+(drive.connected?'학교 드라이브에 저장':'공유 범위')+'</button>';
+ if(sh.gsId&&sh.managed&&drive.connected)out+='<button type="button" class="sm" data-cloud="options"'+disabled+'>공유 설정</button>';
+ if((sh.publish||sh.gsId)&&!sh.clash&&drive.connected)out+='<button type="button" class="sm" data-cloud="sync"'+disabled+'>'+(sh.pending||sh.publish?'다시 저장':'새로고침')+'</button>';
+ const msg=fileAlerts.get(sh)||(sh.shareCheck?'공유 설정에서 대상을 다시 확인해 주세요.':'')||(sh.clash?'동시에 고친 내용이 있어요. 자동 저장을 멈췄어요.':'');
+ if(msg)out+='<span role="alert" class="swarn warn">'+esc(msg)+'</span>';
+ if(sh.clash)out+='<button type="button" class="sm" data-cloud="resolve">내 사본 남기고 원본 보기</button>';
+ if($('smeta').innerHTML!==out)$('smeta').innerHTML=out;
+}
+async function flushFile(sh){
+ if(!drive.connected||!navigator.onLine||fileJobs.has(sh)||sh.clash||(!sh.gsId&&!sh.publish)||!S.sheets.includes(sh))return;
+ if(Store.bad&&!save()){paintFile(sh);return}
+ if(!sh.pending&&!sh.publish&&!sh.pendingShare&&sh===sheet()&&$('ownbox')?.contains(document.activeElement))return;
+ if(sheetDialog.open&&!sh.pending&&!sh.publish)return;
+ fileJobs.add(sh);paintFile(sh);
+ const present=()=>S.sheets.includes(sh);
+ let redraw=false,again=false;
+ try{
+  if(sh.publish){
+    const job=sh.publish;
+    if(!job.file){
+      const result=await sheetCall('create',{...job,name:sh.name,rows:sh.rows,confirmed:true});
+      if(!present())return;
+      job.file=result.file;
+      if(!save())throw Error('PC 저장 실패 · 파일은 생성됐어요. 공간을 확인한 뒤 다시 저장해 주세요.');
+    }
+    const {doc}=await sheetCall('read',{id:job.file.id});
+    if(!present())return;
+    Object.assign(sh,{gsId:doc.id,sid:doc.id,gsBase:{...asBase(doc),rows:[['']]},tab:doc.tabName,
+     team:doc.team,managed:doc.managed,trashable:doc.trashable,editable:doc.editable,url:'https://docs.google.com/spreadsheets/d/'+doc.id+'/edit',
+     pending:true,cuts:[],audience:{scope:'private',people:[]}});
+    if(doc.team)sh.audience=job.choice;
+    else if(job.choice.people.length)sh.pendingShare=job.choice;
+    delete sh.publish;
+    if(!save())throw Error('PC 저장 공간을 확인해 주세요.');
+  }
+  if(sh.pending){
+    const local={name:sh.name,rows:sh.rows.map(r=>r.slice())},cuts=(sh.cuts||[]).slice();
+    const response=await sheetCall('sync',{id:sh.gsId,base:sh.gsBase,local,deletes:cuts});
+    if(!present())return;
+    if(response.conflict){keepMine(sh,response.conflict);save();return}
+    const doc=response.doc;
+    sh.cuts=sh.cuts.slice(cuts.length);
+    if(sameGrid(local.rows,sh.rows)&&local.name===sh.name&&!sh.cuts.length){
+      redraw=!sameGrid(doc.rows,local.rows)||doc.name!==local.name;
+      fromDrive(sh,doc);
+    }else{
+      // 네트워크를 기다리는 동안 새로 입력한 값은 다음 저장 대상으로 남깁니다.
+      sh.gsBase=asBase(doc);sh.at=timeOfSave();
+      if(!sameGrid(local.rows,doc.rows)||doc.name!==local.name){
+        keepMine(sh,doc);save();return;
+      }
+      again=true;
+    }
+    if(!save())throw Error('구글에 저장했으나 PC 저장 공간이 부족해요.');
+  }else if(!sh.pendingShare){
+    const {doc}=await sheetCall('read',{id:sh.gsId,tab:sh.gsBase.tab});
+    if(!present()||sh.pending||sh===sheet()&&$('ownbox')?.contains(document.activeElement))return;
+    const normalized=rows=>{const a=rows.map(r=>{const q=r.slice();while(q.length&&!q.at(-1))q.pop();return q});while(a.length&&!a.at(-1).length)a.pop();return a};
+    if(doc.height!==sh.gsBase.height||doc.width!==sh.gsBase.width||!sameGrid(normalized(sh.rows),normalized(doc.rows))||sh.name!==doc.name||doc.editable!==sh.editable||doc.managed!==sh.managed||doc.tabName!==sh.tab){
+      fromDrive(sh,doc);redraw=true;save();
+    }
+  }
+  if(sh.pendingShare&&!sh.pending&&present()){
+    const choice=sh.pendingShare;
+    try{
+      await sheetCall('share',{id:sh.gsId,choice,previous:[],confirmed:true});
+      sh.audience=choice;delete sh.pendingShare;save();
+    }catch(err){
+      if(err.kind==='network'||err.kind==='busy')throw err;
+      delete sh.audience;delete sh.pendingShare;
+      sh.shareCheck=true;save();throw Error('시트 내용은 저장됐어요. 공유 설정을 열어 실제 대상을 다시 확인해 주세요.');
+    }
+  }
+  if(!sh.shareCheck)fileAlerts.delete(sh);
+ }catch(err){
+   fileAlerts.set(sh,err.message);
+ }finally{
+   fileJobs.delete(sh);
+   if(present()){
+     if(redraw&&sheet()===sh){
+       const focus=document.activeElement?.dataset, pos=focus?.or!=null?[focus.or,focus.oc]:null;
+       drawSheets();drawDerived();
+       if(pos)$('ownbox')?.querySelector('input[data-or="'+pos[0]+'"][data-oc="'+pos[1]+'"]')?.focus();
+     }else paintFile(sh);
+     if(again||sh.pending&&!sh.clash&&!fileAlerts.has(sh))queueFile(sh);
+   }
+ }
+}
+$('smeta').addEventListener('click',async e=>{
+ const op=e.target.closest('[data-cloud]')?.dataset.cloud,sh=ownGet();if(!sh||!op||fileJobs.has(sh))return;
+ if(op==='sync'){flushFile(sh);return}
+ if(op==='resolve'){
+  sForm('내 수정본을 남길까요?','<p>내가 편집한 표를 이 PC에 별도 사본으로 저장하고, 연결된 시트는 구글에서 읽은 내용으로 바꿉니다. 사본은 자동 공유하지 않아요.</p>','사본 남기고 원본 보기',()=>{
+   const backup={...sh},copy={id:uid(),name:sh.name+' (내 수정본)',rows:sh.rows.map(r=>r.slice()),owner:V,own:true,live:false,url:''};
+   S.sheets.push(copy);fromDrive(sh,sh.clash);
+   if(!save()){S.sheets.pop();Object.assign(sh,backup);throw Error('사본을 저장하지 못해 원래 내용을 유지했어요.')}
+   fileAlerts.delete(sh);selectFile(sh);flushFile(sh);
+  });return;
+ }
+ if(!sh.gsId){sChoose(sh);return}
+ try{
+  const {people}=await sheetCall('audience',{id:sh.gsId});
+  if(sheet()===sh) sChoose(sh,people);
+ }catch(err){fileAlerts.set(sh,err.message);paintFile(sh)}
+});
+function removeFile(sh){
+ if(fileJobs.has(sh)){toastMsg('저장 확인이 끝난 뒤 다시 눌러 주세요.');return}
+ const linked=!!(sh.gsId||sh.publish?.file);
+ const detach=()=>{
+  const before=S.sheets;
+  S.sheets=before.filter(s=>s!==sh);
+  if(!save()){S.sheets=before;throw Error('PC 저장을 확인해 주세요.')}
+  clearTimeout(fileTimers.get(sh));fileTimers.delete(sh);fileAlerts.delete(sh);
+  sheetSel=S.sheets[0]?.id;drawSheets();drawDerived();
+ };
+ sForm(linked?'이 PC 목록에서 빼기':'시트 삭제','<p><b>'+esc(sh.name)+'</b></p><p>'+
+  (linked?'목록에서만 빼면 구글 원본은 그대로 남아요.':'이 PC에 저장한 시트가 지워져요.')+
+  ((sh.pending||sh.publish||sh.clash)?' 아직 올리지 못한 수정 내용도 사라져요. 필요한 내용은 먼저 내려받아 주세요.':'')+'</p>'+
+  (drive.connected&&sh.trashable?'<label class="soption"><input type="checkbox" name="trash">구글 원본 파일도 휴지통으로 보내기</label>':''),
+  linked?'목록에서 빼기':'시트 지우기',form=>{
+   if(!form.elements.trash?.checked){detach();return}
+   sForm('원본 파일도 휴지통으로 보낼까요?','<p>‘'+esc(sh.name)+'’의 모든 탭이 휴지통으로 이동해요. 함께 쓰는 선생님들도 열 수 없게 됩니다.</p>','원본을 휴지통으로 이동',async()=>{
+    await sheetCall('trash',{id:sh.gsId,name:sh.name,confirmed:true});detach();
+   });
+  });
+}
+window.addEventListener('online',scheduleFiles);
+window.addEventListener('offline',()=>{const sh=ownGet();if(sh)paintFile(sh)});
+setInterval(()=>{if(!document.hidden)scheduleFiles()},30000);
+
 const hdrRow=R=>{const i=R.findIndex(r=>r.filter(v=>String(v??'').trim()).length>=3);return i<0?0:i};
-function drawSheets(){const sh=sheet();if(sh)sheetSel=sh.id;if(sh&&sh.own){drawOwn(sh);return}if($('ownbox'))$('ownbox').remove();$('stable').hidden=false;$('delsheet').hidden=false;
+function switchFile(id){
+ sheetSel=id;drawSheets();const sh=ownGet();if(sh?.gsId)flushFile(sh);
+}
+$('sheetSwitch').onchange=e=>switchFile(e.target.value);
+function filePicker(){
+ const picker=$('sheetSwitch');
+ picker.replaceChildren(...S.sheets.map(sh=>new Option(sh.name+(sh.gsId?' · '+sh.tab:''),sh.id)));
+ picker.value=sheetSel;picker.hidden=!S.sheets.length;
+}
+function drawSheets(){sheetNotice();filePicker();const sh=sheet();if(sh)sheetSel=sh.id;if(sh&&sh.own){drawOwn(sh);return}if($('ownbox'))$('ownbox').remove();$('stable').hidden=false;$('delsheet').hidden=false;
  $('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
- if(!sh){$('smeta').textContent='등록된 시트가 없어요.';$('stable').innerHTML='';$('srowf').innerHTML='';return}
+ if(!sh){$('srowf').hidden=$('addrow').hidden=$('reload').hidden=$('delsheet').hidden=true;$('smeta').textContent='등록된 시트가 없어요.';$('stable').innerHTML='';$('srowf').innerHTML='';return}
  const link=/^https:\/\/docs\.google\.com\//.test(sh.url)?`<a href="${esc(sh.url)}" target="_blank" rel="noopener">구글 시트에서 열기</a>`:'';
  $('smeta').innerHTML=`<span class="tag">${esc(sh.owner||'담당 미정')}</span>${sh.live?`<span class="tag t-school">구글 시트 연결됨 · ${esc(sh.at||'')} 불러옴</span>`:'<span class="tag t-me">예시 시트 · 고친 내용은 이 대시보드에만 저장</span>'}${link}<span id="savemsg" class="muted"></span>`;
  $('reload').hidden=!sh.live;
- const hasUrl=/^https:\/\/docs\.google\.com\//.test(sh.url);const mode=sheetMode[sh.id]||(hasUrl?'orig':'simple');
- $('smeta').insertAdjacentHTML('beforeend',`<span class="row" style="margin-left:auto"><button type="button" class="sm" data-smode="orig" aria-pressed="${mode==='orig'}">원래 시트 화면</button><button type="button" class="sm" data-smode="simple" aria-pressed="${mode==='simple'}">간단 보기</button></span>`);
- if(mode==='orig'){$('srowf').hidden=true;$('addrow').hidden=true;
-  $('stable').innerHTML=`<div class="box" style="background:var(--bg);border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;min-height:240px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center">
-   <b>원래 시트 화면이 들어갈 자리</b>
-   <span class="small muted" style="max-width:560px">exe 판에서는 이 창 안에 구글 시트 편집 화면이 그대로 열려서, 시트에서 하던 그대로 보고 고치고 써요. 이 미리보기 페이지는 보안 규칙상 다른 사이트 화면을 안에 넣을 수 없어요.</span>
-   ${hasUrl?`<a class="pri" style="display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;background:var(--sch);color:var(--schink);text-decoration:none;font-weight:700" href="${esc(sh.url)}" target="_blank" rel="noopener">구글 시트 새 창으로 열기</a>`:'<span class="small muted">예시 시트라 원래 시트가 없어요.</span>'}
-   <button type="button" class="sm" data-smode="simple">간단 보기로 여기서 고치기</button></div>`;return}
+ if(sh.url&&!sh.live)$('smeta').innerHTML='<span class="small">주소만 등록됨 · 여기서 입력한 내용은 구글 원본에 반영되지 않아요.</span>'+(drive.connected?'<button type="button" id="openRegistered" class="sm">원본 불러오기</button>':'')+link;
+ if($('openRegistered'))$('openRegistered').onclick=()=>sForm('구글 시트 불러오기','<p>구글 원본을 별도 탭으로 열고 이 PC에 적은 내용은 그대로 남깁니다.</p><label class="soption"><input type="checkbox" required>학생 개인정보와 비공개 자료가 없어요.</label>','원본 열기',()=>importFile(sh.sid));
  $('srowf').hidden=false;$('addrow').hidden=false;
  const R=sh.rows.length?sh.rows:[['']];const h=hdrRow(R);const H=R[h]||[''];const w=Math.max(...R.map(r=>r.length),H.length);
  const title=R.slice(0,h).map(r=>r.filter(v=>String(v??'').trim()).join(' ')).filter(Boolean).join(' · ');
@@ -3083,42 +3480,74 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.renf');if(!f)r
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.closest&&e.target.closest('.renf')){const R=renObj(e.target.closest('.renf').dataset.renk);R.draw&&R.draw()}});
 let ownSort=null,ownOrd=[];
 const ownNum=v=>{const t=String(v??'').replace(/[,\s원]/g,'');return t!==''&&!isNaN(+t)?+t:null};
-function drawOwn(sh){$('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
+function drawOwn(sh){filePicker();$('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
  $('srowf').hidden=true;$('addrow').hidden=true;$('reload').hidden=true;$('delsheet').hidden=true;$('stable').hidden=true;$('stable').innerHTML='';
- $('smeta').innerHTML=`<span class="small" style="color:var(--ink)"><b>대시보드 표</b> · 만든 사람 ${esc(sh.owner||V)}</span><span class="gsst" title="구글 시트 저장 기능이 연결되면 학교 드라이브에 같은 이름의 구글 시트가 생기고, 여기서 고친 내용이 그 시트에 바로 저장돼요.">구글 시트 저장 · 연결 전</span><span class="muted small">지금은 이 컴퓨터에 임시로 저장돼요.</span>`;
+ paintFile(sh);
  const R=sh.rows;if(!R.length)R.push(['항목']);const w=Math.max(1,...R.map(r=>r.length));R.forEach(r=>{while(r.length<w)r.push('')});
  let order=R.slice(1).map((_,j)=>j+1);if(ownSort&&ownSort.id===sh.id){const c=ownSort.c,d=ownSort.d;order.sort((a,b)=>{const x=R[a][c],y=R[b][c],ex=!String(x??'').trim(),ey=!String(y??'').trim();if(ex||ey)return ex-ey;const nx=ownNum(x),ny=ownNum(y);const v=nx!=null&&ny!=null?nx-ny:String(x).localeCompare(String(y),'ko');return d*v})}
  ownOrd=order;const sums=[...Array(w)].map((_,c)=>{const N=R.slice(1).map(r=>ownNum(r[c])).filter(v=>v!=null);return N.length&&N.length>=R.slice(1).filter(r=>String(r[c]??'').trim()).length?N.reduce((a,b)=>a+b,0):null});
  let box=$('ownbox');if(!box){box=document.createElement('div');box.id='ownbox';$('stable').after(box)}
- box.innerHTML=`<div class="ownbar"><input class="ownname" data-ownname value="${esc(sh.name)}" aria-label="표 이름"><button type="button" class="sm" data-ownadd="row">＋ 줄</button><button type="button" class="sm" data-ownadd="col">＋ 칸</button><button type="button" class="sm" data-owncsv>엑셀로 내려받기</button><button type="button" class="sm" data-owndel>이 표 지우기</button></div>
- <p class="muted small" style="margin:4px 0 8px">학교 계정 로그인과 구글 시트 저장은 별개예요. 현재 이 PC에만 저장해요. 엑셀이나 한글 표에서 여러 칸을 복사해 한 칸에 붙여넣으면 그 자리부터 칸이 채워져요. 제목 칸 옆 ▲▼로 정렬해요.${ownSort&&ownSort.id===sh.id?' <button type="button" class="linkish" data-ownsort="off">정렬 풀기</button>':''}</p>
- <div class="ownwrap"><table class="owntbl" style="--cw:${w}"><thead><tr><th class="rn"></th>${R[0].map((v,c)=>`<th><div class="oh"><input data-oc="${c}" data-or="0" value="${esc(v)}" aria-label="${c+1}번째 칸 제목" placeholder="${esc(col(c))}"><button type="button" class="osort" data-ownsort="${c}" aria-label="${esc(v||col(c))} 칸으로 정렬">${ownSort&&ownSort.id===sh.id&&ownSort.c===c?(ownSort.d>0?'▲':'▼'):'↕'}</button><button type="button" class="ox" data-owndc="${c}" aria-label="${c+1}번째 칸 지우기">×</button></div></th>`).join('')}</tr></thead>
+ box.innerHTML=`<div class="ownbar"><input class="ownname" maxlength="160" data-ownname value="${esc(sh.name)}" aria-label="표 이름"><button type="button" class="sm" data-ownadd="row">＋ 줄</button><button type="button" class="sm" data-ownadd="col">＋ 칸</button><button type="button" class="sm" data-owncsv>엑셀로 내려받기</button><button type="button" class="sm" data-owndel>${sh.gsId||sh.publish?.file?'목록에서 빼기':'시트 지우기'}</button></div>
+ <p class="muted small" style="margin:4px 0 8px">엑셀·한글 표 붙여넣기 가능 · 제목 옆 ↕로 정렬${ownSort&&ownSort.id===sh.id?' <button type="button" class="linkish" data-ownsort="off">정렬 풀기</button>':''}</p>
+ <div class="ownwrap" role="region" aria-label="시트 편집 영역" tabindex="0"><table class="owntbl" aria-label="${esc(sh.name)}" style="--cw:${w}"><thead><tr><th class="rn"></th>${R[0].map((v,c)=>`<th><div class="oh"><input data-oc="${c}" data-or="0" value="${esc(v)}" aria-label="${c+1}번째 칸 제목" placeholder="${esc(col(c))}"><button type="button" class="osort" data-ownsort="${c}" aria-label="${esc(v||col(c))} 칸으로 정렬">${ownSort&&ownSort.id===sh.id&&ownSort.c===c?(ownSort.d>0?'▲':'▼'):'↕'}</button><button type="button" class="ox" data-owndc="${c}" aria-label="${c+1}번째 칸 지우기">×</button></div></th>`).join('')}</tr></thead>
  <tbody>${order.map((i,k)=>`<tr><th class="rn"><span>${k+1}</span><button type="button" class="ox" data-owndr="${i}" aria-label="${k+1}번째 줄 지우기">×</button></th>${R[i].map((v,c)=>`<td class="${ownNum(v)!=null?'num':''}"><input data-or="${i}" data-oc="${c}" value="${esc(v)}" aria-label="${esc((R[0][c]||col(c))+' '+(k+1)+'번째 줄')}"></td>`).join('')}</tr>`).join('')}</tbody>
- ${sums.some(v=>v!=null)?`<tfoot><tr><th class="rn">합계</th>${sums.map(v=>`<td class="num">${v==null?'':esc(v.toLocaleString('ko-KR'))}</td>`).join('')}</tr></tfoot>`:''}</table></div>`}
+ ${sums.some(v=>v!=null)?`<tfoot><tr><th class="rn">합계</th>${sums.map(v=>`<td class="num">${v==null?'':esc(v.toLocaleString('ko-KR'))}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
+ if(sh.gsId && !sh.editable){
+  box.querySelectorAll('input').forEach(el=>el.readOnly=true);
+  box.querySelectorAll('[data-ownadd],.ox').forEach(el=>el.hidden=true);
+ }
+}
 function ownFoot(sh){const R=sh.rows,w=R[0].length;const sums=[...Array(w)].map((_,c)=>{const N=R.slice(1).map(r=>ownNum(r[c])).filter(v=>v!=null);return N.length&&N.length>=R.slice(1).filter(r=>String(r[c]??'').trim()).length?N.reduce((a,b)=>a+b,0):null});const tb=document.querySelector('#ownbox table.owntbl');if(!tb)return;let tf=tb.querySelector('tfoot');if(!sums.some(v=>v!=null)){if(tf)tf.remove();return}if(!tf){tf=document.createElement('tfoot');tb.appendChild(tf)}tf.innerHTML=`<tr><th class="rn">합계</th>${sums.map(v=>`<td class="num">${v==null?'':esc(v.toLocaleString('ko-KR'))}</td>`).join('')}</tr>`}
 function ownGet(){const sh=sheet();return sh&&sh.own?sh:null}
-document.addEventListener('click',e=>{if(e.target.id==='ownnew'){const n=S.sheets.filter(s=>s.own).length+1;const sh={id:uid(),name:`새 표 ${n}`,own:true,owner:V,url:'',live:false,rows:[['항목','담당','날짜','메모'],['','','',''],['','','',''],['','','',''],['','','','']]};S.sheets.push(sh);sheetSel=sh.id;save();if(location.hash!=='#data-sheet')location.hash='data-sheet';drawSheets();setTimeout(()=>{const i=document.querySelector('[data-ownname]');i&&i.select()},50);return}
+document.addEventListener('click',e=>{
  const sh=ownGet();if(!sh||!e.target.closest('#ownbox'))return;const R=sh.rows;
- const a=e.target.closest('[data-ownadd]');if(a){if(a.dataset.ownadd==='row')R.push(Array(R[0].length).fill(''));else R.forEach((r,i)=>r.push(i?'':''));save();drawOwn(sh);if(a.dataset.ownadd==='row'){const L=document.querySelectorAll('#ownbox tbody tr');const last=L[L.length-1];last&&last.querySelector('input').focus()}else{const hs=document.querySelectorAll('#ownbox thead input');hs[hs.length-1].focus()}return}
- const dr=e.target.closest('[data-owndr]');if(dr){if(dr.dataset.arm!=='1'){dr.dataset.arm='1';dr.textContent='지움?';dr.classList.add('arm');setTimeout(()=>{if(dr.isConnected){dr.dataset.arm='';dr.textContent='×';dr.classList.remove('arm')}},4000);return}R.splice(+dr.dataset.owndr,1);save();drawOwn(sh);return}
- const dc=e.target.closest('[data-owndc]');if(dc){if(R[0].length<=1){toastMsg('칸이 하나뿐이라 지울 수 없어요.');return}if(dc.dataset.arm!=='1'){dc.dataset.arm='1';dc.textContent='지움?';dc.classList.add('arm');setTimeout(()=>{if(dc.isConnected){dc.dataset.arm='';dc.textContent='×';dc.classList.remove('arm')}},4000);return}const c=+dc.dataset.owndc;R.forEach(r=>r.splice(c,1));if(ownSort&&ownSort.id===sh.id)ownSort=null;save();drawOwn(sh);return}
+ if(sh.gsId&&!sh.editable&&e.target.closest('[data-ownadd],.ox'))return;
+ const a=e.target.closest('[data-ownadd]');if(a){if(a.dataset.ownadd==='row')R.push(Array(R[0].length).fill(''));else R.forEach(r=>r.push(''));fileChanged(sh);drawOwn(sh);if(a.dataset.ownadd==='row'){const L=document.querySelectorAll('#ownbox tbody tr');const last=L[L.length-1];last&&last.querySelector('input').focus()}else{const hs=document.querySelectorAll('#ownbox thead input');hs[hs.length-1].focus()}return}
+ const dr=e.target.closest('[data-owndr]');if(dr){if(dr.dataset.arm!=='1'){dr.dataset.arm='1';dr.textContent='지움?';dr.classList.add('arm');setTimeout(()=>{if(dr.isConnected){dr.dataset.arm='';dr.textContent='×';dr.classList.remove('arm')}},4000);return}R.splice(+dr.dataset.owndr,1);fileChanged(sh,{axis:'row',index:+dr.dataset.owndr});drawOwn(sh);return}
+ const dc=e.target.closest('[data-owndc]');if(dc){if(R[0].length<=1){toastMsg('칸이 하나뿐이라 지울 수 없어요.');return}if(dc.dataset.arm!=='1'){dc.dataset.arm='1';dc.textContent='지움?';dc.classList.add('arm');setTimeout(()=>{if(dc.isConnected){dc.dataset.arm='';dc.textContent='×';dc.classList.remove('arm')}},4000);return}const c=+dc.dataset.owndc;R.forEach(r=>r.splice(c,1));if(ownSort&&ownSort.id===sh.id)ownSort=null;fileChanged(sh,{axis:'col',index:c});drawOwn(sh);return}
  const so=e.target.closest('[data-ownsort]');if(so){if(so.dataset.ownsort==='off')ownSort=null;else{const c=+so.dataset.ownsort;ownSort=ownSort&&ownSort.id===sh.id&&ownSort.c===c?(ownSort.d>0?{id:sh.id,c,d:-1}:null):{id:sh.id,c,d:1}}drawOwn(sh);return}
- if(e.target.closest('[data-owncsv]')){const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const csv='\ufeff'+R.map(r=>r.map(q).join(',')).join('\r\n');saveText((sh.name||'표').replace(/[\\/:*?"<>|]/g,'')+'.csv',csv,'text/csv;charset=utf-8').then(r=>{if(r!=='cancel')toastMsg('엑셀에서 열 수 있는 파일(CSV)로 저장했어요.')}).catch(()=>toastMsg('저장하지 못했어요. 다시 눌러 주세요.'));return}
- const d=e.target.closest('[data-owndel]');if(d){if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='한 번 더 누르면 지워요';return}S.sheets=S.sheets.filter(x=>x!==sh);sheetSel=(S.sheets[0]||{}).id;save();$('ownbox')&&$('ownbox').remove();$('delsheet').hidden=false;drawSheets();toastMsg(`'${sh.name}' 표를 지웠어요.`)}});
-document.addEventListener('change',e=>{const sh=ownGet();if(!sh||!e.target.closest('#ownbox'))return;const t=e.target;
- if(t.dataset.ownname!=null){sh.name=t.value.trim()||'이름 없는 표';save();const tb=document.querySelector(`#stabs [data-sheet="${sh.id}"]`);if(tb)tb.textContent='▦ '+sh.name;return}
- if(t.dataset.or!=null){sh.rows[+t.dataset.or][+t.dataset.oc]=t.value;save();const td=t.closest('td');if(td)td.classList.toggle('num',ownNum(t.value)!=null);ownFoot(sh)}});
-document.addEventListener('paste',e=>{const t=e.target;if(!t.closest||!t.closest('#ownbox')||t.dataset.or==null)return;const txt=(e.clipboardData||{}).getData?e.clipboardData.getData('text/plain'):'';if(!txt||!/[\t\n]/.test(txt.replace(/\n$/,'')))return;e.preventDefault();
- const sh=ownGet();const R=sh.rows;const rows=txt.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(l=>l.split('\t'));const r0=+t.dataset.or,c0=+t.dataset.oc;
- const k0=r0===0?-1:ownOrd.indexOf(r0);rows.forEach((row,dy)=>{let r;if(r0===0&&dy===0)r=0;else{const k=k0+(r0===0?dy-1+1:dy);r=ownOrd[k];if(r==null){R.push(Array(R[0].length).fill(''));r=R.length-1;ownOrd.push(r)}}row.forEach((v,dx)=>{const c=c0+dx;while(R[0].length<=c)R.forEach(x=>x.push(''));R[r][c]=v.trim()})});R.forEach(r=>{while(r.length<R[0].length)r.push('')});save();drawOwn(sh);toastMsg(`${rows.length}줄 ${Math.max(...rows.map(r=>r.length))}칸을 붙여넣었어요.`)});
-document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest||!t.closest('#ownbox')||t.dataset.or==null)return;const mv={Enter:[1,0],ArrowDown:[1,0],ArrowUp:[-1,0]}[e.key];if(!mv||e.isComposing)return;e.preventDefault();
+ if(e.target.closest('[data-owncsv]')){const q=v=>{v=String(v??'');if(/^[\s]*[=+@-]/.test(v)&&!/^[-+]?\d+(\.\d+)?$/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const csv='\ufeff'+R.map(r=>r.map(q).join(',')).join('\r\n');saveText((sh.name||'표').replace(/[\\/:*?"<>|]/g,'')+'.csv',csv,'text/csv;charset=utf-8').then(r=>{if(r!=='cancel')toastMsg('엑셀에서 열 수 있는 파일(CSV)로 저장했어요.')}).catch(()=>toastMsg('저장하지 못했어요. 다시 눌러 주세요.'));return}
+ if(e.target.closest('[data-owndel]'))removeFile(sh);
+});
+function editCell(e){
+ const sh=ownGet(),t=e.target;
+ if(!sh||!t.closest?.('#ownbox')||t.readOnly)return;
+ if(t.dataset.ownname!=null){
+   const name=t.value.trim()||'이름 없는 표';
+   if(sh.name===name)return;
+   sh.name=name;fileChanged(sh);
+   const tb=[...$('stabs').querySelectorAll('[data-sheet]')].find(b=>b.dataset.sheet===sh.id);
+   if(tb)tb.textContent='▦ '+name;filePicker();
+ }else if(t.dataset.or!=null){
+   const r=+t.dataset.or,c=+t.dataset.oc;
+   if(sh.rows[r][c]===t.value)return;
+   sh.rows[r][c]=t.value;fileChanged(sh);
+   const td=t.closest('td');if(td)td.classList.toggle('num',ownNum(t.value)!=null);ownFoot(sh);
+ }
+}
+document.addEventListener('input',editCell);
+document.addEventListener('change',editCell);
+document.addEventListener('paste',e=>{const t=e.target;if(!t.closest||!t.closest('#ownbox')||t.readOnly||t.dataset.or==null)return;const txt=(e.clipboardData||{}).getData?e.clipboardData.getData('text/plain'):'';if(!txt||!/[\t\n]/.test(txt.replace(/\n$/,'')))return;e.preventDefault();
+ const sh=ownGet();if(!sh||sh.gsId&&!sh.editable)return;const R=sh.rows;const rows=txt.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(l=>l.split('\t'));const r0=+t.dataset.or,c0=+t.dataset.oc;
+ const k0=r0===0?-1:ownOrd.indexOf(r0);
+ const nextWidth=rows.reduce((w,r)=>Math.max(w,c0+r.length),R[0].length);
+ if((sh.gsId||sh.publish)&&(nextWidth>100||Math.max(k0+1+rows.length,R.length)*nextWidth>20000||k0+1+rows.length>2000)){
+  toastMsg('한 탭에 2,000행, 100열, 2만 칸까지만 붙여넣을 수 있어요.');return
+ }
+ const occupied=rows.some((row,i)=>row.some((v,j)=>{
+   const r=k0+i<0?0:ownOrd[k0+i];
+   return r!=null&&String(R[r]?.[c0+j]??'')!==''&&String(R[r][c0+j])!==v.trim();
+ }));
+ if(occupied&&!confirm('이미 적은 내용이 있는 칸을 붙여넣은 값으로 바꿀까요?'))return;
+ rows.forEach((row,dy)=>{let r;if(r0===0&&dy===0)r=0;else{const k=k0+(r0===0?dy-1+1:dy);r=ownOrd[k];if(r==null){R.push(Array(R[0].length).fill(''));r=R.length-1;ownOrd.push(r)}}row.forEach((v,dx)=>{const c=c0+dx;while(R[0].length<=c)R.forEach(x=>x.push(''));R[r][c]=v.trim()})});R.forEach(r=>{while(r.length<R[0].length)r.push('')});fileChanged(sh);drawOwn(sh);toastMsg(`${rows.length}줄 ${Math.max(...rows.map(r=>r.length))}칸을 붙여넣었어요.`)});
+document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest||!t.closest('#ownbox')||t.readOnly||t.dataset.or==null)return;const mv={Enter:[1,0],ArrowDown:[1,0],ArrowUp:[-1,0]}[e.key];if(!mv||e.isComposing)return;e.preventDefault();
  const ins=[...document.querySelectorAll('#ownbox tbody tr')].map(tr=>[...tr.querySelectorAll('input')]);const hd=[...document.querySelectorAll('#ownbox thead input')];const all=[hd,...ins];let ri=all.findIndex(r=>r.includes(t)),ci=all[ri].indexOf(t);let nr=ri+mv[0];
- if(nr>=all.length&&e.key==='Enter'){const sh=ownGet();t.dispatchEvent(new Event('change',{bubbles:true}));sh.rows.push(Array(sh.rows[0].length).fill(''));save();drawOwn(sh);const L=[...document.querySelectorAll('#ownbox tbody tr')];const i=L[L.length-1].querySelectorAll('input')[ci];i&&i.focus();return}
+ if(nr>=all.length&&e.key==='Enter'){const sh=ownGet();t.dispatchEvent(new Event('change',{bubbles:true}));sh.rows.push(Array(sh.rows[0].length).fill(''));fileChanged(sh);drawOwn(sh);const L=[...document.querySelectorAll('#ownbox tbody tr')];const i=L[L.length-1].querySelectorAll('input')[ci];i&&i.focus();return}
  if(nr<0||nr>=all.length)return;t.dispatchEvent(new Event('change',{bubbles:true}));const again=[[...document.querySelectorAll('#ownbox thead input')],...[...document.querySelectorAll('#ownbox tbody tr')].map(tr=>[...tr.querySelectorAll('input')])];const n=again[nr]&&again[nr][ci];n&&n.focus()});
-async function writeCell(sh,r,c,v){if(!(sh.live&&mcp))return;const m=$('savemsg');if(m)m.textContent='구글 시트에 저장하는 중…';
+async function writeCell(sh,r,c,v){if(sh.own){fileChanged(sh);return}if(!(sh.live&&mcp))return;const m=$('savemsg');if(m)m.textContent='구글 시트에 저장하는 중…';
  try{await mcp.callTool('Google Sheets','update_values',{spreadsheetId:sh.sid,range:cellA1(sh,r,c),values:[[v]]});if(m)m.textContent='구글 시트에 저장했어요.'}
  catch(err){if(m)m.textContent='구글 시트에 저장하지 못했어요. 편집 권한을 확인해 주세요.'}}
-$('stabs').addEventListener('click',e=>{const b=e.target.closest('[data-sheet]');if(b){sheetSel=b.dataset.sheet;drawSheets()}});
+$('stabs').addEventListener('click',e=>{const b=e.target.closest('[data-sheet]');if(b){switchFile(b.dataset.sheet)}});
 $('stable').addEventListener('change',e=>{const t=e.target;if(t.dataset.r==null)return;const sh=sheet(),r=+t.dataset.r,c=+t.dataset.c;
  while(sh.rows[r].length<=c)sh.rows[r].push('');sh.rows[r][c]=t.value;t.parentElement.classList.toggle('empty',t.value==='');save();drawDerived();writeCell(sh,r,c,t.value)});
 $('addrow').onclick=()=>{const sh=sheet();if(!sh)return;const R=sh.rows;sh.rows.push(Array((R[hdrRow(R)]||['']).length).fill(''));save();drawSheets()};
@@ -3145,10 +3574,15 @@ $('sadd').onclick=async()=>{const url=$('su').value.trim(),name=$('sn').value.tr
  if(!$('spii').checked){msg.textContent='개인정보가 든 시트는 등록하지 않아요. 없으면 확인 칸에 체크해 주세요.';return}
  const sid=(url.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)||[])[1]||(/^[A-Za-z0-9_-]{25,}$/.test(url)?url:'');
  if(!sid){msg.textContent='구글 시트 주소를 넣어 주세요.';return}
+ if(drive.connected){
+   msg.textContent='학교 드라이브에서 불러오는 중…';
+   try{await importFile(sid);msg.textContent=''}catch(e){msg.textContent=e.message}
+   return
+ }
  const sh={id:uid(),name,owner:$('so').value.trim(),url:`https://docs.google.com/spreadsheets/d/${sid}/edit`,sid,range:$('sr').value.trim(),live:false,rows:[['이 시트는 아직 불러오지 못했어요']]};
  sh.rel=relRead('srel');S.sheets.push(sh);sheetSel=sh.id;msg.textContent='불러오는 중…';
  try{await loadLive(sh);msg.textContent=`${sh.rows.length}줄을 불러왔어요.`}
- catch(err){msg.textContent=mcp?'불러오지 못했어요. 주소와 공유 권한을 확인해 주세요. 주소는 저장해 두었어요.':'이 미리보기에서는 구글 시트 연결이 아직 꺼져 있어요. 주소만 저장해 두었어요.'}
+ catch(err){msg.textContent=mcp?'불러오지 못했어요. 주소와 공유 권한을 확인해 주세요. 주소는 저장해 두었어요.':'학교 드라이브 연결 전이라 이 PC에 주소만 저장했어요.'}
  save();drawSheets();drawDerived()};
 $('reload').onclick=async()=>{const sh=sheet();const m=$('savemsg');m.textContent='불러오는 중…';try{await loadLive(sh);save();drawSheets();drawDerived()}catch{m.textContent='다시 불러오지 못했어요.'}};
 
@@ -3226,6 +3660,7 @@ $('trnewf').onsubmit=e=>{e.preventDefault();const name=$('trn').value.trim();if(
  if(r.due&&$('trcal').checked)S.events.push({id:uid(),cal:'school',date:r.due,time:'',title:`${name} 이수 마감`,kind:'마감',sec:'참고',from:V,link:'training',trid:r.id,done:false});
  $('trnewf').reset();$('trpick').hidden=true;$('trnewf').hidden=true;$('trnewbtn').setAttribute('aria-expanded','false');$('trmsg').textContent='';save();drawTraining();renderTop();toastMsg(`'${name}' 연수를 등록했어요.`)};
 $('trs').addEventListener('change',e=>{const t=e.target;if(t.dataset.tr==null)return;const T=trainingData(),c=+t.dataset.tr,r=T.meRow,sh=T.sh;
+ if(sh.gsId&&!sh.editable){t.checked=!t.checked;toastMsg('보기 전용 시트예요.');return}
  while(sh.rows[r].length<=c)sh.rows[r].push('');sh.rows[r][c]=t.checked?'완료':'';save();drawTraining();drawSheets();writeCell(sh,r,c,sh.rows[r][c])});
 
 /* ---------- guide ---------- */
@@ -3264,9 +3699,9 @@ function dutyForm(ri){const sh=dutySheet(),C=dutyCols(sh),r=ri?sh.rows[ri]||[]:[
 document.addEventListener('click',e=>{const ed=e.target.closest('[data-dued]');if(ed){ed.closest('.dp').outerHTML=dutyForm(+ed.dataset.dued);return}
  if(e.target.closest('[data-ducancel]')){drawDuty();return}
  if(e.target.id==='duadd'){const L=$('dlist');L.insertAdjacentHTML('afterbegin',dutyForm(0));L.querySelector('.duf input').focus();return}
- const dd=e.target.closest('[data-dudel]');if(dd){if(dd.dataset.arm!=='1'){dd.dataset.arm='1';dd.textContent='한 번 더 누르면 지워요';return}const sh=dutySheet();const nm=(sh.rows[+dd.dataset.dudel]||[])[0];sh.rows.splice(+dd.dataset.dudel,1);save();drawDuty();toastMsg(`${nm||''} 선생님 줄을 업무분장표에서 지웠어요.`)}});
-document.addEventListener('submit',e=>{const f=e.target.closest('[data-duf]');if(!f)return;e.preventDefault();const sh=dutySheet(),C=dutyCols(sh);const ri=+f.dataset.duf;const w=sh.rows[0].length;const r=ri?sh.rows[ri].slice():Array(w).fill('');
- ['n','pos','g','work','room'].forEach(k=>{if(C[k]>=0)r[C[k]]=f[k].value.trim()});if(!r[0])return;if(ri)sh.rows[ri]=r;else sh.rows.push(r);save();drawDuty();toastMsg(ri?'업무분장을 고쳤어요.':`${r[0]} 선생님을 더했어요.`)});
+ const dd=e.target.closest('[data-dudel]');if(dd){if(dd.dataset.arm!=='1'){dd.dataset.arm='1';dd.textContent='한 번 더 누르면 지워요';return}const sh=dutySheet();if(sh.gsId&&!sh.editable){toastMsg('보기 전용 시트예요.');return}const nm=(sh.rows[+dd.dataset.dudel]||[])[0];sh.rows.splice(+dd.dataset.dudel,1);if(sh.own)fileChanged(sh,{axis:'row',index:+dd.dataset.dudel});else save();drawDuty();toastMsg(`${nm||''} 선생님 줄을 업무분장표에서 지웠어요.`)}});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-duf]');if(!f)return;e.preventDefault();const sh=dutySheet(),C=dutyCols(sh);if(sh.gsId&&!sh.editable){toastMsg('보기 전용 시트예요.');return}const ri=+f.dataset.duf;const w=sh.rows[0].length;const r=ri?sh.rows[ri].slice():Array(w).fill('');
+ ['n','pos','g','work','room'].forEach(k=>{if(C[k]>=0)r[C[k]]=f[k].value.trim()});if(!r[0])return;if(ri)sh.rows[ri]=r;else sh.rows.push(r);if(sh.own)fileChanged(sh);else save();drawDuty();toastMsg(ri?'업무분장을 고쳤어요.':`${r[0]} 선생님을 더했어요.`)});
 $('dq').oninput=drawDuty;
 
 /* ---------- locks ---------- */
@@ -3437,15 +3872,22 @@ const bmsg=t=>$('bmsg').textContent=t;
 function backupJSON(sp){
  const {locks,lockLog,accounts,signups,ui,...data}=S;
  const {login,masked,domain,oneAcct,...prefs}=ui;
- return JSON.stringify({...data,ui:prefs},null,sp)
+ const sheets=data.sheets.map(({gsBase,publish,pendingShare,audience,draftChoice,clash,...entry})=>entry);
+ return JSON.stringify({...data,sheets,ui:prefs},null,sp)
 }
 $('bfile').onclick=async()=>{try{const r=await saveText(`업무대시보드_백업_${ymd(new Date())}.json`,backupJSON(1),'application/json');if(r!=='cancel')bmsg('백업 파일을 저장했어요.')}catch{bmsg('저장하지 못했어요. 백업 글 복사를 써 주세요.')}};if(window.dashApp&&window.dashApp.saveFile)$('bfile').hidden=false;
 $('bcopy').onclick=async()=>{try{await navigator.clipboard.writeText(backupJSON());bmsg('백업 글을 복사했어요. 메모장 등에 붙여넣어 보관하세요.')}catch{$('bin').value=backupJSON();$('bin').closest('details').open=true;bmsg('복사가 막혀서 아래 칸에 백업 글을 넣어 두었어요. 직접 복사해 주세요.')}};
-function restore(txt){let v;try{v=JSON.parse(txt);if(!v.events||!v.sheets)throw 0}catch{bmsg('백업을 읽지 못했어요.');return}
+function restore(txt){let v;try{v=JSON.parse(txt);if(!v.events||!Array.isArray(v.sheets)||v.sheets.some(x=>!x||typeof x!=='object'))throw 0}catch{bmsg('백업을 읽지 못했어요.');return}
  const cnt=o=>`일정 ${(o.events||[]).length}개 · 체크리스트 ${(o.checklists||[]).length}개 · 시트·표 ${(o.sheets||[]).length}개 · 메모 ${(o.memos||[]).length}개`;
  const m=$('bmsg');m.innerHTML=`<b>지금 자료를 백업 내용으로 바꿀까요?</b><br>지금: ${esc(cnt(S))}<br>백업: ${esc(cnt(v))}<br>바꾸면 지금 자료는 사라져요. 필요하면 먼저 지금 자료를 백업해 두세요.<span class="row" style="margin-top:6px"><button type="button" class="sm pri" id="brok">백업으로 바꾸기</button><button type="button" class="sm" id="brno">그만두기</button></span>`;
  $('brno').onclick=()=>bmsg('되살리기를 그만뒀어요.');
  $('brok').onclick=()=>{
+  if(fileJobs.size){bmsg('시트 저장이 끝난 뒤 다시 시도해 주세요.');return}
+  // 백업 파일에 기록된 공유·업로드 지시는 실행하지 않습니다.
+  for(const entry of v.sheets){
+   if(entry.gsId||entry.publish){entry.own=true;entry.live=false;entry.url='';delete entry.sid}
+   for(const k of ['gsId','gsBase','team','publish','pending','pendingShare','shareCheck','audience','cuts','editable','managed','trashable','clash','draftChoice'])delete entry[k];
+  }
   v.locks=S.locks;v.lockLog=S.lockLog;
   const restored=stripPreviewState(fill(v));
   if(!Store.save(restored)){bmsg('저장하지 못해 기존 자료를 유지했어요.');return}
@@ -4011,7 +4453,7 @@ $('roleConfirm').onclick=async()=>{
 /* ---------- 학교 로그인과 PC별 저장 ---------- */
 function drawLogin(){
  $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
- $('accountHelp').textContent=schoolMode?'로그인을 유지해요. 이 계정의 업무 자료는 이 PC에만 저장돼요. 로그아웃해도 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
+ $('accountHelp').textContent=schoolMode?'연결한 구글 시트를 제외한 업무 자료는 이 PC에만 저장해요. 로그아웃해도 PC 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
  $('logout').hidden=!schoolMode;
 }
 async function signOut(){
@@ -4317,6 +4759,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.newwrap'))$('newmen
  if(n.dataset.new==='owntbl')setTimeout(()=>$('ownnew').click(),80);if(n.dataset.new==='memo')setTimeout(()=>{$('memoin').focus()},50);if(n.dataset.new==='tr')setTimeout(()=>{if($('trnewf').hidden)$('trnewbtn').click()},60);if(n.dataset.new==='fold')setTimeout(()=>$('fup').click(),60);if(n.dataset.new==='ev')setTimeout(()=>{const f=$('nt');if(f){f.focus();f.scrollIntoView({block:'center'})}},80)}else if(e.target.closest('.newmenu a'))$('newmenu').hidden=true});
 function renderAll(){{const dl=$('stafflist');if(dl)dl.innerHTML=staff().map(x=>`<option value="${esc(x.n)}">${esc(x.pos||'')}</option>`).join('')}drawViewer();showTab();drawWorks();drawChecklists();drawFolders();drawLinks();renderTop();drawWeekList();drawPlans();drawNbar();drawHandover();drawAI();applyUI();drawSheets();drawDerived();drawRepeats();drawPolls();drawGuides();drawLocks();applyLayout('home')}
 renderAll();
+sheetStatus().then(()=>{drawSheets();scheduleFiles()});
 
 /* ---------- reload-safe draft ---------- */
 const hot=window.claude&&window.claude.hot;
