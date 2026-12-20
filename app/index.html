@@ -1948,6 +1948,9 @@ body.booting>:not(#loginx){display:none!important}
 #sheetDialog .sbuttons button{border-radius:5px!important;min-height:44px}
 #sheetDialog .relbox{min-width:0;overflow-wrap:anywhere}
 #sheetDialog .relbox select{max-width:100%}
+#sheetDialog #fileProgress{width:100%;height:8px;accent-color:#495f7a}
+#sheetDialog #uploadStatus{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:center;text-wrap:balance;word-break:keep-all}
+#sheetDialog #fileProgress:not([hidden]){display:block;margin:12px auto}
 #sheetDialog #uploadStatus:empty{display:none}
 #sheetDialog::backdrop{background:rgb(27 42 62 / 32%)}
 #sheetDialog h3{font-size:19px;margin:0 0 15px}
@@ -3591,7 +3594,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const shared=driveFolder(),here=f&&f===shared&&fNode()===f;
  $('pickFolderFiles').hidden=!here&&!(drive.enabled&&!drive.connected);
  $('pickFolderFiles').textContent=here?'파일 올리기':'학교 드라이브 연결';
- $('folderNote').textContent=here?'교직원 전체 공유 · 파일당 5MB까지':
+ $('folderNote').textContent=here?'교직원 전체 공유 · 파일당 500MB까지':
    shared?'파일은 학교 공유 폴더에만 올릴 수 있어요.':'학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
  $('fnewbtn').hidden=!f||f===shared;
  if(!f||f===shared){$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false')}
@@ -3739,7 +3742,7 @@ let drive={enabled:false,connected:false,staff:[]};
 const fileJobs=new Set(), fileTimers=new Map(), fileAlerts=new Map();
 const sLabels={private:'나만 보기',some:'일부 공유',all:'전체 공유'};
 const sErrors={
- fileSize:'빈 파일이나 5MB가 넘는 파일은 올릴 수 없어요.',filename:'파일 이름을 200자 이내로 확인해 주세요.',
+ fileSize:'빈 파일이나 500MB가 넘는 파일은 올릴 수 없어요.',filename:'파일 이름을 200자 이내로 확인해 주세요.',
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
  tooMany:'파일이 많아 전체 목록을 읽지 못했어요. 학교 드라이브에서 확인해 주세요.',
  folder:'학교 공유 폴더의 편집 권한과 승인 명단이 일치해야 해요. 담당자에게 확인해 주세요.',
@@ -3757,7 +3760,7 @@ async function sheetCall(op,input){
  const result=await sheetApi(op,input).catch(()=>({error:'failed'}));
  if(!result || result.error){
   if(result?.error==='connect'){drive.connected=false;sheetNotice();drawFolders()}
-  const fileError=['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 여기서 다시 시도하면 같은 파일로 확인해요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
+  const fileError=['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 이 창에서 다시 시도하면 저장된 부분부터 이어 올려요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
   throw Object.assign(Error(fileError||sErrors[result?.error]||'학교 드라이브 작업을 마치지 못했어요.'),{kind:result?.error});
  }
  return result;
@@ -3784,6 +3787,7 @@ function sForm(heading,body,action,submit){
  d.innerHTML='<form id="sheetForm"><h3 id="sheetHeading">'+esc(heading)+'</h3>'+body+
   '<p role="alert" id="sheetError"></p><div class="sbuttons"><button type="button" id="sheetCancel">취소</button><button class="pri" id="sheetAccept">'+esc(action)+'</button></div></form>';
  const form=$('sheetForm');
+ if($('mini-toast'))$('mini-toast').hidden=true;
  if(!d.open)d.showModal();
  d.onclose=()=>{if(!d.open&&form.isConnected){form.onsubmit=null;d.oncancel=null;d.onclose=null;d.replaceChildren()}};
  $('sheetCancel').onclick=()=>d.close();
@@ -3793,7 +3797,7 @@ function sForm(heading,body,action,submit){
   const ok=$('sheetAccept'), back=$('sheetCancel'),error=$('sheetError');
   ok.disabled=back.disabled=true;form.ariaBusy='true';error.textContent='';
   try{await submit(form);if(form.isConnected)d.close()}
-  catch(e){error.textContent=e.message||'처리하지 못했어요.'}
+  catch(e){if(!e.paused)error.textContent=e.message||'처리하지 못했어요.'}
   finally{ok.disabled=back.disabled=false;form.ariaBusy='false'}
  };
  (d.querySelector('[autofocus]')||$('sheetCancel')).focus();
@@ -4777,13 +4781,56 @@ function fupStart(files){
  if(fNode()!==driveFolder()){toastMsg('승인된 학교 공유 폴더를 선택해 주세요.');return}
  requestFiles(Array.isArray(files)?files:[files]);
 }
+// 파일은 드라이브에 전송할 조각만 읽는다. 다음 위치는 서버 수신 확인 뒤에만 바꾼다.
+const MB=1024*1024, uploadPart=8*MB;
+async function putSchoolFile(job,folder,valid,position){
+ const file=job.file,large=file.size>5000000;
+ const meter=$('fileProgress'),status=$('uploadStatus'),back=$('sheetCancel'),accept=$('sheetAccept');
+ const cancel=back.onclick;
+ let pause=false;
+ if(large){
+  meter.hidden=false;meter.max=file.size;meter.value=job.offset;
+  back.textContent='일시정지';accept.textContent='전송 중';
+  back.onclick=()=>{pause=true;back.disabled=true;back.textContent='멈추는 중'};
+ }else meter.hidden=true;
+ try{
+  while(!job.saved){
+   if(!valid())throw Error('제출 항목이나 학교 폴더가 바뀌었어요. 다시 확인해 주세요.');
+   const start=job.offset,end=Math.min(file.size,start+uploadPart);
+   if(large){
+    const percent=Math.floor(100*start/file.size);
+    status.textContent=position+file.name+' · '+percent+'%';
+    meter.value=start;
+    if(pause)throw Object.assign(Error('일시정지'),{paused:true});
+    back.disabled=end===file.size;
+   }
+   const bytes=new Uint8Array(await file.slice(start,end).arrayBuffer());
+   if(bytes.length!==end-start)throw Error('파일을 다시 선택해 주세요.');
+   if(pause)continue;
+   job.started=true;
+   const result=await sheetCall('uploadFile',{key:job.key,folder:folder.fid,name:file.name,
+     bytes,confirmed:true,...(large?{total:file.size,offset:start}:{})});
+   if(large&&result.restart){
+    job.offset=0;meter.value=0;
+    throw Error('연결 시간이 만료됐어요. 다시 누르면 처음부터 올려요.');
+   }
+   if(large&&Number.isSafeInteger(result.next)&&result.next>start&&result.next<=end&&result.next<file.size){
+    job.offset=result.next;continue;
+   }
+   if(end!==file.size||!result.file?.driveId||result.file.name!==file.name)throw Error('저장 결과를 확인하지 못했어요.');
+   job.saved=result.file;meter.value=file.size;
+  }
+ }finally{
+  back.onclick=cancel;back.disabled=true;back.textContent='취소';
+ }
+}
 function requestFiles(files,{c,i,events}={}){
  const folder=driveFolder();
  if(!folder)return noUpload();
  if(sheetDialog.open||!files.length)return;
- const bad=files.find(f=>!f.size||f.size>5000000);
- if(bad){toastMsg('빈 파일이나 5MB가 넘는 파일은 올릴 수 없어요.');return}
- const jobs=files.map(file=>({file,key:crypto.randomUUID()}));
+ const bad=files.find(f=>!f.size||f.size>500*MB);
+ if(bad){toastMsg(bad.name+' · '+(bad.size?'파일당 500MB까지 올릴 수 있어요.':'빈 파일은 올릴 수 없어요.'));return}
+ const jobs=files.map(file=>({file,key:crypto.randomUUID(),offset:0}));
  const names=files.map(f=>f.name).join(' ');
  const options=c||events||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
   .flatMap(t=>t.items.filter(a=>!a.done&&a.who===V).map(a=>({c:t,i:a})));
@@ -4791,16 +4838,17 @@ function requestFiles(files,{c,i,events}={}){
   options.map(({c,i},k)=>'<option value="'+k+'">'+esc(c.title+' · '+i.text)+'</option>').join('')+'</select></label>':'';
  const target=c?'<p>'+esc(c.title+' · '+i.who+' · '+i.text)+'</p>'+
   (i.done?'<p>이전 파일명 기록을 새 제출로 바꿔요. 기존 원본은 그대로 둡니다.</p>':''):'';
- const lines=jobs.map(({file})=>'<p>'+esc(file.name)+'</p>').join('');
+ const lines=jobs.map(({file})=>'<p>'+esc(file.name)+(file.size>=MB?' · '+(file.size/MB).toFixed(1)+'MB':'')+'</p>').join('');
  const prompt='<p class="snotice">학교 공유 폴더 · 승인된 교직원 전체가 볼 수 있어요. 학생 개인정보나 비공개 자료가 없는지 파일 이름과 내용을 확인해 주세요.</p>';
  let binding=null;
- sForm(c?'파일 제출':'학교 공유 폴더에 올리기',target+lines+prompt+pick+
-  (events||c?'':'<div id="fuprel"></div>')+'<p id="uploadStatus" role="status"></p>','확인하고 올리기',async form=>{
+ sForm(c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+prompt+pick+
+  (events||c?'':'<div id="fuprel"></div>')+'</div><p id="uploadStatus" role="status"></p><progress id="fileProgress" aria-label="파일 전송률" hidden></progress>','확인하고 올리기',async form=>{
    if(!binding){
     const sel=$('attachCheck')?.value;
     const task=c?{c,i}:sel?options[Number(sel)]:null;
     binding={task,rel:events||[...new Set([...(task?.c.rel||[]),...relRead('fuprel')])]};
     form.querySelectorAll('select,input').forEach(el=>el.disabled=true);
+    $('fileDetails').hidden=true;
    }
    const {task,rel}=binding;
    const stillValid=()=>folder===driveFolder()&&(!task||(S.checklists.includes(task.c)&&task.c.needFile&&
@@ -4810,13 +4858,7 @@ function requestFiles(files,{c,i,events}={}){
     const job=jobs[0],f=job.file;
     $('uploadStatus').textContent=(files.length-jobs.length+1)+' / '+files.length+' · '+f.name+' 확인 중…';
     try{
-     if(!job.saved){
-      const bytes=new Uint8Array(await f.arrayBuffer());
-      if(bytes.length!==f.size)throw Error('파일을 다시 선택해 주세요.');
-      const result=await sheetCall('uploadFile',{key:job.key,folder:folder.fid,name:f.name,bytes,confirmed:true});
-      if(!result.file?.driveId||result.file.name!==f.name)throw Error('저장 결과를 확인하지 못했어요.');
-      job.saved=result.file;
-     }
+     if(!job.saved)await putSchoolFile(job,folder,stillValid,files.length>1?(files.length-jobs.length+1)+' / '+files.length+' · ':'');
      if(!stillValid())throw Error('학교 폴더에 저장됐지만 제출 항목이 바뀌었어요.');
      const file=job.saved;
      folder.files=folder.files||[];
@@ -4832,13 +4874,17 @@ function requestFiles(files,{c,i,events}={}){
      drawFolders();drawChecklists();renderTop();
      if(evOpen)openEv(evOpen);
     }catch(err){
-     $('uploadStatus').textContent=(files.length-jobs.length)+' / '+files.length+' 완료 · '+f.name;
-     $('sheetAccept').textContent=job.saved?'기록 다시 저장':'다시 시도';
+     $('uploadStatus').textContent=(files.length>1?(files.length-jobs.length)+' / '+files.length+' 완료 · ':'')+f.name+
+      (job.saved?' · 전송 완료':job.offset?' · '+Math.floor(100*job.offset/f.size)+'%':'')+(err.paused?' · 일시정지':'');
+     $('sheetAccept').textContent=job.saved?'기록 다시 저장':err.paused||job.offset?'이어 올리기':'다시 시도';
      throw err;
     }
    }
    toastMsg(task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
   });
+ sheetDialog.addEventListener('close',()=>{
+  for(const job of jobs)if(job.started&&job.file.size>5000000)sheetApi('forgetUpload',{folder:folder.fid,key:job.key}).catch(()=>{});
+ },{once:true});
  if(!events&&!c)relBox('fuprel',names,autoRel(names));
 }
 
