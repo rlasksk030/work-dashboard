@@ -7,6 +7,41 @@ ipcMain.on('school:state',e=>e.returnValue={mode:'local'});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:app.getVersion()}));
 const out=process.env.WD_SHOTS||path.join(p,'shots');fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// 격리된 예시 자료에서만 실행합니다. 저장 후 같은 행을 다시 열어 입력값도 확인합니다.
+async function checkWeek(w,js,width){
+ const info=await js('('+function(){
+  const $=id=>document.getElementById(id);
+  const input=(title,when='',where='',owner='',target='')=>{
+   for(const [id,v] of Object.entries({wkft:title,wkfm:when,wkfp:where,wkfo:owner,wkfg:target}))$(id).value=v;
+   $('wkform').requestSubmit();
+  };
+  const name='자료 준비 협의 <예시>';
+  const long='학교 공동 교육과정 운영을 위한 세부 계획과 학년별 준비 사항 점검 회의';
+  input(name,'11:10~12:20','회의실','가람','교직원');
+  input(long,'14:00','','나래');
+  input('자율 점검');
+  const rows=[...document.querySelectorAll('#wkedit .wer2')];
+  const find=t=>rows.find(r=>r.querySelector('.event-name').textContent===t);
+  for(const [title,detail] of [[name,'11:10~12:20 · 회의실 · 가람 · 교직원'],[long,'14:00 · 나래'],['자율 점검','']]){
+   const r=find(title),top=r.querySelector('.event-name'),sub=r.querySelector('.event-info');
+   if((sub?.textContent||'')!==detail||(!detail&&sub))throw Error('상세 순서 또는 빈 줄');
+   if(sub){
+    const a=top.getBoundingClientRect(),b=sub.getBoundingClientRect();
+    if(a.bottom>b.top||Math.abs(a.left-b.left)>1)throw Error('제목과 상세 위치');
+   }
+   if(r.scrollWidth>r.clientWidth+1||r.getBoundingClientRect().right>innerWidth+1)throw Error('긴 제목 넘침');
+  }
+  find(name).querySelector('.event-info').click();
+  if($('wkft').value!==name||$('wkfm').value!=='11:10~12:20'||$('wkfg').value!=='교직원')throw Error('원래 업무 선택');
+  $('wkfx').click();
+  const tab=document.querySelector('.wktab');
+  window.scrollBy(0,tab.getBoundingClientRect().top-86);
+  return rows.length;
+ }.toString()+')()');
+ await wait(230);
+ fs.writeFileSync(path.join(out,width+'-weekly-rows.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+ console.log('WEEK',width,info,'두 줄 표시·빈칸 생략·긴 제목·원래 업무 열기');
+}
 function audit(){
  const vw=document.documentElement.clientWidth,result={overflow:document.documentElement.scrollWidth-vw,clip:[],overlap:[],small:{},light:{}};
  result.rows={};for(const sel of ['#tabs2 a','#polls .polltools button','.wkvw button','.wktools>*','.calbar .seg2 button']){const bs=[...document.querySelectorAll(sel)].filter(e=>e.offsetWidth);if(bs.length)result.rows[sel]=bs.slice(0,sel.includes('poll')?4:6).map(b=>{let r=b.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),b.scrollWidth>b.clientWidth+1]})}
@@ -81,6 +116,10 @@ app.whenReady().then(async()=>{
     fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
    }
   }
+  if(width<701)await js("document.querySelector('[data-mtab=all]').click();document.querySelector('[data-mgo=sched-week]').click();true");
+  else await js("location.hash='sched-week'");
+  await wait(240);
+  await checkWeek(w,js,width);
   w.destroy();fs.writeFileSync(path.join(out,'audit.json'),JSON.stringify(report,null,1));console.log(width,Object.keys(report).length);
  }
  for(const [key,r] of Object.entries(report)){
