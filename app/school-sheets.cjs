@@ -1,6 +1,7 @@
 'use strict';
 // 학교별 설정, 로그인 사용자와 Google의 실제 파일 권한을 모두 확인합니다.
 // 계정 토큰, 임의의 URL, 다른 대시보드 자료는 화면과 주고받지 않습니다.
+const {schoolFiles}=require('./school-files.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const MIME = 'application/vnd.google-apps.spreadsheet';
@@ -116,20 +117,22 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     }
     return pending;
   }
-  async function api(path,params={},method='GET',body) {
+  async function api(path,params={},method='GET',body,multipart,guard) {
     const t=await token();
     if(!t) fail('connect');
     const url=new URL(path);
     url.search=new URLSearchParams(params);
     if (!check().sheets) fail('disabled');
+    guard?.();
     let res;
     try {
-      res=await send(url,{method,redirect:'error',headers:{Authorization:'Bearer '+t.key,'Content-Type':'application/json'},
-        body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+      res=await send(url,{method,redirect:'error',headers:{Authorization:'Bearer '+t.key,'Content-Type':multipart||'application/json'},
+        body:multipart?body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
     } catch { fail('network'); }
     if(!check().sheets) fail('disabled');
     if(res.status===401){access=null;fail('connect');}
     if(res.status===403 || res.status===404) fail('permission');
+    if(multipart&&res.status===409)fail('duplicate');
     if(res.status===429 || res.status>=500) fail('network');
     if(!res.ok) fail('rejected');
     if(res.status===204) return {};
@@ -157,7 +160,9 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     if(folder.id!==id||!folder.driveId||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder'||
        !folder.capabilities?.canAddChildren)fail('folder');
     await teamAccess(id);
+    return folder.driveId;
   }
+  const files=schoolFiles({api,check,checkDestination,teamAccess,base:DRIVE});
   function allowed(f) {
     const cfg=check();
     return validId(f.id) && !f.trashed && f.mimeType===MIME &&
@@ -222,10 +227,11 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   }
   async function dispatch(op,x) {
     const cfg=check();
-    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,
+    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,folderId:cfg.sheets?cfg.sharedFolder:undefined,
       connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
     if(op==='connect')return {connected:!!await token(true)};
     if(!cfg.sheets)fail('disabled');
+    if(op==='folderFiles'||op==='uploadFile')return files(op,x);
     if(op==='list')return {files:(await list()).map(summary)};
     if(op==='create') {
       if(x.confirmed!==true || !/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -267,12 +273,12 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='create'?'create':x?.id;
+    const lock=op==='create'?'create':op==='uploadFile'||op==='folderFiles'?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm',
-      'duplicate','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
+      'duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }
