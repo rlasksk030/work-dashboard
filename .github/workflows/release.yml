@@ -5,7 +5,7 @@ name: Windows 설치 파일 만들기
 on:
   push:
     branches: [main]
-    paths: ['package.json', 'app/**', 'electron-builder.json', 'build/**']
+    paths: ['package.json', 'app/**', 'electron-builder.json', 'build/**', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,6 +28,13 @@ jobs:
           if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"; echo "v$v Release가 이미 있어요. package.json 버전을 올려야 새로 만들어요."
           else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        run: |
+          t="v${{ steps.ver.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$t" >/dev/null 2>&1; then echo "$t 태그가 이미 있어요"; else
+            git tag "$t" "$GITHUB_SHA" && git push origin "$t"; fi
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.skip == 'false'
         with:
