@@ -11,6 +11,14 @@ const getMain = () => win;
 
 const { createLogin, privateFile, explain } = require('./school-login.cjs');
 const { access } = require('./school-locks.cjs');
+const { roles } = require('./school-roles.cjs');
+function rights(user) {
+  const file = path.join(app.getPath('userData'), 'school-roles-' + user.school + '.bin');
+  return roles(login.readConfig(), privateFile(file, safeStorage), user);
+}
+function schoolAccount(user) {
+  return { ...user, mode:'school', role:rights(user).role };
+}
 const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
 let login, account, attempt, renewal;
 function senderOK(e) {
@@ -30,7 +38,7 @@ ipcMain.handle('school:login', async (e, restore) => {
   try {
     const user = await login.signIn(restore === true, request.signal);
     if (user && !request.signal.aborted && senderOK(e)) {
-      createWindow({mode:'school', ...user});
+      createWindow(schoolAccount(user));
     }
     return {};
   } catch (error) { return { message:explain(error) }; }
@@ -49,9 +57,21 @@ ipcMain.handle('school:logout', e => {
 ipcMain.handle('school:lock', (e, op, input) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
+    if (rights(account).role !== account.role) throw Error();
     const file = path.join(app.getPath('userData'), 'school-locks-' + account.school + '.bin');
     return access(privateFile(file, safeStorage), account, op, input);
   } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
+});
+
+ipcMain.handle('school:roles', (e, op, target, expected) => {
+  try {
+    if (!canUse(e) || account.mode !== 'school' || account.role !== 'admin') throw Error();
+    const result = rights(account).manage(op, target, expected);
+    if (result.transferred) account.role = 'teacher';
+    return result;
+  } catch {
+    return { error:'권한을 확인하거나 저장하지 못했어요. 다시 로그인한 뒤 학교 설정과 명단을 확인해 주세요.' };
+  }
 });
 
 function scheduleRenewal(user) {
@@ -63,7 +83,9 @@ function scheduleRenewal(user) {
       const next = await login.signIn(true, request.signal);
       if (user !== account || request.signal.aborted) return;
       if (!next || next.partition !== user.partition) throw Error();
-      account = { mode:'school', ...next };
+      const refreshed = schoolAccount(next);
+      if (refreshed.role !== account.role) return createWindow(refreshed);
+      account = refreshed;
       scheduleRenewal(account);
     } catch (e) {
       if (user === account && !request.signal.aborted) createWindow({ mode:'gate', message:explain(e), retry:false });

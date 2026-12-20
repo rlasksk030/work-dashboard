@@ -46,6 +46,7 @@ function authorize(cfg, claims) {
   if (!member || claims.hd !== cfg.domain || claims.email_verified !== true ||
       typeof claims.sub !== 'string' || !claims.sub || (member.subject && claims.sub !== member.subject)) fail('denied');
   const id = hash(JSON.stringify([cfg.school, claims.sub]));
+  // partition은 최초 학교 설정을 기준으로 정합니다. 앱 안에서 바꾸는 관리자 권한과 독립적입니다.
   return { email, id, role: member.role, partition: 'persist:school-' + id + '-' + member.role };
 }
 
@@ -195,7 +196,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       if (!refresh || typeof refresh !== 'string') fail('verify');
       if (signal.aborted) fail('cancel');
       session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh });
-      return { ...user, school:cfg.school, expires:claims.exp * 1000 };
+      return { ...user, school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
       if (restore && [messages.verify, messages.denied].includes(explain(e))) session.clear();
