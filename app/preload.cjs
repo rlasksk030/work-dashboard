@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('dashApp', {
   login: restore => ipcRenderer.invoke('school:login', restore === true),
   cancelLogin: () => ipcRenderer.send('school:cancel'),
   logout: () => ipcRenderer.invoke('school:logout'),
+  roles: (op, target, expected) => ipcRenderer.invoke('school:roles', op, target, expected),
   lock: (op, row) => ipcRenderer.invoke('school:lock', op, row),
   version: () => ipcRenderer.invoke('update:state').then(s => s.currentVersion),
   updateState: () => ipcRenderer.invoke('update:state'),

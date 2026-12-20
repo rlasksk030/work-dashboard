@@ -223,11 +223,7 @@ mark{background:var(--acc);color:#1b2422;border-radius:3px}
 .wbanner{font-size:15px;font-weight:700;color:var(--me)}
 .wkadd{padding:4px 10px 10px}
 .ownnote{display:none;color:var(--mut);font-size:15.5px}
-.viewother [data-own] > :not(.ph):not(.ptools):not(.ownnote){display:none}.viewother [data-own] .ownnote{display:block}
-.viewother [data-own].bare{background:var(--card);padding:16px}
-.admin .pgrid>.panel:not([data-p=accounts]):not([data-p=locks]),.admin .lay{display:none!important}
 body:not(.admin) [data-p=accounts]{display:none!important}
-#vbanner .box{background:var(--accbg);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:15px}
 .lock{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .lock .nm{flex:1 1 160px}.lock code{font-size:15px;background:var(--bg);padding:4px 8px;border-radius:6px;border:1px solid var(--line);min-width:110px;display:inline-block}
 .extbox{border:1px dashed var(--rule2);border-radius:12px;padding:10px 12px;display:grid;gap:6px}.chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -1834,8 +1830,47 @@ body.booting>:not(#loginx){display:none!important}
 #loginx .lgrow button{min-height:46px;flex:1}
 #loginx .lgnote{padding-top:16px;border-top:1px solid var(--line);color:#566674}
 #loginx #lgstatus:not(:empty){margin:14px 0 0;color:#77422b}
-#loginfo,#accountLine,#locklog{overflow-wrap:anywhere}
-.admin .hright,.admin #aband,.admin #links,.admin #tabsnav{display:none!important}
+#loginfo,#locklog{overflow-wrap:anywhere}
+/* 교사 업무를 유지하면서 관리자에게만 권한 설정을 엽니다. */
+#adminRoster{max-width:820px;word-break:keep-all;overflow-wrap:anywhere}
+#adminRoster h3{margin:0;font-size:18px}
+#adminRoster p{font-size:14px;line-height:1.6;color:var(--mut);margin:6px 0}
+#adminRoster .role-head,.role-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#adminRoster .role-head{padding-bottom:14px;border-bottom:2px solid var(--acc)}
+#roleSummary{font-size:14px;font-weight:600;color:var(--acc-t)}
+#adminRoster .role-hint{margin:12px 0 18px}
+#roleQuery{width:100%;max-width:380px;min-height:44px;margin-bottom:10px}
+#roleList{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.role-entry{padding:15px 0;border-bottom:1px solid var(--line)}
+.role-id{display:flex;align-items:center;gap:10px;flex:1 1 240px;min-width:0;font-size:15px}
+.role-id b{font-weight:500;min-width:0;overflow-wrap:anywhere;word-break:break-all}
+.role-label{flex:none;text-align:center;min-width:55px;color:var(--mut);font-size:13px;font-weight:600}
+.role-label.manages{color:var(--acc-t);background:linear-gradient(transparent 52%,#e6eef7 52%)}
+.role-tools{display:flex;gap:8px;flex-wrap:wrap}
+#adminRoster .role-tools button,#roleDialog button{display:inline-flex!important;align-items:center;justify-content:center!important;text-align:center!important;min-height:44px;font-size:14px;padding:8px 12px;white-space:normal;line-height:1.4}
+#roleDialog{width:min(410px,calc(100% - 28px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:22px;max-height:90dvh;overflow:auto;word-break:keep-all;overflow-wrap:anywhere}
+#roleDialog::backdrop{background:#19293866}
+#roleDialog h3{font-size:19px;margin:0 0 16px}
+#roleDialog p{font-size:15px;line-height:1.7;margin:8px 0 20px;color:var(--ink)}
+#roleDialog .role-tools{justify-content:flex-end}
+#roleTarget{display:block;font-weight:600;color:var(--acc-t);word-break:break-all}
+#roleNotice:empty{display:none}
+#adminRoster #roleNotice{color:var(--acc-t);font-weight:600}
+@media(max-width:620px){
+ #adminRoster .role-head{gap:4px}
+ .role-entry{gap:10px}
+ .role-entry .role-tools{width:100%}
+ #adminRoster .role-tools button,#roleDialog button{padding:7px 8px;font-size:13px;flex:auto}
+ #roleDialog{padding:18px}
+}
+@media(max-width:700px){
+ body.admin #tabs2:has(a[href="#set-accounts"]){margin-inline:0!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible!important}
+ body.admin #tabs2:has(a[href="#set-accounts"]) a{justify-content:center;min-height:42px!important;padding:3px 6px!important;white-space:normal;text-align:center}
+ body.mfull:has(#tabs2 a[href="#more"][aria-current]) #mini-toast{width:calc(100vw - 36px)}
+}
+@media(min-width:385px) and (max-width:700px){
+ body.admin #tabs2:has(a[href="#set-accounts"]){grid-template-columns:1fr 1fr .72fr 1.15fr}
+}
 @media(max-width:450px){#loginx .lgcard{padding:24px 18px}#loginx .lgrow{flex-direction:column}#loginx h1{font-size:24px}}
 @media(max-width:389px){
  .mtop{padding-left:10px;padding-right:10px;gap:4px}
@@ -1884,7 +1919,6 @@ body.booting>:not(#loginx){display:none!important}
  <nav id="tabs2" aria-label="안쪽 메뉴" hidden></nav><div id="hgtip"></div>
  <div id="dsbar" hidden></div>
  <div id="homeX" hidden></div>
- <div id="vbanner"></div>
  <div id="nbar"></div>
  <div id="sres"></div>
  <div class="th"><div><h2 id="vtitle"></h2><p id="vdesc"></p></div><button class="lay" data-lay="home" id="laybtn" hidden>칸 배치 바꾸기</button></div>
@@ -2115,10 +2149,21 @@ body.booting>:not(#loginx){display:none!important}
     <div class="row"><button id="reset">처음 예시로 되돌리기</button></div>
     <p id="bmsg" class="muted small" aria-live="polite" style="margin:0"></p>
    </div>
-<div data-v="set-accounts" class="panel full" data-p="accounts" data-name="계정 관리">
-    <div class="ph"><h3>선생님 계정 관리</h3><span class="scope sh">대시보드 관리자</span></div>
-    <p class="muted small keep" style="margin:0">현재 PC의 학교 설정에서 승인한 계정만 들어올 수 있어요. 명단과 권한 변경은 학교 설정 담당자에게 요청해 주세요.</p>
-    <div class="row"><span id="accountLine"></span><button id="adminLogout" type="button">로그아웃</button></div>
+<div data-v="set-accounts" class="panel full" data-p="accounts" data-name="관리자 설정">
+    <section id="adminRoster" aria-labelledby="roleTitle">
+     <div class="role-head"><h3 id="roleTitle">관리자 권한</h3><span id="roleSummary"></span></div>
+     <p class="role-hint">관리자는 교사 업무를 하면서 다른 선생님의 권한과 잠금 정보를 관리할 수 있어요.</p>
+     <p class="role-hint"><strong>이 PC의 현재 Windows 계정에만 적용돼요.</strong> 다른 PC와는 아직 동기화되지 않아요.</p>
+     <input id="roleQuery" type="search" autocomplete="off" aria-label="교직원 이메일 찾기" placeholder="교직원 이메일 찾기" hidden>
+     <p id="roleNotice" role="status" aria-live="polite"></p>
+     <ul id="roleList" aria-label="학교 승인 계정"></ul>
+     <p id="roleEmpty" hidden>일치하는 계정이 없어요.</p>
+     <p>마지막 관리자 한 명은 남겨야 해요. 내 권한을 내려놓으려면 다른 선생님에게 넘겨주세요.</p>
+    </section>
+    <dialog id="roleDialog" aria-labelledby="roleQuestion" aria-describedby="roleTarget roleEffect">
+     <h3 id="roleQuestion"></h3><strong id="roleTarget"></strong><p id="roleEffect"></p>
+     <div class="role-tools"><button id="roleCancel" type="button" autofocus>취소</button><button type="button" id="roleConfirm" class="pri"></button></div>
+    </dialog>
    </div>
  </div>
 </div></main></div>
@@ -2428,17 +2473,16 @@ const PHONE=!!(window.matchMedia&&matchMedia('(max-width:899px)').matches);
 let sel=ymd(TODAY.getDay()%6===0?wd(0):TODAY),cur=new Date(pd(sel).getFullYear(),pd(sel).getMonth(),1),view=PHONE?'week':'month',sheetSel='training',cands=[],lastText='',pollSel=null,guideSel=null,guideEdit=false;
 let mcp=null,ai=null,dl=null;
 const shown=new Set();
-const isAdmin=()=>schoolMode&&loginContext.role==='admin';
-const V=isAdmin()?'대시보드 관리자':'나', isBoss=()=>/^(교감|교장)$/.test(V);
+let currentRole=loginContext.role;
+const isAdmin=()=>schoolMode&&currentRole==='admin';
+const V='나', isBoss=()=>/^(교감|교장)$/.test(V);
 function drawViewer(){
  document.body.classList.toggle('admin',isAdmin());
- document.body.classList.toggle('viewother',isAdmin());
- $('vbanner').textContent=isAdmin()?'관리자 계정으로 로그인했어요.':'';
 }
 function workOf(e){const W=S.works||[];return W.find(w=>w.id===e.work)||W.find(w=>w.keys.some(k=>(e.title||'').includes(k)))||W.find(w=>e.owner&&w.owner===e.owner)}
 function evOwner(e){return e.owner||e.by||(e.from&&staff().some(x=>x.n===e.from)?e.from:'나')}
-function evCanShare(e){return !isAdmin()&&e.cal==='school'&&e.kind!=='학사'&&!e.rep&&V===evOwner(e)}
-function canNotes(e){if(isAdmin())return false;if(V===evOwner(e))return true;if((e.with||[]).includes(V))return true;if((V==='교감'&&e.vp)||(V==='교장'&&e.pr))return true;if(e.with)return false;const w=workOf(e);if(w)return w.members.includes(V)||(w.shared&&isBoss());return false}
+function evCanShare(e){return e.cal==='school'&&e.kind!=='학사'&&!e.rep&&V===evOwner(e)}
+function canNotes(e){if(V===evOwner(e))return true;if((e.with||[]).includes(V))return true;if((V==='교감'&&e.vp)||(V==='교장'&&e.pr))return true;if(e.with)return false;const w=workOf(e);if(w)return w.members.includes(V)||(w.shared&&isBoss());return false}
 function recentWith(){const c={};S.events.forEach(e=>{if(evOwner(e)===V)(e.with||[]).forEach(n=>c[n]=(c[n]||0)+1)});return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
 
 /* ---------- menu (큰 메뉴 → 작은 메뉴) ---------- */
@@ -2449,15 +2493,16 @@ const MENU=[
  ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','구글 시트를 등록하거나, 여기서 바로 표를 만들어 써요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
  ['budget','예산',[['data-budget','예산','업무 예산과 학급 예산, 그동안 쓴 내역이에요.']],'예산'],
  ['info','업무 정보',[['info-duty','업무분장','이 업무 누가 담당인지 찾아요.'],['info-guide','업무 안내','업무별 처리 절차와 자주 묻는 것이에요.'],['info-works','업무 공유','업무별로 함께할 사람을 정해요. 일정 하나만 함께할 때는 그 일정 옆 칸에서 골라요.'],['info-locks','잠금 정보','학교 공용 아이디·실 비밀번호. 관리자가 넣고 교직원 모두가 봐요.'],['ask','물어보기','대시보드 내용을 읽고 답해요.']],'정보'],
- ['more','설정',[['more','화면 설정',''],['set-links','바로가기','위쪽 사이트·폴더 바로가기를 고쳐요.'],['set-backup','백업','자료를 백업하고 되살려요.'],['ask-ai','AI 연결','전북AI나 각자 쓰는 AI를 대시보드 안에서 써요.',1],['set-accounts','계정 관리','선생님 계정을 관리해요.',1],['home-layout','홈 꾸미기','',1]],'설정']];
-const TILES=[['info-handover','인수인계·작년 이맘때','한 해 업무 자료 묶기'],['ask-ai','AI 연결','전북AI·각자 쓰는 AI'],['data-training','연수 현황','필수 연수 누가 했는지'],['data-budget','예산','예산 집행 현황'],['info-duty','업무분장','이 업무 누가 담당?'],['info-works','업무 공유','업무별 함께하는 선생님'],['info-locks','잠금 정보','공용 아이디·실 비밀번호'],['msg-log','메신저 기록','붙여넣은 쪽지 원문'],['ask','물어보기','대시보드 내용 묻고 답하기'],['set-repeat','반복 업무','매달·매주 되풀이되는 일'],['set-links','바로가기 고치기','사이트·폴더 바로가기'],['data-sheetadd','시트 등록','새 구글 시트 넣기'],['data-folderadd','폴더 등록','새 드라이브 폴더 넣기'],['set-backup','백업','백업하고 되살리기'],['home-layout','홈 꾸미기','홈에 넣을 칸 고르기'],['set-accounts','계정 관리','관리자만']];
+ ['more','설정',[['more','화면 설정',''],['set-links','바로가기','위쪽 사이트·폴더 바로가기를 고쳐요.'],['set-backup','백업','자료를 백업하고 되살려요.'],['ask-ai','AI 연결','전북AI나 각자 쓰는 AI를 대시보드 안에서 써요.',1],['set-accounts','관리자 설정','학교 계정의 관리자 권한을 관리해요.'],['home-layout','홈 꾸미기','',1]],'설정']];
+const TILES=[['info-handover','인수인계·작년 이맘때','한 해 업무 자료 묶기'],['ask-ai','AI 연결','전북AI·각자 쓰는 AI'],['data-training','연수 현황','필수 연수 누가 했는지'],['data-budget','예산','예산 집행 현황'],['info-duty','업무분장','이 업무 누가 담당?'],['info-works','업무 공유','업무별 함께하는 선생님'],['info-locks','잠금 정보','공용 아이디·실 비밀번호'],['msg-log','메신저 기록','붙여넣은 쪽지 원문'],['ask','물어보기','대시보드 내용 묻고 답하기'],['set-repeat','반복 업무','매달·매주 되풀이되는 일'],['set-links','바로가기 고치기','사이트·폴더 바로가기'],['data-sheetadd','시트 등록','새 구글 시트 넣기'],['data-folderadd','폴더 등록','새 드라이브 폴더 넣기'],['set-backup','백업','백업하고 되살리기'],['home-layout','홈 꾸미기','홈에 넣을 칸 고르기'],['set-accounts','관리자 설정','권한 주기·회수·인계']];
 const ALIAS={calendar:'sched-cal','msg-paste':'home',polls:'req-poll',checklist:'req-ck',folders:'data-folder',guide:'info-guide',training:'data-training',log:'msg-log',repeat:'set-repeat',setup:'set-repeat',sheets:'data-sheet'};
 const SUBS=MENU.flatMap(m=>m[2].map(x=>({grp:m[0],id:x[0],name:x[1],desc:x[2],hid:!!x[3]})));
 let curView='home';
 function showTab(){let h=location.hash.slice(1);if(ALIAS[h]){history.replaceState(null,'','#'+ALIAS[h]);h=ALIAS[h]}
- if(!SUBS.find(x=>x.id===h))h=isAdmin()?'set-accounts':'home';if(isAdmin()&&h!=='set-accounts'&&h!=='info-locks')h='set-accounts';if(h==='home-layout'){history.replaceState(null,'','#home');h='home';hpickOpen=true}curView=h;const sub=SUBS.find(x=>x.id===h);
- $('tabsnav').innerHTML=MENU.filter(m=>m[0]!=='more'&&!isAdmin()).map(m=>`<a href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''}>${esc(m[1])}</a>`).join('');
- drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]);
+ if(h==='set-accounts'&&!isAdmin()){h='home';history.replaceState(null,'','#home')}
+ if(!SUBS.find(x=>x.id===h))h='home';if(h==='home-layout'){history.replaceState(null,'','#home');h='home';hpickOpen=true}curView=h;const sub=SUBS.find(x=>x.id===h);
+ $('tabsnav').innerHTML=MENU.filter(m=>m[0]!=='more').map(m=>`<a href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''}>${esc(m[1])}</a>`).join('');
+ drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]&&(x[0]!=='set-accounts'||isAdmin()));
  $('subnav').innerHTML=sub.hid?`<a class="back" href="#${g[2][0][0]}">‹ ${esc(g[1])}</a><a href="#${h}" aria-current="page">${esc(sub.name)}</a>`:vis.length>1?vis.map(x=>`<a href="#${x[0]}" ${x[0]===h?'aria-current="page"':''}>${esc(x[1])}</a>`).join(''):'';
  $('subnav').parentElement.hidden=!$('subnav').innerHTML;
  
@@ -2469,6 +2514,7 @@ function showTab(){let h=location.hash.slice(1);if(ALIAS[h]){history.replaceStat
  grid.querySelectorAll(':scope>.panel').forEach(p=>p.classList.toggle('off',!(p.dataset.v||'').split(' ').includes(h)));
  document.querySelector('[data-hid="home"]').hidden=h!=='home';
  if(sub.grp==='sched'){$('view').value=view;drawCal()}if(h==='sched-week'){drawWeekEdit();if(S.ui.wkSheet)wkLoad(wkMon,$('wksmsg'))}else wkClean();
+ if(h==='set-accounts'&&isAdmin())loadRoster();else clearRoster();
  $('vtitle').parentElement.parentElement.hidden=false;if(typeof renderHome==='function')renderHome()}
 let prevView='';
 const setHH=()=>{const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')};addEventListener('resize',setHH);setTimeout(setHH,0);
@@ -2920,7 +2966,7 @@ let fdArm=false;$('fdel').onclick=e=>{if(!fdArm){fdArm=true;e.target.textContent
 
 /* ---------- works (업무 공유) ---------- */
 function drawWorks(){const W=S.works||[];const st=staff().map(s=>s.n);
- const canW=w=>w.owner===V||isAdmin()||isBoss();
+ const canW=w=>w.owner===V||isBoss();
  $('works').innerHTML=W.map(w=>{const mem=w.members.includes(V);return`<div class="cd"><div class="ph"><h3>${esc(w.name)}</h3><span class="tag">담당 ${esc(w.owner)}</span>${canW(w)?`<span class="row" style="margin-left:auto;gap:4px"><button type="button" class="sm" data-wkren="${esc(w.id)}">고치기</button><button type="button" class="sm" data-wkdel="${esc(w.id)}">지우기</button></span>`:''}</div>
   <div class="small">함께하는 선생님: ${esc(w.members.join(', '))}</div>
   ${mem?`<details><summary class="small">함께하는 선생님 고치기</summary><div class="picks">${st.map(n=>`<label><input type="checkbox" data-wm="${esc(w.id)}" value="${esc(n)}" ${w.members.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div></details>
@@ -3210,7 +3256,7 @@ function drawDuty(){if($('duadd'))$('duadd').hidden=!dutyCan();const D=staffAll(
  const hl=s=>{const e=esc(s);if(!q)return e;const k=esc(q);return e.split(k).join(`<mark>${k}</mark>`)};
  $('dlist').innerHTML=(best?`<p class="small" style="margin:0">‘${esc(q)}’ 담당은 <b>${esc(best.n)}</b>${best.pos?' ('+esc(best.pos)+')':''}이에요.</p>`:'')+(rows.length?rows.map(r=>`<div class="dp"><div class="row" style="justify-content:space-between"><b>${hl(r.n)} <span class="muted small">${hl(r.pos)}</span></b><span class="row" style="gap:6px"><span class="tag">${hl(r.g||'')}${r.room?' · '+hl(r.room):''}</span>${r.ri&&dutyCan()?`<button type="button" class="sm" data-dued="${r.ri}">고치기</button><button type="button" class="sm" data-dudel="${r.ri}">지우기</button>`:''}</span></div><div class="small" style="margin-top:4px">${hl(r.work)}</div></div>`).join(''):'<p class="muted">맞는 담당자를 찾지 못했어요.</p>')}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dg]');if(!b)return;dutyG=b.dataset.dg;drawDuty()});
-function dutyCan(){return V==='나'||isAdmin()||isBoss()}
+function dutyCan(){return V==='나'||isBoss()}
 function dutySheet(){let sh=findSheet(/업무\s*분장/);if(!sh){sh={id:uid(),name:'업무분장표',owner:V,url:'',range:'',live:false,rows:[['이름','직위','부서','담당 업무','장소']]};S.sheets.push(sh)}return sh}
 function dutyCols(sh){const h=(sh.rows[0]||[]).map(x=>String(x||''));const ci=re=>h.findIndex(x=>re.test(x));return{n:0,pos:ci(/직위|직급/),g:ci(/부서|구분/),work:ci(/담당\s*업무|업무/),room:ci(/장소|실|비고/)}}
 function dutyForm(ri){const sh=dutySheet(),C=dutyCols(sh),r=ri?sh.rows[ri]||[]:[];const v=k=>C[k]>=0?String(r[C[k]]||''):'';
@@ -3339,7 +3385,6 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(
 $('askf').onsubmit=e=>{e.preventDefault();const q=$('q').value.trim();if(q)ask(q)};
 const fmtE=e=>`- ${md(pd(e.date))}${e.time?' '+e.time:''} ${e.title} (${CALN[e.cal]}${e.kind==='마감'?', 마감':''}${e.done?', 완료':''}${e.from?', '+e.from:''})`;
 function localAnswer(q){const T=trainingData();
- if(isAdmin())return '대시보드 관리자는 업무 내용을 볼 수 없어요.';
  if(/(준비|체크리스트|제출|파일)/.test(q)&&/(안|아직|누가|남)/.test(q)&&S.checklists.some(c=>c.owner===V)){const C=S.checklists.filter(c=>c.owner===V).filter(c=>c.title.split(/\s+/).some(w=>w.length>=2&&q.includes(w)));const L=C.length?C:S.checklists.filter(c=>c.owner===V);
   return L.map(c=>{const left=c.items.filter(i=>!i.done);return`${c.title} (${c.items.length-left.length}/${c.items.length} 완료)\n${left.length?left.map(i=>`- ${i.who}: ${i.text}`).join('\n'):'- 모두 끝냈어요.'}`}).join('\n\n')}
  if(/(워크숍|회의|참여|참석|조사|행사)/.test(q)&&S.polls.some(p=>p.owner===V)){const O=S.polls.filter(p=>p.owner===V);const P=O.filter(p=>q.includes(p.type)||q.includes(p.title.slice(0,4)));const L=P.length?P:O;
@@ -3376,7 +3421,7 @@ function askSnap(){const span=allEvents(addD(TODAY,-30),addD(TODAY,60)).filter(e
    시트:S.sheets.map(s=>({이름:s.name,담당:s.owner,표:s.rows.slice(0,120)})),메신저기록:(V==='나'?S.logs:[]).slice(0,30).map(l=>({보낸사람:l.from,보낸시각:l.sent,원문:l.text})),연수마감:S.due};
  return snap}
 async function ask(q){const A=$('ans');$('aiext').hidden=true;
- if(aiCur()&&!isAdmin()){showExt(q);return}
+ if(aiCur()){showExt(q);return}
 
  A.innerHTML=`<div class="who">이 PC의 대시보드 자료에서 찾은 답이에요</div>`;const d=document.createElement('div');d.textContent=localAnswer(q);A.appendChild(d)}
 
@@ -3672,7 +3717,7 @@ setInterval(drawNbar,30000);
 const WSEC=[['업무','교육활동'],['출장','출장'],['참고','특별사항']];
 let wkMon=null,wkUndo=null,wkView='w';
 function wkEditors(){return Array.isArray(S.ui.wkEditors)?S.ui.wkEditors:['나','문윤슬','서새봄']}
-function canWeek(){return isAdmin()||wkEditors().includes(V)}
+function canWeek(){return wkEditors().includes(V)}
 function wkRows(k,sec){return S.events.filter(e=>e.cal==='school'&&e.date===k&&(e.sec||'업무')===sec&&e.kind!=='학사'&&!e.rep).sort((a,b)=>(a.ord??99)-(b.ord??99)||(a.time||'99').localeCompare(b.time||'99'))}
 function wkTime(v){const m=String(v||'').match(/(\d{1,2})[:시]\s*(\d{2})?/);if(!m)return'';let h=+m[1];if(/오후|PM/i.test(v)&&h<12)h+=12;return String(h).padStart(2,'0')+':'+(m[2]||'00')}
 let wkEditId=null;
@@ -3868,10 +3913,104 @@ document.addEventListener('click',e=>{const d=e.target.closest('[data-spdel]');i
 
 
 
+/* 관리자 권한은 업무 자료나 백업에 넣지 않고, 열 때마다 메인 프로세스에 확인합니다. */
+let roster=[],roleRequest=0,rolePending=null,roleBusy=false;
+const roleDialog=$('roleDialog');
+function clearRoster(){
+ roleRequest++;
+ if(roleDialog.open)roleDialog.close();
+ rolePending=null;roster=[];
+ $('roleList').replaceChildren();$('roleSummary').textContent='';$('roleNotice').textContent='';
+ $('roleQuery').value='';$('roleQuery').hidden=true;$('roleEmpty').hidden=true;
+ $('roleTarget').textContent='';
+}
+function paintRoster(){
+ const q=$('roleQuery').value.toLowerCase().trim(),list=$('roleList');
+ const count=roster.filter(m=>m.role==='admin').length;
+ $('roleSummary').textContent='관리자 '+count+'명 · 전체 '+roster.length+'명';
+ $('roleQuery').hidden=roster.length<6;
+ list.replaceChildren();
+ for(const {email,role} of roster){
+  if(!email.includes(q))continue;
+  const me=loginContext.email===email,admin=role==='admin';
+  const row=document.createElement('li');row.className='role-entry';
+  row.innerHTML='<div class="role-id"><span class="role-label'+(admin?' manages':'')+'">'+(admin?'관리자':'교사')+'</span><b></b></div>';
+  row.querySelector('b').textContent=email+(me?' (나)':'');
+  if(!me){
+   const buttons=document.createElement('div');buttons.className='role-tools';
+   for(const op of [admin?'revoke':'grant','transfer']){
+    const b=document.createElement('button');
+    b.type='button';b.dataset.op=op;
+    b.textContent=op==='grant'?'권한 주기':op==='revoke'?'권한 회수':'내 권한 넘기기';
+    b.setAttribute('aria-label',email+' '+b.textContent);
+    b.onclick=()=>askRole(op,email,role);
+    buttons.append(b);
+   }
+   row.append(buttons);
+  }
+  list.append(row);
+ }
+ $('roleEmpty').hidden=!!list.childElementCount;
+}
+async function loadRoster(){
+ clearRoster();
+ const request=roleRequest;
+ $('roleNotice').textContent='권한을 확인하고 있어요.';
+ try{
+  const result=await window.dashApp.roles('list');
+  if(request!==roleRequest||!isAdmin())return;
+  if(result.error){$('roleNotice').textContent=result.error;return}
+  roster=result.members;
+  roster.sort((a,b)=>Number(b.email===loginContext.email)-Number(a.email===loginContext.email)||Number(b.role==='admin')-Number(a.role==='admin')||a.email.localeCompare(b.email));
+  $('roleNotice').textContent='';paintRoster();
+ }catch{if(request===roleRequest)$('roleNotice').textContent='명단을 읽지 못했어요. 다시 로그인해 주세요.'}
+}
+$('roleQuery').oninput=paintRoster;
+function askRole(op,email,expected){
+ if(roleBusy||!isAdmin())return;
+ rolePending={op,email,expected};
+ const prompts={
+  grant:['관리자 권한을 줄까요?','이 선생님도 권한과 잠금 정보를 관리할 수 있어요. 내 권한은 유지돼요.','권한 주기'],
+  revoke:['관리자 권한을 회수할까요?','이 선생님은 일반 교사로 계속 업무를 볼 수 있어요. 작성한 자료는 그대로 남아요.','권한 회수'],
+  transfer:['내 관리자 권한을 넘길까요?','이 선생님에게 관리자 권한을 넘기면 나는 바로 일반 교사로 바뀌어요. 내 업무 자료는 넘어가지 않아요.','내 권한 넘기기']
+ };
+ const [title,body,button]=prompts[op];
+ $('roleQuestion').textContent=title;$('roleTarget').textContent=email;
+ $('roleEffect').textContent=body+' 이 PC의 같은 Windows 사용자에만 적용돼요.';
+ $('roleConfirm').textContent=button;
+ roleDialog.showModal();$('roleCancel').focus();
+}
+$('roleCancel').onclick=()=>roleDialog.close();
+roleDialog.oncancel=e=>{if(roleBusy)e.preventDefault()};
+roleDialog.onclose=()=>{if(!roleDialog.open){rolePending=null;$('roleTarget').textContent=''}};
+$('roleConfirm').onclick=async()=>{
+ if(roleBusy||!isAdmin()||!rolePending)return;
+ const {op,email,expected}=rolePending,request=roleRequest;
+ roleBusy=true;$('roleConfirm').disabled=$('roleCancel').disabled=true;
+ let result;
+ try{result=await window.dashApp.roles(op,email,expected)}
+ catch{result={error:'권한을 확인하지 못했어요. 다시 로그인해 주세요.'}}
+ finally{roleBusy=false;$('roleConfirm').disabled=$('roleCancel').disabled=false;if(roleDialog.open)roleDialog.close()}
+ if(result.transferred){
+  currentRole='teacher';clearRoster();drawViewer();$('mapp').replaceChildren();
+  $('lockf').reset();$('lockloghd').open=false;$('locklog').replaceChildren();$('locks').replaceChildren();
+  history.replaceState(null,'','#more');showTab();drawTiles();drawMapp();drawLocks();drawLogin();
+  toastMsg('권한을 넘겼어요. 이제 일반 교사로 업무를 계속할 수 있어요.');
+  $('vtitle').setAttribute('tabindex','-1');$('vtitle').focus();return;
+ }
+ if(request!==roleRequest)return;
+ if(result.error){$('roleNotice').textContent=result.error;return}
+ const order=new Map(roster.map((m,i)=>[m.email,i]));
+ roster=result.members.sort((a,b)=>(order.get(a.email)??Infinity)-(order.get(b.email)??Infinity));
+ paintRoster();
+ $('roleNotice').textContent=email+(op==='grant'?' 계정에 관리자 권한을 줬어요.':' 계정의 관리자 권한을 회수했어요.');
+ const button=[...$('roleList').querySelectorAll('[data-op]')].find(b=>b.getAttribute('aria-label').startsWith(email+' '));
+ if(button)button.focus();
+};
+
 /* ---------- 학교 로그인과 PC별 저장 ---------- */
 function drawLogin(){
  $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
- $('accountLine').textContent=isAdmin()?loginContext.email:'';
  $('accountHelp').textContent=schoolMode?'로그인을 유지해요. 이 계정의 업무 자료는 이 PC에만 저장돼요. 로그아웃해도 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
  $('logout').hidden=!schoolMode;
 }
@@ -3879,7 +4018,7 @@ async function signOut(){
  try{if(await window.dashApp.logout())return}catch{}
  toastMsg('로그아웃하지 못했어요. 다시 시도해 주세요.');
 }
-$('logout').onclick=$('adminLogout').onclick=signOut;
+$('logout').onclick=signOut;
 let wipeArm=false;
 $('wipeme').onclick=()=>{
  const m=$('wipemsg');
@@ -3927,11 +4066,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-later]');i
  const a=e.target.closest('[data-laterall]');if(a){e.preventDefault();const t=ymd(TODAY);const n=addD(TODAY,1),nd=ymd(n.getDay()===6?addD(n,2):n.getDay()===0?addD(n,1):n);let c=0;S.events.forEach(x=>{if(x.kind==='마감'&&!x.done&&x.date<t&&(x.cal==='me')){x.date=nd;c++}});save();renderTop();toastMsg(`밀린 마감 ${c}개를 ${md(pd(nd))}로 미뤘어요.`)}});
 /* ---------- 다음 일정 (Notion 캘린더 방식) ---------- */
 function drawNext(){const now=new Date();const L=allEvents(TODAY,addD(TODAY,7)).filter(e=>e.time&&(e.cal==='school'||V==='나')&&e.kind!=='학사').map(e=>({e,t:new Date(pd(e.date).getFullYear(),pd(e.date).getMonth(),pd(e.date).getDate(),+e.time.slice(0,2),+e.time.slice(3,5))})).filter(x=>x.t>now).sort((a,b)=>a.t-b.t);
- const b=$('nextev');if(!L.length||isAdmin()){b.hidden=true;return}const x=L[0],m=Math.round((x.t-now)/6e4);const left=m<60?`${m}분 뒤`:m<1440?`${Math.round(m/60)}시간 뒤`:`${md(x.t)} ${x.e.time}`;
+ const b=$('nextev');if(!L.length){b.hidden=true;return}const x=L[0],m=Math.round((x.t-now)/6e4);const left=m<60?`${m}분 뒤`:m<1440?`${Math.round(m/60)}시간 뒤`:`${md(x.t)} ${x.e.time}`;
  b.hidden=false;b.innerHTML=`다음 <b>${esc(left)}</b> ${esc(x.e.title.length>14?x.e.title.slice(0,13)+'…':x.e.title)}`;b.dataset.eid=x.e.id;b.title=`${x.e.title} (${md(x.t)} ${x.e.time})`}
 setInterval(drawNext,60000);
 /* ---------- 단축키 ---------- */
-addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))||e.target.isContentEditable)return;const k=e.key.toLowerCase();
+addEventListener('keydown',e=>{if($('roleDialog').open||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))||e.target.isContentEditable)return;const k=e.key.toLowerCase();
  if(k==='/'){e.preventDefault();$('gsearch').focus()}else if(k==='t'){location.hash='sched-cal';$('today').click()}else if(k==='h'){location.hash='home'}else if(k==='n'){e.preventDefault();$('newbtn').click()}
  else if((k==='j'||k==='k')&&curView==='sched-cal'){$(k==='j'?'next':'prev').click()}});
 
@@ -3943,15 +4082,14 @@ function sideCount(id){if(id==='home'){const D=hd();return D.late.length+D.today
 const MIC={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sched:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',req:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',data:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',budget:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M16 12.5h2M2 10h20"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'};
 const micon=k=>`<svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]||''}</svg>`;
 function drawSide(h){const el=$('side');if(!el)return;const sub=SUBS.find(x=>x.id===h)||SUBS[0];
- if(isAdmin()){el.innerHTML=`<div class="sg"><a class="mn" href="#set-accounts" ${h==='set-accounts'?'aria-current="page"':''}>계정 관리</a><a class="mn" href="#info-locks" ${h==='info-locks'?'aria-current="page"':''}>잠금 정보</a></div>`;$('tabs2').hidden=true;return}
  const grpCount=m=>m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0);
- el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'?'aria-current="page"':''}>설정</a><a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
+ el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'&&h!=='set-accounts'?'aria-current="page"':''}>설정</a>${isAdmin()?`<a href="#set-accounts" ${h==='set-accounts'?'aria-current="page"':''}>관리자 설정</a>`:''}<a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
  drawBand(h,sub);drawTabs2(h,sub)}
 const TIPS={home:['홈 화면 쓰는 법',['오늘 챙길 일과 이번 주 일정이 한눈에 보여요.','‘홈 꾸미기’로 넣을 칸을 고르고 순서를 바꿔요.','‘홈 모양’에서 카드형과 달력 중심 중에 골라요.']],
  'sched-cal':['달력 보는 법',['3일·1주·월간은 옥구 알리미 일정보기와 같아요.','교육활동은 남색 선, 출장은 진한 회색 선, 특별사항은 옅은 회색 선, 내 업무는 초록 선이에요.','일정을 누르면 옆에 자세한 내용이 열려요.']],
  'req-ck':['체크리스트 쓰는 법',['행사 준비, 학년별 파일 제출처럼 나눠 하는 일을 사람별로 보내요.','받은 선생님이 체크하면 바로 진행이 보여요.']],
  'data-plan':['계획서 올리는 법',['한글(hwp·hwpx) 계획서를 올리면 일정과 담당자를 뽑아요.','확인 표에서 고친 뒤 등록해요.']]};
-function drawTip(h){const el=$('hgtip');if(!el)return;const T=null;const seen=(S.ui.tips||{})[h];if(!T||seen||isAdmin()){el.innerHTML='';return}
+function drawTip(h){const el=$('hgtip');if(!el)return;const T=null;const seen=(S.ui.tips||{})[h];if(!T||seen){el.innerHTML='';return}
  el.innerHTML=`<div class="hgtip" role="note"><p>${esc(T[0])}</p><ul>${T[1].map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="r"><button type="button" class="sm" data-tipok="${h}">알겠어요</button></div></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tipok]');if(b){S.ui.tips=Object.assign({},S.ui.tips,{[b.dataset.tipok]:1});save();$('hgtip').innerHTML=''}});
 const TAB_SKIP=new Set(['req-cknew','req-pollnew','data-sheetadd','data-folderadd','home-layout']);
@@ -4034,7 +4172,7 @@ function mountCap(on){const parts=['drop','extract','cands','candbtns'].map(id=>
  const slot=$('capslot');if(on&&slot){const wrap=document.createElement('div');wrap.className='cap';wrap.appendChild($('drop'));wrap.appendChild(capHome.row);slot.appendChild(wrap);slot.appendChild($('cands'));slot.appendChild($('candbtns'));slot.appendChild(capHome.more)}
  else if(!on&&$('drop').closest('#homeX')){const p=capHome.pnl;const ph=p.querySelector('.ph');ph.after($('drop'));$('drop').after(capHome.row);capHome.row.after($('cands'));$('cands').after($('candbtns'));$('candbtns').after(capHome.more)}
  const ms=$('memoslot'),mp=document.querySelector('[data-p=memo]');if(on&&ms){ms.appendChild($('memof'));ms.appendChild($('memos'))}else if(!on&&$('memof').closest('#homeX')){mp.appendChild($('memof'));mp.appendChild($('memos'))}}
-function renderHome(){const on=curView==='home'&&!isAdmin();const grid=document.querySelector('[data-grid="home"]');const editing=grid.classList.contains('editing');
+function renderHome(){const on=curView==='home';const grid=document.querySelector('[data-grid="home"]');const editing=grid.classList.contains('editing');
  if(!on||editing){$('vtitle').parentElement.parentElement.hidden=false;if($('drop').closest('#homeX'))mountCap(false);$('homeX').hidden=true;$('dsbar').hidden=true;grid.hidden=false;return}
  const ds=S.ui.design==='C'?'C':'B';$('dsbar').hidden=true;$('dsbar').innerHTML=`<span class="muted small">홈 모양</span><span class="seg">${Object.entries(DSN).map(([k,n])=>`<button type="button" data-ds="${k}" aria-pressed="${k===ds}">${n}</button>`).join('')}</span><button type="button" id="hpickbtn" aria-expanded="${hpickOpen}">홈 꾸미기</button>`;
  if($('drop').closest('#homeX'))mountCap(false);const D=hd();$('homeX').innerHTML=(hpickOpen?pickHtml():'')+(document.body.classList.contains('tb')?homeTW:ds==='C'?homeC:homeB)(D);$('homeX').hidden=false;grid.hidden=true;$('vtitle').parentElement.parentElement.hidden=true;mountCap(true)}
@@ -4054,7 +4192,7 @@ function homeTW(D){const base=TODAY.getDay()===0?addD(TODAY,-6):TODAY;const mon=
 
 /* ---------- 폰 전용 화면 (12-20 나나 "폰에 최적화되는 페이지 만들어") ---------- */
 const MOBQ=window.matchMedia?matchMedia('(max-width:700px)'):{matches:false};let mTab='today',mOff=0,mFull=false,mAdd=false,mQ='',mView='week',mMon=null,mSel=null;
-function mOn(){return !isAdmin()&&MOBQ.matches&&!mFull}
+function mOn(){return MOBQ.matches&&!mFull}
 function mDayList(d){const o={school:true,me:V==='나'};return allEvents(d,d).filter(e=>o[e.cal]||(e.kind==='학사')).sort(byTime)}
 function mEv(e){return`<button type="button" class="mev ${e.cal==='me'?'m':''} ${e.done?'done':''}" data-eid="${esc(e.id)}"><span class="mt">${esc(e.time||e.ttxt||(e.kind==='마감'?'마감':'종일'))}</span><span class="mx"><b>${esc(e.title)}</b>${[e.place,e.owner&&e.owner!==V?e.owner:''].filter(Boolean).length?`<span>${esc([e.place,e.owner&&e.owner!==V?e.owner:''].filter(Boolean).join(' · '))}</span>`:''}</span>${e.cal==='me'?'<span class="mk">내 업무</span>':''}</button>`}
 function mDay(d,label){const L=mDayList(d);return`<section class="mday${ymd(d)===ymd(TODAY)?' today':''}"><h3>${label||`${d.getMonth()+1}월 ${d.getDate()}일 ${WK[d.getDay()]}요일`}${holOf(d)?` <span class="hn">${holOf(d)}</span>`:''}${ymd(d)===ymd(TODAY)&&label!=='오늘'?' <span class="mtd">오늘</span>':''}</h3>${L.length?L.map(mEv).join(''):'<p class="mnone">일정 없음</p>'}</section>`}
@@ -4113,7 +4251,7 @@ function labelTables(){document.querySelectorAll('table.ptab,.sumtbl table').for
 new MutationObserver(()=>{clearTimeout(labelTables.t);labelTables.t=setTimeout(labelTables,30)}).observe(document.body,{childList:true,subtree:true});
 
 /* PC: 새로 만들기 = 한 칸 넣기 창 하나 (12-20 불편한 점 3·4) */
-function qOpen(){if(isAdmin())return;let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
+function qOpen(){let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
 function qClose(){const q=$('qadd');if(q){q.hidden=true;q.innerHTML=''}$('newbtn')&&$('newbtn').setAttribute('aria-expanded','false')}
 document.addEventListener('click',e=>{const q=$('qadd');if(!q||q.hidden)return;if(e.target.closest('[data-mclose]')){qClose();e.stopPropagation();return}
  const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>$('fup').click(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);

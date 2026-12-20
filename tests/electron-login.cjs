@@ -15,9 +15,12 @@ const members=['teacher','teacher','admin'].map((role,i)=>({email:'demo'+i+'@sch
 fs.writeFileSync(file,JSON.stringify({schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',members}));
 const mod=require('../app/school-login.cjs');
 const create=mod.createLogin;
+const fileStore=mod.privateFile;
+const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
+mod.privateFile=file=>fileStore(file,storage);
 let index=0, calls=0;
 mod.createLogin=options=>create({...options,
-  storage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()},
+  storage,
   openExternal:async url=>{
     const q=new URL(url).searchParams;
     calls++;
@@ -29,7 +32,7 @@ mod.createLogin=options=>create({...options,
 });
 app.on('browser-window-created',(_,w)=>{
   w.webContents.on('preload-error',()=>console.error('PRELOAD ERROR'));
-  w.webContents.on('console-message',(_,details)=>{
+  w.webContents.on('console-message',details=>{
     if(details.level==='error'&&!details.message.includes('ERR_BLOCKED_BY_CLIENT')) console.log(details.message.slice(0,120));
   });
 });
@@ -56,6 +59,16 @@ const start=async gate=>{
   await click(gate,'lgbtn');
   return view('school',gate);
 };
+async function roleClick(w,op,target,confirm=true) {
+  const selector=JSON.stringify('[data-op="'+op+'"][aria-label^="'+target+' "]');
+  await waitFor(()=>run(w,'!!document.querySelector('+selector+')?.offsetWidth'),op);
+  await run(w,'document.querySelector('+selector+').click()');
+  assert.equal(await run(w,'document.getElementById("roleDialog").open'),true);
+  assert.equal(await run(w,'document.getElementById("roleTarget").textContent'),target);
+  await click(w,confirm?'roleConfirm':'roleCancel');
+  await waitFor(()=>run(w,'!document.getElementById("roleDialog").open'),'권한 확인 창 닫기');
+  await wait(90);
+}
 async function test() {
   const gate=await view('gate');
   const a=await start(gate);
@@ -63,7 +76,13 @@ async function test() {
   assert.equal(await run(a,'document.querySelector("#viewer")===null'),true);
   assert.equal(await run(a,'window.dashApp.account.email'),members[0].email);
   assert.ok(await run(a,'window.dashApp.lock("save",{name:"test",kind:"기타",value:"demo"}).then(r=>!!r.error)'));
+  await go(a,'set-accounts');
+  assert.equal(await run(a,'location.hash'),'#home');
+  assert.ok(await run(a,'window.dashApp.roles("list").then(x=>!!x.error)'));
+  assert.ok(await run(a,'window.dashApp.roles("grant","demo0@school.example","teacher").then(x=>!!x.error)'));
   await run(a,'localStorage.setItem("test-marker","first")');
+  await run(a,`document.getElementById('memoin').value='합성 업무 메모';document.getElementById('memof').requestSubmit();`);
+  assert.ok(await run(a,'localStorage.getItem("work-dash-v2").includes("합성 업무 메모")'));
   await go(a,'more');
   await click(a,'logout');
   index=1;
@@ -72,12 +91,30 @@ async function test() {
   await go(b,'more');await click(b,'logout');
   index=2;
   const admin=await start(await view('gate',b));
-  assert.ok(await run(admin,'!!document.getElementById("adminLogout").offsetWidth'));
+  assert.ok(await run(admin,`!!document.querySelector('#side a[href="#set-accounts"]').offsetWidth`));
+  assert.ok(await run(admin,'!!document.getElementById("newbtn").offsetWidth'));
+  assert.ok(await run(admin,'!!document.querySelector("#homeX").offsetWidth'));
+  await run(admin,'localStorage.setItem("test-marker","original-admin")');
   await go(admin,'info-locks');
   await run(admin,'document.querySelector("#lkn").value="테스트";document.querySelector("#lkv").value="demo-only";document.querySelector("#lockf").requestSubmit()');
   await waitFor(()=>run(admin,'!!document.querySelector("[data-lshow]")'),'관리자 등록');
   assert.equal(await run(admin,'document.querySelector("[data-lv]").textContent'),'●●●●●●');
-  await go(admin,'set-accounts');await click(admin,'adminLogout');
+  await go(admin,'set-accounts');
+  const other=members[0].email;
+  await roleClick(admin,'grant',other,false);
+  assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 1명 · 전체 3명');
+  assert.ok(await run(admin,'window.dashApp.roles("revoke","demo2@school.example","admin").then(x=>!!x.error)'));
+  await roleClick(admin,'grant',other);
+  assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 2명 · 전체 3명');
+  await roleClick(admin,'revoke',other);
+  assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 1명 · 전체 3명');
+  await roleClick(admin,'transfer',members[1].email);
+  assert.equal(await run(admin,'document.querySelector("#roleList").childElementCount'),0);
+  assert.equal(await run(admin,'document.body.classList.contains("admin")'),false);
+  assert.equal(await run(admin,'localStorage.getItem("test-marker")'),'original-admin');
+  assert.ok(await run(admin,'window.dashApp.roles("list").then(x=>!!x.error)'));
+  assert.ok(await run(admin,'window.dashApp.lock("save",{name:"test",kind:"기타",value:"demo"}).then(x=>!!x.error)'));
+  await go(admin,'more');await click(admin,'logout');
   index=0;
   const a2=await start(await view('gate',admin));
   assert.equal(await run(a2,'localStorage.getItem("test-marker")'),'first');
@@ -86,7 +123,27 @@ async function test() {
   await waitFor(()=>run(a2,'document.querySelector("[data-lv]").textContent==="demo-only"'),'열람');
   assert.equal(await run(a2,'JSON.stringify(localStorage).includes("demo-only")'),false);
   assert.equal(await run(a2,'document.querySelector("#lockf").offsetWidth'),0);
-  assert.equal(calls,4);
-  console.log('PASS Electron · 학교 로그인 4회 · 계정 분리 · 로그아웃 · 관리자 등록 · 가림과 열람');
+  await go(a2,'more');await click(a2,'logout');
+  index=1;
+  const next=await start(await view('gate',a2));
+  assert.equal(await run(next,'window.dashApp.account.role'),'admin');
+  await go(next,'info-locks');
+  assert.ok(await run(next,'!!document.getElementById("lockf").offsetWidth'));
+  assert.ok(await run(next,'document.getElementById("locklog").textContent.includes("demo0@school.example")'));
+  await go(next,'set-accounts');
+  await roleClick(next,'transfer',other);
+  await go(next,'more');await click(next,'logout');
+  index=0;
+  const promoted=await start(await view('gate',next));
+  assert.equal(await run(promoted,'window.dashApp.account.role'),'admin');
+  assert.equal(await run(promoted,'localStorage.getItem("test-marker")'),'first');
+  assert.ok(await run(promoted,'localStorage.getItem("work-dash-v2").includes("합성 업무 메모")'));
+  await go(promoted,'more');await click(promoted,'logout');
+  index=2;
+  const former=await start(await view('gate',promoted));
+  assert.equal(await run(former,'window.dashApp.account.role'),'teacher');
+  assert.equal(await run(former,'localStorage.getItem("test-marker")'),'original-admin');
+  assert.equal(calls,7);
+  console.log('PASS Electron · 학교 로그인 7회 · 교사 업무 · 권한 주기와 회수 · 인계 2회 · 계정별 자료 유지 · 잠금 기록');
 }
-app.whenReady().then(test).then(()=>app.exit(0),e=>{console.error(e.message);app.exit(1)});
+app.whenReady().then(test).then(()=>app.exit(0),e=>{console.error(e.stack);app.exit(1)});
