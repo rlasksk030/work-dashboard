@@ -19,13 +19,27 @@ module.exports = function setupUpdates(getMain) {
   autoUpdater.allowDowngrade = false;
   let asked = null, busy = false;
 
+  // 백업에는 잠금 정보(locks)와 열람 기록(lockLog)을 넣지 않습니다. 최근 5개만 남깁니다.
   async function backupLocal() {
     const w = getMain(); if (!w || w.isDestroyed()) return;
     try {
-      const data = await w.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)])))');
+      const raw = await w.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)])))');
+      const all = JSON.parse(raw);
+      for (const k of Object.keys(all)) {
+        try { const v = JSON.parse(all[k]); if (v && typeof v === 'object' && ('locks' in v || 'lockLog' in v)) { delete v.locks; delete v.lockLog; all[k] = JSON.stringify(v); } } catch {}
+      }
       const dir = path.join(app.getPath('userData'), 'update-backup'); await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(path.join(dir, `before-${status.version || 'update'}-${Date.now()}.json`), data, 'utf8');
+      await fs.writeFile(path.join(dir, `before-${status.version || 'update'}-${Date.now()}.json`), JSON.stringify(all), 'utf8');
+      const old = (await fs.readdir(dir)).filter(f => /^before-.*\.json$/.test(f)).sort((a, b) => (+b.match(/-(\d+)\.json$/)?.[1] || 0) - (+a.match(/-(\d+)\.json$/)?.[1] || 0)).slice(5);
+      for (const f of old) await fs.unlink(path.join(dir, f)).catch(() => {});
     } catch {}
+  }
+  // '나중에'를 골랐으면 창을 닫기 직전에 한 번 더 백업해서 그날 적은 내용까지 남깁니다.
+  let closeHooked = false;
+  function backupOnClose() {
+    const w = getMain(); if (!w || w.isDestroyed() || closeHooked) return; closeHooked = true;
+    let done = false;
+    w.on('close', e => { if (done) return; e.preventDefault(); const t = setTimeout(() => { done = true; w.destroy(); }, 4000); backupLocal().finally(() => { clearTimeout(t); done = true; if (!w.isDestroyed()) w.destroy(); }); });
   }
 
   async function check(manual) {
@@ -55,7 +69,7 @@ module.exports = function setupUpdates(getMain) {
     try { await autoUpdater.downloadUpdate(); }
     catch { busy = false; emit({ phase: 'error', message: '내려받지 못했어요. 지금 버전을 계속 쓸 수 있어요.' }); return; }
     if (r.response === 0) { await backupLocal(); setImmediate(() => autoUpdater.quitAndInstall(true, true)); }
-    else { await backupLocal(); emit({ phase: 'ready-on-quit' }); }
+    else { await backupLocal(); backupOnClose(); emit({ phase: 'ready-on-quit' }); }
   });
   autoUpdater.on('download-progress', p => emit({ phase: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('error', () => { if (busy) { busy = false; emit({ phase: 'error', message: '업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.' }); } });
