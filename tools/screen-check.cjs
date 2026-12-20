@@ -1,9 +1,9 @@
 // 실제 Chromium으로 화면을 그려 캡처 + 깨짐 자동 검사
 const {app,BrowserWindow}=require('electron');const fs=require('fs');
 app.commandLine.appendSwitch('no-sandbox');
-const MODE=process.env.MODE||'pc';const W=MODE==='phone'?390:1366,H=MODE==='phone'?844:860;
-const OUT=require('path').join(__dirname,'..','shots',MODE);fs.mkdirSync(OUT,{recursive:true});
-const html=fs.readFileSync(''+require('path').join(__dirname,'..','app','index.html')+'','utf8');
+const MODE=process.env.MODE||'pc';const W=+process.env.WIDTH||(MODE==='phone'?390:1366),H=MODE==='phone'?844:860;
+const OUT=require('path').join(__dirname,'..','shots',MODE+(process.env.WIDTH||''));fs.mkdirSync(OUT,{recursive:true});
+const html=fs.readFileSync(require('path').join(__dirname,'..','app','index.html'),'utf8');
 const src=html.slice(html.indexOf('const MENU=['));const MENU=eval(src.slice(11,src.indexOf('];')+1));
 const views=(process.env.VIEWS?process.env.VIEWS.split(','):['home',...MENU.flatMap(g=>g[2].filter(x=>!x[3]).map(x=>x[0]))]);
 const CHECK=`(()=>{const out=[];const vw=document.documentElement.clientWidth;
@@ -16,7 +16,7 @@ const CHECK=`(()=>{const out=[];const vw=document.documentElement.clientWidth;
   if(['BUTTON','A'].includes(e.tagName)&&t&&t.length<=12){const rs=[...e.getClientRects()];if(e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).overflow!=='visible')out.push('CLIPPED '+JSON.stringify(t)+' @ '+sel(e))}}
  return [...new Set(out)].slice(0,25)})()`;
 app.whenReady().then(async()=>{const w=new BrowserWindow({width:W,height:H,show:false,webPreferences:{offscreen:false}});w.setContentSize(W,H);
- await w.loadFile(''+require('path').join(__dirname,'..','app','index.html')+'');await new Promise(r=>setTimeout(r,1500));
+ await w.loadFile(require('path').join(__dirname,'..','app','index.html'));await new Promise(r=>setTimeout(r,1500));
  await w.webContents.executeJavaScript(`(document.getElementById('lgbtn')||{click(){}}).click()`);await new Promise(r=>setTimeout(r,400));
  const report={};
  for(const v of views){
