@@ -57,6 +57,17 @@
 3. 구글 시트·드라이브 실제 연결, 나이스 학사일정 불러오기(인증키 필요), 윈도우 알림.
 4. 코드 서명 인증서(SmartScreen 경고 없애기)는 비용이 들어 나나 결정 필요.
 
+## 화면 점검 (꼭 할 것)
+
+자동 시험만으로는 글자가 두 줄로 깨지거나 화면 밖으로 나가는 것을 못 잡는다. 화면을 바꾼 뒤에는 실제 Chromium으로 폰·컴퓨터 화면을 찍어 확인한다.
+
+```
+MODE=phone xvfb-run -a npx electron --no-sandbox tools/screen-check.cjs
+MODE=pc    xvfb-run -a npx electron --no-sandbox tools/screen-check.cjs
+```
+
+`shots/phone`, `shots/pc`에 메뉴마다 캡처가 생기고, 짧은 글자 줄바꿈(WRAP)·화면 밖으로 나감(OFFSCREEN)·페이지 가로 넘침(PAGE-OVERFLOW)을 출력한다. 출력이 비어야 하고, 캡처도 눈으로 본다.
+
 ## 확인 상태
 
 - v0.1.0: 리눅스에서 앱 묶음(win-unpacked)까지 만들어 봄. NSIS 설치 파일은 wine이 없어 Actions(윈도우)에서 만듦. 첫 Release는 PR #1을 main에 합치면 만들어짐. 실제 윈도우에서 설치·업데이트 동작은 아직 미검증 — 나나가 학교 PC에서 확인할 예정.

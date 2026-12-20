@@ -1577,6 +1577,30 @@ body.mfull .shell{display:block!important}
 [data-pdel]{border:0!important;background:none!important;color:var(--mut)!important;text-decoration:underline;text-underline-offset:3px;font-size:13px!important;min-height:32px!important;padding:0 4px!important;margin-left:auto}
 /* 공휴일 */
 .hn{font-size:11px;font-weight:600;color:var(--bad,#c2505d);margin-left:4px;letter-spacing:0}.wbanner.hol{color:var(--bad,#c2505d)}.wed.hol h4{color:var(--bad,#c2505d)}.mday h3 .hn{font-size:12px}
+
+/* ===== 실제 화면 점검(12-20) ===== */
+.ficon{white-space:nowrap;width:auto!important;min-width:34px;padding:0 3px;font-size:11.5px!important;letter-spacing:-.02em}
+body:not(.tb) .ficon.fd{width:34px!important;padding:0;background:#e9edf1!important;border:1px solid #c9d1d9!important}
+body:not(.tb) .ficon.fd::before{background:#c9d1d9!important}
+label.btnlike{display:inline-flex;align-items:center;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:var(--card)}
+label.btnlike:hover{border-color:var(--wl-slate,#5f7489)}
+.wkimp a{display:inline!important}
+body:not(.tb){--num:"Pretendard Variable",Pretendard,system-ui,sans-serif;--serif:"Pretendard Variable",Pretendard,system-ui,sans-serif;--lab:"Pretendard Variable",Pretendard,system-ui,sans-serif;--ttl:"Pretendard Variable",Pretendard,system-ui,sans-serif}
+body.isapp>footer{display:none}
+.oh .hn{margin-left:4px}
+@media (max-width:700px){
+ body>footer{display:none}
+ body.mobapp:not(.mfull){overflow:hidden}
+ .calbar{gap:8px 6px}
+ .calbar #prev{order:1}.calbar #mlabel{order:2;flex:1 1 0;min-width:0;text-align:center;font-size:16px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.calbar #next{order:3}
+ .calbar #today{order:4}.calbar .seg2{order:5}.calbar label{order:6}
+ .wkh .row{flex-wrap:nowrap;width:100%}.wkh .wkr{flex:1 1 0;font-size:14px!important;white-space:nowrap}
+ #stable table{min-width:max-content}#stable td,#stable th{min-width:130px}#stable td:first-child,#stable th:first-child{min-width:28px}
+ #dayview .src:not(.withrow){display:none}
+}
+body:not(.tb) .big{font-family:var(--num)}
+@media (max-width:700px){.wkh .row{flex-wrap:wrap!important}.wkh .wkr{flex:1 1 calc(100% - 110px)!important;font-size:14.5px!important}}
+@media (max-width:700px){.cap .row{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -1832,7 +1856,7 @@ body.mfull .shell{display:block!important}
     <div class="ph"><h3>백업</h3></div>
     <p class="muted small" style="margin:0">새 버전으로 바꾸기 전, 다른 컴퓨터로 옮기기 전에 백업해 두세요. 잠금 정보는 백업에 넣지 않아요.</p>
     <div class="row"><button id="bfile" hidden>백업 파일 내려받기</button><button id="bcopy">백업 글 복사</button></div>
-    <label class="small">백업 파일 불러오기 <input type="file" id="bload" accept=".json,application/json,text/plain"></label>
+    <label class="sm btnlike">백업 파일 불러오기<input type="file" id="bload" accept=".json,application/json,text/plain" hidden></label>
     <details><summary>백업 글 붙여넣어 되살리기</summary><textarea id="bin" rows="3"></textarea><button id="brestore" style="margin-top:8px">되살리기</button></details>
     <div class="row"><button id="reset">처음 예시로 되돌리기</button></div>
     <p id="bmsg" class="muted small" aria-live="polite" style="margin:0"></p>
@@ -2224,7 +2248,7 @@ function days(){
 function drawCal(){
  try{drawBand(curView)}catch(_){}
  const ds=days(),t=ymd(TODAY),EV=allEvents(ds[0],ds[ds.length-1]);
- $('mlabel').textContent=view==='3day'?`${md(ds[0])} ~ ${md(ds[2])}`:view==='week'?`${md(ds[0])} ~ ${md(ds[4])}`:`${cur.getFullYear()}. ${cur.getMonth()+1}`;
+ {const sm=window.matchMedia&&matchMedia('(max-width:700px)').matches,sd=d=>sm?`${d.getMonth()+1}.${d.getDate()}`:md(d);$('mlabel').textContent=view==='3day'?`${sd(ds[0])} ~ ${sd(ds[2])}`:view==='week'?`${sd(ds[0])} ~ ${sd(ds[4])}`:`${cur.getFullYear()}. ${cur.getMonth()+1}`}
  document.querySelectorAll('[data-cv]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cv===view));const schOn=$('showsch').checked;$('wkbar').hidden=!schOn;$('wkaddbox').hidden=!schOn;
  for(const cal of['school','me']){
   const g=$('g-'+cal);if(!g)continue;g.parentElement.classList.toggle('week',view==='week');const lim=view==='week'?8:3;
@@ -2243,7 +2267,7 @@ function okItem(e,full){const k=okKey(e),cls={nei:'k-nei','참고':'k-note','업
  const det=[e.time||e.ttxt,e.target,e.place,e.owner&&e.owner+(e.owner.length<=4&&!/교감|교장|행정실/.test(e.owner)?' 선생님':''),e.etc].filter(Boolean);
  return`<button type="button" class="oi ${cls} ${e.done?'done':''} ${e.changed?'chg':''}" data-eid="${esc(e.id)}">${full?`<span class="ok">${OKSEC[k][1]}${e.kind==='마감'?' · 마감':''}</span>`:''}<b>${esc(e.title)}${e.changed?' <span class="tag chgt">바뀜</span>':''}</b>${det.length?`<span class="od">${esc(det.join(' · '))}</span>`:''}</button>`}
 function isoWk(d){const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-n);const y=new Date(Date.UTC(x.getUTCFullYear(),0,1));return Math.ceil(((x-y)/864e5+1)/7)}
-function okHead(d,t){return`<span class="ohd">${d.getMonth()+1}. ${d.getDate()}</span><span class="ohw">${WK[d.getDay()]}</span>${ymd(d)===t?'<span class="obadge">오늘</span>':''}`}
+function okHead(d,t){return`<span class="ohd">${d.getMonth()+1}. ${d.getDate()}</span><span class="ohw">${WK[d.getDay()]}</span>${holOf(d)?`<span class="hn">${holOf(d)}</span>`:''}${ymd(d)===t?'<span class="obadge">오늘</span>':''}`}
 function okWeekend(wk,dayL,t,full){const W=wk.slice(5).filter(d=>dayL(d).length);if(!W.length)return'';
  return`<details class="owe"${W.some(d=>ymd(d)===t||ymd(d)===sel)?' open':''}><summary>주말 일정 · ${W.map(d=>`${WK[d.getDay()]} ${dayL(d).length}건`).join(' / ')}</summary><div class="owd">${W.map(d=>`<div class="owday"><button type="button" class="odate" data-d="${ymd(d)}">${okHead(d,t)}</button>${dayL(d).map(e=>okItem(e,full)).join('')}</div>`).join('')}</div></details>`}
 function okGrid(ds,dayL,t){
@@ -3333,7 +3357,7 @@ function handover(w){const keys=w.keys.concat([w.name]),hit=t=>keys.some(k=>Stri
 const hoUrl=u=>/^https:\/\/(docs|drive)\.google\.com\//.test(u||'')?u:'';
 function drawHandover(){const sel=$('howork');if(!sel.options.length)sel.innerHTML=(S.works||[]).map(w=>`<option value="${esc(w.id)}">${esc(w.name)} (${esc(w.owner)})</option>`).join('');const w=(S.works||[]).find(x=>x.id===sel.value)||S.works[0];if(!w){$('hoview').innerHTML='';return}
  const H=handover(w);const sec=(h,L)=>L.length?`<div class="dsec"><h4>${h} ${L.length}개</h4>${L.join('')}</div>`:'';
- $('hoview').innerHTML=sec('한 해 일정',H.E.map(e=>`<div class="li small"><span class="tt" data-eid="${esc(e.id)}">${esc(md(pd(e.date)))} ${esc(e.title)}</span></div>`))+sec('체크리스트',H.C.map(c=>`<div class="li small">${esc(c.title)}</div>`))+sec('계획서',H.P.map(p=>`<div class="li small">${esc(p.title)}</div>`))+sec('관련 파일',H.F.map(({f,x,where})=>`<div class="li small"><span class="tt">${esc(x.name)} <span class="muted">${esc(where)}</span></span>${hoUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">열기</a>`:`<a href="#data-folder" data-fopen="${esc(f.id)}">폴더 보기</a>`}</div>`))+sec('폴더 주소',H.FO.map(o=>`<div class="li small"><span class="tt">${esc(o.where)}</span>${hoUrl(o.url)?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.url)}</a>`:'<span class="muted">예시 폴더라 주소가 없어요</span>'}</div>`))+sec('시트와 주소',H.SH.map(x=>`<div class="li small"><span class="tt">${esc(x.name)}</span>${hoUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a>`:'<span class="muted">예시 시트라 주소가 없어요</span>'}</div>`))+sec('업무 안내',H.G.map(g=>`<div class="li small">${esc(g.title)}</div>`))}
+ $('hoview').innerHTML=sec('한 해 일정',[...H.E].sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).map(e=>{const d=pd(e.date),old=d.getFullYear()!==TODAY.getFullYear();return`<div class="li small"><span class="tt" data-eid="${esc(e.id)}">${old?`<span class="muted">${d.getFullYear()}년</span> `:''}${esc(md(d))} ${esc(e.title)}</span></div>`}))+sec('체크리스트',H.C.map(c=>`<div class="li small">${esc(c.title)}</div>`))+sec('계획서',H.P.map(p=>`<div class="li small">${esc(p.title)}</div>`))+sec('관련 파일',H.F.map(({f,x,where})=>`<div class="li small"><span class="tt">${esc(x.name)} <span class="muted">${esc(where)}</span></span>${hoUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">열기</a>`:`<a href="#data-folder" data-fopen="${esc(f.id)}">폴더 보기</a>`}</div>`))+sec('폴더 주소',H.FO.map(o=>`<div class="li small"><span class="tt">${esc(o.where)}</span>${hoUrl(o.url)?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.url)}</a>`:'<span class="muted">예시 폴더라 주소가 없어요</span>'}</div>`))+sec('시트와 주소',H.SH.map(x=>`<div class="li small"><span class="tt">${esc(x.name)}</span>${hoUrl(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a>`:'<span class="muted">예시 시트라 주소가 없어요</span>'}</div>`))+sec('업무 안내',H.G.map(g=>`<div class="li small">${esc(g.title)}</div>`))}
 $('howork').onchange=drawHandover;
 $('hodl').onclick=async()=>{const w=S.works.find(x=>x.id===$('howork').value)||S.works[0];const H=handover(w);
  const txt=[`${w.name} 인수인계 묶음 (${ymd(TODAY)} 기준)`,'',`[한 해 일정]`,...H.E.map(e=>`- ${e.date} ${e.title}${e.owner?' / '+e.owner:''}`),'',`[체크리스트]`,...H.C.map(c=>`- ${c.title}: ${c.items.map(i=>i.who+' '+i.text).join(', ')}`),'',`[계획서]`,...H.P.map(p=>`- ${p.title} (${p.file})`),'',`[관련 파일]`,...H.F.map(({x,where})=>`- ${x.name} (위치: ${where})${hoUrl(x.url)?' '+x.url:''}`),'',`[폴더 주소]`,...H.FO.map(o=>`- ${o.where}: ${hoUrl(o.url)||'(주소 없음)'}`),'',`[시트와 주소]`,...H.SH.map(x=>`- ${x.name}: ${hoUrl(x.url)||'(주소 없음)'}`),'',`[업무 안내]`,...H.G.map(g=>`- ${g.title}\n${g.steps}`)].join('\n');
