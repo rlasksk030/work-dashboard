@@ -11,7 +11,7 @@ if(!process.versions.electron){
  const version=process.argv[2];
  if(version!=='0.1.14')throw Error('Unexpected baseline');
  build({targets:Platform.WINDOWS.createTarget('dir',Arch.x64),publish:'never',config:{
-   ...conf,extends:null,directories:{...conf.directories,output:dir},
+   directories:{output:dir},
    files:[...conf.files,'tests/windows-live.cjs'],
    extraMetadata:{version,main:'tests/windows-live.cjs'}
  }}).catch(e=>{console.error(e);process.exitCode=1});
