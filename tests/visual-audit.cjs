@@ -40,6 +40,34 @@ async function checkWeek(w,js,width){
  }.toString()+')()');
  await wait(230);
  fs.writeFileSync(path.join(out,width+'-weekly-rows.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+ // 두 담당자가 비슷한 이름이어도 '나'라는 글자 하나로 판정하지 않습니다.
+ const colors=await js('('+function(){
+  const $=id=>document.getElementById(id);
+  const add=(title,sec,owner,time,place)=>{
+   const day=$('wkfd');day.value=day.options[1].value;
+   for(const [id,v] of Object.entries({wkft:title,wkfs:sec,wkfo:owner,wkfm:time,wkfp:place,wkfg:''}))$(id).value=v;
+   $('wkform').requestSubmit();
+  };
+  add('운영 계획 검토','업무','나','09:00','회의실');
+  add('교구 정리','업무','나래','10:00','자료실');
+  add('업무 협의','출장','나','11:00~12:00','교육지원청');
+  add('부서 자료 확인','업무','','13:00','');
+  const rows=[...document.querySelectorAll('#wkedit .wer2 .event-lines')];
+  const row=t=>rows.find(r=>r.querySelector('.event-name').textContent===t);
+  const work=row('운영 계획 검토'),trip=row('업무 협의'),other=row('교구 정리');
+  if(work.querySelector('.personal-note')?.textContent!=='내 업무'||trip.querySelector('.personal-note')?.textContent!=='내 출장'||
+    other.dataset.personal||row('부서 자료 확인').dataset.personal)throw Error('담당자 판정');
+  const day=work.closest('.wed'),items=[day.querySelector('h4'),work.closest('.wes').querySelector('.wesh'),
+   trip.closest('.wes').querySelector('.wesh'),work.querySelector('b'),trip.querySelector('b'),other.querySelector('b')];
+  const ink=items.map(i=>getComputedStyle(i).color);
+  if(new Set(ink).size!==6)throw Error('색상 구분 '+JSON.stringify(ink));
+  if(day.scrollWidth>day.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1)throw Error('담당 표시 넘침');
+  window.scrollBy(0,day.getBoundingClientRect().top-(innerWidth>700?112:86));
+  return ink;
+ }.toString()+')()');
+ await wait(240);
+ fs.writeFileSync(path.join(out,width+'-week-colors.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+ console.log('COLOR',width,colors.join(' / '));
  console.log('WEEK',width,info,'두 줄 표시·빈칸 생략·긴 제목·원래 업무 열기');
 }
 function audit(){
