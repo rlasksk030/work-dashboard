@@ -18,7 +18,8 @@ async function check(width){
   cb({cancel:true});
  });
  let loaded;
- await launchWorkspace(data,{signal:new AbortController().signal,active:()=>true,openExternal:u=>{loaded=w.loadURL(u)}});
+ const ac=new AbortController();
+ await launchWorkspace(data,{signal:ac.signal,active:()=>true,refreshFor:120000,revalidate:async()=>true,openExternal:u=>{loaded=w.loadURL(u)}});
  await loaded;
  assert.equal(await run('innerWidth'),width);
  const sidebar='document.getElementById("nav")';
@@ -37,9 +38,13 @@ async function check(width){
   assert.deepEqual(problems,[]);
  };
  await testLayout();
+ assert.equal(await run('document.querySelectorAll("details details details > a").length'),1);
+ await run('document.querySelector("details").open=false');
  await run("const field=document.getElementById('find');field.value='기획 회의';field.dispatchEvent(new Event('input'));true");
  assert.equal(await run('document.querySelectorAll("nav a:not([hidden])").length'),1);
  await testLayout();
+ await run("field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true}));true");
+ assert.equal(await run('document.getElementById("direct").href.endsWith("#gid=3")'),true);
  await run('document.querySelector("nav a:not([hidden])").click();true');
  for(let i=0;i<40&&requests.length<2;i++)await new Promise(r=>setTimeout(r,25));
  assert.equal(requests[0].searchParams.get('gid'),'3');
@@ -47,7 +52,14 @@ async function check(width){
  assert.ok(requests.every(u=>u.origin==='https://docs.google.com'&&u.pathname==='/spreadsheets/d/'+id+'/edit'));
  assert.equal(await run('document.getElementById("direct").href.endsWith("#gid=13")'),true);
  assert.equal(await run(sidebar+'.hidden'),width<900);
- w.destroy();console.log('PASS original shell',width);
+ await run("field.value='';field.dispatchEvent(new Event('input'));true");
+ assert.equal(await run('document.querySelector("details").open'),false);
+ assert.ok((await run('document.getElementById("picked").textContent')).includes('다음 학년도'));
+ assert.equal(await run('location.hash'),'#gid=13');
+ await new Promise(resolve=>{c.once('did-finish-load',resolve);c.reload()});
+ assert.ok((await run('document.querySelector("[aria-current]").textContent')).includes('다음 학년도'));
+ assert.ok(await run('document.querySelector("iframe").src.endsWith("#gid=13")'));
+ ac.abort();w.destroy();console.log('PASS original shell',width);
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{

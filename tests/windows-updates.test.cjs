@@ -10,7 +10,7 @@ function harness(t){
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const auto=new EventEmitter(),app=new EventEmitter(),w=new EventEmitter(),handlers={};
  const h={auto,w,handlers,dir,installs:[],downloads:0,prompts:0,choice:0,scope:'demo',
-  data:{events:['시작'],locks:['예시'],lockLog:['예시']},timers:[]};
+  data:{events:['시작'],ui:{fontScale:100,sheetFolders:{recent:['local-test']}},locks:['예시'],lockLog:['예시']},timers:[]};
  Object.assign(app,{isPackaged:true,getPath:()=>dir,getVersion:()=>'0.1.1'});
  Object.assign(w,{isDestroyed:()=>false,webContents:{send:(_,s)=>{h.last=s},executeJavaScript:async()=>JSON.stringify(h.data)}});
  const electron={app,ipcMain:{handle:(op,fn)=>handlers[op]=fn},dialog:{
@@ -73,7 +73,7 @@ test('나중에를 선택한 뒤 새로 적은 자료까지 보존하고 닫는 
  const root=path.join(h.dir,'update-backup',h.scope);
  const names=fs.readdirSync(root).sort();assert.equal(names.length,2);
  const saved=JSON.parse(fs.readFileSync(path.join(root,names[1]),'utf8'));
- assert.deepEqual(JSON.parse(saved['work-dash-v2']),{events:['시작','퇴근 전']});
+ assert.deepEqual(JSON.parse(saved['work-dash-v2']),{events:['시작','퇴근 전'],ui:{fontScale:100}});
 });
 test('종료 직전 저장 실패 시 강제 설치하지 않고 창 유지',async t=>{
  const h=harness(t);h.choice=1;await h.check();h.failWrite=true;

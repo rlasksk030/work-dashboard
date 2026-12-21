@@ -391,12 +391,13 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
   async function pickFile(user,signal,id){
+    const permitted=c=>!!c?.sharedDriveManager&&['admin','teacher'].includes(user.role)&&
+      user.role===user.team?.role&&c.members.get(user.email)?.role===user.role;
     const cfg=readConfig(),saved=session.read();
     if(!cfg?.sheets||!cfg.members.has(user.email)||cfg.school!==user.school||cfg.clientId!==user.clientId||
        user.expires<=Date.now()||saved?.id!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
-       !cfg.sharedDriveManager||cfg.members.get(user.email).role!=='admin'||user.role!=='admin'||
-       user.team?.role!=='admin')fail('denied');
-    const account=cfg.sharedDriveManager;
+       !permitted(cfg))fail('denied');
+    const account=user.role==='admin'?cfg.sharedDriveManager:user.email;
     const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account});
     const tokens=await request(credentials(cfg),{grant_type:'authorization_code',code:flow.code,
       redirect_uri:flow.redirect,code_verifier:flow.verifier},signal);
@@ -406,7 +407,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
        current.clientId!==cfg.clientId||current.sharedDriveManager!==cfg.sharedDriveManager||
        current.sharedFolder!==cfg.sharedFolder||current.members.get(user.email)?.role!==cfg.members.get(user.email).role||
        now?.id!==user.id||now.school!==cfg.school||now.clientId!==cfg.clientId||
-       user.role!=='admin'||user.team?.role!=='admin'||user.expires<=Date.now())fail('denied');
+       !permitted(current)||user.expires<=Date.now())fail('denied');
     // 로그인 토큰을 교체하거나 저장하지 않고 일회성 파일 권한만 계정 대조에 사용합니다.
     return {key:tokens.access_token,account};
   }

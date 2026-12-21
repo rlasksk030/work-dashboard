@@ -96,7 +96,7 @@ function plan(base, local, remote, deletes=[]) {
   if (requests.length>3000) fail('size');
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
-function schoolSheets({login,user,signal,active,approved,openExternal,send=fetch}) {
+function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor=0,send=fetch}) {
   let access, pending, storagePolicy;
   const locks=new Set();
   function check(){
@@ -255,7 +255,9 @@ function schoolSheets({login,user,signal,active,approved,openExternal,send=fetch
   }
   // 시작 링크는 렌더러가 주장한 값이 아니라 현재 계정의 서버 명단에서 대조합니다.
   async function requireAssignment(id) {
-    if(!validId(id)||!managerMode(check())||user.team?.role!=='admin')fail('permission');
+    const cfg=check(),role=managerMode(cfg)?'admin':'teacher';
+    if(!validId(id)||!cfg.sharedDriveManager||user.role!==role||cfg.members.get(user.email)?.role!==role||
+       user.team?.role!==role||typeof user.team.dispatch!=='function')fail('permission');
     let result;
     try{result=await user.team.dispatch('sheetLinks')}catch{fail('network')}
     check();
@@ -306,20 +308,24 @@ function schoolSheets({login,user,signal,active,approved,openExternal,send=fetch
       };
       if(!available())fail('connect');
       try{
-        return await launchWorkspace({book,tab:x.tab,account:cfg.sharedDriveManager,folders:x.folders},
-          {signal,active:available,openExternal});
+        return await launchWorkspace({book,tab:x.tab,account:managerMode(cfg)?cfg.sharedDriveManager:user.email,folders:x.folders},
+          {signal,active:available,openExternal,refreshFor,revalidate:async()=>{
+            const now=await linkedTabs(x.id);
+            return JSON.stringify(now.book)===JSON.stringify(book);
+          }});
       }catch{fail('workspace')}
     }
     if(op==='pickSheet'){
-      if(x.confirmed!==true||!validId(x.id)||x.managerMode!==true)fail('confirm');
+      if(x.confirmed!==true||!validId(x.id))fail('confirm');
       await requireAssignment(x.id);
+      if(x.managerMode!==managerMode(cfg))fail('confirm');
       // 기존 학교 인증이 살아 있고 사용자와 선택 계정이 같을 때만 원래 세션으로 다시 조회합니다.
       const original=await token();
       if(!original)fail('connect');
       let picked;
       try{picked=await login.pickFile(user,signal,x.id)}catch{fail('picker')}
       check();
-      const account=cfg.sharedDriveManager;
+      const account=managerMode(cfg)?cfg.sharedDriveManager:user.email;
       if(picked.account!==account||!picked.key)fail('account');
       const url=new URL('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
       let about;
