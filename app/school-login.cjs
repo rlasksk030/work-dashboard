@@ -8,19 +8,55 @@ const path = require('node:path');
 const random = () => randomBytes(32).toString('base64url');
 const hash = str => createHash('sha256').update(str).digest('base64url');
 const messages = {
-  config: '학교 로그인 설정을 확인해 주세요. 학교 담당자에게 문의해 주세요.',
-  denied: '이 학교에서 승인한 교직원 계정으로 다시 로그인해 주세요.',
+  config: 'S01 · 학교 로그인 설정 파일의 위치와 내용을 담당자에게 확인해 주세요.',
+  denied: 'S02 · 학교 조직과 승인 명단에 등록된 교직원 계정으로 로그인해 주세요.',
+  personal: 'S03 · 학교 소속을 확인할 수 없어요. 학교에서 발급받은 교육용 계정을 선택해 주세요.',
+  approval: 'S04 · 학교 서버의 사용 승인이 필요해요. 담당자에게 교직원 등록을 요청해 주세요.',
+  policy: 'S05 · 학교의 Google 앱 사용 허용 여부를 계정 관리자에게 확인해 주세요.',
+  school: 'S06 · 학교 서버 연결과 승인 명단을 담당자에게 확인해 주세요.',
   cancel: '로그인을 취소했어요.',
   timeout: '로그인 시간이 지났어요. 다시 시도해 주세요.',
-  browser: '기본 브라우저를 열지 못했어요. 브라우저 설정을 확인해 주세요.',
-  network: 'Google에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
-  verify: '로그인을 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
-  storage: '이 PC에서 로그인 정보를 안전하게 저장할 수 없어요. 학교 담당자에게 문의해 주세요.',
-  approval: '학교 서버의 승인 명단과 계정 연결을 확인해 주세요. 처음 로그인했다면 학교 담당자에게 승인을 요청해 주세요.',
-  policy: '학교에서 이 앱을 사용할 수 있는지 계정 관리자에게 확인해 주세요.'
+  browser: 'P01 · 기본 브라우저를 열지 못했어요. 브라우저 설정을 확인해 주세요.',
+  network: 'P02 · Google에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  storage: 'P03 · 이 PC에 로그인 정보를 안전하게 저장할 수 없어요. 담당자에게 문의해 주세요.',
+  keys: 'P04 · Google의 서명 확인 정보를 받지 못했어요. 학교 네트워크 연결을 확인해 주세요.',
+  clock: 'P05 · 로그인 유효 시간이 맞지 않아요. PC 날짜와 시간을 확인한 뒤 다시 로그인해 주세요.',
+  callback: 'G01 · 브라우저에서 로그인 승인이 완료되지 않았어요. Google 안내를 확인해 주세요.',
+  desktop: 'G02 · Google에서 데스크톱 앱의 추가 인증 설정을 요구했어요. 학교 담당자에게 문의해 주세요.',
+  client: 'G03 · Google 앱 등록을 확인할 수 없어요. 데스크톱 앱 ID와 등록 상태를 확인해 주세요.',
+  grant: 'G04 · 로그인 승인이 만료되었거나 유효하지 않아요. 이 창에서 다시 로그인해 주세요.',
+  exchange: 'G05 · Google이 로그인 요청을 완료하지 못했어요. 담당자에게 G05를 알려 주세요.',
+  identity: 'G06 · Google 계정 확인 정보가 부족해요. 학교 계정으로 다시 로그인해 주세요.',
+  verify: 'G07 · Google이 발급한 로그인 정보를 검증하지 못했어요. 담당자에게 G07을 알려 주세요.',
+  refresh: 'G08 · 로그인 유지 권한을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+  internal: 'P06 · 앱에서 로그인 처리를 마치지 못했어요. 대시보드를 다시 열어 주세요.'
 };
 function fail(key) { throw new Error(messages[key]); }
-const explain = e => e?.message==='denied' ? messages.approval : Object.values(messages).includes(e?.message) ? e.message : messages.verify;
+// 원문에는 이메일, 로그인 코드 등이 섞일 수 있어 고정된 안내만 화면에 전달한다.
+const explain = (e, fallback='internal') => e?.message==='denied' ? messages.approval :
+  Object.values(messages).includes(e?.message) ? e.message : messages[fallback] || messages.internal;
+function googleError(error) {
+  switch (error) {
+    case 'admin_policy_enforced': case 'org_internal': case 'policy_enforced': return 'policy';
+    case 'invalid_client': case 'unauthorized_client': case 'deleted_client':
+    case 'disabled_client': case 'redirect_uri_mismatch': return 'client';
+    case 'invalid_grant': return 'grant';
+    case 'temporarily_unavailable': case 'server_error': return 'network';
+  }
+}
+async function googleResponse(response, cfg) {
+  if (response.status >= 500 || response.status === 429) fail('network');
+  let body;
+  try { body = await response.json(); } catch { fail('exchange'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail('exchange');
+  if (!response.ok || body.error) {
+    // ID 오류만으로 추가 설정이 필요하다고 추정하지 않는다.
+    if (!cfg.clientSecret && ['invalid_request','invalid_client'].includes(body.error) &&
+        typeof body.error_description === 'string' && /\bclient[_ ]secret (?:is )?(?:missing|required)\b/i.test(body.error_description)) fail('desktop');
+    fail(googleError(body.error) || 'exchange');
+  }
+  return body;
+}
 
 function policy(data) {
   if (!data || typeof data.domain !== 'string' || !/^[a-z0-9.-]+\.[a-z]+$/i.test(data.domain)
@@ -85,7 +121,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       }
       const code = url.searchParams.get('code'), error = url.searchParams.get('error');
       const ok = !error && code && url.searchParams.getAll('code').length === 1;
-      const reason = error === 'access_denied' ? 'cancel' : error === 'admin_policy_enforced' ? 'policy' : 'verify';
+      const reason = error === 'access_denied' ? 'cancel' : googleError(error) || 'callback';
       res.writeHead(200, headers).end('업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
       stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
     });
@@ -112,18 +148,29 @@ async function exchange(cfg, params, signal) {
     response = await fetch('https://oauth2.googleapis.com/token', { method:'POST', body, redirect:'error',
       signal:AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
   } catch { fail(signal.aborted ? 'cancel' : 'network'); }
-  if (!response.ok) fail(response.status >= 500 ? 'network' : 'verify');
-  return response.json();
+  return googleResponse(response, cfg);
 }
 
 let googleKeys;
 async function verify(cfg, token, nonce, keySet) {
+  if (typeof token !== 'string' || !token) fail('identity');
   const { jwtVerify, createRemoteJWKSet } = await import('jose');
   googleKeys ||= createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
-  const { payload } = await jwtVerify(token, keySet || googleKeys, {
-    algorithms:['RS256'], issuer:['accounts.google.com', 'https://accounts.google.com'],
-    audience:cfg.clientId, requiredClaims:['exp','iat','sub','email','email_verified','hd']
-  });
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, keySet || googleKeys, {
+      algorithms:['RS256'], issuer:['accounts.google.com', 'https://accounts.google.com'],
+      audience:cfg.clientId, requiredClaims:['exp','iat','sub','email','email_verified','hd']
+    }));
+  } catch (error) {
+    if (error.code === 'ERR_JWT_EXPIRED' || error.claim === 'nbf') fail('clock');
+    if (error.code === 'ERR_JWT_CLAIM_VALIDATION_FAILED' && error.reason === 'missing') {
+      fail(error.claim === 'hd' ? 'personal' : 'identity');
+    }
+    if (error.code === 'ERR_JWKS_TIMEOUT' || error.code === 'ERR_JWKS_INVALID' ||
+        error.code === 'ERR_JOSE_GENERIC' || (error instanceof TypeError && error.cause)) fail('keys');
+    fail('verify');
+  }
   if ((nonce && payload.nonce !== nonce) || (payload.azp && payload.azp !== cfg.clientId)) fail('verify');
   return payload;
 }
@@ -139,7 +186,7 @@ async function refreshIdentity(tokens, signal) {
       signal:AbortSignal.any([signal, AbortSignal.timeout(15000)])
     });
   } catch { fail(signal.aborted ? 'cancel' : 'network'); }
-  if (!res.ok) fail(res.status >= 500 ? 'network' : 'verify');
+  if (!res.ok) fail(res.status >= 500 ? 'network' : res.status === 401 ? 'grant' : 'verify');
   const profile = await res.json();
   return { ...profile, exp:Math.floor(Date.now()/1000) + Math.min(tokens.expires_in,3600) };
 }
@@ -195,19 +242,20 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       const claims = restore && !tokens.id_token
         ? await userInfo(tokens, signal)
         : await validate(cfg, tokens.id_token, flow?.nonce);
-      if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()+60000) fail('verify');
+      if (!Number.isFinite(claims.exp)) fail('identity');
+      if (claims.exp * 1000 <= Date.now()+60000) fail('clock');
       const latest = readConfig();
       if (!latest || latest.school !== cfg.school || latest.clientId !== cfg.clientId) fail('config');
       const user = authorize(latest, claims);
       if (saved && saved.id !== user.id) fail('denied');
       const refresh = tokens.refresh_token || saved?.refresh;
-      if (!refresh || typeof refresh !== 'string') fail('verify');
+      if (!refresh || typeof refresh !== 'string') fail('refresh');
       if (signal.aborted) fail('cancel');
       session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh, ...(saved?.files ? {files:saved.files} : {}) });
       return { ...user, ...(latest.server?{proof:{ token:tokens.id_token, nonce:flow?.rawNonce }}:{}), school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
-      if (restore && [messages.verify, messages.denied].includes(explain(e))) session.clear();
+      if (restore && [messages.verify, messages.denied, messages.personal, messages.grant].includes(explain(e))) session.clear();
       throw e;
     }
   }

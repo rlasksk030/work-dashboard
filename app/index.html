@@ -1839,9 +1839,10 @@ body.booting>:not(#loginx){display:none!important}
 #loginx .lgmark{width:32px;height:36px;border-radius:3px 7px 7px 3px;box-shadow:inset 6px 0 0 #0002}
 #loginx .lgmark::after{content:"";background:#e8ba7d}
 #loginx .lgrow{gap:10px;flex-wrap:wrap;justify-content:start}
-#loginx .lgrow button{min-height:46px;flex:1}
+#loginx .lgrow button{min-height:46px;flex:1;border-radius:5px!important}
+#loginx .lgversion{display:block;margin-top:6px;font-size:13px;color:#566674}
 #loginx .lgnote{padding-top:16px;border-top:1px solid var(--line);color:#566674}
-#loginx #lgstatus:not(:empty){margin:14px 0 0;color:#77422b}
+#loginx #lgstatus:not(:empty){margin:14px 0 0;color:#77422b;overflow-wrap:anywhere}
 #loginfo,#locklog{overflow-wrap:anywhere}
 /* 교사 업무를 유지하면서 관리자에게만 권한 설정을 엽니다. */
 #adminRoster{max-width:820px;word-break:keep-all;overflow-wrap:anywhere}
@@ -2237,7 +2238,7 @@ body .mev .event-lines{width:100%}
  <section class="lgcard" aria-labelledby="lgtitle">
   <div class="lgmark" aria-hidden="true"></div>
   <h1 id="lgtitle">업무 대시보드</h1>
-  <p>학교에서 쓰는 구글 계정으로 로그인해 주세요. 기본 브라우저에서 확인을 마치면 이 창으로 돌아와요.</p>
+  <p>브라우저에서 학교 계정을 선택한 뒤 이 창에서 결과를 확인해 주세요.</p>
   <div class="lgrow">
    <button type="button" class="pri" id="lgbtn">학교 구글 계정으로 로그인</button>
    <button type="button" id="lgcancel" hidden>로그인 취소</button>
@@ -2582,12 +2583,17 @@ if(loginContext.mode==='gate'){
    cancel.focus();
    status.textContent=restore?'저장된 학교 계정을 확인하고 있어요.':'기본 브라우저에서 학교 계정을 선택해 주세요.';
    try{const result=await window.dashApp.login(restore);status.textContent=result.message||''}
-   catch{status.textContent='로그인을 확인하지 못했어요. 다시 시도해 주세요.'}
+   catch{status.textContent='P07 · 대시보드가 로그인 결과를 받지 못했어요. 앱을 다시 열어 주세요.'}
    finally{enter.disabled=false;enter.hidden=false;cancel.hidden=true;enter.focus()}
  }
  cancel.onclick=()=>window.dashApp?.cancelLogin();
  enter.onclick=()=>signIn(false);
  status.textContent=loginContext.message||'';
+ window.dashApp?.version?.().then(v=>{
+   if(!/^\d+\.\d+\.\d+$/.test(v))return;
+   const version=document.createElement('span');version.className='lgversion';version.textContent='v'+v;
+   box.querySelector('.lgnote').append(version);
+ }).catch(()=>{});
  if(loginContext.retry)signIn(true);else enter.focus();
 }else{
 document.body.classList.remove('booting');

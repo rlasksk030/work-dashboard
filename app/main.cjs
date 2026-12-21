@@ -81,15 +81,18 @@ ipcMain.on('school:state', e => {
 ipcMain.handle('school:login', async (e, restore) => {
   if (!senderOK(e) || account.mode !== 'gate' || attempt) return {};
   const request = attempt = new AbortController();
+  let fallback='internal';
   try {
     const user = await login.signIn(restore === true, request.signal);
     if (user && !request.signal.aborted && senderOK(e)) {
+      if (user.proof) fallback='school';
       const next=await schoolAccount(user,request.signal);
+      fallback='internal';
       if(request.signal.aborted||!senderOK(e)){next.team?.close();return {}}
       createWindow(next);
     }
     return {};
-  } catch (error) { return { message:explain(error) }; }
+  } catch (error) { return { message:explain(error,fallback) }; }
   finally { if (attempt === request) attempt = null; }
 });
 ipcMain.on('school:cancel', e => {
