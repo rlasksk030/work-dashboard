@@ -4554,6 +4554,7 @@ let drive={enabled:false,connected:false,staff:[]};
 const fileJobs=new Set(), fileTimers=new Map(), fileAlerts=new Map();
 const sLabels={private:'나만 보기',some:'일부 공유',all:'전체 공유'};
 const sErrors={
+ workspace:'원본 창을 열지 못했어요. 기본 브라우저를 확인하고 다시 눌러 주세요.',
  pickerRequired:'구글에서 지정 시트 한 개를 선택해 주세요.',
  picker:'연결을 마치지 못했어요. 학교 공용 계정과 지정 시트를 확인해 주세요.',
  exists:'같은 이름의 공유 폴더가 있어요. 다시 불러와 확인해 주세요.',depth:'폴더는 20단계까지 만들 수 있어요.',
@@ -5077,7 +5078,7 @@ function parseBook(value){
  }catch{}
 }
 const books=new Map(),bookClosed=new Set(),bookOpen=new Set(),needPicker=new Set();
-let pickingId='';
+let pickingId='',openingTab='';
 let starts=[],bookRevision=0,bookError='',bookList=[],bookPaths=[],bookDrag='';
 function rememberBook(doc){
  if(!Array.isArray(doc.tabs))return false;
@@ -5135,6 +5136,19 @@ async function pickBook(id){
    (target||$('bookFind')).focus({preventScroll:true});
   }
  }
+}
+async function openOriginal(x){
+ if(openingTab||!drive.connected||!drive.managerMode||!isAdmin()||!starts.some(t=>t.id===x.id))return;
+ const rev=bookRevision;
+ const folders=bookList.filter(t=>t.id===x.id).map(t=>({tab:t.tab,path:t.path}));
+ openingTab=x.key;bookError='';filePicker();
+ try{
+  await sheetCall('original',{id:x.id,tab:x.tab,folders});
+ }catch(e){
+  if(rev!==bookRevision)return;
+  if(e.kind==='pickerRequired'){needPicker.add(x.id);books.delete(x.id)}
+  bookError=e.message||sErrors.workspace;
+ }finally{openingTab='';filePicker()}
 }
 function bookItems(){
  const placed=S.ui.sheetFolders?.placed||{};
@@ -5199,12 +5213,14 @@ function filePicker(){
    (path?more(key,label+' 폴더 관리'):'')+'</div><div class="bookBranch"'+(open?'':' hidden')+'>'+content+'</div>';
  }
  function leaf(x){
-  const {key,name,sh,id,tab}=x,external=!sh&&(!drive.connected||!books.has(id)||books.get(id)?.externalOnly);
+  const {key,name,sh,id,tab}=x,original=!sh&&books.get(id)?.externalOnly&&drive.connected&&drive.managerMode&&isAdmin();
+  const external=!sh&&!original&&(!drive.connected||!books.has(id)||books.get(id)?.externalOnly);
   const pick=x.first&&needPicker.has(id)&&drive.connected&&drive.managerMode&&isAdmin()?
    '<button type="button" class="pickBook" data-pick="'+esc(id)+'" data-focus="pick:'+esc(id)+'"'+(pickingId?' disabled':'')+'>'+(pickingId===id?'구글에서 선택 중…':'구글에서 이 시트 연결')+'</button>':'';
   const attrs=' class="bookNode" data-focus="'+esc(key)+'" title="'+esc(name)+'"';
-  const node=external?'<a href="'+bookUrl(id,tab)+'" target="_blank" rel="noopener noreferrer"'+attrs+'>':'<button type="button" data-open="'+esc(key)+'"'+attrs+'>';
-  return '<div class="bookLine" draggable="true" data-leaf="'+esc(key)+'"'+(sh&&sh===current?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(name)+(external&&books.has(id)?' ↗':'')+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+more(key,name+' 위치 변경')+'</div>'+pick;
+  const node=original?'<button type="button" data-original="'+esc(key)+'" aria-busy="'+(openingTab===key)+'"'+attrs+'>':
+   external?'<a href="'+bookUrl(id,tab)+'" target="_blank" rel="noopener noreferrer"'+attrs+'>':'<button type="button" data-open="'+esc(key)+'"'+attrs+'>';
+  return '<div class="bookLine" draggable="true" data-leaf="'+esc(key)+'"'+(sh&&sh===current?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(openingTab===key?'원본 여는 중…':name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+more(key,name+' 위치 변경')+'</div>'+pick;
  }
  function walk(p){
   let html='',listed=false;
@@ -5237,7 +5253,7 @@ function filePicker(){
  $('bookPath').textContent=note;
  const hint=!drive.connected&&starts.length?'구글에서 지정 탭을 열 수 있어요. 전체 탭은 학교 드라이브 연결 후 보여요.':
   needPicker.size?'학교 공용 계정으로 지정한 시트 한 개를 선택하세요.':
-  [...books.values()].some(b=>b.externalOnly)?'↗ 표시가 있는 탭은 구글에서 열려요. 대시보드에는 셀 내용을 가져오지 않아요.':'';
+  [...books.values()].some(b=>b.externalOnly)?'탭을 누르면 브라우저의 업무 대시보드 안에 구글 시트 원본이 열려요. 편집하면 원본에 저장돼요.':'';
  $('bookMsg').textContent=pickingId?'브라우저에서 지정 시트를 선택하고 돌아와 주세요.':bookError||
   (query.length?(hits?'검색 결과 '+hits+'개':'일치하는 시트가 없어요.'):hint);
 }
@@ -5330,6 +5346,11 @@ $('bookFind').oninput=filePicker;
 $('bookTree').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.pick)return pickBook(b.dataset.pick);
+ if(b.dataset.original){
+  const x=bookList.find(t=>t.key===b.dataset.original);
+  if(x)return openOriginal(x);
+  return;
+ }
  const {branch,mod,open}=b.dataset;
  if(branch){
   const expand=b.getAttribute('aria-expanded')!=='true';

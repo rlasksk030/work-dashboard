@@ -227,6 +227,7 @@ function createWindow(next) {
   account = next;
   sheetSession = next.mode==='school' ? schoolSheets({
     login, user:next, signal:sheetAbort.signal, approved:next.team?.approved,
+    openExternal:url=>shell.openExternal(url),
     active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
   }) : null;
   const partition = next.mode === 'gate' ? 'login' : next.partition;
