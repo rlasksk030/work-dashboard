@@ -222,8 +222,8 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   }
   async function snapshot(f,tab){
     const url=SHEETS+f.id;
-    const doc=await api(url,{fields:'properties(title),sheets(properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount)))'});
-    const tabs=doc.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID');
+    const doc=await api(url,{fields:'properties(title),sheets(properties(sheetId,title,sheetType,hidden,gridProperties(rowCount,columnCount)))'});
+    const tabs=doc.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID'&&!p.hidden);
     const p=tab==null?tabs[0]:tabs.find(t=>t.sheetId===tab);
     if(!p)fail('tab');
     const range="'"+p.title.replace(/'/g,"''")+"'";
@@ -292,6 +292,13 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       return {file:summary(f)};
     }
     const f=await meta(x.id);
+    if(op==='tabs'){
+      // 수백 개의 탭을 펼칠 때 셀을 내려받거나 숨긴 탭을 노출하지 않습니다.
+      const info=await api(SHEETS+f.id,{fields:'sheets(properties(sheetId,title,sheetType,hidden))'});
+      const tabs=info.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID'&&!p.hidden)
+        .map(p=>({tab:p.sheetId,name:p.title}));
+      return {book:{id:f.id,name:f.name,tabs}};
+    }
     if(op==='read')return {doc:await snapshot(f,x.tab)};
     if(op==='audience')return {people:await share(f)};
     if(op==='share'&&x.confirmed===true) return {people:await share(f,x.choice,x.previous)};
@@ -312,7 +319,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
+    const lock=op==='tabs'?null:op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}

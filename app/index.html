@@ -1981,16 +1981,11 @@ body.booting>:not(#loginx){display:none!important}
 #smeta .gsst[data-ok=true]::before{background:#277460}
 #smeta .gsst[data-wait=true]::before{background:#a4630b}
 #smeta .swarn{flex:1 0 100%;font-size:0.875rem}
-#sheetSwitch{display:none}
 @media(max-width:700px){
- #stabs{display:none!important}
- #sheetSwitch{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;font-size:1rem}
  [data-p="sheet"] .ph>h3{display:none}
  #sheetNote{margin:6px 0}
 }
 #sheetTools{display:flex;flex-wrap:wrap;gap:6px}
-#stabs{gap:5px;flex-wrap:wrap}
-#stabs button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #ownbox .ownbar .ownname{min-width:0;width:100%;font-size:1.0625rem}
 #ownbox table.owntbl th.rn .ox{display:inline-block;position:static;width:auto}
 #ownbox table.owntbl th.rn span{display:block;visibility:visible;line-height:1.1;padding-top:4px}
@@ -2000,7 +1995,7 @@ body.booting>:not(#loginx){display:none!important}
 #ownbox input:read-only{color:#40546a}
 @media(max-width:700px){
  #sheetDialog{padding:16px}
- #sheetDialog button,#sheetTools button,#sheetTools a,#smeta button,#ownbox .ownbar button,#stabs button{min-height:42px!important}
+ #sheetDialog button,#sheetTools button,#sheetTools a,#smeta button,#ownbox .ownbar button{min-height:42px!important}
  #ownbox table.owntbl .ox,#ownbox table.owntbl .osort{min-width:38px;min-height:38px!important}
  #ownbox table.owntbl{width:calc(46px + var(--cw)*178px)}#ownbox table.owntbl th,#ownbox table.owntbl td{width:178px}
  #ownbox table.owntbl th.rn{width:46px;min-width:46px}
@@ -2305,12 +2300,10 @@ body .mmc .dots i[data-ink]{width:5px;height:5px}
 #ownbox .ownbar [data-owndel]{margin-left:auto}
 #ownbox .ownwrap{border-radius:2px}
 #ownbox table.owntbl{min-width:100%}
-#stabs button{border-radius:0!important;border:0!important;background:transparent!important;margin:0!important;padding-inline:10px!important}
-#stabs button[aria-selected=true],#stabs button.on{font-weight:700!important;box-shadow:inset 0 -2px #425e80!important;color:#223f61!important}
 #stable textarea{field-sizing:content;min-height:2.75rem;height:auto!important}
 #stable td{vertical-align:top}
 .panel[data-p=sheet]:not(.off){gap:12px!important}
-.panel[data-p=sheet] :is(#sheetNote,#smeta,.ph,#stabs){margin-block:0!important}
+.panel[data-p=sheet] :is(#sheetNote,#smeta,.ph){margin-block:0!important}
 /* 오늘. 얇은 구분선을 기준으로 달력과 할 일을 배치한다. */
 #homeX{container:home / inline-size}
 .planner{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"cal" "day" "tasks" "paste" "memo";row-gap:20px;align-items:start;overflow-wrap:anywhere}
@@ -2567,6 +2560,58 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 #sheetDialog #surveyChoices,#sheetDialog #surveyMode,#sheetDialog #surveyURL{width:100%;max-width:100%;min-width:0;font:inherit;box-sizing:border-box}
 #sheetDialog .questionField{display:grid;gap:4px;margin:10px 0}
 #sheetDialog .questionField textarea{resize:vertical}
+
+/* 담당자별 시트 탐색기 */
+.bookLayout{display:grid;grid-template-columns:minmax(228px,25%) minmax(0,1fr);gap:20px;align-items:start;min-width:0}
+#bookNav,#bookPane,.bookTop,#bookFind,#bookTree{min-width:0;max-width:100%}
+#bookNav{border-right:1px solid var(--line,#dce3ea);padding-right:14px;color:#334960;font-size:.875rem}
+#bookPane{display:grid;scroll-margin-top:72px;gap:10px;grid-template-columns:minmax(0,1fr)}
+#bookPane [hidden],#bookNav [hidden]{display:none!important}
+#bookPane .scroll,#bookPane #ownbox{max-width:100%;min-width:0}
+#bookTree{overflow:auto;max-height:62vh;scrollbar-width:thin;padding:3px 2px}
+#bookNav button{border:0!important;background:transparent!important;border-radius:3px!important;box-shadow:none!important;color:#405b77;font:inherit;min-height:34px;padding:4px 6px;line-height:1.4}
+.bookTop,.bookLine{display:flex;align-items:center;gap:3px}
+.bookTop{gap:6px;margin-bottom:7px}
+#bookFind{width:100%;flex:1;font-size:.875rem;padding:7px 8px}
+#bookNav #bookNew:hover,#bookNav .bookLine:hover{background:#f1f5f8!important}
+#bookNav .bookNode{display:flex;flex:1;align-items:center;gap:6px;text-align:left;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#bookNav .bookLabel{flex:1;min-width:0}
+#bookNav .bookBranch{border-left:1px solid #d9e1e9;margin-left:10px;padding-left:4px}
+#bookNav .bookBranch .bookBranch .bookBranch{margin-left:5px;padding-left:2px}
+#bookNav .bookFolder{font-weight:650;color:#273f56}
+#bookNav .bookCount{font-size:.75rem;color:#52667b;font-weight:400}
+#bookNav .bookLine[aria-current=true]{background:#e9f0f6!important;box-shadow:inset 2px 0 #4c6883!important}
+#bookNav .bookLine[aria-current=true] .bookNode{color:#1c3c5d;font-weight:700}
+#bookNav .bookMore{min-width:32px;opacity:.7}
+#bookNav .bookLine:is(:hover,:focus-within,[aria-current=true]) .bookMore{opacity:1}
+#bookNav button:focus-visible,#bookFind:focus-visible{outline:2px solid #43648c;outline-offset:-2px}
+#bookNav .bookDrop{outline:2px dashed #425e80;outline-offset:-2px}
+#bookPath,#bookMsg{font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere;color:#52677d}
+#bookPath{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bookPath:empty,#bookMsg:empty{display:none}
+#bookPath a,#smeta a{color:#354f70;text-underline-offset:3px}
+#bookNav a.bookNode:focus-visible{outline:2px solid #43648c;outline-offset:-2px}
+#bookNav .bookBranch .bookBranch .bookBranch .bookBranch .bookBranch{margin-left:2px;padding-left:2px}
+#bookNav .bookLine{min-width:0}
+@media(max-width:700px){
+ .panel[data-p=sheet] .ph:has(#sheetTools)>h3{display:none!important}
+ #sheetTools{width:100%;justify-content:space-between;gap:4px}
+ #sheetTools>button{padding-inline:6px!important}
+ #bookNav a.bookNode{min-height:42px}
+}
+#bookMsg{padding:6px}
+#sheetDialog .treeForm{display:grid;gap:5px;margin-block:10px;min-width:0}
+#sheetDialog .treeForm :is(input,select){min-width:0;max-width:100%;width:100%;font:inherit}
+@media (pointer:coarse),(max-width:899px){#bookNav .bookMore{opacity:1;min-width:42px}#bookNav button,#bookFind{min-height:42px}}
+@media(max-width:899px){.bookLayout{grid-template-columns:minmax(0,1fr);gap:12px}#bookNav{border-right:0;border-bottom:1px solid #dce3ea;padding:0 0 7px}#bookTree{max-height:36vh}#bookNav .bookBranch{margin-left:5px;padding-left:3px}}
+
+#bookNav a.bookNode{padding:7px 6px;color:#354f70;line-height:1.5;text-underline-offset:3px}
+#bookNav .bookTop button{white-space:nowrap}
+#sheetDialog .bookMulti>div{overflow:auto;max-height:28vh}
+#sheetDialog .bookMulti label[hidden]{display:none!important}
+#sheetDialog .bookMulti label{display:flex;gap:8px;align-items:center;min-height:36px;overflow-wrap:anywhere}
+#sheetDialog .bookMulti input[type=checkbox]{width:18px;flex-shrink:0}
+#sheetDialog .bookMulti summary{padding-block:8px;cursor:pointer}
 </style>
 </head>
 <body class="booting">
@@ -2748,19 +2793,25 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
    </div>
 <div data-v="data-sheet" class="panel full" data-p="sheet" data-name="시트 보기">
     <div class="ph"><h3>내 시트 목록</h3><div id="sheetTools">
-     <button type="button" class="sm pri" id="ownnew">＋ 새 시트</button><button type="button" class="sm" id="teamSheetNew" hidden>학교 구글 시트 만들기</button>
-     <button type="button" class="sm" id="sheetOpen">기존 시트 열기</button>
+     <button type="button" class="sm pri" id="ownnew">＋ 새 시트</button><button type="button" class="sm" id="teamSheetNew" aria-label="학교 구글 시트 만들기" hidden>학교 시트 만들기</button>
+     <button type="button" class="sm" id="sheetOpen" aria-label="기존 시트 열기">기존 시트 열기</button>
      <button type="button" class="sm" id="sheetConnect" hidden>학교 드라이브 연결</button>
      <button type="button" class="sm" id="sheetCheck" hidden>저장 위치 확인</button>
     </div></div>
     <p id="sheetNote" role="status"></p>
     <p id="folderCheck" role="status" class="small" hidden></p>
-    <select id="sheetSwitch" aria-label="업무 시트 선택"></select>
-    <div class="tabs" id="stabs" role="tablist" aria-label="업무 시트 목록"></div>
+    <div class="bookLayout">
+    <nav id="bookNav" aria-label="업무 시트 폴더">
+     <div class="bookTop"><input id="bookFind" type="search" placeholder="담당자·폴더·시트 찾기" aria-label="담당자·폴더·시트 찾기"><button type="button" id="bookNew">＋ 폴더</button></div>
+     <div id="bookTree"></div><div class="small" id="bookMsg" role="status"></div>
+    </nav>
+    <div id="bookPane">
+     <div id="bookPath"></div>
     <div id="smeta" class="sheetmeta"></div>
     <div class="scroll" id="stable"></div>
     <details class="box" id="srowf" style="background:var(--bg)"></details>
     <div class="row"><button class="sm" id="addrow">빈 줄 추가</button><button class="sm" id="reload" hidden>구글 시트에서 다시 불러오기</button><button class="sm" id="delsheet">이 시트 목록에서 빼기</button></div>
+    </div></div>
    </div>
 <div data-v="data-sheetadd" class="panel full" data-p="sheetadd" data-name="시트 등록">
     <div class="ph"><h3>구글 시트 등록하기</h3></div>
@@ -2768,11 +2819,11 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
      <label>시트 이름<br><input id="sn" style="width:100%" placeholder="예: 학년말 업무 분장 희망 조사"></label>
      <label>담당<br><input id="so" style="width:100%" placeholder="예: 교무부"></label>
      <label>구글 시트 주소<br><input id="su" style="width:100%" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
-     <label>범위 (비우면 첫 탭 전체)<br><input id="sr" style="width:100%" placeholder="예: 시트1!A1:H40"></label>
+     <label>범위 (비우면 주소의 탭 또는 첫 탭)<br><input id="sr" style="width:100%" placeholder="예: 시트1!A1:H40"></label>
     </div>
     <p class="muted small" style="margin:0">시트 이름에 "주간업무"가 들어가면 달력의 주간업무계획 불러오기, "연수"가 들어가면 연수 탭, "예산"이 들어가면 예산 현황, "업무분장"이 들어가면 업무 안내 탭의 업무분장표에 쓰여요.</p>
     <div id="srel"></div>
-    <label class="row small"><input type="checkbox" id="spii"> 이 시트에는 학생 이름·연락처 같은 개인정보가 없어요</label>
+    <label class="row small"><input type="checkbox" id="spii"> 이 시트에는 학생 개인정보와 비공개 자료가 없어요</label>
     <div class="row"><button class="pri" id="sadd">등록하고 불러오기</button><span id="smsg" class="muted small"></span></div>
    </div>
 <div data-v="data-budget" class="panel full" data-p="budget" data-own="1" data-name="예산 집행 현황">
@@ -4677,7 +4728,7 @@ $('surveyNew').onclick=()=>{
 
 async function sheetStatus(){
  if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false}
- sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();
+ sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();
 }
 function sForm(heading,body,action,submit,discard){
  const d=sheetDialog;
@@ -4784,22 +4835,29 @@ function selectFile(sh){
 function timeOfSave(){return new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 function asBase(doc){return {id:doc.id,name:doc.name,tab:doc.tab,height:doc.height,width:doc.width,rows:doc.rows.map(r=>r.slice())}}
 function fromDrive(sh,doc){
- Object.assign(sh,{gsId:doc.id,url:'https://docs.google.com/spreadsheets/d/'+doc.id+'/edit',sid:doc.id,
+ rememberBook(doc);
+ Object.assign(sh,{gsId:doc.id,url:bookUrl(doc.id,doc.tab),sid:doc.id,
   own:true,live:false,name:doc.name,rows:doc.rows.map(r=>r.slice()),tab:doc.tabName,gsBase:asBase(doc),
   team:doc.team,managed:doc.managed,trashable:doc.trashable,editable:doc.editable,at:timeOfSave(),pending:false,cuts:[]});
  delete sh.clash;
 }
-async function importFile(id,tab){
+async function importFile(id,tab,owner=''){
+ if(tab==null){
+  const {book}=await sheetCall('tabs',{id});rememberBook(book);
+  if(!book.tabs.length)throw Error(sErrors.tab);
+  if(book.tabs.length>1){
+   sForm('불러올 탭 선택','<label>시트 탭<select name="tab">'+book.tabs.map(t=>'<option value="'+t.tab+'">'+esc(t.name)+'</option>').join('')+'</select></label>',
+    '탭 열기',f=>importFile(id,Number(f.elements.tab.value),owner));return;
+  }
+  tab=book.tabs[0].tab;
+ }
  const existing=S.sheets.find(s=>s.gsId===id&&s.gsBase?.tab===tab);
  if(existing){selectFile(existing);flushFile(existing);return}
  const {doc}=await sheetCall('read',{id,tab});
- if(tab==null && doc.tabs.length>1){
-  sForm('불러올 탭 선택','<label>시트 탭<select name="tab">'+doc.tabs.map(t=>'<option value="'+t.tab+'">'+esc(t.name)+'</option>').join('')+'</select></label>',
-   '탭 열기',f=>importFile(id,Number(f.elements.tab.value)));return;
- }
+ if(doc.tab!==tab||doc.id!==id)throw Error(sErrors.tab);
  const opened=S.sheets.find(s=>s.gsId===id&&s.gsBase?.tab===doc.tab);
  if(opened){selectFile(opened);flushFile(opened);return}
- const sh={id:uid(),owner:doc.managed?'나':'학교 드라이브'};
+ const sh={id:uid(),owner:owner||(doc.managed?'나':'학교 드라이브')};
  fromDrive(sh,doc);S.sheets.push(sh);
  if(!save()){S.sheets.pop();throw Error('PC 저장 공간을 확인해 주세요.')}
  selectFile(sh);
@@ -4810,9 +4868,9 @@ $('sheetOpen').onclick=async()=>{
   '<label>또는 구글 시트 주소<input id="fileUrl" type="url" placeholder="https://docs.google.com/spreadsheets/…"></label>'+
   '<p class="snotice" id="fileHelp">학교 드라이브 목록을 읽는 중…</p><label class="soption"><input required type="checkbox">학생 개인정보와 비공개 자료가 없어요.</label>',
   '대시보드에서 열기',f=>{
-    const val=$('fileUrl').value.trim(),id=val?val.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]{10,180})(?:[/?#]|$)/)?.[1]:f.elements.file.value;
-    if(!id)throw Error('시트를 고르거나 정확한 주소를 적어 주세요.');
-    return importFile(id);
+    const val=$('fileUrl').value.trim(),book=val?parseBook(val):{id:f.elements.file.value};
+    if(!book?.id)throw Error('시트를 고르거나 정확한 주소와 탭 번호를 확인해 주세요.');
+    return importFile(book.id,book.tab);
   });
  const picker=$('schoolFiles'),help=$('fileHelp');
  try{const {files}=await sheetCall('list');
@@ -4860,6 +4918,7 @@ function paintFile(sh){
  const disabled=fileJobs.has(sh)?' disabled':'';
  let out='<span class="gsst" role="status" data-ok="'+!!(sh.gsId&&drive.connected&&navigator.onLine&&!sh.pending&&!Store.bad&&!fileAlerts.has(sh))+'" data-wait="'+!!(sh.pending||sh.publish)+'">'+esc(state)+'</span>'+
   '<span class="small">'+esc(scopeLabel)+(sh.gsId?' · '+esc(sh.tab)+(sh.editable?'':' · 보기 전용'):'')+'</span>';
+ if(sh.gsId)out+='<a class="small" target="_blank" rel="noopener noreferrer" href="'+esc(bookUrl(sh.gsId,sh.gsBase?.tab))+'">구글에서 열기 ↗</a>';
  if(unlinked)out+='<button type="button" class="sm" data-cloud="options">'+(drive.connected?'학교 드라이브에 저장':'공유 범위')+'</button>';
  if(sh.gsId&&sh.managed&&drive.connected&&!drive.schoolOnly)out+='<button type="button" class="sm" data-cloud="options"'+disabled+'>공유 설정</button>';
  if((sh.publish||sh.gsId)&&!sh.clash&&drive.connected)out+='<button type="button" class="sm" data-cloud="sync"'+disabled+'>'+(sh.pending||sh.publish?'다시 저장':'새로고침')+'</button>';
@@ -4887,12 +4946,15 @@ async function flushFile(sh){
     }
     const {doc}=await sheetCall('read',{id:job.file.id});
     if(!present())return;
+    rememberBook(doc);
+    const locations=S.ui.sheetFolders?.placed;
+    if(locations?.['l:'+sh.id])locations['g:'+doc.id+':'+doc.tab]=locations['l:'+sh.id];
     Object.assign(sh,{gsId:doc.id,sid:doc.id,gsBase:{...asBase(doc),rows:[['']]},tab:doc.tabName,
-     team:doc.team,managed:doc.managed,trashable:doc.trashable,editable:doc.editable,url:'https://docs.google.com/spreadsheets/d/'+doc.id+'/edit',
+     team:doc.team,managed:doc.managed,trashable:doc.trashable,editable:doc.editable,url:bookUrl(doc.id,doc.tab),
      pending:true,cuts:[],audience:{scope:'private',people:[]}});
     if(doc.team)sh.audience=job.choice;
     else if(job.choice.people.length)sh.pendingShare=job.choice;
-    delete sh.publish;
+    delete sh.publish;filePicker();
     if(!save())throw Error('PC 저장 공간을 확인해 주세요.');
   }
   if(sh.pending){
@@ -4917,6 +4979,7 @@ async function flushFile(sh){
   }else if(!sh.pendingShare){
     const {doc}=await sheetCall('read',{id:sh.gsId,tab:sh.gsBase.tab});
     if(!present()||sh.pending||sh===sheet()&&$('ownbox')?.contains(document.activeElement))return;
+    if(rememberBook(doc))filePicker();
     const normalized=rows=>{const a=rows.map(r=>{const q=r.slice();while(q.length&&!q.at(-1))q.pop();return q});while(a.length&&!a.at(-1).length)a.pop();return a};
     if(doc.height!==sh.gsBase.height||doc.width!==sh.gsBase.width||!sameGrid(normalized(sh.rows),normalized(doc.rows))||sh.name!==doc.name||doc.editable!==sh.editable||doc.managed!==sh.managed||doc.tabName!==sh.tab){
       fromDrive(sh,doc);redraw=true;save();
@@ -4968,6 +5031,8 @@ $('smeta').addEventListener('click',async e=>{
 function removeFile(sh){
  if(fileJobs.has(sh)){toastMsg('저장 확인이 끝난 뒤 다시 눌러 주세요.');return}
  const linked=!!(sh.gsId||sh.publish?.file);
+ const otherTabs=sh.gsId&&S.sheets.some(s=>s!==sh&&s.gsId===sh.gsId);
+ const listed=sh.gsId&&(otherTabs||starts.some(s=>s.id===sh.gsId));
  const detach=()=>{
   const before=S.sheets;
   S.sheets=before.filter(s=>s!==sh);
@@ -4976,9 +5041,9 @@ function removeFile(sh){
   sheetSel=S.sheets[0]?.id;drawSheets();drawDerived();
  };
  sForm(linked?'이 PC 목록에서 빼기':'시트 삭제','<p><b>'+esc(sh.name)+'</b></p><p>'+
-  (linked?'목록에서만 빼면 구글 원본은 그대로 남아요.':'이 PC에 저장한 시트가 지워져요.')+
+  (listed?'이 탭의 PC 사본을 뺍니다. 원본과 탭 목록은 남아요.':linked?'목록에서만 빼면 구글 원본은 그대로 남아요.':'이 PC에 저장한 시트가 지워져요.')+
   ((sh.pending||sh.publish||sh.clash)?' 아직 올리지 못한 수정 내용도 사라져요. 필요한 내용은 먼저 내려받아 주세요.':'')+'</p>'+
-  (drive.connected&&!drive.schoolOnly&&sh.trashable?'<label class="soption"><input type="checkbox" name="trash">구글 원본 파일도 휴지통으로 보내기</label>':''),
+  (drive.connected&&!drive.schoolOnly&&sh.trashable&&!listed?'<label class="soption"><input type="checkbox" name="trash">구글 원본 파일도 휴지통으로 보내기</label>':''),
   linked?'목록에서 빼기':'시트 지우기',form=>{
    if(!form.elements.trash?.checked){detach();return}
    sForm('원본 파일도 휴지통으로 보낼까요?','<p>‘'+esc(sh.name)+'’의 모든 탭이 휴지통으로 이동해요. 함께 쓰는 선생님들도 열 수 없게 됩니다.</p>','원본을 휴지통으로 이동',async()=>{
@@ -4992,22 +5057,300 @@ setInterval(()=>{if(!document.hidden)scheduleFiles()},30000);
 
 const hdrRow=R=>{const i=R.findIndex(r=>r.filter(v=>String(v??'').trim()).length>=3);return i<0?0:i};
 function switchFile(id){
+ delArm=null;$('delsheet').textContent='이 시트 목록에서 빼기';
  sheetSel=id;drawSheets();const sh=ownGet();if(sh?.gsId)flushFile(sh);
 }
-$('sheetSwitch').onchange=e=>switchFile(e.target.value);
-function filePicker(){
- const picker=$('sheetSwitch');
- picker.replaceChildren(...S.sheets.map(sh=>new Option(sh.name+(sh.gsId?' · '+sh.tab:''),sh.id)));
- picker.value=sheetSel;picker.hidden=!S.sheets.length;
+// 시트 탐색기. 폴더는 이 계정의 PC에만, 열람 전 탭 목록은 메모리에만 둡니다.
+const bookUrl=(id,tab)=>'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/edit'+(tab==null?'':'?gid='+Number(tab)+'#gid='+Number(tab));
+function parseBook(value){
+ if(/^[\w-]{25,180}$/.test(value))return {id:value};
+ try{
+  const u=new URL(value),m=u.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{10,180})(?:\/(?:edit|view|preview|copy)?)?$/);
+  if(!m||u.origin!=='https://docs.google.com'||u.username||u.password)return;
+  const ids=[...u.searchParams.getAll('gid'),...new URLSearchParams(u.hash.slice(1)).getAll('gid')];
+  if(ids.some(v=>!/^\d{1,10}$/.test(v)||+v>2147483647||+v!==+ids[0]))return;
+  return {id:m[1],tab:ids.length?+ids[0]:undefined};
+ }catch{}
 }
-function drawSheets(){sheetNotice();filePicker();const sh=sheet();if(sh)sheetSel=sh.id;if(sh&&sh.own){drawOwn(sh);return}if($('ownbox'))$('ownbox').remove();$('stable').hidden=false;$('delsheet').hidden=false;
- $('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
- if(!sh){$('srowf').hidden=$('addrow').hidden=$('reload').hidden=$('delsheet').hidden=true;$('smeta').textContent='등록된 시트가 없어요.';$('stable').innerHTML='';$('srowf').innerHTML='';return}
+const books=new Map(),bookClosed=new Set(),bookOpen=new Set();
+let starts=[],bookRevision=0,bookError='',bookList=[],bookPaths=[],bookDrag='';
+function rememberBook(doc){
+ if(!Array.isArray(doc.tabs))return false;
+ const next={name:doc.name,tabs:doc.tabs},previous=books.get(doc.id);
+ books.set(doc.id,next);
+ return JSON.stringify(previous)!==JSON.stringify(next);
+}
+async function getBookList(){
+ const rev=++bookRevision;
+ bookError='';books.clear();starts=[];
+ if(schoolChannel){
+  try{
+   const res=await window.dashApp.team('sheetLinks');
+   if(rev!==bookRevision)return;
+   if(Array.isArray(res?.links))starts=res.links;
+  }catch{}
+ }
+ if(rev!==bookRevision)return;
+ filePicker();
+ if(!drive.connected)return;
+ const ids=new Set([...starts.map(x=>x.id),...S.sheets.map(s=>s.gsId||s.sid).filter(Boolean)]);
+ for(const id of ids){
+  if(rev!==bookRevision||!drive.connected)return;
+  try{
+   const {book}=await sheetCall('tabs',{id});
+   if(rev!==bookRevision)return;
+   rememberBook(book);
+   if(starts.some(x=>x.id===id&&!book.tabs.some(t=>t.tab===x.tab)))bookError='시작 탭이 숨겨졌거나 없어졌어요. 다른 탭을 골라 주세요.';
+  }catch{
+   if(rev!==bookRevision)return;
+   bookError='일부 탭을 불러오지 못했어요. 학교 계정의 파일 권한을 확인해 주세요.';
+  }
+  filePicker();
+ }
+}
+function bookItems(){
+ const placed=S.ui.sheetFolders?.placed||{};
+ const items=[],keys=new Set();
+ const defaults=new Map(S.sheets.filter(s=>s.sid&&s.owner&&s.owner!=='학교 드라이브').map(s=>[s.sid,s.owner]));
+ function add(key,name,sh,id,tab,first){
+  if(keys.has(key))return;
+  keys.add(key);
+  // 이름이 단순히 언급된 경우에는 배정하지 않고, 명시된 담당 표기만 인식합니다.
+  const label=id?name.match(/^\[\s*담당(?:자)?\s*[:：]\s*([^\]\/]{1,60})\]/)?.[1]?.trim():'';
+  const owner=label||(sh?.owner!=='학교 드라이브'&&sh?.owner)||defaults.get(id)||(sh?.org===2&&!sh.url?'기본 양식':'');
+  const path=placed[key]||String(owner&&owner!=='학교 드라이브'?owner:'담당 미정').replaceAll('/','·').trim()||'담당 미정';
+  items.push({key,path,name,sh,id,tab,first,book:id?(books.get(id)?.name||sh?.name||'학교 업무 시트'):''});
+ }
+ const keyOf=(id,tab)=>'g:'+id+':'+tab;
+ for(const sh of S.sheets){
+  if(sh.gsId){
+   const tab=sh.gsBase?.tab;
+   add(keyOf(sh.gsId,tab),sh.tab||sh.name,sh,sh.gsId,tab);
+  }else add('l:'+sh.id,sh.name,sh);
+ }
+ for(const {id,tab} of starts){
+  const b=books.get(id),t=b?.tabs.find(x=>x.tab===tab);
+  if(!b||t)add(keyOf(id,tab),t?.name||'지정 탭 열기 ↗',null,id,tab,true);
+ }
+ for(const [id,b] of books){
+  if(!starts.some(x=>x.id===id)&&!S.sheets.some(s=>s.sid===id||s.gsId===id))continue;
+  for(const t of b.tabs)add(keyOf(id,t.tab),t.name,null,id,t.tab);
+ }
+ for(const x of items)if(x.id&&starts.some(s=>s.id===x.id&&s.tab===x.tab))x.first=true;
+ return items.sort((a,b)=>Number(!!b.first)-Number(!!a.first));
+}
+function filePicker(){
+ const tree=$('bookTree'),current=sheet(),query=$('bookFind').value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+ const active=document.activeElement,focusKey=tree.contains(active)&&active.dataset.focus;
+ const root={folders:new Map(),files:[],count:0},all=new Set();
+ bookList=bookItems();
+ function folder(path){
+  let p=root,full='';
+  for(const label of path.split('/')){
+   full=full?full+'/'+label:label;
+   all.add(full);
+   if(!p.folders.has(label))p.folders.set(label,{label,path:full,folders:new Map(),files:[],count:0});
+   p=p.folders.get(label);
+  }
+  return p;
+ }
+ for(const path of S.ui.sheetFolders?.paths||[])folder(path);
+ let note='',hits=0;
+ for(const item of bookList){
+  const {path,name,book,sh}=item,where=folder(path);
+  if(sh&&sh===current)note=[...path.split('/'),book,name].filter(Boolean).join('  ›  ');
+  const words=[path,name,book,sh?.owner].join(' ').toLocaleLowerCase();
+  if(!query.every(k=>words.includes(k)))continue;
+  where.files.push(item);hits++;
+ }
+ function more(k,label){return '<button type="button" class="bookMore" data-mod="'+esc(k)+'" data-focus="mod'+esc(k)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">⋯</button>'}
+ function branch(key,label,n,content,auto,path){
+  const open=query.length||bookOpen.has(key)||(!bookClosed.has(key)&&auto);
+  return '<div class="bookLine"'+(path?' data-folder="'+esc(path)+'"':'')+'><button type="button" class="bookNode bookFolder" data-branch="'+esc(key)+'" data-focus="'+esc(key)+'" aria-expanded="'+!!open+'"><span aria-hidden="true">'+(open?'▾':'▸')+'</span><span class="bookLabel">'+esc(label)+'</span><span class="bookCount">'+n+'</span></button>'+
+   (path?more(key,label+' 폴더 관리'):'')+'</div><div class="bookBranch"'+(open?'':' hidden')+'>'+content+'</div>';
+ }
+ function leaf(x){
+  const {key,name,sh,id,tab}=x,external=!sh&&(!drive.connected||!books.has(id));
+  const attrs=' class="bookNode" data-focus="'+esc(key)+'" title="'+esc(name)+'"';
+  const node=external?'<a href="'+bookUrl(id,tab)+'" target="_blank" rel="noopener noreferrer"'+attrs+'>':'<button type="button" data-open="'+esc(key)+'"'+attrs+'>';
+  return '<div class="bookLine" draggable="true" data-leaf="'+esc(key)+'"'+(sh&&sh===current?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+more(key,name+' 위치 변경')+'</div>';
+ }
+ function walk(p){
+  let html='',listed=false;
+  for(const c of [...p.folders.values()].sort((a,b)=>a.label.localeCompare(b.label,'ko'))){
+   const inner=walk(c);
+   if(query.length&&!c.count)continue;
+   html+=branch('f:'+c.path,c.label,c.count,inner||'<div class="small">빈 폴더</div>',c.listed||!p.path&&root.folders.size===1,c.path);
+   listed||=c.listed;p.count+=c.count;
+  }
+  const groups=new Map();
+  for(const x of p.files){
+   const k=x.id||x.key;
+   if(!groups.has(k))groups.set(k,[]);
+   groups.get(k).push(x);
+  }
+  for(const xs of groups.values()){
+   const x=xs[0],auto=xs.some(t=>t.first||t.sh&&t.sh===current);
+   listed||=auto;p.count+=xs.length;
+   if(x.id)html+=branch('b:'+x.id+':'+p.path,x.book,xs.length,xs.map(leaf).join(''),auto||groups.size===1);
+   else html+=leaf(x);
+  }
+  p.listed=listed;
+  return html;
+ }
+ bookPaths=[...all].sort((a,b)=>a.localeCompare(b,'ko'));
+ const scroll=tree.scrollTop;
+ tree.innerHTML=walk(root);
+ tree.scrollTop=scroll;
+ if(focusKey)[...tree.querySelectorAll('[data-focus]')].find(el=>el.dataset.focus===focusKey)?.focus({preventScroll:true});
+ $('bookPath').textContent=note;
+ $('bookMsg').textContent=query.length?(hits?'검색 결과 '+hits+'개':'일치하는 시트가 없어요.'):bookError||(!starts.length||drive.connected?'':'구글에서 지정 탭을 열 수 있어요. 전체 탭은 학교 드라이브 연결 후 보여요.');
+}
+function bookPath(value){
+ const bits=value.split('/').map(s=>s.trim());
+ if(bits.some(s=>!s||s.length>80)||bits.length>20)throw Error('폴더 이름은 한 칸마다 1~80자로, 20단계 안에서 적어 주세요.');
+ return bits.join('/');
+}
+const underBook=(p,base)=>p===base||p.startsWith(base+'/');
+function changeBooks(change,reveal){
+ const old=S.ui.sheetFolders,next=structuredClone(old||{paths:[],placed:{}});
+ change(next);
+ for(const path of [...next.paths,...Object.values(next.placed)])bookPath(path);
+ next.paths=[...new Set(next.paths)];
+ S.ui.sheetFolders=next;
+ if(!save()){S.ui.sheetFolders=old;throw Error('이 PC의 저장 공간을 확인해 주세요.')}
+ if(reveal){
+  for(const p of reveal.split('/').map((_,i,a)=>a.slice(0,i+1).join('/')))bookOpen.add('f:'+p);
+  $('bookFind').value='';
+ }
+ filePicker();
+ if(reveal)[...$('bookTree').querySelectorAll('[data-folder]')].find(e=>e.dataset.folder===reveal)?.scrollIntoView({block:'nearest'});
+}
+function targetPath(path){
+ return '<label class="treeForm">담당자 / 업무 / 하위 폴더<input required autofocus maxlength="480" id="bookDest" list="bookChoices" placeholder="예) 교무 / 행사 / 준비" value="'+esc(path)+'" autocomplete="off"></label>'+
+ '<datalist id="bookChoices">'+bookPaths.map(p=>'<option value="'+esc(p)+'"></option>').join('')+'</datalist><p class="snotice">/ 로 나누면 하위 폴더가 생겨요. 이 PC의 시트 목록만 바뀌어요.</p>';
+}
+function bookFolder(path=''){
+ const busy=bookList.some(x=>underBook(x.path,path))||bookPaths.some(p=>p.startsWith(path+'/'));
+ const opts=path?'<label class="treeForm">할 일<select id="bookAction"><option value="add">하위 폴더 추가</option><option value="rename">이름·위치 변경</option>'+(!busy?'<option value="remove">빈 폴더 삭제</option>':'')+'</select></label>':'';
+ sForm(path?'폴더 관리':'새 폴더',opts+targetPath(path?path+'/':''),'저장',()=>{
+  const action=$('bookAction')?.value||'add',dest=bookPath($('bookDest').value);
+  if(action==='remove'){
+   if(bookList.some(x=>underBook(x.path,path))||bookPaths.some(p=>p.startsWith(path+'/')))throw Error('빈 폴더만 지울 수 있어요.');
+   changeBooks(d=>{d.paths=d.paths.filter(p=>p!==path)});return;
+  }
+  if(action==='rename'&&path===dest)return;
+  if(bookPaths.includes(dest))throw Error('이미 있는 폴더예요.');
+  if(action==='rename'&&underBook(dest,path))throw Error('자기 폴더 안으로 옮길 수 없어요.');
+  changeBooks(d=>{
+   if(action==='rename'){
+    const replace=p=>underBook(p,path)?dest+p.slice(path.length):p;
+    d.paths=d.paths.map(replace);
+    for(const k of Object.keys(d.placed))d.placed[k]=replace(d.placed[k]);
+    for(const x of bookList)if(underBook(x.path,path))d.placed[x.key]=replace(x.path);
+   }
+   d.paths.push(dest);
+  },dest);
+ });
+ if(path)$('bookAction').onchange=e=>{
+  const removing=e.target.value==='remove';
+  $('bookDest').value=path+(e.target.value==='add'?'/':'');
+  $('bookDest').readOnly=removing;
+  $('sheetAccept').textContent=removing?'빈 폴더 삭제 확인':'저장';
+  if(!removing)$('bookDest').focus();
+ };
+}
+function putBooks(keys,dest){
+ if(!keys.length)throw Error('옮길 시트를 선택해 주세요.');
+ changeBooks(d=>{d.paths.push(dest);for(const k of keys)d.placed[k]=dest},dest);
+}
+function moveBook(x){
+ const siblings=x.id?bookList.filter(t=>t.id===x.id):[x];
+ const extra=siblings.length>1?'<details class="bookMulti"><summary>같이 옮길 탭 선택 ('+siblings.length+')</summary><input type="search" id="bookFilter" placeholder="탭 이름 찾기" aria-label="같이 옮길 탭 찾기"><label><input type="checkbox" id="bookEvery"> 보이는 탭 모두 선택</label><div>'+siblings.map(t=>'<label><input type="checkbox" name="moveTab" value="'+esc(t.key)+'"'+(t===x?' checked':'')+'> '+esc(t.name)+'</label>').join('')+'</div></details>':'';
+ sForm('시트 위치 변경','<p>'+esc(x.name)+'</p>'+targetPath(x.path)+extra,'옮기기',f=>{
+  const keys=extra?new FormData(f).getAll('moveTab'):[x.key];
+  putBooks(keys,bookPath($('bookDest').value));
+ });
+ if(extra){
+  const boxes=[...sheetDialog.querySelectorAll('[name=moveTab]')];
+  function tally(){
+   const visible=boxes.filter(el=>!el.parentElement.hidden);
+   $('bookEvery').checked=visible.length>0&&visible.every(el=>el.checked);
+   $('bookEvery').indeterminate=!$('bookEvery').checked&&visible.some(el=>el.checked);
+   $('sheetAccept').textContent=boxes.filter(el=>el.checked).length+'개 옮기기';
+  }
+  $('bookFilter').oninput=e=>{
+   const q=e.target.value.trim().toLocaleLowerCase();
+   for(const el of boxes)el.parentElement.hidden=!el.parentElement.textContent.toLocaleLowerCase().includes(q);
+   tally();
+  };
+  $('bookFilter').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+  $('bookEvery').onchange=e=>{for(const el of boxes)if(!el.parentElement.hidden)el.checked=e.target.checked;tally()};
+  for(const el of boxes)el.onchange=tally;
+  tally();
+ }
+}
+$('bookNew').onclick=()=>bookFolder();
+$('bookFind').oninput=filePicker;
+$('bookTree').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {branch,mod,open}=b.dataset;
+ if(branch){
+  const expand=b.getAttribute('aria-expanded')!=='true';
+  (expand?bookOpen:bookClosed).add(branch);(expand?bookClosed:bookOpen).delete(branch);
+  b.setAttribute('aria-expanded',String(expand));b.firstElementChild.textContent=expand?'▾':'▸';
+  b.parentElement.nextElementSibling.hidden=!expand;
+  return;
+ }
+ if(mod?.startsWith('f:'))return bookFolder(mod.slice(2));
+ const x=bookList.find(t=>t.key===(open||mod));
+ if(!x)return;
+ if(mod)return moveBook(x);
+ if(x.sh){switchFile(x.sh.id);showBookPane();return}
+ sForm('탭 열기','<p>'+esc(x.name)+' · <a href="'+bookUrl(x.id,x.tab)+'" target="_blank" rel="noopener noreferrer">구글에서 열기 ↗</a></p><label class="soption"><input type="checkbox" required>학생 개인정보와 비공개 자료가 없어요.</label>',
+  '대시보드에서 열기',async()=>{await importFile(x.id,x.tab);showBookPane()});
+};
+function showBookPane(){
+ if(matchMedia('(max-width:899px)').matches)requestAnimationFrame(()=>$('bookPane').scrollIntoView({block:'start'}));
+}
+const bookTreeEl=$('bookTree');
+bookTreeEl.onkeydown=e=>{
+ if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+ const b=e.target.closest('.bookNode');if(!b)return;
+ const list=[...bookTreeEl.querySelectorAll('.bookNode')].filter(n=>n.offsetWidth);
+ const i=list.indexOf(b),open=b.getAttribute('aria-expanded');
+ e.preventDefault();
+ if(e.key==='ArrowLeft'){
+  if(open==='true')b.click();
+  else b.closest('.bookBranch')?.previousElementSibling.querySelector('.bookNode').focus();
+ }else if(e.key==='ArrowRight'&&open==='false')b.click();
+ else if(e.key!=='ArrowRight'||open==='true')list[i+(e.key==='ArrowUp'?-1:1)]?.focus();
+};
+bookTreeEl.ondragstart=e=>{
+ bookDrag=e.target.closest('[data-leaf]')?.dataset.leaf||'';
+ if(bookDrag){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','업무 시트')}
+};
+bookTreeEl.ondragover=e=>{
+ const folder=e.target.closest('[data-folder]');
+ if(!bookDrag||!folder)return;
+ e.preventDefault();folder.classList.add('bookDrop');
+};
+bookTreeEl.ondragleave=e=>e.target.closest('[data-folder]')?.classList.remove('bookDrop');
+bookTreeEl.ondragend=()=>{bookDrag='';bookTreeEl.querySelectorAll('.bookDrop').forEach(n=>n.classList.remove('bookDrop'))};
+bookTreeEl.ondrop=e=>{
+ const folder=e.target.closest('[data-folder]');
+ if(!bookDrag||!folder)return;
+ e.preventDefault();
+ try{putBooks([bookDrag],folder.dataset.folder)}catch(err){toastMsg(err.message)}
+ bookDrag='';
+};
+function drawSheets(){sheetNotice();const sh=sheet();if(sh)sheetSel=sh.id;if(sh&&sh.own){drawOwn(sh);return}filePicker();if($('ownbox'))$('ownbox').remove();$('stable').hidden=false;$('delsheet').hidden=false;
+ if(!sh){$('srowf').hidden=$('addrow').hidden=$('reload').hidden=$('delsheet').hidden=true;$('smeta').textContent='목록에서 시트를 고르거나 새 시트를 만들어 주세요.';$('stable').innerHTML='';$('srowf').innerHTML='';return}
  const link=/^https:\/\/docs\.google\.com\//.test(sh.url)?`<a href="${esc(sh.url)}" target="_blank" rel="noopener">구글 시트에서 열기</a>`:'';
- $('smeta').innerHTML=`<span class="tag">${esc(sh.owner||'담당 미정')}</span>${sh.live?`<span class="tag t-school">구글 시트 연결됨 · ${esc(sh.at||'')} 불러옴</span>`:'<span class="tag t-me">예시 시트 · 고친 내용은 이 대시보드에만 저장</span>'}${link}<span id="savemsg" class="muted"></span>`;
+ $('smeta').innerHTML=`<span class="tag">${esc(sh.owner||'담당 미정')}</span>${sh.live?`<span class="tag t-school">구글 시트 연결됨 · ${esc(sh.at||'')} 불러옴</span>`:`<span class="tag t-me">${schoolMode?'이 PC에만 저장':'예시 시트 · 고친 내용은 이 대시보드에만 저장'}</span>`}${link}<span id="savemsg" class="muted"></span>`;
  $('reload').hidden=!sh.live;
  if(sh.url&&!sh.live)$('smeta').innerHTML='<span class="small">주소만 등록됨 · 여기서 입력한 내용은 구글 원본에 반영되지 않아요.</span>'+(drive.connected?'<button type="button" id="openRegistered" class="sm">원본 불러오기</button>':'')+link;
- if($('openRegistered'))$('openRegistered').onclick=()=>sForm('구글 시트 불러오기','<p>구글 원본을 별도 탭으로 열고 이 PC에 적은 내용은 그대로 남깁니다.</p><label class="soption"><input type="checkbox" required>학생 개인정보와 비공개 자료가 없어요.</label>','원본 열기',()=>importFile(sh.sid));
+ if($('openRegistered'))$('openRegistered').onclick=()=>sForm('구글 시트 불러오기','<p>구글 원본을 별도 탭으로 열고 이 PC에 적은 내용은 그대로 남깁니다.</p><label class="soption"><input type="checkbox" required>학생 개인정보와 비공개 자료가 없어요.</label>','원본 열기',()=>importFile(sh.sid,sh.gid??parseBook(sh.url)?.tab,sh.owner));
  $('srowf').hidden=false;$('addrow').hidden=false;
  const R=sh.rows.length?sh.rows:[['']];const h=hdrRow(R);const H=R[h]||[''];const w=Math.max(...R.map(r=>r.length),H.length);
  const title=R.slice(0,h).map(r=>r.filter(v=>String(v??'').trim()).join(' ')).filter(Boolean).join(' · ');
@@ -5030,7 +5373,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.renf');if(!f)r
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.closest&&e.target.closest('.renf')){const R=renObj(e.target.closest('.renf').dataset.renk);R.draw&&R.draw()}});
 let ownSort=null,ownOrd=[];
 const ownNum=v=>{const t=String(v??'').replace(/[,\s원]/g,'');return t!==''&&!isNaN(+t)?+t:null};
-function drawOwn(sh){filePicker();$('stabs').innerHTML=S.sheets.map(s=>`<button role="tab" aria-selected="${s.id===sheetSel}" data-sheet="${esc(s.id)}">${s.own?'▦ ':''}${esc(s.name)}</button>`).join('');
+function drawOwn(sh){filePicker();
  $('srowf').hidden=true;$('addrow').hidden=true;$('reload').hidden=true;$('delsheet').hidden=true;$('stable').hidden=true;$('stable').innerHTML='';
  paintFile(sh);
  const R=sh.rows;if(!R.length)R.push(['항목']);const w=Math.max(1,...R.map(r=>r.length));R.forEach(r=>{while(r.length<w)r.push('')});
@@ -5067,8 +5410,7 @@ function editCell(e){
    const name=t.value.trim()||'이름 없는 표';
    if(sh.name===name)return;
    sh.name=name;fileChanged(sh);
-   const tb=[...$('stabs').querySelectorAll('[data-sheet]')].find(b=>b.dataset.sheet===sh.id);
-   if(tb)tb.textContent='▦ '+name;filePicker();
+   filePicker();
  }else if(t.dataset.or!=null){
    const r=+t.dataset.or,c=+t.dataset.oc;
    if(sh.rows[r][c]===t.value)return;
@@ -5098,7 +5440,6 @@ document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest||!t.close
 async function writeCell(sh,r,c,v){if(sh.own){fileChanged(sh);return}if(!(sh.live&&mcp))return;const m=$('savemsg');if(m)m.textContent='구글 시트에 저장하는 중…';
  try{await mcp.callTool('Google Sheets','update_values',{spreadsheetId:sh.sid,range:cellA1(sh,r,c),values:[[v]]});if(m)m.textContent='구글 시트에 저장했어요.'}
  catch(err){if(m)m.textContent='구글 시트에 저장하지 못했어요. 편집 권한을 확인해 주세요.'}}
-$('stabs').addEventListener('click',e=>{const b=e.target.closest('[data-sheet]');if(b){switchFile(b.dataset.sheet)}});
 $('stable').addEventListener('change',e=>{const t=e.target;if(t.dataset.r==null)return;const sh=sheet(),r=+t.dataset.r,c=+t.dataset.c;
  while(sh.rows[r].length<=c)sh.rows[r].push('');sh.rows[r][c]=t.value;t.parentElement.classList.toggle('empty',t.value==='');save();drawDerived();writeCell(sh,r,c,t.value)});
 $('addrow').onclick=()=>{const sh=sheet();if(!sh)return;const R=sh.rows;sh.rows.push(Array((R[hdrRow(R)]||['']).length).fill(''));save();drawSheets()};
@@ -5108,14 +5449,14 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='srowform')return;
  if(sh.live&&mcp){try{await mcp.callTool('Google Sheets','update_values',{spreadsheetId:sh.sid,range:`'${sh.tab.replace(/'/g,"''")}'!${col(sh.c0)}${sh.r0+r}:${col(sh.c0+vals.length-1)}${sh.r0+r}`,values:[vals]});drawSheets();$('srowf').open=true;$('srowmsg').textContent='구글 시트 맨 아래에 넣었어요.'}catch{drawSheets();$('srowf').open=true;$('srowmsg').textContent='구글 시트에 넣지 못했어요. 편집 권한을 확인해 주세요.'}}
  else{drawSheets();$('srowf').open=true;$('srowmsg').textContent='맨 아래에 넣었어요.'}
  drawDerived()});
-let delArm=false;$('delsheet').onclick=e=>{if(!delArm){delArm=true;e.target.textContent='한 번 더 누르면 목록에서 빠져요';setTimeout(()=>{delArm=false;e.target.textContent='이 시트 목록에서 빼기'},4000);return}
- delArm=false;e.target.textContent='이 시트 목록에서 빼기';S.sheets=S.sheets.filter(s=>s.id!==sheetSel);sheetSel=S.sheets[0]?.id;save();drawSheets();drawDerived()};
+let delArm=null;$('delsheet').onclick=e=>{if(delArm!==sheetSel){delArm=sheetSel;e.target.textContent='한 번 더 누르면 목록에서 빠져요';const armed=delArm;setTimeout(()=>{if(delArm!==armed)return;delArm=null;e.target.textContent='이 시트 목록에서 빼기'},4000);return}
+ delArm=null;e.target.textContent='이 시트 목록에서 빼기';S.sheets=S.sheets.filter(s=>s.id!==sheetSel);sheetSel=S.sheets[0]?.id;save();drawSheets();drawDerived()};
 function pl(r){let p=r&&r.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch{}}
  if((!p||typeof p!=='object')&&r&&Array.isArray(r.content)){for(const c of r.content){if(c.type==='text'){try{return JSON.parse(c.text)}catch{}}}}return p}
 async function loadLive(sh){if(!mcp)throw new Error('no-mcp');
  let tab,rng=sh.range;
- if(!rng){const meta=pl(await mcp.callTool('Google Sheets','get_spreadsheet',{spreadsheetId:sh.sid,fields:['sheets.properties.title']}));
-  tab=meta?.sheets?.[0]?.properties?.title||'시트1';rng=`'${tab.replace(/'/g,"''")}'!A1:Z300`}
+ if(!rng){const meta=pl(await mcp.callTool('Google Sheets','get_spreadsheet',{spreadsheetId:sh.sid,fields:['sheets.properties.title','sheets.properties.sheetId','sheets.properties.hidden']}));
+  tab=meta?.sheets?.find(t=>!t.properties?.hidden&&(sh.gid==null||t.properties.sheetId===sh.gid))?.properties?.title;if(!tab)throw Error('tab');rng=`'${tab.replace(/'/g,"''")}'!A1:Z300`}
  else{const m=rng.match(/^'?(.+?)'?!/);tab=m?m[1]:rng;if(!/!/.test(rng))rng=`'${tab.replace(/'/g,"''")}'!A1:Z300`}
  const st=(rng.split('!')[1]||'A1').match(/\$?([A-Z]+)\$?(\d+)/)||[0,'A','1'];
  sh.c0=[...st[1]].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;sh.r0=+st[2];sh.tab=tab;
@@ -5123,14 +5464,14 @@ async function loadLive(sh){if(!mcp)throw new Error('no-mcp');
  sh.rows=(v&&(v.values||(v.result&&v.result.values)))||[];sh.live=true;sh.at=stamp(Date.now())}
 $('sadd').onclick=async()=>{const url=$('su').value.trim(),name=$('sn').value.trim()||'새 시트';const msg=$('smsg');
  if(!$('spii').checked){msg.textContent='개인정보가 든 시트는 등록하지 않아요. 없으면 확인 칸에 체크해 주세요.';return}
- const sid=(url.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/)||[])[1]||(/^[A-Za-z0-9_-]{25,}$/.test(url)?url:'');
+ const book=parseBook(url),sid=book?.id;
  if(!sid){msg.textContent='구글 시트 주소를 넣어 주세요.';return}
  if(drive.connected){
    msg.textContent='학교 드라이브에서 불러오는 중…';
-   try{await importFile(sid);msg.textContent=''}catch(e){msg.textContent=e.message}
+   try{await importFile(sid,book.tab,$('so').value.trim());msg.textContent=''}catch(e){msg.textContent=e.message}
    return
  }
- const sh={id:uid(),name,owner:$('so').value.trim(),url:`https://docs.google.com/spreadsheets/d/${sid}/edit`,sid,range:$('sr').value.trim(),live:false,rows:[['이 시트는 아직 불러오지 못했어요']]};
+ const sh={id:uid(),name,owner:$('so').value.trim(),url:bookUrl(sid,book.tab),sid,gid:book.tab,range:$('sr').value.trim(),live:false,rows:[['이 시트는 아직 불러오지 못했어요']]};
  sh.rel=relRead('srel');S.sheets.push(sh);sheetSel=sh.id;msg.textContent='불러오는 중…';
  try{await loadLive(sh);msg.textContent=`${sh.rows.length}줄을 불러왔어요.`}
  catch(err){msg.textContent=mcp?'불러오지 못했어요. 주소와 공유 권한을 확인해 주세요. 주소는 저장해 두었어요.':'학교 드라이브 연결 전이라 이 PC에 주소만 저장했어요.'}
@@ -5435,7 +5776,7 @@ $('logs').addEventListener('click',e=>{const b=e.target.closest('[data-dlog]');i
 const bmsg=t=>$('bmsg').textContent=t;
 function backupJSON(sp){
  const {locks,lockLog,accounts,signups,ui,...data}=S;
- const {login,masked,domain,oneAcct,...prefs}=ui;
+ const {login,masked,domain,oneAcct,sheetFolders,...prefs}=ui;
  const sheets=data.sheets.map(({gsBase,publish,pendingShare,audience,draftChoice,clash,...entry})=>entry);
  return JSON.stringify({...data,sheets,ui:prefs},null,sp)
 }

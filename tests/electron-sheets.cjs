@@ -33,6 +33,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='list')return {files:[file]};
  if(op==='audience')return {people};
  if(op==='share'){people=x.choice.people;return {people}}
+ if(op==='tabs')return {book:{id:file.id,name:file.name,tabs:file.tabs}};
  if(op==='read')return {doc:file};
  if(op==='sync'){
   if(delay)await wait(delay);

@@ -159,6 +159,15 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   answer:c.answer,conflict:!!c.conflict}));
  async function run(op,input={}){
   active();
+  // 양식과 셀은 구글에 남고, 본인에게 지정된 문서와 시작 탭만 반환합니다.
+  if(op==='sheetLinks'){
+   await verify();
+   const rows=await result(api.from('wd_sheet_links').select('document_id,tab_id')
+    .eq('school_id',sid).eq('user_id',actor));
+   active();
+   return {links:rows.filter(r=>typeof r.document_id==='string'&&/^[a-zA-Z0-9_-]{10,180}$/.test(r.document_id)&&
+    Number.isInteger(r.tab_id)&&r.tab_id>=0&&r.tab_id<=2147483647).map(r=>({id:r.document_id,tab:r.tab_id}))};
+  }
   let queued=false;
   if(op==='discard'){
    check(input.confirm===true&&pending.some(c=>c.key===input.key));
