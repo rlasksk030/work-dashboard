@@ -115,3 +115,13 @@ test('윈도우 알림에는 숫자만 포함하며 연속 알림은 제한',()=
  assert.equal(notify('내용'),false);assert.equal(notify(3),true);assert.equal(notify(3),false);now+=30001;assert.equal(notify(2),true);
  assert.equal(seen.length,2);assert.ok(seen.every(x=>x.silent&&!x.body.includes('내용')));
 });
+
+test('개인별 시작 탭은 현재 학교와 본인만, 잘못된 번호 제외',async()=>{
+ const {open,state}=fixture(),team=await open();
+ const row={school_id:sid,user_id:a,document_id:'fictional_sheet_01',tab_id:0};
+ state.sheet_links=[row,{...row,user_id:b},{...row,school_id:b},{...row,tab_id:-1},{...row,document_id:'https://other.example'}];
+ assert.deepEqual(await team.dispatch('sheetLinks'),{links:[{id:row.document_id,tab:0}]});
+ state.enabled=false;
+ await assert.rejects(team.dispatch('sheetLinks'),/denied/);
+ team.close();
+});

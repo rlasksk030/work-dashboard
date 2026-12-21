@@ -75,7 +75,7 @@ function mock(options={}){
    if(options.race)file.version=String(+file.version+1);
    if(body)Object.assign(file,body);return ok(file);
   }
-  if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
+  if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:options.tabs||[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
@@ -276,4 +276,17 @@ test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전�
  assert.deepEqual(m.file.parents,[folder]);assert.equal(m.calls.filter(c=>c.method==='POST').length,1);
  m.permissions.pop();
  assert.equal((await m.run('read',{id})).error,'folder');
+});
+
+test('보이는 탭 이름만 가져오고 탭을 열기 전에는 셀을 요청하지 않는다',async()=>{
+ const tabs=['첫 탭','준비','숨김','차트'].map((title,sheetId)=>({properties:{sheetId,title,hidden:sheetId===2,
+   sheetType:sheetId===3?'OBJECT':'GRID',gridProperties:{rowCount:1000,columnCount:26}}}));
+ const {run,calls}=mock({tabs});
+ const {book}=await run('tabs',{id});
+ assert.deepEqual(book.tabs,[{tab:0,name:'첫 탭'},{tab:1,name:'준비'}]);
+ assert.equal((await run('read',{id,tab:2})).error,'tab');
+ assert.ok(calls.every(c=>c.method==='GET'&&!c.path.includes('/values/')));
+ assert.equal((await run('read',{id,tab:1})).doc.tabName,'준비');
+ assert.equal((await mock({disabled:true}).run('tabs',{id})).error,'disabled');
+ assert.equal((await mock({file:{ownedByMe:false,owners:[]}}).run('tabs',{id})).error,'permission');
 });
