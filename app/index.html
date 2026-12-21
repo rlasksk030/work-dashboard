@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.supabase.co; frame-src 'self' https://docs.google.com/forms/; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="업무 대시보드"><meta name="theme-color" content="#ffffff">
 <title>업무 대시보드</title>
@@ -2552,6 +2552,21 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 #adminGuide li{margin-bottom:10px}
 #adminGuide code{white-space:normal;word-break:break-all}
 @media(max-width:480px){#intro dl{display:block}#intro dt{padding-bottom:0;border:0}#intro dd{padding-top:3px}#intro header,#intro footer{padding:10px 14px}#intro section{padding:0 14px}}
+#sfServerFields{padding:0;margin:0;border:none}
+#sfServerFields[hidden],#staffSurveys[hidden],#sheetDialog [hidden]{display:none!important}
+#staffSurveys{padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+#staffSurveys h3{margin:0 auto 0 0}
+#surveyStatus:empty,#surveyDetail:empty{display:none}
+#staffSurveys :is(#surveyList,#surveyDetail) button{display:block;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px;height:auto;padding:9px 10px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;color:var(--ink)!important}
+#staffSurveys #surveyDetail button[aria-pressed=true],#staffSurveys #surveyList button[aria-expanded=true]{background:#eaf0f6!important;color:#233f5d!important;font-weight:700}
+#surveyDetail button+button,#surveyList button+button{margin-top:5px}
+#staffSurveys button:focus-visible{outline:2px solid #405f82;outline-offset:-2px}
+#surveyDetail{margin-top:12px}
+#surveyDetail iframe{display:block;width:100%;border:none;height:70vh}
+#surveyDetail a{display:inline-block;padding:10px 0}
+#sheetDialog #surveyChoices,#sheetDialog #surveyMode,#sheetDialog #surveyURL{width:100%;max-width:100%;min-width:0;font:inherit;box-sizing:border-box}
+#sheetDialog .questionField{display:grid;gap:4px;margin:10px 0}
+#sheetDialog .questionField textarea{resize:vertical}
 </style>
 </head>
 <body class="booting">
@@ -2587,7 +2602,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
    <button type="button" id="lgcancel" hidden>로그인 취소</button>
   </div>
   <p role="status" id="lgstatus" aria-live="polite"></p>
-  <button type="button" class="sm" id="lgsetup">Google 앱 설정 파일 선택</button>
+  <button type="button" class="sm" id="lgsetup" hidden>Google 앱 설정 파일 선택</button>
   <p class="lgnote">이 PC에서 로그인을 유지해요. 공용 PC에서는 사용 후 로그아웃해 주세요.</p>
  </section>
 </div>
@@ -2702,7 +2717,11 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
      <div style="grid-column:1/-1"><button class="pri">체크리스트 만들기</button> <span id="ckmsg" class="muted small"></span></div>
     </form>
    </div>
-<div data-v="req-poll" class="panel full" data-p="polllist" data-name="조사 목록"><div class="wdteam linkedwork" id="linkedPolls"></div><p class="small">이 PC의 조사예요. 학교에 보낼 때는 <a href="#req-team">공동 업무</a>를 이용하세요.</p>
+<div data-v="req-poll" class="panel full" data-p="polllist" data-name="조사 목록"><div class="wdteam linkedwork" id="linkedPolls"></div><section id="staffSurveys" class="wdteam" hidden aria-labelledby="surveyHeading">
+ <div class="row"><h3 id="surveyHeading">학교 설문</h3><button type="button" id="surveyNew" class="sm">＋ 설문 만들기</button><button type="button" id="surveyReload" class="sm linkish">새로고침</button></div>
+ <p id="surveyStatus" role="status"></p>
+ <div id="surveyList"></div><div id="surveyDetail"></div>
+</section><p class="small">아래 참여 조사는 이 PC에만 저장돼요. 대상자를 지정할 때는 <a href="#req-team">공동 업무</a>를 이용하세요.</p>
     <div class="ph"><h3>진행 중인 조사</h3><span class="scope sh">함께 보는 칸</span></div>
     <p class="muted small" style="margin:0">대상 선생님은 자기 답만 누르고, 결과는 올린 사람이 봐요. 설정 › 화면 설정의 '보는 사람'을 다른 선생님으로 바꿔 답해 볼 수 있어요.</p>
     <div class="cards" id="polls" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))"></div>
@@ -2729,7 +2748,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
    </div>
 <div data-v="data-sheet" class="panel full" data-p="sheet" data-name="시트 보기">
     <div class="ph"><h3>내 시트 목록</h3><div id="sheetTools">
-     <button type="button" class="sm pri" id="ownnew">＋ 새 시트</button>
+     <button type="button" class="sm pri" id="ownnew">＋ 새 시트</button><button type="button" class="sm" id="teamSheetNew" hidden>학교 구글 시트 만들기</button>
      <button type="button" class="sm" id="sheetOpen">기존 시트 열기</button>
      <button type="button" class="sm" id="sheetConnect" hidden>학교 드라이브 연결</button>
      <button type="button" class="sm" id="sheetCheck" hidden>저장 위치 확인</button>
@@ -2830,13 +2849,17 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
   <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3"></textarea></label>
   <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
   <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
-  <p class="wide small" id="sfWhere">구글 드라이브 → 공유 드라이브에서 업무 폴더를 열고 주소를 붙여넣으세요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
+  <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
   <label class="wide">공유 드라이브 관리자 · 학교 공용 AIEP 이메일 <input id="sfDriveManager" type="email" aria-describedby="sfDriveHint" placeholder="선택"></label>
   <p class="wide small" id="sfDriveHint">공용 계정을 지정하면 최초 관리자는 파일 연결 때만 학교 공용 AIEP를 선택해요. 교직원은 각자 AIEP로 같은 공유 폴더를 사용해요. 공용 계정은 로그인 명단에 넣지 마세요. 나만 보는 표는 이 PC에 남아요.</p>
-  <h4 class="wide">학교 서버 · 선택</h4>
+  <label class="tick wide"><input type="checkbox" id="sfServer" aria-controls="sfServerFields">학교 서버 연결 · 선택</label>
+  <p class="wide small">학교 드라이브·시트만 쓸 때는 체크하지 않아도 저장돼요. 공동 일정과 요청을 서버로 공유할 때만 켜세요.</p>
+  <div id="sfServerFields" class="wide wdform" hidden>
   <label class="wide">Supabase 프로젝트 주소<input type="url" id="sfUrl" placeholder="https://…"></label>
-  <label>서버 학교 번호(UUID)<input id="sfSchool"></label>
+  <label>서버 학교 번호(UUID)<input id="sfSchool" aria-describedby="sfServerHelp" placeholder="학교 공통 UUID"></label>
   <label>공개 키만 입력<input id="sfPublic" placeholder="sb_publishable_…"></label>
+  <p id="sfServerHelp" class="wide small">세 칸을 모두 채워 주세요. 기존 학교는 ‘현재 설정 불러오기’로 같은 번호를 유지해요. 최초 설정은 담당자가 정한 학교 공통 번호(wd_members의 school_id)를 써요. 계정 번호나 나이스 학교 코드와 달라요.</p>
+  </div>
   <h4 class="wide">나이스 학사일정 · 선택</h4>
   <label>시도교육청 코드<input id="sfOffice" maxlength="3"></label>
   <label>표준학교코드<input id="sfCode" maxlength="7" inputmode="numeric"></label>
@@ -2967,7 +2990,7 @@ if(loginContext.mode==='gate'){
    setup.disabled=enter.disabled=true;
    try{
      const result=await window.dashApp.desktopSettings();
-     if(result.ok)status.textContent='앱 설정을 적용했어요. 학교 구글 계정으로 로그인해 주세요.';
+     if(result.ok){setup.hidden=true;status.textContent='앱 설정을 적용했어요. 학교 구글 계정으로 로그인해 주세요.'}
      else if(result.message)status.textContent=result.message;
    }catch{status.textContent='앱 설정을 적용하지 못했어요.'}
    finally{setup.disabled=enter.disabled=false;enter.focus()}
@@ -2982,11 +3005,11 @@ if(loginContext.mode==='gate'){
    status.textContent=restore?'저장된 학교 계정을 확인하고 있어요.':'기본 브라우저에서 학교 계정을 선택해 주세요.';
    try{const result=await window.dashApp.login(restore);status.textContent=result.message||''}
    catch{status.textContent='P07 · 대시보드가 로그인 결과를 받지 못했어요. 앱을 다시 열어 주세요.'}
-   finally{enter.disabled=false;enter.hidden=setup.hidden=false;cancel.hidden=true;enter.focus()}
+   finally{enter.disabled=false;enter.hidden=false;setup.hidden=!status.textContent.startsWith('G02');cancel.hidden=true;enter.focus()}
  }
  cancel.onclick=()=>window.dashApp?.cancelLogin();
  enter.onclick=()=>signIn(false);
- status.textContent=loginContext.message||'';
+ status.textContent=loginContext.message||'';setup.hidden=!status.textContent.startsWith('G02');
  window.dashApp?.version?.().then(v=>{
    if(!/^\d+\.\d+\.\d+$/.test(v))return;
    const version=document.createElement('span');version.className='lgversion';version.textContent='v'+v;
@@ -3571,7 +3594,15 @@ function startTeam(){
  window.addEventListener('focus',queueTeam);setInterval(()=>teamSync(),60000);teamSync();
 }
 $('schoolSetup').hidden=schoolMode&&!isAdmin();
-const setupInputs=()=>[...$('schoolForm').querySelectorAll('input,textarea')];
+const setupInputs=()=>[...$('schoolForm').querySelectorAll('input:not(#sfServer),textarea')];
+function serverFields(on){
+ $('sfServer').checked=on;
+ $('sfServerFields').hidden=!on;
+ for(const id of ['sfUrl','sfSchool','sfPublic'])$(id).disabled=!on;
+}
+$('sfServer').onchange=e=>serverFields(e.target.checked);
+$('schoolForm').addEventListener('reset',()=>serverFields(false));
+serverFields(false);
 $('sfLoad').onclick=async()=>{
  if(!isAdmin())return;
  const b=$('sfLoad'),out=$('sfLoadNote');
@@ -3589,6 +3620,7 @@ $('sfLoad').onclick=async()=>{
    out.textContent='입력 중인 내용을 유지했어요.';return
   }
   for(const el of list)if(el.type==='checkbox')el.checked=fields[el.id];else el.value=fields[el.id];
+  serverFields(!!fields.sfUrl);
   out.textContent='이 PC에 설치된 파일을 불러왔어요. 최초 관리자와 명단은 설치 파일 기준이에요. 바꿀 칸만 고쳐 주세요.';
   $('sfStatus').textContent='';
  }catch{out.textContent='현재 설정을 불러오지 못했어요. 관리자 로그인과 설치 파일을 확인해 주세요.'}
@@ -3606,6 +3638,9 @@ $('schoolForm').onsubmit=async e=>{
  e.preventDefault();
  const val=id=>$(id).value.trim(),status=$('sfStatus');
  const msg=t=>{status.textContent=t};
+ const point=(id,t)=>{
+  msg(t);const el=$(id);el.focus();el.setCustomValidity(t);el.reportValidity();el.setCustomValidity('');
+ };
  const schoolId=val('sfId'),domain=val('sfDomain').toLowerCase(),clientId=val('sfClient');
  const users=[val('sfAdmin'),...val('sfStaff').split(/\s+/)].filter(Boolean).map(s=>s.toLowerCase());
  if(!val('sfName')||!/^[a-z0-9.-]+\.[a-z]+$/.test(domain)||!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId))
@@ -3616,14 +3651,17 @@ $('schoolForm').onsubmit=async e=>{
  const folder=normalizeFolder();
  if(folder&&(!/^[A-Za-z0-9_-]{10,180}$/.test(folder)||!$('sfSheets').checked))return msg('학교 드라이브 사용 여부와 공유 폴더 ID를 확인해 주세요.');
  const manager=val('sfDriveManager').toLowerCase();
- if(manager&&(!folder||users.includes(manager)||manager.split('@')[1]!==domain||manager.includes('*')))
-  return msg('공유 폴더 ID와 학교 공용 계정을 확인해 주세요. 앱 관리자·교직원과 다른 학교 공용 이메일을 입력해 주세요.');
+ if(manager&&!folder)return point('sfFolder','학교 공용 AIEP를 쓰려면 공유 드라이브의 업무 폴더를 열고 주소를 여기에 붙여넣으세요.');
+ if(manager&&(users.includes(manager)||manager.split('@')[1]!==domain||manager.includes('*')))
+  return point('sfDriveManager','앱 관리자·교직원 명단과 다른 학교 공용 AIEP 이메일을 입력해 주세요.');
  if($('sfSheets').checked)cfg.sheets={enabled:true,...(folder?{sharedFolderId:folder}:{}),...(manager?{sharedDriveManager:manager}:{})};
  const url=val('sfUrl'),sid=val('sfSchool').toLowerCase(),key=val('sfPublic');
- if(url||sid||key){
+ const serverOn=$('sfServer').checked;
+ if(serverOn){
   const match=/^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url);
-  if(!match||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sid)||!/^sb_publishable_[\w-]{12,150}$/.test(key))
-   return msg('서버 주소, 학교 UUID와 sb_publishable_ 로 시작하는 공개 키를 모두 확인해 주세요.');
+  if(!match)return point('sfUrl','Supabase의 Project URL을 붙여넣으세요. 드라이브만 쓰려면 학교 서버 연결을 꺼 주세요.');
+  if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sid))return point('sfSchool','학교 공통 UUID를 확인해 주세요. 준비 전이라면 학교 서버 연결을 꺼도 저장돼요.');
+  if(!/^sb_publishable_[\w-]{12,150}$/.test(key))return point('sfPublic','Publishable key에서 sb_publishable_ 로 시작하는 공개 키만 복사해 주세요.');
   cfg.server={project:match[1],schoolId:sid,key};
  }
  const office=val('sfOffice').toUpperCase(),code=val('sfCode');
@@ -3631,10 +3669,11 @@ $('schoolForm').onsubmit=async e=>{
   if(!/^[A-Z]\d{2}$/.test(office)||!/^\d{7}$/.test(code))return msg('교육청 코드 세 자리와 표준학교코드 일곱 자리를 확인해 주세요.');
   cfg.neis={office,code};
  }
- if(!confirm('관리자와 교직원 '+users.length+'명의 업무용 이메일'+(manager?'과 학교 공용 이메일':'')+'이 담긴 설정 파일을 저장할까요? 학교에서 허용한 위치에만 보관해 주세요.'))return;
+ if(!confirm((!serverOn&&(url||sid||key)?'이번 파일에는 입력한 서버 설정이 빠집니다. 기존 파일은 따로 보관하세요.\n':'')+'관리자와 교직원 '+users.length+'명의 업무용 이메일'+(manager?'과 학교 공용 이메일':'')+'이 담긴 설정 파일을 저장할까요? '+(serverOn?'서버 연결을 켜면 승인 전에는 로그인이 중단될 수 있어요. 기존 파일을 별도로 보관하세요.':'학교에서 허용한 위치에만 보관해 주세요.')))return;
  try{
   const ok=await saveText('school-login.json',JSON.stringify(cfg,null,2),'application/json');
-  if(ok==='ok'){$('schoolForm').reset();msg('저장했어요. 학교 담당자가 각 PC의 ProgramData 안 WorkDashboard 폴더에 설치한 뒤 앱을 다시 열어 주세요.')}
+  if(ok==='exists')return msg('기존 설정 파일을 보호했어요. 다른 이름이나 빈 폴더에 새로 저장하세요. 입력한 내용은 그대로예요.');
+  if(ok==='ok'){$('schoolForm').reset();msg('저장했어요. 기존 설치 파일을 따로 보관하세요. '+(cfg.server?'서버의 Google 로그인 준비와 최초 관리자 등록 절차를 확인한 뒤 설치하세요.':'담당자가 WorkDashboard 폴더에 school-login.json 이름으로 설치한 뒤 앱을 다시 열어 주세요.'))}
   else msg('저장을 취소했어요.');
  }catch{msg('저장할 수 없어요. 파일 위치를 확인해 주세요.')}
 };
@@ -4266,13 +4305,16 @@ function fAll(n,path){return[...(n.files||[]).map(x=>({x,path})),...(n.subs||[])
 function fId(x){if(!x.id){x.id=uid()}return x.id}
 function fFind(id){for(const o of folderList()){const x=(o.node.files||[]).find(y=>y.id===id);if(x)return{x,o}}return null}
 function drawFolders(){const f=fRoot();if(f)fSel=f.id;
- const shared=driveFolder(),here=f&&f===shared&&fNode()===f;
+ const shared=driveFolder(),here=shared&&f===shared&&!!currentShared();
  $('pickFolderFiles').hidden=!here&&!(drive.enabled&&!drive.connected);
  $('pickFolderFiles').textContent=here?'파일 올리기':'학교 드라이브 연결';
- $('folderNote').textContent=here?'교직원 전체 공유 · 파일당 500MB까지':
+ $('folderNote').textContent=here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
    shared?'파일은 학교 공유 폴더에만 올릴 수 있어요.':'학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
- $('fnewbtn').hidden=!f||f===shared;
- if(!f||f===shared){$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false')}
+ $('fnewbtn').hidden=!f||schoolMode&&!here;
+ $('fnewbtn').textContent=here?'＋ 공유 폴더':'＋ 새 폴더';
+ $('fnewf').querySelector('button').textContent=here?'교직원과 공유할 폴더 만들기':'만들기';
+ $('fq').placeholder=here?'이 폴더에서 파일 찾기':'이 폴더와 안쪽 폴더에서 파일 찾기';
+ if(!f||schoolMode&&!here){$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false')}
  $('fdel').hidden=!f||f===shared;
  $('freload').hidden=!here;
  $('ftabs').hidden=S.folders.length<2;
@@ -4280,16 +4322,16 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  $('fcrumb').hidden=!!here&&!fPath.length&&S.folders.length>1;
  if(!f){$('fmeta').textContent='등록된 폴더가 없어요.';$('files').innerHTML='';$('fcrumb').innerHTML='';return}
  const n=fNode();
- const link=/^https:\/\/drive\.google\.com\//.test(f.url)?`<a href="${esc(f.url)}" target="_blank" rel="noopener">드라이브에서 열기</a>`:'';
+ const link=here?'<a href="https://drive.google.com/drive/folders/'+esc(n.fid)+'" target="_blank" rel="noopener">드라이브에서 열기</a>':/^https:\/\/drive\.google\.com\//.test(f.url)?`<a href="${esc(f.url)}" target="_blank" rel="noopener">드라이브에서 열기</a>`:'';
  $('fmeta').innerHTML=`${here?'학교 구글 계정':f.fid?'주소 등록':'PC 폴더'}${link}<span id="fsmsg" class="muted"></span>`;
  let cur=f;const crumbs=[{name:f.name,i:0}];fPath.forEach((id,k)=>{cur=cur.subs.find(x=>x.id===id);crumbs.push({name:cur.name,i:k+1})});
  $('fcrumb').innerHTML=crumbs.map((c,k)=>k===crumbs.length-1?`<b aria-current="page">${esc(c.name)}</b>`:`<button type="button" class="fcb" data-fup="${c.i}">${esc(c.name)}</button><span aria-hidden="true">›</span>`).join('');
  const q=$('fq').value.trim();
  const fileRow=(x,path)=>`<div class="file"><span class="ficon">${esc((ext(x.name)||'파일').slice(0,4).toUpperCase())}</span><span class="tt">${esc(x.name)}<br><span class="muted small">${path&&path.length?esc(path.join(' › '))+' · ':''}${esc(x.by?x.by+(x.mod?' · ':''):'')}${esc(/^\d{4}-\d\d-\d\d$/.test(x.mod||'')?md(new Date(x.mod+'T00:00')):(x.mod||''))}${x.local?' · 이름만 기록, 원본 미확인':''}${x.moved?` · ${esc(x.moved.by)}님이 ${esc(x.moved.from)}에서 옮김`:''}</span></span>${/^https:\/\//.test(x.url||'')?`<a class="small" href="${esc(x.url)}" target="_blank" rel="noopener">열기</a>`:'<span class="muted small">예시 파일</span>'}${x.driveId?'':`<button type="button" class="sm" data-fmv="${esc(fId(x))}">옮기기</button><button type="button" class="sm" data-fxdel="${esc(fId(x))}">지우기</button>`}</div>`;
- if(q){const L=fAll(n,[]).filter(o=>o.x.name.includes(q));$('files').innerHTML=L.length?L.map(o=>fileRow(o.x,o.path)).join(''):'<p class="muted">찾는 파일이 없어요.</p>';return}
+ if(q){const L=(here?(n.files||[]).map(x=>({x})):fAll(n,[])).filter(o=>o.x.name.includes(q));$('files').innerHTML=L.length?L.map(o=>fileRow(o.x,o.path)).join(''):'<p class="muted">찾는 파일이 없어요.</p>';return}
  const subs=(n.subs||[]),files=(n.files||[]);const cnt=c=>fAll(c,[]).length;
  $('files').innerHTML=(fPath.length?`<button type="button" class="file fdir fback" data-fup="${fPath.length-1}"><span class="ficon">↑</span><span class="tt">위 폴더로</span></button>`:'')+
-  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">폴더 · 안쪽 폴더 ${(c.subs||[]).length}개 · 파일 ${cnt(c)}개</span></span></button><button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button></div>`).join('')+
+  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?'':`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
   (files.length?files.map(x=>fileRow(x)).join(''):(subs.length?'':'<p class="muted">파일이 없어요.</p>'))}
 document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if(mv){const hit=fFind(mv.dataset.fmv);if(!hit)return;const row=mv.closest('.file');const nx=row.nextElementSibling;if(nx&&nx.classList.contains('fmvbox')){nx.remove();return}document.querySelectorAll('.fmvbox').forEach(b=>b.remove());
   const FA=folderList(),FL=FA.map((o,k)=>({...o,k})).filter(o=>o.node!==hit.o.node&&o.root!==driveFolder());if(!FL.length){toastMsg('옮길 다른 폴더가 없어요. 먼저 새 폴더를 만들어 주세요.');return}
@@ -4298,8 +4340,8 @@ document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if
  if(e.target.closest('[data-fmvno]')){const b=e.target.closest('.fmvbox');b&&b.remove();return}
  const mg=e.target.closest('[data-fmvgo]');if(mg){const hit=fFind(mg.dataset.fmvgo);const box=mg.closest('.fmvbox');const to=folderList()[+box.querySelector('[data-fmvto]').value];if(!hit||!to)return;
   hit.o.node.files=hit.o.node.files.filter(y=>y!==hit.x);hit.x.moved={by:V,from:hit.o.label,at:stamp(Date.now())};to.node.files=to.node.files||[];to.node.files.unshift(hit.x);save();drawFolders();toastMsg(`'${hit.x.name}'을 ${to.label}(으)로 옮겼어요.`);return}
- const u=e.target.closest('[data-fup]');if(u){fPath=fPath.slice(0,+u.dataset.fup);$('fq').value='';drawFolders();return}
- const i=e.target.closest('[data-fin]');if(i){fNode();fPath.push(i.dataset.fin);$('fq').value='';drawFolders();return}
+ const u=e.target.closest('[data-fup]');if(u){fPath=fPath.slice(0,+u.dataset.fup);$('fq').value='';drawFolders();refreshFolder();return}
+ const i=e.target.closest('[data-fin]');if(i){fNode();fPath.push(i.dataset.fin);$('fq').value='';drawFolders();refreshFolder();return}
  const r=e.target.closest('[data-fren]');if(r){const n=fNode(),c=(n.subs||[]).find(x=>x.id===r.dataset.fren);if(!c)return;const row=r.closest('.fdir');row.innerHTML=`<form class="row" data-frenf="${esc(c.id)}" style="flex:1"><input value="${esc(c.name)}" aria-label="새 이름" style="flex:1 1 200px"><button class="sm pri">바꾸기</button><button type="button" class="sm" data-fcancel>그만두기</button></form>`;row.querySelector('input').focus();return}
  if(e.target.closest('[data-fcancel]')){drawFolders();return}
  const d=e.target.closest('[data-fdel2]');if(d){const n=fNode(),c=(n.subs||[]).find(x=>x.id===d.dataset.fdel2);if(!c)return;if(fAll(c,[]).length||(c.subs||[]).length){toastMsg('안쪽 파일과 폴더를 먼저 옮기거나 지워야 해요.');return}
@@ -4307,13 +4349,48 @@ document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if
 document.addEventListener('submit',e=>{const fr=e.target.closest('[data-frenf]');if(!fr)return;e.preventDefault();const n=fNode(),c=(n.subs||[]).find(x=>x.id===fr.dataset.frenf);const v=fr.querySelector('input').value.trim();if(c&&v){c.name=v;save()}drawFolders()});
 $('fnewbtn').onclick=()=>{const on=$('fnewf').hidden;$('fnewf').hidden=!on;$('fnewbtn').setAttribute('aria-expanded',on);if(on)$('fnewn').focus()};
 $('fnewno').onclick=()=>{$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false')};
-$('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v)return;const n=fNode();n.subs=n.subs||[];if(n.subs.some(x=>x.name===v)){toastMsg('같은 이름의 폴더가 이미 있어요.');return}n.subs.push({id:uid(),name:v,files:[],subs:[]});$('fnewf').reset();$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false');save();drawFolders();toastMsg(`'${v}' 폴더를 만들었어요.${fRoot().live?'':' 미리보기라 이 컴퓨터에만 만들어져요.'}`)};
-$('ftabs').onchange=()=>{fSel=$('ftabs').value;fPath=[];$('fq').value='';drawFolders()};
+$('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v)return;
+ if(currentShared())return createSharedFolder(v);
+ if(schoolMode)return noUpload();
+ const n=fNode();n.subs=n.subs||[];if(n.subs.some(x=>x.name===v)){toastMsg('같은 이름의 폴더가 이미 있어요.');return}n.subs.push({id:uid(),name:v,files:[],subs:[]});$('fnewf').reset();$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false');save();drawFolders();toastMsg(`'${v}' 폴더를 만들었어요.${fRoot().live?'':' 미리보기라 이 컴퓨터에만 만들어져요.'}`)};
+$('ftabs').onchange=()=>{fSel=$('ftabs').value;fPath=[];$('fq').value='';drawFolders();refreshFolder()};
 $('fq').oninput=drawFolders;
+function currentShared(){
+ const root=driveFolder();if(!root||root!==fRoot())return null;
+ const n=fNode();return n?.fid?n:null
+}
+function folderTarget(f){
+ const root=driveFolder();if(!root||!f)throw Error(sErrors.folder);
+ const path=[];let node=root;
+ if(node!==f)for(const key of fPath){
+  node=node.subs?.find(x=>x.id===key);
+  if(!node?.fid)throw Error(sErrors.folder);
+  path.push(node.fid);if(node===f)break
+ }
+ if(node!==f)throw Error(sErrors.folder);
+ return {folder:f.fid,path}
+}
+async function createSharedFolder(name){
+ const parent=currentShared(),where=folderTarget(parent);
+ if(name.length>100||/[\\/\x00-\x1f]/.test(name))return toastMsg('폴더 이름을 100자 안으로 적고 빗금은 빼 주세요.');
+ const key=crypto.randomUUID();
+ sForm('학교 공유 폴더 만들기','<p>'+esc(parent.name)+' › <b>'+esc(name)+'</b></p><p class="snotice">승인된 교직원이 함께 사용해요. 학생 개인정보나 비공개 자료를 이름에 넣지 마세요.</p>','만들고 열기',async()=>{
+  if(parent!==currentShared())throw Error(sErrors.folder);
+  const {folder}=await sheetCall('makeFolder',{...where,name,key,confirmed:true});
+  if(parent!==currentShared())throw Error('이전 폴더에 만들었어요. 다시 불러와 주세요.');
+  const sub=parent.subs??=[];
+  let node=sub.find(n=>n.fid===folder.fid);
+  if(!node){node={...folder,id:uid(),files:[],subs:[]};sub.unshift(node)}
+  $('fnewno').click();$('fnewf').reset();$('fq').value='';fPath.push(node.id);
+  save();drawFolders();toastMsg('공유 폴더를 열었어요. 바로 파일을 올릴 수 있어요.')
+ })
+}
 async function loadFolder(f){
- if(!f||f!==driveFolder())throw Error('학교 설정에서 승인한 공유 폴더만 불러올 수 있어요.');
- const {files}=await sheetCall('folderFiles',{folder:f.fid});
- if(f!==driveFolder())throw Error('학교 폴더가 바뀌었어요.');
+ const root=driveFolder(),where=folderTarget(f);
+ const {files,folders=[]}=await sheetCall('folderFiles',where);
+ if(root!==driveFolder()||f!==root&&f!==currentShared())throw Error('학교 폴더가 바뀌었어요.');
+ const prior=new Map((f.subs||[]).filter(x=>x.fid).map(x=>[x.fid,x]));
+ f.subs=folders.map(x=>Object.assign(prior.get(x.fid)||{id:uid(),files:[],subs:[]},x));
  const old=new Map((f.files||[]).filter(x=>x.driveId).map(x=>[x.driveId,x]));
  f.files=files.map(x=>({...old.get(x.driveId),...x})).concat((f.files||[]).filter(x=>!x.driveId));
  f.live=true;f.at=stamp(Date.now());
@@ -4326,7 +4403,14 @@ $('fadd').onclick=async()=>{const url=$('fu').value.trim();const fid=(url.match(
  const f={id:uid(),name:$('fn').value.trim()||'새 폴더',account:$('fa').value,url:`https://drive.google.com/drive/folders/${fid}`,fid,live:false,files:[]};S.folders.push(f);fSel=f.id;m.textContent='불러오는 중…';
  try{await loadFolder(f);m.textContent=`파일 ${f.files.length}개를 불러왔어요.`}catch(err){m.textContent='주소만 등록했어요. '+err.message}
  save();drawFolders()};
-$('freload').onclick=async()=>{const f=S.folders.find(x=>x.id===fSel);try{await loadFolder(f);save();drawFolders()}catch(err){$('folderNote').textContent=err.message}};
+async function refreshFolder(){
+ const f=currentShared();if(!f||curView!=='data-folder')return;
+ $('folderNote').textContent='학교 공유 폴더를 확인하고 있어요.';
+ try{await loadFolder(f);if(f===currentShared()){save();drawFolders()}}
+ catch(err){if(f===currentShared())$('folderNote').textContent=err.message}
+}
+$('freload').onclick=refreshFolder;
+addEventListener('hashchange',()=>{if(curView==='data-folder')refreshFolder()});
 let fdArm=false;$('fdel').onclick=e=>{if(!fdArm){fdArm=true;e.target.textContent='한 번 더 누르면 목록에서 빠져요';setTimeout(()=>{fdArm=false;e.target.textContent='이 폴더 목록에서 빼기'},4000);return}
  fdArm=false;e.target.textContent='이 폴더 목록에서 빼기';S.folders=S.folders.filter(x=>x.id!==fSel);fSel=S.folders[0]?.id;save();drawFolders()};
 
@@ -4417,6 +4501,9 @@ let drive={enabled:false,connected:false,staff:[]};
 const fileJobs=new Set(), fileTimers=new Map(), fileAlerts=new Map();
 const sLabels={private:'나만 보기',some:'일부 공유',all:'전체 공유'};
 const sErrors={
+ exists:'같은 이름의 공유 폴더가 있어요. 다시 불러와 확인해 주세요.',depth:'폴더는 20단계까지 만들 수 있어요.',
+ survey:'질문과 서로 다른 선택지 2~10개를 확인해 주세요.',link:'구글폼의 짧게 줄이지 않은 응답자 링크를 붙여넣으세요.',
+ changed:'설문 질문이나 내 응답이 바뀌었어요. 다시 열어 확인해 주세요.',
  fileSize:'빈 파일이나 500MB가 넘는 파일은 올릴 수 없어요.',filename:'파일 이름을 200자 이내로 확인해 주세요.',
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
  tooMany:'파일이 많아 전체 목록을 읽지 못했어요. 학교 드라이브에서 확인해 주세요.',
@@ -4443,6 +4530,8 @@ async function sheetCall(op,input){
  return result;
 }
 function sheetNotice(){
+ $('teamSheetNew').hidden=!(drive.connected&&drive.folderId);
+ $('teamSheetNew').onclick=()=>sChoose(null,null,true);
  const badge=document.querySelector('.localbadge');
  if(schoolChannel){teamBadge()}else if(badge&&drive.connected){
   badge.textContent='파일 사용 승인됨';
@@ -4482,9 +4571,113 @@ $('sheetCheck').onclick=async()=>{
  }catch(err){note.textContent=err.message}
  finally{btn.disabled=false}
 };
+// 학교 설문은 학교 공유 폴더의 전용 시트에서만 읽고 쓴다.
+let surveyView=0;
+const surveyReady=()=>schoolMode&&drive.connected&&!!drive.folderId;
+const surveyActive=k=>k===surveyView&&curView==='req-poll'&&surveyReady();
+function surveyMessage(t){$('surveyStatus').textContent=t}
+async function surveyRoute(created){
+ const k=++surveyView,box=$('staffSurveys'),list=$('surveyList');
+ box.hidden=curView!=='req-poll'||!schoolMode||!drive.folderId;
+ list.replaceChildren();$('surveyDetail').replaceChildren();
+ if(box.hidden)return;
+ $('surveyReload').hidden=$('surveyNew').hidden=!surveyReady();
+ if(!surveyReady()){
+  surveyMessage(drive.managerMode?'설정 → 관리자 설정에서 학교 공용 AIEP를 연결하세요.':'공유 자료 → 업무 시트에서 내 AIEP 파일 사용을 승인하세요.');
+  return
+ }
+ surveyMessage('학교 설문을 불러오고 있어요.');
+ try{
+  const {items}=await sheetCall('surveys',{folder:drive.folderId});
+  if(!surveyActive(k))return;
+  // 생성 직후 드라이브 검색에 반영되기 전에도 확인된 파일을 바로 연다.
+  if(created&&!items.some(i=>i.id===created.id))items.unshift(created);
+  surveyMessage(items.length?'':'아직 등록된 학교 설문이 없어요.');
+  for(const item of items){
+   const b=document.createElement('button');b.type='button';b.textContent=(item.mode==='form'?'구글폼 · ':'')+item.name+'  ›';
+   b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','surveyDetail');
+   b.onclick=()=>openSurvey(item.id,b);list.appendChild(b);
+   if(item.id===created?.id)b.click();
+  }
+ }catch(e){if(k===surveyView)surveyMessage(e.message)}
+}
+async function openSurvey(id,button){
+ const k=++surveyView,box=$('surveyDetail'),close=button.getAttribute('aria-expanded')==='true';
+ for(const b of $('surveyList').children)b.setAttribute('aria-expanded','false');
+ box.replaceChildren();surveyMessage('');if(close)return;
+ button.setAttribute('aria-expanded','true');surveyMessage('설문을 확인하고 있어요.');
+ const folder=drive.folderId;
+ function draw(s){
+  box.replaceChildren();
+  box.setAttribute('role','group');box.setAttribute('aria-label',s.title);
+  if(s.mode==='form'){
+   if(!/^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]{16,180}\/viewform$/.test(s.url))throw Error(sErrors.link);
+   const link=document.createElement('a');link.href=s.url;link.target='_blank';link.rel='noopener noreferrer';
+   link.textContent='로그인이 필요할 때 · 브라우저에서 응답';
+   const hint=document.createElement('p');hint.textContent='학교 AIEP로 응답하세요. 학생 개인정보와 비공개 자료는 입력하지 마세요. 응답은 구글폼에 저장돼요.';
+   const frame=document.createElement('iframe');frame.title='학교 구글폼 · '+s.title;
+   frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin');
+   frame.src=s.url+'?embedded=true';box.append(hint,link,frame);
+   return
+  }
+  const note=document.createElement('p');note.textContent='한 가지를 선택해 주세요. 응답 이력은 승인 교직원과 학교 공용 계정이 볼 수 있어요.';box.append(note);
+  s.choices.forEach((choice,index)=>{
+   const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',s.mine===index);
+   b.textContent=(s.mine===index?'내 선택 · ':'')+choice+'  ·  '+s.counts[index]+'명';
+   b.onclick=async()=>{
+    if(!surveyActive(k)||s.mine===index||box.ariaBusy==='true')return;
+    if(s.mine!==null&&!confirm('내 응답을 ‘'+choice+'’로 변경할까요?'))return;
+    box.ariaBusy='true';surveyMessage('응답을 저장하고 있어요.');
+    try{
+     const {survey}=await sheetCall('respondSurvey',{folder,id,index,choice,previous:s.mine,confirmed:true});
+     if(!surveyActive(k))return;
+     draw(survey);box.querySelector('[aria-pressed=true]')?.focus();surveyMessage('내 응답을 저장했어요.');
+    }catch(e){if(k===surveyView)surveyMessage(e.message)}
+    finally{box.ariaBusy='false'}
+   };box.append(b);
+  });
+ }
+ try{
+  const {survey}=await sheetCall('readSurvey',{folder,id});
+  if(!surveyActive(k))return;
+  surveyMessage('');draw(survey);box.scrollIntoView({block:'nearest'});
+ }catch(e){if(k===surveyView){button.setAttribute('aria-expanded','false');surveyMessage(e.message)}}
+}
+$('surveyReload').onclick=()=>surveyRoute();
+addEventListener('hashchange',()=>surveyRoute());
+$('surveyNew').onclick=()=>{
+ if(!surveyReady())return;
+ const folder=drive.folderId,key=crypto.randomUUID();
+ sForm('학교 설문 만들기',
+  '<label class="questionField">질문 또는 설문 제목<input name="title" required maxlength="120" autofocus></label>'+
+  '<label class="questionField">방법<select id="surveyMode"><option value="choice">선택형 · 한 가지 고르기</option><option value="form">구글폼 연결</option></select></label>'+
+  '<label class="questionField" id="surveyLines">선택지 · 한 줄에 하나씩 2~10개<textarea rows="3" id="surveyChoices" required placeholder="오전&#10;오후"></textarea></label>'+
+  '<div id="surveyGoogle" hidden><a href="https://drive.google.com/drive/folders/'+encodeURIComponent(folder)+'" target="_blank" rel="noopener noreferrer">학교 폴더에서 구글폼 만들기 ↗</a>'+
+  '<p>학교 AIEP로 폴더에서 새로 만들기 → Google 설문지를 선택하세요. 승인 교직원에게만 게시하고 긴 응답자 링크를 복사하세요.</p>'+
+  '<label class="questionField">응답자 링크<input type="url" id="surveyURL" maxlength="600" placeholder="https://docs.google.com/forms/…"></label>'+
+  '<label class="soption"><input type="checkbox" id="surveyScope"><span>학교 공유 드라이브의 설문이고 응답 대상을 승인 교직원으로 제한했어요.</span></label></div>'+
+  '<p class="snotice">설문은 학교 폴더에 저장돼요. 선택형 응답 이력은 승인 교직원과 학교 공용 계정이 볼 수 있어요. 민감한 설문에는 쓰지 마세요.</p>'+
+  '<label class="soption"><input type="checkbox" required name="safe"><span>학생 개인정보와 비공개 자료가 없어요.</span></label>',
+  '만들고 공유',async form=>{
+   const mode=$('surveyMode').value,title=form.elements.title.value.trim();
+   const data=mode==='choice'?{choices:$('surveyChoices').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}:{url:$('surveyURL').value.trim()};
+   if(curView!=='req-poll'||!surveyReady()||folder!==drive.folderId)throw Error(sErrors.folder);
+   const {item}=await sheetCall('makeSurvey',{folder,title,mode,...data,key,confirmed:true});
+   toastMsg('학교 설문을 등록했어요.');surveyRoute(item);
+  });
+ const toggle=()=>{
+  const google=$('surveyMode').value==='form';
+  $('surveyLines').hidden=google;$('surveyGoogle').hidden=!google;
+  $('surveyChoices').disabled=google;
+  for(const id of ['surveyURL','surveyScope']){$(id).required=google;$(id).disabled=!google}
+  $('sheetAccept').textContent=google?'구글폼 연결':'만들고 공유';
+ };
+ $('surveyMode').onchange=toggle;toggle();
+};
+
 async function sheetStatus(){
  if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false}
- sheetNotice();setupDriveFolder();drawChecklists();
+ sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();
 }
 function sForm(heading,body,action,submit,discard){
  const d=sheetDialog;
@@ -4518,12 +4711,12 @@ $('sheetConnect').onclick=()=>{
   if(managerMode)$('sheetCheck').click();
  });
 };
-function sChoose(sh,previous){
+function sChoose(sh,previous,shared=false){
  const creating=!sh, linked=!!sh?.gsId, online=drive.connected;
  const choices=schoolMode?drive.staff:['예시 교사 1','예시 교사 2','예시 교사 3'];
  const selected=previous || sh?.draftChoice?.people || [];
  const schoolOnly=!!drive.schoolOnly;
- const scope=schoolOnly?'private':previous?(previous.length===0?'private':previous.length===choices.length&&previous.every(m=>choices.includes(m))?'all':'some'):sh?.draftChoice?.scope||'private';
+ const scope=shared?'all':schoolOnly?'private':previous?(previous.length===0?'private':previous.length===choices.length&&previous.every(m=>choices.includes(m))?'all':'some'):sh?.draftChoice?.scope||'private';
  const item=(v,desc)=>'<label class="soption"><input type="radio" name="share" value="'+v+'" '+(v===scope?'checked':'')+(v!=='private'&&!choices.length&&!(schoolOnly&&v==='all')?' disabled':'')+'><span>'+sLabels[v]+'<small>'+esc(desc)+'</small></span></label>';
  const head=creating?'새 시트 만들기':linked?'공유 설정':online?'학교 드라이브에 저장':'공유 범위 설정';
  const label=creating?(online?'만들고 저장':'이 PC에 만들기'):linked?'변경 확인':online?'저장 확인':'설정 저장';
@@ -5535,8 +5728,9 @@ $('pickFolderFiles').onclick=()=>driveFolder()?$('fup').click():noUpload();
 $('fup').onchange=e=>{const L=[...e.target.files];e.target.value='';fupStart(L)};
 function fupStart(files){
  if(!driveFolder())return noUpload();
- if(fNode()!==driveFolder()){toastMsg('승인된 학교 공유 폴더를 선택해 주세요.');return}
- requestFiles(Array.isArray(files)?files:[files]);
+ const destination=currentShared();
+ if(!destination){toastMsg('승인된 학교 공유 폴더를 선택해 주세요.');return}
+ requestFiles(Array.isArray(files)?files:[files],{destination});
 }
 // 파일은 드라이브에 전송할 조각만 읽는다. 다음 위치는 서버 수신 확인 뒤에만 바꾼다.
 const MB=1024*1024, uploadPart=8*MB;
@@ -5565,7 +5759,7 @@ async function putSchoolFile(job,folder,valid,position){
    if(bytes.length!==end-start)throw Error('파일을 다시 선택해 주세요.');
    if(pause)continue;
    job.started=true;
-   const result=await sheetCall('uploadFile',{key:job.key,folder:folder.fid,name:file.name,
+   const result=await sheetCall('uploadFile',{key:job.key,...folderTarget(folder),name:file.name,
      bytes,confirmed:true,...(large?{total:file.size,offset:start}:{})});
    if(large&&result.restart){
     job.offset=0;meter.value=0;
@@ -5581,12 +5775,13 @@ async function putSchoolFile(job,folder,valid,position){
   back.onclick=cancel;back.disabled=true;back.textContent='취소';
  }
 }
-function requestFiles(files,{c,i,events}={}){
- const folder=driveFolder();
+function requestFiles(files,{c,i,events,destination}={}){
+ const folder=destination||driveFolder();
  if(!folder)return noUpload();
  if(sheetDialog.open||!files.length)return;
  const bad=files.find(f=>!f.size||f.size>500*MB);
  if(bad){toastMsg(bad.name+' · '+(bad.size?'파일당 500MB까지 올릴 수 있어요.':'빈 파일은 올릴 수 없어요.'));return}
+ const where=folderTarget(folder);
  const jobs=files.map(file=>({file,key:crypto.randomUUID(),offset:0}));
  const names=files.map(f=>f.name).join(' ');
  const options=c||events||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
@@ -5596,7 +5791,7 @@ function requestFiles(files,{c,i,events}={}){
  const target=c?'<p>'+esc(c.title+' · '+i.who+' · '+i.text)+'</p>'+
   (i.done?'<p>이전 파일명 기록을 새 제출로 바꿔요. 기존 원본은 그대로 둡니다.</p>':''):'';
  const lines=jobs.map(({file})=>'<p>'+esc(file.name)+(file.size>=MB?' · '+(file.size/MB).toFixed(1)+'MB':'')+'</p>').join('');
- const prompt='<p class="snotice">학교 공유 폴더 · 승인된 교직원 전체가 볼 수 있어요. 학생 개인정보나 비공개 자료가 없는지 파일 이름과 내용을 확인해 주세요.</p>';
+ const prompt='<p class="snotice">학교 공유 폴더'+(folder===driveFolder()?'':' › '+esc(folder.name))+' · 승인된 교직원 전체가 볼 수 있어요. 학생 개인정보나 비공개 자료가 없는지 파일 이름과 내용을 확인해 주세요.</p>';
  let binding=null;
  sForm(c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+prompt+pick+
   (events||c?'':'<div id="fuprel"></div>')+'</div><p id="uploadStatus" role="status"></p><progress id="fileProgress" aria-label="파일 전송률" hidden></progress>','확인하고 올리기',async form=>{
@@ -5608,7 +5803,7 @@ function requestFiles(files,{c,i,events}={}){
     $('fileDetails').hidden=true;
    }
    const {task,rel}=binding;
-   const stillValid=()=>folder===driveFolder()&&(!task||(S.checklists.includes(task.c)&&task.c.needFile&&
+   const stillValid=()=>folder===(destination?currentShared():driveFolder())&&(!task||(S.checklists.includes(task.c)&&task.c.needFile&&
      task.c.items.includes(task.i)&&(!task.i.done||!task.i.driveId)));
    while(jobs.length){
     if(!stillValid())throw Error('제출 항목이나 학교 폴더가 바뀌었어요. 취소하고 다시 확인해 주세요.');
@@ -5641,7 +5836,7 @@ function requestFiles(files,{c,i,events}={}){
   },()=>{
    // 취소한 확인창의 작업만 정리한다. 늦게 도착하는 close 이벤트는 다음 전송에 관여하지 않는다.
    const job=jobs[0];
-   if(job?.started&&job.file.size>5000000)sheetApi('forgetUpload',{folder:folder.fid,key:job.key}).catch(()=>{});
+   if(job?.started&&job.file.size>5000000)sheetApi('forgetUpload',{...where,key:job.key}).catch(()=>{});
   });
  if(!events&&!c)relBox('fuprel',names,autoRel(names));
 }
@@ -6268,7 +6463,7 @@ const MIC={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0
 const micon=k=>`<svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]||''}</svg>`;
 function drawSide(h){const el=$('side');if(!el)return;const sub=SUBS.find(x=>x.id===h)||SUBS[0];
  const grpCount=m=>m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0);
- el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'&&h!=='set-accounts'?'aria-current="page"':''}>설정</a>${isAdmin()?`<a href="#set-accounts" ${h==='set-accounts'?'aria-current="page"':''}>관리자 설정</a>`:''}<a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
+ el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'?'aria-current="page"':''}>설정</a><a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
  drawBand(h,sub);drawTabs2(h,sub)}
 const TIPS={home:['홈 화면 쓰는 법',['오늘 챙길 일과 이번 주 일정이 한눈에 보여요.','‘홈 꾸미기’로 넣을 칸을 고르고 순서를 바꿔요.','주간·월간을 전환하고 ⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 설정에서 카드형이나 달력 중심도 고를 수 있어요.']],
  'sched-cal':['달력 보는 법',['3일·1주·월간 중에서 골라 보세요.','교육활동은 회청색, 출장은 회녹색으로 구분해요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요.','일정을 누르면 옆에 자세한 내용이 열려요.']],
@@ -6428,7 +6623,7 @@ function mAddSheet(){const sch=canWeek();const dd=[0,1,2].map(i=>addD(TODAY,i));
  <div class="mchips">${dd.map((d,i)=>`<label><input type="radio" name="mfd" value="${ymd(d)}" ${i===picked?'checked':''}><span>${nm[i]} ${d.getMonth()+1}.${d.getDate()}</span></label>`).join('')}<label class="mpick"><input type="date" id="mfdate" value="${picked<0?ymd(date):''}" aria-label="다른 날"></label></div>
  ${sch?`<div class="mchips"><label><input type="radio" name="mfc" value="me" checked><span>내 업무</span></label><label><input type="radio" name="mfc" value="school"><span>학교 업무</span></label></div>`:''}
  ${sch?`<div class="mxtra"><select id="mfs" aria-label="구분">${WSEC.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="mfg" placeholder="대상 (예: 6학년)"><input id="mfp" placeholder="장소 (예: 강당)"></div>`:''}<button type="submit" class="pri mgo" id="mgo">넣기 · ${date.getMonth()+1}.${date.getDate()}</button>
- <div class="mlinks"><button type="button" data-mgo="sched-cal" data-mpaste="1">쪽지·캡처로 넣기 ›</button><button type="button" data-mgo="home" data-mmemo="1">메모 ›</button><button type="button" data-mgo="sched-week">주간업무 쓰기 ›</button><button type="button" data-mgo="req-cknew">제출 요청 ›</button><button type="button" data-mgo="req-pollnew">참여 조사 ›</button><button type="button" data-mgo="data-folder" data-mfile="1">공유 폴더에 파일 ›</button><button type="button" data-mgo="data-training" data-mtr="1">연수 ›</button><button type="button" data-mgo="data-plan">계획서 올리기 ›</button></div></form>`}
+ <div class="mlinks"><button type="button" data-mgo="sched-cal" data-mpaste="1">쪽지·캡처로 넣기 ›</button><button type="button" data-mgo="home" data-mmemo="1">메모 ›</button><button type="button" data-mgo="sched-week">주간업무 쓰기 ›</button><button type="button" data-mgo="req-cknew">제출 요청 ›</button><button type="button" data-mgo="req-pollnew">참여 조사 ›</button>${surveyReady()?'<button type="button" data-mgo="req-poll" data-staff-new="surveyNew">학교 설문 ›</button><button type="button" data-mgo="data-sheet" data-staff-new="teamSheetNew">학교 구글 시트 ›</button><button type="button" data-mgo="data-folder" data-staff-new="fnewbtn">공유 폴더 ›</button>':''}<button type="button" data-mgo="data-folder" data-mfile="1">공유 폴더에 파일 ›</button><button type="button" data-mgo="data-training" data-mtr="1">연수 ›</button><button type="button" data-mgo="data-plan">계획서 올리기 ›</button></div></form>`}
 /* 12-20 검토: 날짜 고르기는 마지막으로 누른 것 하나만 */
 document.addEventListener('change',e=>{const f=e.target.closest&&e.target.closest('#mform');if(!f)return;const t=e.target;
  if(t.name==='mfd'){const d=$('mfdate');if(d)d.value=''}
@@ -6453,7 +6648,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-mtab]');if
  const mm=e.target.closest('[data-mm]');if(mm){const v=+mm.dataset.mm;mMon=v?new Date(mMon.getFullYear(),mMon.getMonth()+v,1):new Date(TODAY.getFullYear(),TODAY.getMonth(),1);mSel=(!v||(mMon.getFullYear()===TODAY.getFullYear()&&mMon.getMonth()===TODAY.getMonth()))?ymd(TODAY):ymd(mMon);drawMapp();return}
  const ms=e.target.closest('[data-msel]');if(ms){mSel=ms.dataset.msel;const d=pd(mSel);if(d.getMonth()!==mMon.getMonth())mMon=new Date(d.getFullYear(),d.getMonth(),1);drawMapp();return}
  const w=e.target.closest('[data-mw]');if(w){mOff=w.dataset.mw==='0'?0:mOff+(+w.dataset.mw);drawMapp();return}
- const g=e.target.closest('[data-mgo]');if(g&&!(($('qadd')||{}).contains&&$('qadd').contains(g))){if(g.dataset.mpaste)setTimeout(()=>$('drop').focus(),100);if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},120);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),120);mFull=true;mAdd=false;if(g.dataset.mpoll)pollSel=g.dataset.mpoll;if(g.dataset.mck)ckSel=g.dataset.mck;if(g.dataset.mguide)guideSel=g.dataset.mguide;location.hash=g.dataset.mgo;drawMapp();try{window.scrollTo(0,0)}catch(_){}return}
+ const g=e.target.closest('[data-mgo]');if(g&&!(($('qadd')||{}).contains&&$('qadd').contains(g))){openStaffTool(g);if(g.dataset.mpaste)setTimeout(()=>$('drop').focus(),100);if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},120);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),120);mFull=true;mAdd=false;if(g.dataset.mpoll)pollSel=g.dataset.mpoll;if(g.dataset.mck)ckSel=g.dataset.mck;if(g.dataset.mguide)guideSel=g.dataset.mguide;location.hash=g.dataset.mgo;drawMapp();try{window.scrollTo(0,0)}catch(_){}return}
  if(e.target.closest('#mback')){mFull=false;drawMapp();return}
  if(e.target.closest('[data-mnew]')){mAdd=!mAdd;drawMapp();if(mAdd){const f=$('mft');f&&f.focus()}return}});
 if(MOBQ.addEventListener)MOBQ.addEventListener('change',drawMapp);
@@ -6463,10 +6658,25 @@ function labelTables(){document.querySelectorAll('table.ptab,.sumtbl table').for
 new MutationObserver(()=>{clearTimeout(labelTables.t);labelTables.t=setTimeout(labelTables,30)}).observe(document.body,{childList:true,subtree:true});
 
 /* PC: 새로 만들기 = 한 칸 넣기 창 하나 (12-20 불편한 점 3·4) */
+function openStaffTool(g){
+ const id=g.dataset.staffNew;
+ if(!id||!surveyReady())return;
+ const view=g.dataset.mgo;
+ const open=()=>{
+  if(curView!==view||!surveyReady())return;
+  if(id==='fnewbtn'){
+   if(!currentShared()){fSel=driveFolder().id;fPath=[];drawFolders();refreshFolder()}
+   if(!$('fnewf').hidden){$('fnewn').focus();return}
+  }
+  if(!$(id).hidden)$(id).click()
+ };
+ if(location.hash==='#'+view)requestAnimationFrame(open);
+ else addEventListener('hashchange',open,{once:true});
+}
 function qOpen(){let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
 function qClose(){const q=$('qadd');if(q){q.hidden=true;q.innerHTML=''}$('newbtn')&&$('newbtn').setAttribute('aria-expanded','false')}
 document.addEventListener('click',e=>{const q=$('qadd');if(!q||q.hidden)return;if(e.target.closest('[data-mclose]')){qClose();e.stopPropagation();return}
- const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);
+ const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){openStaffTool(g);location.hash=g.dataset.mgo;qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qadd')&&!$('qadd').hidden)qClose()});
 /* 폰: 다른 메뉴도 폰 화면 틀 안에서 (12-20 불편한 점 1) */
 function mShell(){const on=MOBQ.matches&&mFull;document.body.classList.toggle('mfull',on);let t=$('mtop2');if(!on){if(t)t.hidden=true;return}

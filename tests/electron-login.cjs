@@ -94,7 +94,7 @@ async function test() {
   await go(b,'more');await click(b,'logout');
   index=2;
   const admin=await start(await view('gate',b));
-  assert.ok(await run(admin,`!!document.querySelector('#side a[href="#set-accounts"]').offsetWidth`));
+  assert.ok(await run(admin,`!document.querySelector('#side a[href="#set-accounts"]')`));
   assert.ok(await run(admin,'!!document.getElementById("newbtn").offsetWidth'));
   assert.ok(await run(admin,'!!document.querySelector("#homeX").offsetWidth'));
   await run(admin,'localStorage.setItem("test-marker","original-admin")');
@@ -102,7 +102,16 @@ async function test() {
   await run(admin,'document.querySelector("#lkn").value="테스트";document.querySelector("#lkv").value="demo-only";document.querySelector("#lockf").requestSubmit()');
   await waitFor(()=>run(admin,'!!document.querySelector("[data-lshow]")'),'관리자 등록');
   assert.equal(await run(admin,'document.querySelector("[data-lv]").textContent'),'●●●●●●');
+  await go(admin,'more');
+  assert.ok(await run(admin,`!!document.querySelector('#tabs2 a[href="#set-accounts"]').offsetWidth`));
   await go(admin,'set-accounts');
+  const {dialog}=require('electron');
+  const saveDialog=dialog.showSaveDialog,initialConfig=fs.readFileSync(file,'utf8');
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
+  try{
+   assert.equal(await run(admin,'window.dashApp.saveFile("school-login.json","{}")'),'exists');
+   assert.equal(fs.readFileSync(file,'utf8'),initialConfig);
+  }finally{dialog.showSaveDialog=saveDialog}
   await click(admin,'sfLoad');
   await waitFor(()=>run(admin,'document.getElementById("sfId").value==="test"'),'설치 설정 불러오기');
   assert.equal(await run(admin,'document.getElementById("sfAdmin").value'),members[2].email);

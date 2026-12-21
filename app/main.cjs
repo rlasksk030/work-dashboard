@@ -293,7 +293,12 @@ ipcMain.handle('dash:save-file', async (e, name, text) => {
   const { dialog } = require('electron');
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safe) });
   if (r.canceled || !r.filePath) return 'cancel';
-  try { await require('node:fs/promises').writeFile(r.filePath, text, 'utf8'); return 'ok'; } catch { return 'error'; }
+  // 설정 내보내기로 기존 로그인 설정을 덮어쓰지 않는다. 다른 이름으로 재시도할 수 있게 알린다.
+  const setup = safe.toLowerCase() === 'school-login.json' || path.basename(r.filePath).toLowerCase() === 'school-login.json';
+  try {
+    await require('node:fs/promises').writeFile(r.filePath, text, { encoding:'utf8', flag:setup?'wx':'w' });
+    return 'ok';
+  } catch (e) { return setup && e.code==='EEXIST' ? 'exists' : 'error'; }
 });
 
 // AI 창: 전북AI·ChatGPT 같은 AI 화면을 대시보드 옆에 따로 띄웁니다.

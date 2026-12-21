@@ -22,12 +22,18 @@ global.fetch=async(url,opts)=>{
  requests++;
  return new Response(JSON.stringify({error:sample[1],error_description:sample[2]+' '+marker}),{status:400});
 };
-mod.createLogin=opts=>create({...opts,storage:{isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:b=>b.toString()},openExternal:async url=>{
+mod.createLogin=opts=>{
+ const login=create({...opts,storage:{isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:b=>b.toString()},openExternal:async url=>{
  const q=new URL(url).searchParams,back=new URL(q.get('redirect_uri'));
  if(back.hostname!=='127.0.0.1'||q.get('scope')!=='openid email')throw Error('blocked');
  back.searchParams.set('code',marker);back.searchParams.set('state',q.get('state'));
  await loopback(back);
 }});
+ return {...login,signIn:async(...args)=>{
+  if(sample?.[0]==='S04'||sample?.[0]==='S07')throw Error(sample[1]);
+  return login.signIn(...args)
+ }};
+};
 require('../app/main.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function check(){
@@ -46,7 +52,7 @@ async function check(){
   assert.ok(await run("document.querySelector('#upStrip progress').value===42 && document.querySelector('#upStrip').innerText.includes('42%') && document.querySelector('#upStrip').scrollWidth<=document.querySelector('#upStrip').clientWidth"));
   fs.writeFileSync(path.join(out,width+'-updating.png'),(await w.webContents.capturePage()).toPNG());
   w.webContents.send('update:state',{phase:'current'});
-  for(sample of [['G02','invalid_request','client_secret is missing.'],['G03','invalid_client',''],['S05','admin_policy_enforced','']]){
+  for(sample of [['G02','invalid_request','client_secret is missing.'],['G03','invalid_client',''],['S05','admin_policy_enforced',''],['S04','denied'],['S07','serverAuth']]){
    const before=requests;
    await run("document.querySelector('#lgbtn').click()");
    let message;
@@ -55,8 +61,9 @@ async function check(){
     message=await run("document.querySelector('#lgstatus').textContent");
     if(message.startsWith(sample[0]))break;
    }
-   assert.equal(requests,before+1);
+   assert.equal(requests,before+(sample.length===2?0:1));
    assert.equal(message.slice(0,3),sample[0]);
+   assert.equal(await run("document.querySelector('#lgsetup').offsetWidth>0"),sample[0]==='G02');
    assert.ok(!message.includes(marker)&&!message.includes(email));
    const result=await run(`(()=>{
     const p=document.querySelector('#loginx'),s=p.querySelector('#lgstatus'),b=p.querySelector('#lgbtn');
@@ -72,6 +79,10 @@ async function check(){
    console.log('PASS',width,sample[0],JSON.stringify(result));
   }
  }
+ sample=['G02','invalid_request','client_secret is missing.'];
+ await run("document.querySelector('#lgbtn').click()");
+ for(let i=0;i<80&&!(await run("document.querySelector('#lgsetup').offsetWidth>0"));i++)await wait(50);
+ assert.ok(await run("document.querySelector('#lgsetup').offsetWidth>0"));
  const {dialog}=require('electron');
  const file=path.join(profile,'settings.json'),protectedFile=path.join(profile,'desktop-registration.bin');
  const choose=async()=>{

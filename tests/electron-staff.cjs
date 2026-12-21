@@ -1,0 +1,118 @@
+'use strict';
+// 외부 통신은 차단하고 일반 교직원 화면, preload 호출 및 화면 배치를 점검한다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-staff-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');
+fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const folderId='fixtureSchoolFolder',fid='fixtureChildFolder',errors=[];
+let folders,items,files;
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role:'teacher',email:'first@school.example'}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',async(e,op,x)=>{
+ if(op==='status')return {enabled:true,connected:true,folderId,staff:['second@school.example'],schoolOnly:true,team:true};
+ if(op==='folderFiles')return x.folder===fid?{files,folders:[]}:{files:[],folders};
+ if(op==='makeFolder'&&x.folder===folderId&&x.confirmed){
+  const folder={fid,name:x.name};folders.push(folder);return {folder};
+ }
+ if(op==='uploadFile'&&x.folder===fid&&x.path.join('/')===fid&&x.confirmed){
+  const file={driveId:'fixtureFile',name:x.name,url:'https://drive.google.com/file/d/fixtureFile/view'};
+  files.push(file);return {file};
+ }
+ if(op==='surveys')return {items:[]}; // 방금 만든 파일이 아직 드라이브 검색에 보이지 않는 경우
+ if(op==='makeSurvey'&&x.confirmed&&x.folder===folderId){
+  const item={id:'surveyFixture'+items.length,...x,name:x.title,mine:null,counts:[0,0]};
+  items.unshift(item);return {item};
+ }
+ const survey=items.find(i=>i.id===x?.id);
+ if(op==='readSurvey'&&survey)return {survey};
+ if(op==='respondSurvey'&&survey&&x.confirmed&&x.previous===survey.mine&&x.choice===survey.choices[x.index]){
+  survey.mine=x.index;survey.counts=[0,0];survey.counts[x.index]++;return {survey};
+ }
+ errors.push('unknown '+op);return {error:'failed'};
+});
+async function check(width){
+ folders=[];items=[];files=[];
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:870,webPreferences:{contextIsolation:true,
+  sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'staff-test-'+width}});
+ const js=s=>w.webContents.executeJavaScript(s);
+ const click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
+ const until=async expr=>{
+  for(let i=0;i<110;i++){if(await js(expr))return;await wait(45)}
+  throw Error(expr+' / '+await js('[location.hash,document.querySelector("#sheetError")?.textContent,document.querySelector("#surveyStatus")?.textContent].join("/")'));
+ };
+ const shot=async(name,q)=>{
+  await js('document.querySelector('+JSON.stringify(q)+').scrollIntoView({block:"nearest"});true');
+  await wait(180);
+  const bad=await js('('+function(q){
+   const root=document.querySelector(q),bad=[],width=document.documentElement.clientWidth;
+   if(!root.offsetWidth||root.scrollWidth>root.clientWidth+2||document.documentElement.scrollWidth>width+2)bad.push('overflow or hidden');
+   const btns=[...root.querySelectorAll('button,a,select,textarea,input,iframe')].filter(el=>el.offsetWidth);
+   for(const [i,n] of btns.entries()){
+    const p=n.getBoundingClientRect();
+    if(p.left<0||p.right>width+2||n.tagName==='BUTTON'&&(n.scrollWidth>n.clientWidth+2||n.scrollHeight>n.clientHeight+2))bad.push(n.id||n.textContent);
+    for(const b of btns.slice(i+1)){
+     const r=b.getBoundingClientRect();
+     if(Math.min(p.right,r.right)>Math.max(p.left,r.left)+2&&Math.min(p.bottom,r.bottom)>Math.max(p.top,r.top)+2)bad.push('overlap '+n.id+' '+b.id);
+    }
+   }
+   return bad;
+  }.toString()+')('+JSON.stringify(q)+')');
+  fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+  assert.deepEqual(bad,[],name+' '+bad);
+ };
+ const quick=async id=>{
+  if(width<701&&await js('document.body.classList.contains("mfull")'))await click('#mback');
+  await click(width<701?'[data-mnew]':'#newbtn');
+  await until('!!document.querySelector("#mform [data-staff-new]")?.offsetWidth');
+  await click('#mform [data-staff-new='+id+']');
+ };
+ await w.loadFile(path.join(__dirname,'../app/index.html'));
+ await click('#introOK');
+ await until('!document.querySelector("#teamSheetNew").hidden');
+ await js('document.getElementById("fontScale").value="110";document.getElementById("fontScale").dispatchEvent(new Event("change"));true');
+ assert.ok(!await js('!!document.querySelector("#side a[href=\\"#set-accounts\\"]")'));
+ await quick('teamSheetNew');
+ await until('!!document.querySelector("#sheetForm input[value=all]")?.checked');
+ await shot('sheet','#sheetDialog');await click('#sheetCancel');
+ await quick('fnewbtn');await until('!!document.querySelector("#fnewn").offsetWidth');
+ await js('document.querySelector("#fnewn").value="공동 연수 자료";true');
+ await shot('folder','[data-p=fview]');
+ await click('#fnewf button');await click('#sheetAccept');
+ await until('!document.querySelector("#sheetDialog").open&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
+ await js('const dt=new DataTransfer();dt.items.add(new File(["test"],"연수.hwpx"));const picker=document.getElementById("fup");picker.files=dt.files;picker.dispatchEvent(new Event("change"));true');
+ await click('#sheetAccept');await until('!document.querySelector("#sheetDialog").open');
+ assert.equal(files.length,1);
+ await until('document.querySelector("#files").innerText.includes("연수.hwpx")');
+ await click('#files [data-fup]');await until('!!document.querySelector("#files [data-fin]")');
+ await click('#files [data-fin]');await click('#freload');
+ await until('document.querySelector("#files").innerText.includes("연수.hwpx")&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
+ await shot('uploaded','[data-p=fview]');
+ await quick('surveyNew');await until('!!document.getElementById("surveyChoices")?.offsetWidth');
+ await js('document.querySelector("#sheetForm [name=title]").value="공동 연수 희망 시간";document.querySelector("#surveyChoices").value="오전\\n오후";true');
+ await shot('survey-new','#sheetDialog');
+ await click('#sheetForm [name=safe]');
+ assert.ok(await js('document.getElementById("sheetForm").checkValidity()'));
+ await click('#sheetAccept');
+ await until('!document.getElementById("sheetDialog").open');
+ assert.equal(items.length,1);
+ await until('!!document.querySelector("#surveyDetail button")?.offsetWidth');
+ await click('#surveyDetail button');await until('!!document.querySelector("#surveyDetail button[aria-pressed=true]")');
+ await shot('response','#staffSurveys');await click('#surveyNew');
+ await js('document.querySelector("#sheetForm [name=title]").value="연수 의견";const mode=document.getElementById("surveyMode");mode.value="form";mode.dispatchEvent(new Event("change"));document.getElementById("surveyURL").value="https://docs.google.com/forms/d/e/fixturePublishedForm/viewform";true');
+ await shot('form-new','#sheetDialog');await click('#surveyScope');await click('#sheetForm [name=safe]');await click('#sheetAccept');
+ await until('!!document.querySelector("#surveyDetail iframe")?.offsetWidth');
+ assert.deepEqual(await js('(()=>{const f=document.querySelector("#surveyDetail iframe");return [f.title,f.src,f.sandbox.value,f.referrerPolicy]})()'),
+  ['학교 구글폼 · 연수 의견','https://docs.google.com/forms/d/e/fixturePublishedForm/viewform?embedded=true','allow-forms allow-scripts allow-same-origin','no-referrer']);
+ await js('location.hash="home"');await until('!document.querySelector("#surveyDetail iframe")');
+ assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 교직원 시트·설문·구글폼 틀·공유 폴더와 하위 파일 · '+width);
+}
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{for(const w of [1366,390,320])await check(w);app.exit(0)})
+ .catch(e=>{console.error(e);app.exit(1)});

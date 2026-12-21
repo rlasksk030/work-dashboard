@@ -1,7 +1,8 @@
 'use strict';
 // 학교 공유 드라이브 한 곳만 사용. 제출 파일의 본문은 이 요청 동안만 메모리에 둔다.
 const {randomUUID,createHash}=require('node:crypto');
-const fields='id,name,driveId,parents,trashed,size,sha256Checksum,modifiedTime,appProperties';
+const DIR='application/vnd.google-apps.folder';
+const fields='id,name,driveId,parents,mimeType,trashed,size,sha256Checksum,modifiedTime,appProperties';
 const valid=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{10,180}$/.test(s);
 const fail=code=>{throw Object.assign(new Error(code),{code})};
 const MAX_FILE=500*1024*1024, PART=8*1024*1024;
@@ -64,29 +65,66 @@ async function sendPart(request,state,meta,x,guard){
 function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
   const attempts=new Map();
   return async function files(op,x){
-    const {school,sharedFolder:folder}=check();
-    if(!valid(folder)||x?.folder!==folder)fail('folder');
-    const guard=()=>{if(check().sharedFolder!==folder)fail('folder')};
+    const {school,sharedFolder:root}=check();
+    const path=x?.path??[];
+    if(!valid(root)||!Array.isArray(path)||path.length>20||path.some(id=>!valid(id))||
+       new Set([root,...path]).size!==path.length+1)fail('folder');
+    const folder=path.at(-1)||root;
+    if(x?.folder!==folder)fail('folder');
+    const guard=()=>{if(check().sharedFolder!==root)fail('folder')};
+    const child=(f,parent,driveId)=>valid(f?.id)&&!f.trashed&&f.driveId===driveId&&
+      f.parents?.length===1&&f.parents[0]===parent&&f.mimeType===DIR&&typeof f.name==='string'&&
+      f.appProperties?.wdSchool===school&&f.appProperties.wdKind==='folder';
+    // 화면에서 건넨 경로를 신뢰하지 않고 매번 승인된 루트와 실제 상속 관계를 대조한다.
+    async function destination(){
+      guard();
+      const driveId=await checkDestination(root);
+      let parent=root;
+      for(const id of path){
+        const next=await api(base+'/'+id,{supportsAllDrives:true,fields:fields+',capabilities(canAddChildren)'});
+        if(!child(next,parent,driveId)||next.id!==id||!next.capabilities?.canAddChildren)fail('folder');
+        await teamAccess(id);parent=id;
+      }
+      guard();return driveId;
+    }
     const visible=f=>valid(f?.id)&&!f.trashed&&f.parents?.length===1&&f.parents[0]===folder&&
       f.appProperties?.wdSchool===school&&f.appProperties?.wdKind==='submission'&&typeof f.name==='string';
     const entry=f=>({driveId:f.id,name:f.name,mod:String(f.modifiedTime||'').slice(0,10),
       url:'https://drive.google.com/file/d/'+f.id+'/view'});
     const params={supportsAllDrives:true};
-    if(op==='folderFiles'){
-      const driveId=await checkDestination(folder);
-      const list=[];let pageToken,pages=0;
+    if(op==='folderFiles'||op==='makeFolder'){
+      const creating=op==='makeFolder';
+      const name=typeof x.name==='string'?x.name.trim():'';
+      if(creating){
+        if(x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
+        if(!name||name.length>100||/[\x00-\x1f/\\]/.test(name)||/^\.{1,2}$/.test(name))fail('filename');
+        if(path.length===20)fail('depth');
+      }
+      const driveId=await destination();
+      const list=[],folders=[];let pageToken,pages=0;
       do{
         guard();
         const r=await api(base,{...params,corpora:'drive',driveId,includeItemsFromAllDrives:true,
-          q:"'"+folder+"' in parents and trashed = false and appProperties has { key='wdKind' and value='submission' }",
+          q:"'"+folder+"' in parents and trashed = false and (appProperties has { key='wdKind' and value='submission' } or appProperties has { key='wdKind' and value='folder' })",
           orderBy:'modifiedTime desc',fields:'nextPageToken,incompleteSearch,files('+fields+')',
           pageSize:100,...(pageToken?{pageToken}:{})});
         if(r.incompleteSearch||!Array.isArray(r.files))fail('network');
         list.push(...r.files.filter(f=>visible(f)&&f.driveId===driveId).map(entry));
+        folders.push(...r.files.filter(f=>child(f,folder,driveId)));
         pageToken=r.nextPageToken;
         if(pageToken&&++pages>=20)fail('tooMany');
       }while(pageToken);
-      guard();return {files:list};
+      guard();
+      const describe=f=>({fid:f.id,name:f.name});
+      if(!creating)return {files:list,folders:folders.map(describe)};
+      const match=folders.find(f=>f.appProperties.wdKey===x.key);
+      if(match&&match.name!==name)fail('confirm');
+      if(!match&&folders.some(f=>f.name.trim()===name))fail('exists');
+      const created=match||await api(base,{...params,fields},'POST',{name,mimeType:DIR,parents:[folder],
+        appProperties:{wdSchool:school,wdKind:'folder',wdKey:x.key}},undefined,guard);
+      if(!child(created,folder,driveId)||created.name!==name||created.appProperties.wdKey!==x.key)fail('unverified');
+      await teamAccess(created.id);guard();
+      return {folder:describe(created)};
     }
     if(op==='forgetUpload'){attempts.delete(x.key);return {}}
     if(op!=='uploadFile'||x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -99,19 +137,19 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
     }else if(size>5000000)fail('fileSize');
     const digest=big?null:sha256(x.bytes);
     let state=attempts.get(x.key);
-    if(state&&(state.name!==x.name||state.size!==size||state.folder!==folder||(!big&&state.digest!==digest)))fail('confirm');
+    if(state&&(state.path!==path.join('/')||state.name!==x.name||state.size!==size||state.folder!==folder||(!big&&state.digest!==digest)))fail('confirm');
     if(!state){
       if(big&&x.offset!==0)fail('confirm');
       const {ids}=await api(base+'/generateIds',{count:1,space:'drive'});
       if(!valid(ids?.[0]))fail('rejected');
-      state={id:ids[0],name:x.name,digest,folder,size,offset:0,hash:big?createHash('sha256'):null};
+      state={id:ids[0],name:x.name,digest,folder,path:path.join('/'),size,offset:0,hash:big?createHash('sha256'):null};
       attempts.set(x.key,state);
     }
     const {id}=state;
     const meta={id,name:x.name,parents:[folder],appProperties:{wdSchool:school,wdKind:'submission',wdKey:x.key}};
     // 처음, 재시도, 마지막 조각 및 장시간 전송 중에 공유 권한을 다시 확인한다.
     if(!state.checked||state.pending||!state.location||x.offset+x.bytes.length===size||Date.now()-state.checked>30000){
-      state.driveId=await checkDestination(folder);
+      state.driveId=await destination();
       state.checked=Date.now();
     }
     const {driveId}=state;
