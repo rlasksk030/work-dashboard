@@ -70,7 +70,10 @@ async function check(width,local=false){
   assert.deepEqual(issues,[],name+': '+issues);
  };
  await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'req-ck'});
- if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="req-ck"]')}
+ if(width<701){
+  await until(`document.querySelector('[data-mtab="all"]')?.offsetWidth>0`);
+  await click('[data-mtab="all"]');await click('[data-mgo="req-ck"]');
+ }
  await click('#ckmine');
  await until('document.querySelector("#cks [data-pickfile]")?.offsetWidth>0');
  if(!local)await until('!document.querySelector("#pickFolderFiles").hidden');

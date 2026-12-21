@@ -95,12 +95,15 @@ function plan(base, local, remote, deletes=[]) {
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
 function schoolSheets({login,user,signal,active,approved,send=fetch}) {
-  let access, pending;
+  let access, pending, storagePolicy;
   const locks=new Set();
   function check(){
     const cfg=login.readConfig(), member=cfg?.members.get(user.email);
     if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
         cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
+    const policy=JSON.stringify([cfg.sharedFolder,cfg.sharedDriveManager]);
+    storagePolicy??=policy;
+    if(storagePolicy!==policy)fail('folder');
     if(approved){
       const allowed=approved();
       if(!allowed.has(user.email))fail('account');
@@ -154,14 +157,20 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     const {permissions,nextPageToken}=await api(DRIVE+'/'+id+'/permissions',{
       ...driveParams,pageSize:100,fields:'nextPageToken,permissions(type,role,emailAddress,deleted)'});
     const cfg=check(),staff=new Set();
+    let managerFound=false;
     if(nextPageToken||!permissions?.length)fail('folder');
     for(const row of permissions){
       const email=row.emailAddress?.toLowerCase();
-      if(row.deleted||row.type!=='user'||!['writer','fileOrganizer','organizer'].includes(row.role)||
-          !cfg.members.has(email))fail('folder');
+      if(row.deleted||row.type!=='user'||!email)fail('folder');
+      if(email===cfg.sharedDriveManager){
+        if(row.role!=='organizer'||managerFound)fail('folder');
+        managerFound=true;
+        continue;
+      }
+      if(!['writer','fileOrganizer','organizer'].includes(row.role)||!cfg.members.has(email))fail('folder');
       staff.add(email);
     }
-    if(staff.size!==cfg.members.size)fail('folder');
+    if(staff.size!==cfg.members.size||(cfg.sharedDriveManager&&!managerFound))fail('folder');
   }
   async function checkDestination(id) {
     const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'});
@@ -174,10 +183,10 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   function allowed(f) {
     const cfg=check();
     return validId(f.id) && !f.trashed && f.mimeType===MIME &&
-      (f.driveId?teamFile(f):f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase())));
+      (f.driveId?teamFile(f):!cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
   }
   function summary(f) {
-    const managed=!!(f.ownedByMe && f.appProperties?.wdSchool===user.school &&
+    const managed=!!(!f.driveId && f.ownedByMe && f.appProperties?.wdSchool===user.school &&
       f.writersCanShare===false && f.capabilities?.canShare);
     return {id:f.id,name:f.name,team:teamFile(f),editable:!!f.capabilities?.canEdit,managed,
       trashable:managed&&!!f.capabilities?.canTrash};
@@ -190,10 +199,13 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return f;
   }
   async function list(q) {
-    const files=[];
+    const files=[],cfg=check();
+    // 공용 계정을 지정한 학교에서는 내 드라이브를 검색하지 않습니다.
+    const shared=cfg.sharedDriveManager?{corpora:'drive',driveId:await checkDestination(cfg.sharedFolder)}:{};
+    if(cfg.sharedDriveManager)q="'"+cfg.sharedFolder+"' in parents"+(q?' and '+q:'');
     let pageToken;
     do {
-      const res=await api(DRIVE,{...driveParams,includeItemsFromAllDrives:true,pageSize:100,
+      const res=await api(DRIVE,{...driveParams,...shared,includeItemsFromAllDrives:true,pageSize:100,
         q:"trashed = false and mimeType = '"+MIME+"'"+(q?' and '+q:''),
         fields:'nextPageToken,files('+keys+')',...(pageToken?{pageToken}:{})});
       files.push(...(res.files||[]).filter(allowed));
@@ -235,10 +247,15 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   }
   async function dispatch(op,x) {
     const cfg=check();
-    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,folderId:cfg.sheets?cfg.sharedFolder:undefined,
+    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
       connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
     if(op==='connect')return {connected:!!await token(true)};
     if(!cfg.sheets)fail('disabled');
+    if(op==='checkFolder'){
+      if(!cfg.sharedFolder)fail('folder');
+      await checkDestination(cfg.sharedFolder);
+      return {verified:true};
+    }
     if(op==='folderFiles'||op==='uploadFile'||op==='forgetUpload')return files(op,x);
     if(op==='list')return {files:(await list()).map(summary)};
     if(op==='create') {
@@ -247,6 +264,8 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       if(!Array.isArray(x.rows)||!x.rows.length)fail('size');
       grid(x.rows);
       audience(cfg,user,x.choice);
+      if((cfg.sharedDriveManager||x.schoolOnly) && (!cfg.sharedDriveManager||x.schoolOnly!==true||
+         x.folderId!==cfg.sharedFolder||x.choice.scope!=='all'||x.team!==true))fail('folder');
       const matches=await list("appProperties has { key='wdKey' and value='"+x.key+"' }");
       if(matches.length>1)fail('duplicate');
       const folder=x.choice.scope==='all'?cfg.sharedFolder:null;

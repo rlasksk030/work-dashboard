@@ -78,6 +78,25 @@ ipcMain.on('school:state', e => {
     retry:account.retry, team:!!account.team, windows:process.platform==='win32'
   } : { mode:'gate' };
 });
+ipcMain.handle('school:desktop-settings',async e=>{
+  if(!senderOK(e)||account.mode!=='gate'||attempt)return {};
+  const request=attempt=new AbortController();
+  const valid=()=>!request.signal.aborted&&senderOK(e)&&account.mode==='gate'&&attempt===request;
+  try{
+    const {dialog}=require('electron');
+    const choice=await dialog.showOpenDialog(win,{title:'Google 데스크톱 앱 설정 파일 선택',
+      properties:['openFile','dontAddToRecent'],filters:[{name:'데스크톱 앱 설정',extensions:['json']}]});
+    if(!valid()||choice.canceled||choice.filePaths.length!==1)return {};
+    const ok=await dialog.showMessageBox(win,{type:'question',buttons:['취소','이 PC에 적용'],cancelId:0,defaultId:0,
+      message:'선택한 파일로 이 PC의 앱 인증 설정을 바꿀까요?',
+      detail:'담당자가 준비한 Google 데스크톱 앱 파일만 사용하세요. 현재 사용자 보호 저장소의 기존 등록값을 교체해요. 학교 로그인 명단은 유지해요.'});
+    if(!valid()||ok.response!==1)return {};
+    login.importDesktop(choice.filePaths[0]);
+    return {ok:true};
+  }catch(err){
+    return {message:explain(err).startsWith('P03')?explain(err):'학교 설정과 일치하는 Google 데스크톱 앱 JSON 파일을 선택해 주세요.'};
+  }finally{if(attempt===request)attempt=null}
+});
 ipcMain.handle('school:login', async (e, restore) => {
   if (!senderOK(e) || account.mode !== 'gate' || attempt) return {};
   const request = attempt = new AbortController();
