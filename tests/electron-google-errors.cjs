@@ -41,6 +41,11 @@ async function check(){
  for(const width of [1366,390,320]){
   w.setContentSize(width,width===1366?768:680);
   await wait(200);
+  w.webContents.send('update:state',{phase:'downloading',version:'0.2.0',percent:42,total:100*1048576,transferred:42*1048576});
+  await wait(200);
+  assert.ok(await run("document.querySelector('#upStrip progress').value===42 && document.querySelector('#upStrip').innerText.includes('42%') && document.querySelector('#upStrip').scrollWidth<=document.querySelector('#upStrip').clientWidth"));
+  fs.writeFileSync(path.join(out,width+'-updating.png'),(await w.webContents.capturePage()).toPNG());
+  w.webContents.send('update:state',{phase:'current'});
   for(sample of [['G02','invalid_request','client_secret is missing.'],['G03','invalid_client',''],['S05','admin_policy_enforced','']]){
    const before=requests;
    await run("document.querySelector('#lgbtn').click()");

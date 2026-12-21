@@ -7,7 +7,10 @@ const path = require('node:path');
 
 module.exports = function setupUpdates(getMain, getScope) {
   let status = { phase: 'idle', currentVersion: app.getVersion() };
-  const emit = patch => { status = { ...status, ...patch }; const w = getMain(); if (w && !w.isDestroyed()) w.webContents.send('update:state', status); };
+  const emit = patch => { status = { ...status, ...patch }; const w = getMain(); if (w && !w.isDestroyed()) {
+    w.webContents.send('update:state', status);
+    w.setProgressBar?.(status.phase==='downloading'?(status.percent==null?2:status.percent/100):['backing-up','installing'].includes(status.phase)?2:-1);
+  } };
   const allowed = e => e.sender === getMain()?.webContents;
   ipcMain.handle('update:state', e => { if (!allowed(e)) throw Error('허용되지 않은 요청'); return status; });
 
@@ -26,7 +29,7 @@ module.exports = function setupUpdates(getMain, getScope) {
     if (!w || w.isDestroyed()) return false;
     if (scope === null) return true;
     try {
-      const raw = await w.webContents.executeJavaScript("localStorage.getItem('work-dash-v2')");
+      const raw = await w.webContents.executeJavaScript("localStorage.getItem(localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2')");
       if (getMain() !== w || w.isDestroyed() || getScope() !== scope) return false;
       if (raw === null) return true;
       const data = JSON.parse(raw);
@@ -70,6 +73,7 @@ module.exports = function setupUpdates(getMain, getScope) {
   async function install(reopen){
     if(installing)return;
     busy=true;
+    emit({phase:'backing-up'});
     const source=getMain(),scope=getScope();
     if(!await safeCopy()||source!==getMain()||scope!==getScope()){backupFailure();return}
     installing=true;
@@ -87,7 +91,7 @@ module.exports = function setupUpdates(getMain, getScope) {
     const w=getMain();if(!w||w.isDestroyed()||hooked.has(w))return;
     hooked.add(w);
     w.on('close',e=>{
-      if(installing||w!==getMain()||status.phase!=='ready-on-quit')return;
+      if(installing||w!==getMain()||!['ready-on-quit','backing-up'].includes(status.phase))return;
       e.preventDefault();
       if(!busy)void install(false);
     });
@@ -131,9 +135,11 @@ module.exports = function setupUpdates(getMain, getScope) {
         detail:'지금 업데이트하면 자료를 백업한 뒤 앱을 다시 열어요. 나중에를 선택하면 먼저 내려받고 대시보드를 닫을 때 설치해요.'
       });
       if(w!==getMain()||w.isDestroyed()){emit({phase:'idle'});return}
-      emit({phase:'downloading',percent:0});
+      backupOnClose();
+      emit({phase:'downloading',percent:null,total:null,transferred:null});
       await autoUpdater.downloadUpdate();
       if(r.response===0){await install(true);return}
+      emit({phase:'backing-up'});
       if(!await safeCopy()){backupFailure();return}
       backupOnClose();
       emit({phase:'ready-on-quit'});
@@ -142,7 +148,11 @@ module.exports = function setupUpdates(getMain, getScope) {
     }finally{if(!installing)busy=false}
   });
   autoUpdater.on('download-progress',p=>{
-    if(status.phase==='downloading')emit({phase:'downloading',percent:Math.round(p.percent)});
+    if(status.phase!=='downloading')return;
+    const total=Number.isFinite(p.total)&&p.total>0?p.total:null;
+    const transferred=total&&Number.isFinite(p.transferred)?Math.max(0,Math.min(p.transferred,total)):null;
+    const percent=Number.isFinite(p.percent)?p.percent:transferred!==null?100*transferred/total:null;
+    emit({phase:'downloading',total,transferred,percent:percent===null?null:Math.max(0,Math.min(100,Math.floor(percent)))});
   });
   // 확인·다운로드 오류는 위의 Promise에서 처리하고, 설치 단계의 오류만 여기서 처리한다.
   autoUpdater.on('error',()=>{if(installing)installationError()});

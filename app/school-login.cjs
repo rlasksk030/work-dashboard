@@ -254,6 +254,25 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   }
   // 학교 명단과 별개로 현재 OS 사용자에게만 보관합니다. 원본 경로나 등록값은 화면에 전달하지 않습니다.
   const registration=privateFile(path.join(userData,'desktop-registration.bin'),storage);
+  // 최초 설치 파일에서 양식으로 되돌릴 수 있는 공개 설정만 선별합니다.
+  // 로그인용 비밀값, 고정 식별자와 별도 권한 설정을 잘라낸 사본은 만들지 않습니다.
+  function setupFields(user){
+    const doc=JSON.parse(fs.readFileSync(configFile,'utf8').replace(/^\uFEFF/,''));
+    const cfg=policy(doc);
+    if(cfg.school!==user.school||cfg.clientId!==user.clientId||!cfg.members.has(user.email))fail('denied');
+    const members=[...cfg.members],admins=members.filter(([,m])=>m.role==='admin');
+    const keys=(v,allowed)=>Object.keys(v||{}).every(k=>allowed.includes(k));
+    if(admins.length!==1||!keys(doc,['name','schoolId','domain','clientId','members','sheets','server','neis'])||
+       !doc.members.every(m=>keys(m,['email','role']))||!keys(doc.sheets,['enabled','sharedFolderId','sharedDriveManager'])||
+       !keys(doc.server,['schoolId','project','key'])||!keys(doc.neis,['office','code']))return {custom:true};
+    return {
+      sfName:typeof doc.name==='string'?doc.name:'',sfId:doc.schoolId,sfDomain:cfg.domain,sfClient:cfg.clientId,
+      sfAdmin:admins[0][0],sfStaff:members.filter(([,m])=>m.role==='teacher').map(([email])=>email).join('\n'),
+      sfSheets:cfg.sheets,sfFolder:cfg.sharedFolder||'',sfDriveManager:cfg.sharedDriveManager||'',
+      sfUrl:cfg.server?'https://'+cfg.server.project+'.supabase.co':'',sfPublic:cfg.server?.key||'',
+      sfSchool:cfg.server?.schoolId||'',sfOffice:cfg.neis?.office||'',sfCode:cfg.neis?.code||''
+    };
+  }
   function prepareDesktop(file){
     const cfg=readConfig();
     if(!cfg)fail('config');
@@ -358,6 +377,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     session.write({...now, files});
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
-  return { readConfig, prepareDesktop, signIn, fileToken, logout: session.clear };
+  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };

@@ -77,6 +77,7 @@ async function check(width){
   assert.deepEqual(issues,[],width+' '+tag+' '+JSON.stringify(issues));
  }
  await w.loadFile(path.join(__dirname,'../app/index.html'));
+ await js("document.getElementById('introOK').click();true");
  await js('window.confirm=()=>true;true');
  await until('!!document.querySelector("[data-reply]")');
  const tap=async selector=>{
@@ -146,7 +147,7 @@ async function check(width){
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
- await click('#sfSheets');await value('sfFolder','fixtureFolder01');await value('sfDriveManager','drive@school.example');
+ await click('#sfSheets');await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');await value('sfDriveManager','drive@school.example');
  await click('#schoolForm button');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));

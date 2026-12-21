@@ -72,6 +72,25 @@ function senderOK(e) {
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
 const canUse = e => senderOK(e) && account.mode !== 'gate';
+// 바로가기는 Windows 캡처 도구만 연다. 경로·명령을 화면에서 받거나 클립보드를 읽지 않는다.
+ipcMain.handle('dash:snip',async e=>{
+  if(process.platform!=='win32'||!canUse(e)||!win?.isFocused())return false;
+  try{
+    const root=process.env.SystemRoot;
+    if(root&&path.isAbsolute(root)){
+      const tool=path.join(root,'System32','SnippingTool.exe');
+      if(require('node:fs').existsSync(tool))return (await shell.openPath(tool))==='';
+    }
+    await shell.openExternal('ms-screenclip://capture/image?rectangle&user-agent=WorkDashboard&api-version=1.2');
+    return true;
+  }catch{return false}
+});
+ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
+  if(!canUse(e))return '';
+  const owner=account;
+  const text=await require('./read-capture.cjs').readCapture(pixels,width,height);
+  return canUse(e)&&account===owner?text:'';
+});
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
@@ -147,6 +166,15 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
     try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}
   }
   return sheetSession(op,input);
+});
+ipcMain.handle('school:setup-fields',async e=>{
+  try{
+    const user=account;
+    if(!canUse(e)||user.mode!=='school'||user.role!=='admin'||!(user.expires>Date.now()))return null;
+    const role=user.team?await user.team.verify():rights(user).role;
+    if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+    return login.setupFields(user);
+  }catch{return null}
 });
 ipcMain.handle('school:roles', async (e, op, target, expected) => {
   try {

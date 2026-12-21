@@ -70,6 +70,16 @@ async function check(width,local=false){
   assert.deepEqual(issues,[],name+': '+issues);
  };
  await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'req-ck'});
+ await run("document.getElementById('introOK').click();true");
+ if(!local){
+  await run(`(()=>{
+   const key='work-dash-v2',s=JSON.parse(localStorage.getItem(key))||{events:[]};
+   s.checklists=[{id:'ck1',title:'공동 업무 자료 제출',owner:'담당',due:'2031-04-07',needFile:true,
+    items:[{id:'item1',who:'나',text:'계획서 제출',done:false,by:'',at:'',file:''}]}];
+   localStorage.setItem(key,JSON.stringify(s));return true;
+  })()`);
+  await new Promise(resolve=>{w.webContents.once('did-finish-load',resolve);w.reload()});
+ }
  if(width<701){
   await until(`document.querySelector('[data-mtab="all"]')?.offsetWidth>0`);
   await click('[data-mtab="all"]');await click('[data-mgo="req-ck"]');
