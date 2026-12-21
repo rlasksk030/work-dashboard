@@ -1,6 +1,7 @@
 'use strict';
 // 학교별 설정, 로그인 사용자와 Google의 실제 파일 권한을 모두 확인합니다.
 // 계정 토큰, 임의의 URL, 다른 대시보드 자료는 화면과 주고받지 않습니다.
+const {launchWorkspace}=require('./sheet-workspace.cjs');
 const {schoolFiles}=require('./school-files.cjs');
 const {schoolSurveys}=require('./school-surveys.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -95,7 +96,7 @@ function plan(base, local, remote, deletes=[]) {
   if (requests.length>3000) fail('size');
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
-function schoolSheets({login,user,signal,active,approved,send=fetch}) {
+function schoolSheets({login,user,signal,active,approved,openExternal,send=fetch}) {
   let access, pending, storagePolicy;
   const locks=new Set();
   function check(){
@@ -295,6 +296,20 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     }
     if(!cfg.sheets)fail('disabled');
     if(op==='linkedTabs')return linkedTabs(x.id);
+    if(op==='original'){
+      if(!Number.isInteger(x.tab)||!openExternal)fail('tab');
+      const {book}=await linkedTabs(x.id);
+      if(!book.tabs.some(t=>t.tab===x.tab))fail('tab');
+      const current=access;
+      const available=()=>{
+        try{return !!check().sheets&&access===current&&current?.until>Date.now()}catch{return false}
+      };
+      if(!available())fail('connect');
+      try{
+        return await launchWorkspace({book,tab:x.tab,account:cfg.sharedDriveManager,folders:x.folders},
+          {signal,active:available,openExternal});
+      }catch{fail('workspace')}
+    }
     if(op==='pickSheet'){
       if(x.confirmed!==true||!validId(x.id)||x.managerMode!==true)fail('confirm');
       await requireAssignment(x.id);
@@ -374,7 +389,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
-    catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired',
+    catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
       'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };

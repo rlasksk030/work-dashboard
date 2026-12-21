@@ -87,7 +87,7 @@ function mock(options={}){
   throw Error();
  };
  const login={pickFile:options.pickFile,readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
- const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,approved:options.approved,send});
+ const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,approved:options.approved,openExternal:options.openExternal,send});
  return {run,stop,calls,permissions,file};
 }
 test('일반 교사도 비공개 시트를 만들고 재시도에서 같은 파일을 사용',async()=>{
@@ -346,4 +346,45 @@ test('지정 문서의 접근 거절만 선택을 제안하고 자동으로 브�
  await m.run('connect',{managerMode:true});
  assert.deepEqual(await m.run('linkedTabs',{id}),{error:'pickerRequired'});
  assert.equal(opens,0);
+});
+
+test('원본 창은 서버가 지정한 문서의 보이는 탭만 한 번 열며 계정과 주소를 화면에서 받지 않는다',async()=>{
+ let count=0,html='',url;
+ const openExternal=async u=>{
+  count++;url=new URL(u);
+  assert.equal(url.hostname,'127.0.0.1');
+  assert.ok(!u.includes(id)&&!u.includes('@'));
+  assert.equal((await fetch(url.origin+'/wrong')).status,404);
+  const page=await fetch(u);
+  assert.equal(page.headers.get('cache-control'),'no-store');
+  assert.equal(page.headers.get('referrer-policy'),'no-referrer');
+  assert.match(page.headers.get('content-security-policy'),/default-src 'none'; frame-src https:\/\/docs.google.com;/);
+  html=await page.text();
+ };
+ const m=assigned({openExternal,tabs:[
+  {properties:{sheetType:'GRID',sheetId:0,title:'준비 <b>안내</b>'}},
+  {properties:{sheetType:'GRID',sheetId:2,title:'숨긴탭',hidden:true}}]});
+ const x={id,tab:0,account:'other@school.example',url:'https://example.org',folders:[{tab:0,path:'기획/회의'}]};
+ await m.run('connect',{managerMode:true});
+ assert.equal((await m.run('original',{...x,id:'otherDocument01'})).error,'permission');
+ assert.equal((await m.run('original',{...x,tab:2})).error,'tab');
+ assert.equal(count,0);
+ assert.deepEqual(await m.run('original',x),{opened:true});
+ assert.equal(count,1);
+ for(let i=0;i<40&&!html;i++)await new Promise(r=>setTimeout(r,10));
+ assert.ok(html.includes('authuser=drive%40school.example'));
+ assert.ok(html.includes('/spreadsheets/d/'+id+'/edit?'));
+ assert.ok(html.includes('gid=0#gid=0'));
+ assert.ok(html.includes('기획 › 회의'));
+ assert.doesNotMatch(html,/other@|example[.]org|숨긴탭|<b>|Bearer/);
+ assert.ok(m.calls.every(c=>c.method==='GET'&&!c.path.includes('/values/')));
+ await assert.rejects(fetch(url));
+});
+test('원본 창이 열리기 전 로그인 종료 시 로컬 주소를 폐기한다',async()=>{
+ const {launchWorkspace}=require('../app/sheet-workspace.cjs');
+ let link;
+ const ac=new AbortController();
+ const value={book:{id,tabs:[{name:'예시',tab:0}]},tab:0,account:emails[1]};
+ await assert.rejects(launchWorkspace(value,{signal:ac.signal,active:()=>true,openExternal:u=>{link=u;ac.abort()}}));
+ await assert.rejects(fetch(link));
 });
