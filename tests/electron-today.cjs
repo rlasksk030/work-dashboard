@@ -117,6 +117,56 @@ async function exercise(width){
    assert.ok(await js('!!document.querySelector("#homeX .'+(mode==='P'?'planner':'h'+mode)+' #drop")'));
   }
  }
+ // 실제 화면에서 제목, 요약, 개인 표식과 범례를 대조합니다.
+ if([1920,1366,390,320].includes(width)){
+  await js('('+function(){
+   const dates=Array.from(document.querySelectorAll((innerWidth<=700?'#mapp ':'#homeX ')+'[data-planday]'),d=>d.dataset.planday);
+   const s=JSON.parse(localStorage.getItem('work-dash-v2'));
+   const rows=[
+    ['학교 공동 교육과정 협의','업무','나래','school'],
+    ['교육지원청 업무 협의','출장','나래','school'],
+    ['계획서 검토','업무','나','school'],
+    ['현장 연수','출장','나','school'],
+    ['교육지원청 출장: 담당자 연수',null,'','me'],
+    ['출장 신청서 정리',null,'','me']
+   ];
+   s.events=rows.map(([title,sec,owner,cal],i)=>({id:'example-'+i,date:dates[i],time:'09:00',kind:'일정',title,sec,owner,cal}));
+   s.repeats=[];s.ui.fontScale='100';s.ui.design='P';s.ui.planMode='week';
+   localStorage.setItem('work-dash-v2',JSON.stringify(s));
+  }.toString()+')()');
+  await load();
+  const inks=['rgb(86, 109, 132)','rgb(83, 111, 105)','rgb(52, 86, 121)','rgb(47, 96, 89)'];
+  const labels=['교육활동','출장','내 업무','내 출장'];
+  const days=await js('Array.from(document.querySelectorAll("'+root+'[data-planday]"),d=>d.dataset.planday)');
+  for(const [i,index] of [0,1,2,3,3,2].entries()){
+   await plan('[data-planday="'+days[i]+'"]');
+   const row=await js('('+function(){
+    const host=document.querySelector(innerWidth<=700?'#mapp':'#homeX');
+    const preview=host.querySelector('[data-planday][aria-pressed=true] .plan-preview');
+    const line=host.querySelector('.plan-agenda .event-lines,.mev .event-lines');
+    const tag=preview.querySelector('.preview-tag'),own=line.querySelector('.personal-note');
+    const css=n=>getComputedStyle(n);
+    return {c:css(line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
+     pc:css(preview).color,tag:tag.textContent,mark:css(tag).backgroundImage.includes('gradient'),
+     row:css(preview).backgroundImage,filter:host.querySelector('[data-htog=hm]')&&css(host.querySelector('[data-htog=hm]')).color};
+   }.toString()+')()');
+   assert.equal(row.c,inks[index]);assert.equal(row.name,index>=2?labels[index]:'');assert.equal(row.marked,index>=2);
+   if(!phone)assert.equal(row.filter,inks[2]);
+   if(width===1920){
+    assert.equal(row.pc,inks[index]);assert.equal(row.tag,labels[index]);assert.equal(row.mark,index>=2);assert.equal(row.row,'none');
+   }
+   if(i===3)await shot('inks');
+  }
+  if(phone){
+   await click('#mapp [data-mtab=sched]');await click('#mapp [data-mv=month]');
+   assert.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'));
+   const legend=await js('Array.from(document.querySelectorAll("#mapp .mleg span"),e=>[e.innerText.trim(),getComputedStyle(e.querySelector("i")).backgroundColor])');
+   for(const [name,ink] of legend)assert.equal(ink,inks[labels.indexOf(name)]);
+   assert.ok(legend.length>0);
+   await shot('legend');
+  }
+  console.log('INK',width,'교육활동, 출장, 내 업무, 내 출장, 구분 없는 옛 출장, 출장 신청서');
+ }
  w.destroy();console.log('PASS',width,'주간·월간, 날짜 이동, 글씨와 설정 복원',phone?'폰':'시계, 검색, 메뉴, 칸 조절, 입력 보존');
 }
 app.whenReady().then(async()=>{for(const width of [1920,2560,1366,900,390,320])await exercise(width);app.exit(0)}).catch(e=>{console.error(e);app.exit(1)});

@@ -29,6 +29,13 @@ const messages = {
   identity: 'G06 · Google 계정 확인 정보가 부족해요. 학교 계정으로 다시 로그인해 주세요.',
   verify: 'G07 · Google이 발급한 로그인 정보를 검증하지 못했어요. 담당자에게 G07을 알려 주세요.',
   refresh: 'G08 · 로그인 유지 권한을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+  registrationRead: 'F01 · 설정 파일을 읽지 못했어요. 다운로드가 끝난 원본 JSON 파일을 선택해 주세요.',
+  registrationJson: 'F02 · JSON 형식을 읽지 못했어요. Google에서 받은 원본 파일을 선택해 주세요.',
+  registrationRoster: 'F03 · 학교 명단 파일이에요. 다운로드 폴더에서 Google의 client_secret으로 시작하는 파일을 선택해 주세요.',
+  registrationType: 'F04 · 앱 종류를 확인해 주세요. Google에서 받은 데스크톱 앱용 JSON만 사용할 수 있어요.',
+  registrationId: 'F05 · 학교 설정과 앱 ID가 달라요. 같은 데스크톱 앱에서 받은 파일을 선택해 주세요.',
+  registrationMissing: 'F06 · 등록값이 없거나 가려진 파일이에요. 발급할 때 저장한 데스크톱 앱 원본을 선택해 주세요.',
+  registrationPreset: 'F07 · 학교 설정 파일에 앱 등록값이 이미 있어요. 담당자에게 확인해 주세요.',
   internal: 'P06 · 앱에서 로그인 처리를 마치지 못했어요. 대시보드를 다시 열어 주세요.'
 };
 function fail(key) { throw new Error(messages[key]); }
@@ -247,20 +254,30 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   }
   // 학교 명단과 별개로 현재 OS 사용자에게만 보관합니다. 원본 경로나 등록값은 화면에 전달하지 않습니다.
   const registration=privateFile(path.join(userData,'desktop-registration.bin'),storage);
-  function importDesktop(file){
+  function prepareDesktop(file){
     const cfg=readConfig();
-    if(!cfg||cfg.clientSecret)fail('config');
-    let doc;
+    if(!cfg)fail('config');
+    if(cfg.clientSecret)fail('registrationPreset');
+    let source,doc;
     try{
       const info=fs.lstatSync(file);
-      if(!info.isFile()||info.size>32768||path.extname(file).toLowerCase()!=='.json')fail('config');
-      doc=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
-    }catch{fail('config')}
-    if(!doc||doc.web||doc.type||doc.private_key||doc.members)fail('config');
+      if(!info.isFile()||!info.size||info.size>32768||path.extname(file).toLowerCase()!=='.json')fail('registrationRead');
+      source=fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'');
+    }catch{fail('registrationRead')}
+    try{doc=JSON.parse(source)}catch{fail('registrationJson')}
+    if(doc?.members||doc?.schoolId)fail('registrationRoster');
+    if(!doc||doc.web||doc.type||doc.private_key)fail('registrationType');
     const data=doc.installed??doc;
     const clientId=data.client_id??data.clientId, secret=data.client_secret??data.clientSecret;
-    if(clientId!==cfg.clientId||typeof secret!=='string'||!/^[A-Za-z0-9_-]{12,256}$/.test(secret))fail('config');
-    registration.write({school:cfg.school,clientId,clientSecret:secret});
+    if(typeof clientId!=='string'||!clientId)fail('registrationType');
+    if(clientId!==cfg.clientId)fail('registrationId');
+    if(typeof secret!=='string'||!/^[A-Za-z0-9._~-]{12,256}$/.test(secret))fail('registrationMissing');
+    // 적용을 확인한 뒤 검사했던 값만 저장합니다. 창을 열어 둔 사이 학교 설정이 바뀌면 중단합니다.
+    return ()=>{
+      const current=readConfig();
+      if(!current||current.school!==cfg.school||current.clientId!==clientId||current.clientSecret)fail('config');
+      registration.write({school:cfg.school,clientId,clientSecret:secret});
+    };
   }
   function credentials(cfg){
     if(cfg.clientSecret)return cfg;
@@ -325,6 +342,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     session.write({...now, files});
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
-  return { readConfig, importDesktop, signIn, fileToken, logout: session.clear };
+  return { readConfig, prepareDesktop, signIn, fileToken, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };
