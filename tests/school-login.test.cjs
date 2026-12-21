@@ -162,3 +162,57 @@ test('업데이트 백업은 로그인 전에는 생기지 않고 계정마다 �
     assert.deepEqual(JSON.parse(saved['work-dash-v2']),{events:[id],ui:{theme:'paper'}});
   }
 });
+
+test('자동 배정 포트가 6668이면 브라우저를 열기 전에 다시 배정한다',async t=>{
+  const {Server}=require('node:http'),addressOf=Server.prototype.address;
+  let unsafe=true,opens=0,bindings=0;
+  t.mock.method(Server.prototype,'address',function(){
+    const a=addressOf.call(this);
+    if(a?.address==='127.0.0.1'){
+      bindings++;
+      if(unsafe){unsafe=false;return {...a,port:6668}}
+    }
+    return a;
+  });
+  const back=await receiveCode(cfg,async url=>{
+    const q=new URL(url).searchParams,cb=new URL(q.get('redirect_uri'));
+    opens++;
+    assert.equal(cb.hostname,'127.0.0.1');
+    assert.ok(+cb.port>=49152&&+cb.port<=65535);
+    cb.searchParams.set('state',q.get('state'));cb.searchParams.set('code','test');
+    await fetch(cb);
+  },new AbortController().signal,3000);
+  assert.ok(bindings>=2);assert.equal(opens,1);assert.equal(back.code,'test');
+});
+test('데스크톱 설정은 일치하는 앱과 학교에만 사용하고 잘못된 파일은 기존 설정을 유지한다',async t=>{
+  const userData=scratch(t),configFile=path.join(userData,'school-login.json'),file=path.join(userData,'fixture.json');
+  const secret='only-a-test-value',installed={client_id:config.clientId,client_secret:secret};
+  const setup={...config,sheets:{enabled:true}},calls=[];
+  const signal=new AbortController().signal;
+  fs.writeFileSync(configFile,JSON.stringify(setup));
+  function start(){return createLogin({configFile,userData,storage,openExternal:async url=>{
+    const q=new URL(url).searchParams;
+    assert.equal(url.includes(secret),false);
+    await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test');
+  },request:async c=>{
+    calls.push(c.clientSecret);
+    return {id_token:'mock',access_token:'mock',refresh_token:'mock',scope:'openid email https://www.googleapis.com/auth/drive.file',expires_in:3600};
+  },validate:async()=>({...claims,exp:Math.floor(Date.now()/1000)+3600})})}
+  const a=start(),write=obj=>fs.writeFileSync(file,JSON.stringify(obj));
+  write({installed});assert.equal(a.importDesktop(file),undefined);
+  for(const invalid of [{web:installed},{installed:{...installed,client_id:'other.apps.googleusercontent.com'}},{type:'service_account'},setup,{},null]){
+    write(invalid);assert.throws(()=>a.importDesktop(file));
+  }
+  assert.ok(!fs.readFileSync(configFile,'utf8').includes(secret));
+  assert.equal(a.readConfig().clientSecret,undefined);
+  const b=start(),user=await b.signIn(false,signal);
+  assert.equal('clientSecret' in user,false);
+  await b.fileToken(user,true,signal);await b.signIn(true,signal);
+  b.logout();await b.signIn(false,signal);
+  fs.writeFileSync(configFile,JSON.stringify({...setup,schoolId:'different'}));
+  await start().signIn(false,signal);
+  assert.deepEqual(calls,[secret,secret,secret,secret,undefined]);
+  write({clientId:config.clientId,clientSecret:secret});
+  const locked=createLogin({configFile,userData,storage:{isEncryptionAvailable:()=>false}});
+  assert.throws(()=>locked.importDesktop(file),/P03/);
+});

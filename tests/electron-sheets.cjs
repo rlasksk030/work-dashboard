@@ -12,18 +12,21 @@ fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const staff=['second@school.example','third@school.example'];
 const id='fixtureFileId1234';
+let schoolOnly=false;
 let file,connected=false,offline=false,people=[],writes=0,mode='school',errors=[],delay=0;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
- if(op==='status')return {enabled:true,connected,staff};
+ if(op==='status')return {enabled:true,connected,staff,schoolOnly,team:schoolOnly,folderId:schoolOnly?'fixtureFolder01':undefined};
+ if(op==='checkFolder'&&schoolOnly&&connected)return {verified:true};
  if(op==='connect')return {connected:connected=true};
  if(!connected || mode!=='school')return {error:'disabled'};
  if(offline)return {error:'network'};
  if(op==='create'){
-  file={id,name:x.name,editable:true,managed:true,trashable:true,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
+  if(schoolOnly&&(!x.schoolOnly||!x.team||x.folderId!=='fixtureFolder01'||x.choice.scope!=='all'))return {error:'folder'};
+  file={id,name:x.name,editable:true,team:schoolOnly,managed:!schoolOnly,trashable:!schoolOnly,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
   return {file};
  }
  if(op==='list')return {files:[file]};
@@ -43,7 +46,7 @@ async function check(width,local=false){
  mode=local?'local':'school';connected=false;offline=false;file=null;people=[];writes=0;
  const height=width===1366?860:844;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
-   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+mode}});
+   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+mode+schoolOnly}});
  w.webContents.setZoomFactor(1);
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
@@ -85,6 +88,26 @@ async function check(width,local=false){
   await until("!document.getElementById('sheetConnect').hidden");
   await click('#sheetConnect');await click('#sheetAccept');
   await until("document.getElementById('sheetConnect').hidden && document.getElementById('sheetNote').textContent.includes('자동 저장')");
+ }
+ if(schoolOnly){
+  await click('#sheetCheck');
+  await until("document.getElementById('folderCheck').textContent.includes('편집 권한을 확인했어요')");
+  assert.equal(file,null);
+  await shot('folder-check');
+  await click('#ownnew');await value('#sheetForm [name=title]','내 초안');
+  assert.equal(await run("document.querySelector('[name=share]:checked').value"),'private');
+  assert.equal(await run("!!document.querySelector('[name=share][value=some]')"),false);
+  await click('[name=safe]');await click('#sheetAccept');
+  await until("document.getElementById('smeta').innerText.includes('이 PC에만 저장')");
+  assert.equal(file,null);assert.equal(writes,0);
+  await click('[data-cloud=options]');await click('[name=share][value=all]');
+  await click('[name=safe]');await click('#sheetAccept');
+  await until("document.getElementById('sheetForm').innerText.includes('학교 공유 드라이브')");
+  assert.equal(file,null);await shot('folder-confirm');
+  await click('#sheetAccept');
+  await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
+  assert.ok(file.team);assert.ok(writes>0);assert.equal(people.length,0);
+  w.destroy();return;
  }
  await click('#ownnew');
  await value('#sheetForm [name=title]','공동 연수 일정');
@@ -143,5 +166,8 @@ async function check(width,local=false){
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  for(const n of [1366,390,320]){await check(n);console.log('PASS teacher',n)}
- await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');app.exit(0);
+ await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');
+ schoolOnly=true;
+ for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
+ assert.deepEqual(errors,[]);app.exit(0);
 }).catch(e=>{console.error(e,errors);app.exit(1)});

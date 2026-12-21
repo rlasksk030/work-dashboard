@@ -22,7 +22,7 @@ global.fetch=async(url,opts)=>{
  requests++;
  return new Response(JSON.stringify({error:sample[1],error_description:sample[2]+' '+marker}),{status:400});
 };
-mod.createLogin=opts=>create({...opts,openExternal:async url=>{
+mod.createLogin=opts=>create({...opts,storage:{isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:b=>b.toString()},openExternal:async url=>{
  const q=new URL(url).searchParams,back=new URL(q.get('redirect_uri'));
  if(back.hostname!=='127.0.0.1'||q.get('scope')!=='openid email')throw Error('blocked');
  back.searchParams.set('code',marker);back.searchParams.set('state',q.get('state'));
@@ -67,6 +67,32 @@ async function check(){
    console.log('PASS',width,sample[0],JSON.stringify(result));
   }
  }
+ const {dialog}=require('electron');
+ const file=path.join(profile,'settings.json'),protectedFile=path.join(profile,'desktop-registration.bin');
+ const choose=async()=>{
+  await run("document.querySelector('#lgsetup').click()");
+  for(let i=0;i<100;i++){
+   if(await run("!document.querySelector('#lgsetup').disabled"))return;
+   await wait(30);
+  }
+  throw Error('파일 선택 종료 대기');
+ };
+ const fixture={installed:{client_id:'sample.apps.googleusercontent.com',client_secret:marker}};
+ fs.writeFileSync(file,JSON.stringify(fixture));
+ dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
+ dialog.showMessageBox=async()=>({response:0});
+ await choose();assert.ok(!fs.existsSync(protectedFile));
+ dialog.showMessageBox=async()=>({response:1});
+ fs.writeFileSync(file,JSON.stringify({web:fixture.installed}));
+ await choose();assert.ok(!fs.existsSync(protectedFile));
+ fs.writeFileSync(file,JSON.stringify(fixture));
+ const before=requests;
+ await choose();
+ assert.ok(fs.existsSync(protectedFile));
+ assert.equal(requests,before);
+ assert.ok(await run("document.querySelector('#lgstatus').innerText.includes('적용했어요')"));
+ assert.equal(await run("document.body.innerText.includes('"+marker+"')||localStorage.length>0"),false);
+ console.log('PASS desktop settings · 취소, 다른 유형 거절, 등록, 화면 비노출');
  assert.ok(!fs.existsSync(path.join(profile,'school-session.bin')));
  app.exit(0);
 }

@@ -1,7 +1,7 @@
 'use strict';
 // 모든 OAuth 요청과 토큰은 메인 프로세스에서만 다룹니다.
 const http = require('node:http');
-const { randomBytes, createHash } = require('node:crypto');
+const { randomBytes, randomInt, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -22,7 +22,7 @@ const messages = {
   keys: 'P04 · Google의 서명 확인 정보를 받지 못했어요. 학교 네트워크 연결을 확인해 주세요.',
   clock: 'P05 · 로그인 유효 시간이 맞지 않아요. PC 날짜와 시간을 확인한 뒤 다시 로그인해 주세요.',
   callback: 'G01 · 브라우저에서 로그인 승인이 완료되지 않았어요. Google 안내를 확인해 주세요.',
-  desktop: 'G02 · Google에서 데스크톱 앱의 추가 인증 설정을 요구했어요. 학교 담당자에게 문의해 주세요.',
+  desktop: 'G02 · Google 데스크톱 앱 설정이 필요해요. 담당자가 아래에서 설정 파일을 선택해 주세요.',
   client: 'G03 · Google 앱 등록을 확인할 수 없어요. 데스크톱 앱 ID와 등록 상태를 확인해 주세요.',
   grant: 'G04 · 로그인 승인이 만료되었거나 유효하지 않아요. 이 창에서 다시 로그인해 주세요.',
   exchange: 'G05 · Google이 로그인 요청을 완료하지 못했어요. 담당자에게 G05를 알려 주세요.',
@@ -76,9 +76,14 @@ function policy(data) {
   const school = hash(JSON.stringify([data.schoolId, domain]));
   const sharedFolder=data.sheets?.sharedFolderId;
   if(sharedFolder!=null && (typeof sharedFolder!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(sharedFolder))) fail('config');
+  // 학교 공용 계정은 공유 드라이브의 관리 권한만 확인하며 앱 로그인 명단과 분리합니다.
+  const manager=data.sheets?.sharedDriveManager;
+  if(manager!==undefined && (typeof manager!=='string'||!sharedFolder||data.sheets.enabled!==true||
+      !/^[^\s*@]+@[^\s*@]+$/.test(manager)||manager.split('@')[1].toLowerCase()!==domain||
+      members.has(manager.toLowerCase()))) fail('config');
   const server=require('./school-team.cjs').serverPolicy(data.server);
   const neis=data.neis?require('./school-extras.cjs').codes(data.neis):null;
-  return { domain, school, members, server, neis, sheets:data.sheets?.enabled === true, sharedFolder,
+  return { domain, school, members, server, neis, sheets:data.sheets?.enabled === true, sharedFolder, sharedDriveManager:manager?.toLowerCase(),
     clientId:data.clientId, clientSecret:data.clientSecret };
 }
 
@@ -113,7 +118,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
         'Referrer-Policy':'no-referrer', 'Content-Security-Policy':"default-src 'none'", Connection:'close' };
       let url;
       try { url = new URL(req.url, redirect); } catch {}
-      if (finished || !url || req.method !== 'GET' || req.headers.host !== new URL(redirect).host ||
+      if (finished || !redirect || !url || req.method !== 'GET' || req.headers.host !== new URL(redirect).host ||
           url.origin + url.pathname !== redirect || url.searchParams.get('state') !== state ||
           url.searchParams.getAll('state').length !== 1) {
         res.writeHead(400, headers).end('유효한 로그인 요청이 아니에요.');
@@ -125,10 +130,24 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       res.writeHead(200, headers).end('업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
       stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
     });
-    server.on('error', () => stop(new Error(messages.browser)));
-    server.listen(0, '127.0.0.1', async () => {
-      if (signal.aborted) return cancel();
-      redirect = 'http://127.0.0.1:' + server.address().port + '/callback';
+    // 일부 PC는 OS가 자동 할당한 포트(예: 6668)를 브라우저에서 차단한다.
+    // 브라우저를 열기 전에 루프백의 동적 포트를 확보한다. 충돌해도 인증 요청은 한 번만 보낸다.
+    let attempts=0;
+    function listen(){
+      if(finished)return;
+      if(signal.aborted)return cancel();
+      if(++attempts>10)return stop(new Error(messages.browser));
+      server.listen(attempts===1?0:randomInt(49152,65536),'127.0.0.1');
+    }
+    server.on('error',err=>{
+      if(!redirect&&['EADDRINUSE','EACCES'].includes(err.code))return listen();
+      stop(new Error(messages.browser));
+    });
+    server.on('listening',async()=>{
+      if(finished||signal.aborted){server.close();return cancel()}
+      const port=server.address().port;
+      if(!Number.isInteger(port)||port<49152||port>65535)return server.close(listen);
+      redirect = 'http://127.0.0.1:' + port + '/callback';
       signal.addEventListener('abort', cancel, {once:true});
       timer = setTimeout(() => stop(new Error(messages.timeout)), timeout);
       const query = new URLSearchParams({ client_id:cfg.clientId, redirect_uri:redirect, response_type:'code',
@@ -137,6 +156,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
       catch { stop(new Error(messages.browser)); }
     });
+    listen();
   });
 }
 
@@ -225,6 +245,29 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     try { return policy(JSON.parse(fs.readFileSync(configFile, 'utf8').replace(/^\uFEFF/,''))); }
     catch (e) { if (e.code === 'ENOENT') return null; fail('config'); }
   }
+  // 학교 명단과 별개로 현재 OS 사용자에게만 보관합니다. 원본 경로나 등록값은 화면에 전달하지 않습니다.
+  const registration=privateFile(path.join(userData,'desktop-registration.bin'),storage);
+  function importDesktop(file){
+    const cfg=readConfig();
+    if(!cfg||cfg.clientSecret)fail('config');
+    let doc;
+    try{
+      const info=fs.lstatSync(file);
+      if(!info.isFile()||info.size>32768||path.extname(file).toLowerCase()!=='.json')fail('config');
+      doc=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+    }catch{fail('config')}
+    if(!doc||doc.web||doc.type||doc.private_key||doc.members)fail('config');
+    const data=doc.installed??doc;
+    const clientId=data.client_id??data.clientId, secret=data.client_secret??data.clientSecret;
+    if(clientId!==cfg.clientId||typeof secret!=='string'||!/^[A-Za-z0-9_-]{12,256}$/.test(secret))fail('config');
+    registration.write({school:cfg.school,clientId,clientSecret:secret});
+  }
+  function credentials(cfg){
+    if(cfg.clientSecret)return cfg;
+    const saved=registration.read();
+    if(saved?.school!==cfg.school||saved.clientId!==cfg.clientId)return cfg;
+    return {...cfg,clientSecret:saved.clientSecret};
+  }
   async function signIn(restore, signal) {
     const cfg = readConfig();
     if (!cfg) fail('config');
@@ -238,7 +281,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       params = { grant_type:'authorization_code', code:flow.code, code_verifier:flow.verifier, redirect_uri:flow.redirect };
     }
     try {
-      const tokens = await request(cfg, params, signal);
+      const tokens = await request(credentials(cfg), params, signal);
       const claims = restore && !tokens.id_token
         ? await userInfo(tokens, signal)
         : await validate(cfg, tokens.id_token, flow?.nonce);
@@ -266,7 +309,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
         saved?.id!==user.id || saved.clientId!==cfg.clientId || saved.school!==cfg.school) fail('denied');
     if (!interactive && !saved.files) return null;
     const flow=interactive ? await receiveCode(cfg,openExternal,signal,180000,true) : null;
-    const tokens=await request(cfg,flow ? {grant_type:'authorization_code',code:flow.code,
+    const tokens=await request(credentials(cfg),flow ? {grant_type:'authorization_code',code:flow.code,
       code_verifier:flow.verifier,redirect_uri:flow.redirect} :
       {grant_type:'refresh_token',refresh_token:saved.files},signal);
     const claims=flow || tokens.id_token ? await validate(cfg,tokens.id_token,flow?.nonce)
@@ -282,6 +325,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     session.write({...now, files});
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
-  return { readConfig, signIn, fileToken, logout: session.clear };
+  return { readConfig, importDesktop, signIn, fileToken, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };

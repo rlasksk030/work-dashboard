@@ -80,7 +80,7 @@ function mock(options={}){
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
  };
- const login={readConfig:()=>({...cfg,sharedFolder:options.folder,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
+ const login={readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
  const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,send});
  return {run,stop,calls,permissions,file};
 }
@@ -174,4 +174,52 @@ test('공유 폴더는 전체 공유에만 사용하고 상속 대상이 명단�
 });
 test('응답이 끊긴 뒤 같은 삭제를 다시 보내도 그리드 크기가 바뀌면 보류',()=>{
  assert.ok(plan(base,base,{...base,height:999},[{axis:'row',index:2}]).conflict);
+});
+
+test('학교 공용 AIEP는 앱 계정과 분리하고 폴더 지정을 요구',()=>{
+ const sharedDriveManager='drive@school.example';
+ const sheets={enabled:true,sharedFolderId:'sharedFolder10',sharedDriveManager};
+ const config=policy({...setup,sheets});
+ assert.equal(config.sharedDriveManager,sharedDriveManager);
+ assert.equal(config.members.has(sharedDriveManager),false);
+ for(const bad of [emails[0],emails[2],'drive@other.example','',null,{}]){
+  assert.throws(()=>policy({...setup,sheets:{...sheets,sharedDriveManager:bad}}));
+ }
+ assert.throws(()=>policy({...setup,sheets:{enabled:true,sharedDriveManager}}));
+});
+test('저장 위치 확인은 조회만 수행하고 공용 관리자와 편집 명단 모두 확인',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const m=mock({folder,manager});
+ assert.equal((await m.run('status')).schoolOnly,true);
+ assert.equal((await m.run('status')).staff.includes(manager),false);
+ m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+ assert.equal((await m.run('checkFolder')).error,'folder');
+ m.permissions.push({type:'user',role:'writer',emailAddress:manager});
+ assert.equal((await m.run('checkFolder')).error,'folder');
+ m.permissions.at(-1).role='organizer';
+ assert.deepEqual(await m.run('checkFolder'),{verified:true});
+ m.permissions.push({type:'anyone',role:'reader'});
+ assert.equal((await m.run('checkFolder')).error,'folder');
+ assert.ok(m.calls.every(c=>c.method==='GET'&&c.path.includes('/files/'+folder)));
+});
+test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전환 금지, 일반 교사는 승인 폴더에 생성 가능',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const x={choice:all,key:randomUUID(),team:true,schoolOnly:true,folderId:folder,rows:base.rows,name:'검토 일정',confirmed:true};
+ const m=mock({folder,manager});
+ m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})),{type:'user',role:'organizer',emailAddress:manager});
+ for(const change of [{schoolOnly:false},{team:false},{folderId:'otherFolder01'},{choice:privateOnly},{choice:{scope:'some',people:[emails[1]]}}]){
+  assert.equal((await m.run('create',{...x,...change})).error,'folder');
+ }
+ assert.equal((await mock({folder}).run('create',x)).error,'folder');
+ assert.equal((await m.run('read',{id})).error,'permission');
+ assert.equal((await m.run('sync',{id,base,local:base})).error,'permission');
+ assert.deepEqual((await m.run('list')).files,[]);
+ assert.ok(m.calls.at(-1).params.get('q').includes("'"+folder+"' in parents"));
+ assert.ok(m.calls.every(c=>c.method==='GET'));
+ Object.assign(m.file,{driveId:'teamDrive01',ownedByMe:false});
+ const created=await m.run('create',x);
+ assert.ok(created.file.team);assert.equal(created.file.managed,false);
+ assert.deepEqual(m.file.parents,[folder]);assert.equal(m.calls.filter(c=>c.method==='POST').length,1);
+ m.permissions.pop();
+ assert.equal((await m.run('read',{id})).error,'folder');
 });
