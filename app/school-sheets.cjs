@@ -252,6 +252,39 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     }
     return next;
   }
+  // 시작 링크는 렌더러가 주장한 값이 아니라 현재 계정의 서버 명단에서 대조합니다.
+  async function requireAssignment(id) {
+    if(!validId(id)||!managerMode(check())||user.team?.role!=='admin')fail('permission');
+    let result;
+    try{result=await user.team.dispatch('sheetLinks')}catch{fail('network')}
+    check();
+    if(!result?.links?.some(link=>link.id===id))fail('permission');
+  }
+  async function tabNames(f,externalOnly=false) {
+    const info=await api(SHEETS+f.id,{fields:'sheets(properties(sheetId,title,sheetType,hidden))'});
+    const tabs=info.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID'&&!p.hidden)
+      .map(p=>({tab:p.sheetId,name:p.title}));
+    return {book:{id:f.id,name:f.name,tabs,...(externalOnly?{externalOnly:true}:{})}};
+  }
+  async function linkedTabs(id) {
+    await requireAssignment(id);
+    let f;
+    try{
+      f=await api(DRIVE+'/'+id,{...driveParams,fields:'id,name,driveId,parents,mimeType,trashed,appProperties'});
+    }catch(e){
+      if(e.code==='permission')fail('pickerRequired');
+      throw e;
+    }
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('permission');
+    if(f.driveId){
+      if(!teamFile(f))fail('folder');
+      await teamAccess(id);
+    }
+    // 공유 드라이브 밖의 지정 문서는 탭 이름과 번호만 확인합니다. 모든 셀 작업은 계속 meta()를 거칩니다.
+    const result=await tabNames(f,!f.driveId);
+    check();
+    return result;
+  }
   async function dispatch(op,x) {
     const cfg=check();
     if(op==='status')return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
@@ -261,6 +294,30 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       return {connected:!!await token(true)};
     }
     if(!cfg.sheets)fail('disabled');
+    if(op==='linkedTabs')return linkedTabs(x.id);
+    if(op==='pickSheet'){
+      if(x.confirmed!==true||!validId(x.id)||x.managerMode!==true)fail('confirm');
+      await requireAssignment(x.id);
+      // 기존 학교 인증이 살아 있고 사용자와 선택 계정이 같을 때만 원래 세션으로 다시 조회합니다.
+      const original=await token();
+      if(!original)fail('connect');
+      let picked;
+      try{picked=await login.pickFile(user,signal,x.id)}catch{fail('picker')}
+      check();
+      const account=cfg.sharedDriveManager;
+      if(picked.account!==account||!picked.key)fail('account');
+      const url=new URL('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+      let about;
+      try{
+        const res=await send(url,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+picked.key},
+          signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+        if(!res.ok)fail('permission');
+        about=await res.json();
+      }catch{fail('picker')}
+      if(about?.user?.emailAddress?.toLowerCase()!==account||access!==original||original.until<=Date.now())fail('account');
+      check();
+      return linkedTabs(x.id);
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
@@ -292,13 +349,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       return {file:summary(f)};
     }
     const f=await meta(x.id);
-    if(op==='tabs'){
-      // 수백 개의 탭을 펼칠 때 셀을 내려받거나 숨긴 탭을 노출하지 않습니다.
-      const info=await api(SHEETS+f.id,{fields:'sheets(properties(sheetId,title,sheetType,hidden))'});
-      const tabs=info.sheets.map(s=>s.properties).filter(p=>p.sheetType==='GRID'&&!p.hidden)
-        .map(p=>({tab:p.sheetId,name:p.title}));
-      return {book:{id:f.id,name:f.name,tabs}};
-    }
+    if(op==='tabs')return tabNames(f);
     if(op==='read')return {doc:await snapshot(f,x.tab)};
     if(op==='audience')return {people:await share(f)};
     if(op==='share'&&x.confirmed===true) return {people:await share(f,x.choice,x.previous)};
@@ -319,11 +370,11 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='tabs'?null:op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
+    const lock=op==='pickSheet'?'pickSheet':['tabs','linkedTabs'].includes(op)?null:op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
-    catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm',
+    catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired',
       'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };

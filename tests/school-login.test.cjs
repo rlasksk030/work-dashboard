@@ -245,3 +245,55 @@ test('양식은 설치된 공개 설정만 표시하고 추가 인증 설정은 
  fs.writeFileSync(configFile,JSON.stringify({...original,clientSecret:'example-only'}));
  assert.deepEqual(api.setupFields(actor),{custom:true});
 });
+
+test('파일 선택은 drive.file과 단일 문서로 한정하고 다른 파일·중복·누락 응답을 거절한다',async()=>{
+  const id='fixtureDocument01',account='drive@school.example';
+  let q;
+  const pick=ids=>receiveCode(cfg,async url=>{
+    q=new URL(url).searchParams;
+    const back=new URL(q.get('redirect_uri'));
+    back.searchParams.set('state',q.get('state'));
+    back.searchParams.set('code','fixture');
+    for(const value of ids)back.searchParams.append('picked_file_ids',value);
+    await fetch(back);
+  },new AbortController().signal,4000,true,{id,account});
+  const flow=await pick([id]);
+  assert.equal(flow.code,'fixture');
+  assert.equal(q.get('scope'),'https://www.googleapis.com/auth/drive.file');
+  assert.equal(q.get('access_type'),'online');
+  assert.equal(q.get('trigger_onepick'),'true');
+  assert.equal(q.get('file_ids'),id);
+  assert.equal(q.get('login_hint'),account);
+  assert.equal(q.get('include_granted_scopes'),'false');
+  assert.equal(q.get('mimetypes'),'application/vnd.google-apps.spreadsheet');
+  assert.equal(q.get('code_challenge_method'),'S256');
+  for(const ids of [[],[id,id],['wrongDocument01'],[id+',anotherFile']])await assert.rejects(pick(ids));
+});
+
+test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 범위가 달라지면 거절한다',async t=>{
+ const userData=scratch(t),configFile=path.join(userData,'test.json');
+ const id='fixtureDocument01',account='files@school.example',email='admin@school.example';
+ fs.writeFileSync(configFile,JSON.stringify({...config,
+  sheets:{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:account}}));
+ const ac=new AbortController(),scope='https://www.googleapis.com/auth/drive.file';
+ let permissions=scope,opens=0;
+ const api=createLogin({userData,configFile,storage,openExternal:async url=>{
+  const q=new URL(url).searchParams,back=new URL(q.get('redirect_uri'));
+  back.searchParams.set('state',q.get('state'));
+  back.searchParams.set('code',q.has('file_ids')?'choice':'login');
+  if(q.has('file_ids')){opens++;back.searchParams.set('picked_file_ids',q.get('file_ids'))}
+  await fetch(back);
+ },request:async(_,q)=>q.code==='choice'?{access_token:'temporary',expires_in:900,scope:permissions}:
+   {id_token:'fake',refresh_token:'restore'},
+ validate:async()=>({...claims,email,exp:Math.floor(Date.now()/1000)+3600})});
+ const user=await api.signIn(false,ac.signal);
+ user.team={role:'admin'};
+ const before=fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n)));
+ assert.deepEqual(await api.pickFile(user,ac.signal,id),{key:'temporary',account});
+ permissions+=' extra';
+ await assert.rejects(api.pickFile(user,ac.signal,id));
+ user.team.role='teacher';
+ await assert.rejects(api.pickFile(user,ac.signal,id));
+ assert.equal(opens,2);
+ assert.deepEqual(fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n))),before);
+});

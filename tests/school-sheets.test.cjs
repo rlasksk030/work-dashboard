@@ -53,7 +53,12 @@ function mock(options={}){
  const calls=[],permissions=[],stop=new AbortController();
  const send=async(url,opt)=>{
   const body=opt.body?JSON.parse(opt.body):undefined;
-  assert.equal(opt.redirect,'error');assert.equal(opt.headers.Authorization,'Bearer test');
+  assert.equal(opt.redirect,'error');
+  if(url.pathname==='/drive/v3/about'){
+    assert.equal(opt.method,'GET');assert.equal(opt.headers.Authorization,'Bearer temporary');
+    return {ok:true,json:async()=>({user:{emailAddress:options.about||options.manager}})};
+  }
+  assert.equal(opt.headers.Authorization,'Bearer test');
   const path=url.pathname;calls.push({method:opt.method,path,body,params:url.searchParams});
   function ok(val){return {ok:true,status:200,json:async()=>structuredClone(val)}}
   if(options.off)throw Error();
@@ -72,6 +77,7 @@ function mock(options={}){
    return ok({files:file.appProperties?.wdKey?[file]:[]});
   }
   if(path.endsWith('/files/'+id)){
+   if(options.missing)return {ok:false,status:404};
    if(options.race)file.version=String(+file.version+1);
    if(body)Object.assign(file,body);return ok(file);
   }
@@ -80,7 +86,7 @@ function mock(options={}){
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
  };
- const login={readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
+ const login={pickFile:options.pickFile,readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
  const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,approved:options.approved,send});
  return {run,stop,calls,permissions,file};
 }
@@ -289,4 +295,55 @@ test('보이는 탭 이름만 가져오고 탭을 열기 전에는 셀을 요청
  assert.equal((await run('read',{id,tab:1})).doc.tabName,'준비');
  assert.equal((await mock({disabled:true}).run('tabs',{id})).error,'disabled');
  assert.equal((await mock({file:{ownedByMe:false,owners:[]}}).run('tabs',{id})).error,'permission');
+});
+
+function assigned(options={}){
+ const manager='drive@school.example',folder='sharedFolder10';
+ const team={role:'admin',dispatch:async op=>{assert.equal(op,'sheetLinks');return {links:[{id,tab:0}]}}};
+ return mock({manager,folder,user:{email:emails[2],role:'admin',team},
+  pickFile:async(_,signal,selected)=>{assert.equal(selected,id);return {account:manager,key:'temporary'}},...options});
+}
+const choose={id,confirmed:true,managerMode:true};
+test('서버 지정 문서는 공용 계정 확인 후 이름·탭 번호만 열고 셀과 모든 변경을 차단',async()=>{
+ const {run,calls}=assigned();
+ assert.equal((await run('linkedTabs',{id})).error,'connect');
+ await run('connect',{managerMode:true});
+ const picked=await run('pickSheet',choose);
+ assert.equal(picked.book.externalOnly,true);
+ assert.deepEqual(picked.book.tabs,[{tab:0,name:"탭'1"}]);
+ assert.deepEqual(await run('linkedTabs',{id}),picked);
+ for(const op of ['tabs','read','sync','share','audience','trash']){
+   assert.equal((await run(op,{...choose,registered:true})).error,'permission');
+ }
+ assert.ok(calls.every(c=>c.method==='GET'&&!c.path.includes('/values/')&&!c.path.includes('/permissions')));
+ assert.ok(calls.filter(c=>c.path.includes('/spreadsheets/')).every(c=>c.params.get('fields')==='sheets(properties(sheetId,title,sheetType,hidden))'));
+});
+test('다른 학교 파일·임의 링크·미확인·철회·다른 계정·설문·휴지통에 파일 연결 불가',async()=>{
+ const a=assigned();await a.run('connect',{managerMode:true});
+ assert.equal((await a.run('pickSheet',{id,managerMode:true})).error,'confirm');
+ for(const op of ['linkedTabs','pickSheet']){
+  assert.equal((await a.run(op,{...choose,id:'notAssigned123',registered:true})).error,'permission');
+  assert.equal((await mock().run(op,{...choose,registered:true})).error,'permission');
+ }
+ assert.equal(a.calls.length,0);
+ for(const [opts,code] of [[{about:'other@school.example'},'account'],[{file:{trashed:true}},'permission'],
+  [{file:{appProperties:{wdKind:'survey'}}},'permission'],[{file:{driveId:'otherDrive',parents:[]}},'folder'],
+  [{pickFile:async()=>{throw Error('private')}} ,'picker']]){
+  const m=assigned(opts);await m.run('connect',{managerMode:true});
+  assert.deepEqual(await m.run('pickSheet',choose),{error:code});
+  assert.ok(!m.calls.some(c=>c.path.includes('/spreadsheets/')));
+ }
+ const t={role:'admin',dispatch:async()=>({links:[{id}]})};
+ const r=assigned({user:{role:'admin',email:emails[2],team:t},
+  pickFile:async()=>{t.dispatch=async()=>({links:[]});return {key:'temporary',account:'drive@school.example'}}});
+ await r.run('connect',{managerMode:true});
+ assert.deepEqual(await r.run('pickSheet',choose),{error:'permission'});
+ assert.equal(r.calls.length,0);
+});
+test('지정 문서의 접근 거절만 선택을 제안하고 자동으로 브라우저를 열지 않는다',async()=>{
+ let opens=0;
+ const m=assigned({missing:true,pickFile:()=>{opens++}});
+ await m.run('connect',{managerMode:true});
+ assert.deepEqual(await m.run('linkedTabs',{id}),{error:'pickerRequired'});
+ assert.equal(opens,0);
 });
