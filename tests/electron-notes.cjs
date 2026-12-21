@@ -28,11 +28,15 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>
  await click(open);await value('#mfdate',date(9));await click('[name=mfc][value=school]');
  await click(width<700?'#mapp .mback2':'#qadd .mback2');await click(open);
  assert.deepEqual(await js('[document.querySelector("#mfdate").value,document.querySelector("[name=mfc]:checked").value]'),[date(9),'school']);
- await value('#mft','점검 회의');await value('#mfs','출장');await click('[name=mfc][value=me]');await click('#mgo');
+ await value('#mft','점검 회의 2시 30분');await value('#mfs','출장');await click('[name=mfc][value=me]');await click('#mgo');
  assert.equal((await state()).events.at(-1).sec,undefined);
+ assert.equal((await state()).events.at(-1).time,'14:30');
  await pc();await goto('data-training');await block();await vis('[data-trreg]');
  assert.equal(await js('document.querySelector("[data-trreg]").checked'),false);
- await unblock();await goto('sched-cal');
+ await unblock();await goto('sched-week');
+ await value('#wkft','점검 협의회');await value('#wkfm','2:30');await click('#wkform button[type=submit]');
+ assert.equal((await state()).events.find(e=>e.title==='점검 협의회').time,'14:30');
+ await goto('sched-cal');
  await js('window.confirms=[];window.confirm=q=>{confirms.push(q);return true};true');
  const drop=async text=>{
   await click('#clear');
@@ -56,6 +60,9 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>
  assert.deepEqual((await fields()).map(c=>[c.on,c.date]),[[false,'']]);
  await js('const stamp=document.querySelector("#noteSentDay");stamp.value="2027-04-05";stamp.dispatchEvent(new Event("change",{bubbles:true}));true');
  assert.equal((await fields())[0].date,'2027-04-09');
+ await drop(header+'[전 교직원 연수 안내]\n오늘 4월 5일(월) 2시 30분~4시 30분, 전 교직원 대상 도서관 연수를 실시합니다.\n1.일시: 2027.4.5.(월) 14:30~16:30\n2.장소: 꿈터\n3.대상: 전 교직원\n자료집을 챙겨 주세요.');
+ const list=await fields();assert.deepEqual(list.map(c=>[c.on,c.time]),[[true,'14:30'],[false,'']]);
+ await shot('notes-event','#cands');
  const n=(await state()).events.length;
  for(const s of ['행사는 취 소 됐어요.','연수가 열리지 않습니다.','협의회는 진행하지 않습니다.']){
   await drop('2027. 4. 6. 14:00 '+s);assert.equal((await fields())[0].on,false);await click('#reg');

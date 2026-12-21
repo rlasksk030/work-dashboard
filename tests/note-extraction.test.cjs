@@ -45,3 +45,22 @@ test('발송일과 회신 기한, 장소와 같은 날 다른 시각을 구분�
  const [a,b]=note('2027. 4. 8. 13:00 기획 회의\n14:00 본행사\n장소: 강당');
  assert.equal(a.place,'');assert.equal(b.place,'강당');assert.equal(b.date,a.date);
 });
+test('학교 업무의 1~6시는 오후로 읽고 오전이나 24시간 표기를 존중한다',()=>{
+ for(const [time,expected] of [['2시 30분','14:30'],['2시 반','14:30'],['2:30','14:30'],['2 시 30 분','14:30'],['오전 2:30','02:30'],['오전 2시 반','02:30'],['0시','00:00'],['9시','09:00'],['12시','12:00'],['14:30','14:30'],['6시','18:00']]){
+  const [c]=note('2027. 4. 7. '+time+' 준비 회의');
+  assert.equal(c.time,expected,time);assert.equal(c.title,'준비 회의',time);
+ }
+ assert.equal(note('2027. 4. 7. 오전 2:30~3:30 회의')[0].ttxt,'02:30~03:30');
+ assert.equal(note('2027. 4. 7. 2시간 연수')[0].time,'');
+});
+test('본문과 번호가 붙은 안내의 반복은 한 건, 수령 요청은 별도 후보',()=>{
+ const list=note('보낸 시각: 2027.04.05 08:51\n[전 교직원 연수 안내]\n오늘 4월 5일(월) 2:30~4:30, 전 교직원 대상 독서\n연수를 실시합니다.\n1. 일 시: 2027. 4. 5.(월)14:30~16:30\n2.장소: 꿈터\n3.대 상: 전 교직원\n4.내용: 책 만들기\n자료집을 꼭 챙겨 주세요.');
+ assert.equal(list.length,2);const [a,b]=list;
+ assert.equal(a.title,'독서 연수');assert.equal(a.place,'꿈터');assert.equal(a.target,'전교직원');
+ assert.equal(a.ttxt,'14:30~16:30');assert.equal(b.title,'자료집 챙기기');assert.equal(b.on,false);
+});
+test('제출 완료 안내가 있으면 증빙서류와 기한만 제안한다',()=>{
+ const [c]=note('보낸 시각: 2027.04.05 08:51\n<업무 지원비 지급>\n영 수 증, 이수증 등 증 빙 자 료 를\n4 월 9 일 금 요 일 까지 제 출 해 주시기 바랍니다.\n(일부 제출 완료)\n20270405120422.jpg');
+ assert.equal(c.date,'2027-04-09');assert.equal(c.title,'업무지원비 증빙자료 제출');
+ assert.equal(c.on,false);assert.match(c.etc,/영수증.*이수증/);
+});
