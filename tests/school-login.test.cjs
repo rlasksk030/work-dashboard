@@ -199,9 +199,24 @@ test('데스크톱 설정은 일치하는 앱과 학교에만 사용하고 잘�
     return {id_token:'mock',access_token:'mock',refresh_token:'mock',scope:'openid email https://www.googleapis.com/auth/drive.file',expires_in:3600};
   },validate:async()=>({...claims,exp:Math.floor(Date.now()/1000)+3600})})}
   const a=start(),write=obj=>fs.writeFileSync(file,JSON.stringify(obj));
-  write({installed});assert.equal(a.importDesktop(file),undefined);
-  for(const invalid of [{web:installed},{installed:{...installed,client_id:'other.apps.googleusercontent.com'}},{type:'service_account'},setup,{},null]){
-    write(invalid);assert.throws(()=>a.importDesktop(file));
+  write({installed});assert.equal(a.prepareDesktop(file)(),undefined);
+  assert.throws(()=>a.prepareDesktop(path.join(userData,'missing.json')),/F01/);
+  fs.writeFileSync(file,'{');
+  assert.throws(()=>a.prepareDesktop(file),/F02/);
+  for(const [invalid,code] of [[setup,'F03'],[{web:installed},'F04'],[{installed:{...installed,client_id:'other.apps.googleusercontent.com'}},'F05'],
+    [{installed:{client_id:config.clientId}},'F06'],[{installed:{...installed,client_secret:'********1234'}},'F06']]){
+    write(invalid);
+    assert.throws(()=>a.prepareDesktop(file),err=>err.message.startsWith(code)&&!err.message.includes(secret)&&!err.message.includes(file));
+  }
+  write({installed});
+  const apply=a.prepareDesktop(file);
+  fs.writeFileSync(configFile,JSON.stringify({...setup,schoolId:'another'}));
+  assert.throws(apply,/S01/);
+  fs.writeFileSync(configFile,JSON.stringify({...setup,clientSecret:secret}));
+  assert.throws(()=>a.prepareDesktop(file),/F07/);
+  fs.writeFileSync(configFile,JSON.stringify(setup));
+  for(const invalid of [{type:'service_account'},{},null]){
+    write(invalid);assert.throws(()=>a.prepareDesktop(file)());
   }
   assert.ok(!fs.readFileSync(configFile,'utf8').includes(secret));
   assert.equal(a.readConfig().clientSecret,undefined);
@@ -214,5 +229,5 @@ test('데스크톱 설정은 일치하는 앱과 학교에만 사용하고 잘�
   assert.deepEqual(calls,[secret,secret,secret,secret,undefined]);
   write({clientId:config.clientId,clientSecret:secret});
   const locked=createLogin({configFile,userData,storage:{isEncryptionAvailable:()=>false}});
-  assert.throws(()=>locked.importDesktop(file),/P03/);
+  assert.throws(()=>locked.prepareDesktop(file)(),/P03/);
 });
