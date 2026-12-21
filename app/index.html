@@ -118,6 +118,9 @@ input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
 #drop.over{border-color:var(--sch);background:var(--schbg)}
 .cand{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;grid-template-columns:auto minmax(0,1fr)}
 .cand .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.cand .noteRef{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;grid-column:1/-1}
+.noteRef label,.noteRef select{min-width:0;max-width:100%}
+.noteRef select{display:block;width:100%}
 .cand .ttl{grid-column:1/-1}.cand>input{margin-top:10px}
 .src{font-size:0.9375rem;color:var(--mut);grid-column:2}
 .ti{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -3057,16 +3060,107 @@ function cleanTitle(s,dm,tm){let t=s;const ann=/있습니다|예정|열립니다
 const SENTRX=/(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})\.?\s*(?:\([^)]*\))?\s*(오전|오후)?\s*(\d{1,2}):(\d{2})/;
 function findSent(text){const m=text.match(SENTRX);if(!m)return'';let h=+m[5];if(m[4]==='오후'&&h<12)h+=12;if(m[4]==='오전'&&h===12)h=0;return`${m[1]}-${pad(m[2])}-${pad(m[3])} ${pad(h)}:${m[6]}`}
 const SLOT=/([1-9])\s*교시|점심\s*시간|아침\s*시간|방과\s*후(?!\s*(?:수강|프로그램|강사|강좌|교실|학교|돌봄))|퇴근\s*전/;
+// 전달 기록과 화면 상단 시각은 일정이 아니다. 상대 날짜는 현재 쪽지의 발송일을 기준으로 한다.
+function noteHead(s){
+ const lines=s.split(/\r?\n/);
+ let end=lines.findIndex(l=>/^[\s\-–—_─=·.<>]*원\s*본\s*메\s*[시세]\s*지[\s\-–—_─=·.<>]*$/.test(l));
+ const older=lines.findIndex((l,i)=>i>0&&/^\s*발\s*신\s*자\s*[:：]/.test(l)&&/^\s*발\s*신\s*[시일날]/.test(lines[i+1]||'')&&lines.slice(0,i).some(t=>t.trim()&&!/보낸\s*사람|받는\s*사람|받은\s*쪽지/.test(t)));
+ if(older>0&&(end<0||older<end))end=older;
+ const latest=end<0?lines:lines.slice(0,end);
+ const to=latest.findIndex((l,i)=>i<9&&/받\s*는\s*사\s*람/.test(l));
+ const screen=to>=0&&latest.slice(0,to).some(l=>/보\s*낸\s*사\s*람|받\s*은\s*쪽\s*지/.test(l));
+ if(screen)latest.splice(0,to+1);
+ const labeled=latest.findIndex(l=>/^\s*(보낸|받은|발신)\s*(시각|시간|일시|일자)\s*[:：]/.test(l));
+ const first=labeled>=0?labeled:latest.findIndex(l=>l.trim());
+ let stamp='';
+ if(first>=0){
+  const line=latest[first].trim().replace(/^(?:보낸|받은|발신)\s*(?:시각|시간|일시|일자)\s*[:：]?\s*/,'');
+  stamp=noteStamp(line);
+  if(stamp&&(screen||end>=0||latest.length>first+1))latest.splice(first,1);
+  else stamp='';
+ }
+ return {screen,stamp,body:latest.join('\n').trim()}
+}
+function noteStamp(line){
+ const m=line.replace(/\s/g,'').match(/^(20\d\d)[.\/-](\d{1,2})[.\/-](\d{1,2})\.?(?:\([월화수목금토일]\))?(오전|오후)?(\d{1,2})[:：]([0-5]\d)$/);
+ if(!m)return '';
+ const day=m[1]+'-'+pad(+m[2])+'-'+pad(+m[3]);
+ if(ymd(pd(day))!==day||+m[5]>(m[4]?12:23))return '';
+ return day+' '+pad(m[4]?+m[5]%12+(m[4]==='오후'?12:0):+m[5])+':'+m[6]
+}
+function latestNote(s){
+ const h=noteHead(s);
+ return ((h.stamp?'보낸 시각: '+h.stamp+'\n':'')+h.body).trim()
+}
+function noteWeek(day,week){
+ const d=day?pd(day.slice(0,10)):TODAY;
+ return addD(d,-((d.getDay()+6)%7)+(/다다음/.test(week)?14:/다음|차주/.test(week)?7:0))
+}
+function approvalDeadline(body,sent){
+ const t=body.replace(/\s/g,'');
+ const due=t.match(/([월화수목금토일])(?:요일|욜)(전)?까지/);
+ const money=t.match(/(\d[\d,]*(?:\.\d+)?)(만|천)?원(?:짜리)?품의/);
+ if(!due||!money||!/부탁|요청|주세요|바랍니다/.test(t)||/취소|하지마|불필요/.test(t))return null;
+ const week=t.match(/다다음주|다음주|이번주|금주|차주/)?.[0]||'';
+ const start=noteWeek(sent,week);
+ let on=addD(start,(WK.indexOf(due[1])+6)%7);
+ if(!week&&on<(sent?pd(sent.slice(0,10)):TODAY))on=addD(on,7);
+ const date=ymd(addD(on,due[2]?-1:0));
+ const amount=money[1]+(money[2]==='만'?'만 원':money[2]==='천'?'천 원':'원');
+ return {title:amount+' 품의',date,warn:(!sent?'발송일이 없어 오늘 기준으로 계산했어요. ':'')+(due[2]?due[1]+'요일 전까지라서 전날을 제안해요. ':'')+'금액과 기한을 확인하세요. 예산에는 반영하지 않아요.'}
+}
+function noteTopic(body){
+ const t=body.replace(/\s/g,'');
+ if(/공모사업/.test(t)&&/희망|예정|신규/.test(t)&&/알려|회신|제출/.test(t))return (t.match(/20\d\d학년도/)?.[0]||'')+' 공모사업 희망 시 미리 알리기';
+ return ''
+}
+function weeklyNote(body,sent){
+ const clean=s=>s.replace(/\s/g,'').replace(/워크[샵숍습숖]/g,'워크숍');
+ const t=clean(body);
+ const ref=t.match(/(다다음주|다음주|이번주|금주|차주)(?:중|에)?(?:(\d+)차)?(워크숍|교직원회의|직원회의|협의회|연수|설명회|회의)/);
+ if(!ref||!/미리|사전|전에|전까지/.test(t)||!/알려|회신|준비|제출|신청/.test(t))return null;
+ const first=noteWeek(sent,ref[1]),next=new Date(first.getFullYear(),first.getMonth()+1,1);
+ // 시작일을 포함해 다음 달 같은 날짜 전날까지 검색한다.
+ const limitDay=Math.min(first.getDate(),new Date(next.getFullYear(),next.getMonth()+1,0).getDate());
+ const last=addD(next,limitDay-2);
+ const options=allEvents(first,last).filter(e=>{
+  if(e.cal!=='school'||e.kind==='학사'||e.kind==='마감'||e.sec==='출장'||/취소/.test(e.title))return false;
+  const title=clean(e.title),n=title.match(/(\d+)차/)?.[1];
+  return title.includes(ref[3])&&(!ref[2]||!n||n===ref[2])
+ }).sort(byTime);
+ const exact=ref[2]?options.filter(e=>clean(e.title).match(/(\d+)차/)?.[1]===ref[2]):options;
+ const label=(ref[2]?ref[2]+'차 ':'')+ref[3];
+ const limit=ymd(addD(first,6)),primary=exact.filter(x=>x.date<=limit);
+ const selected=primary.length===1?primary[0]:exact.length===1?exact[0]:null;
+ return {options,limit,label,range:md(first)+' ~ '+md(last),id:sent&&selected?selected.id:'',title:noteTopic(body)||label+' 전 준비 사항 확인'}
+}
+function chooseReference(c,id){
+ const ref=c.week,ev=ref.options.find(x=>x.id===id);
+ c.noteFor=ev?.id||'';c.date='';c.on=!!ev;
+ if(!ev){c.warn=(c.sent?'':'발송일이 없어 오늘 기준으로 찾았어요. ')+ref.range+' 주간업무에서 '+ref.label+(ref.options.length?' 일정을 고르거나 직접 날짜를 입력하세요.':' 일정을 찾지 못했어요. 기한 없이 담거나 날짜를 입력하세요.');return}
+ let before=addD(pd(ev.date),-1);while(offDay(before))before=addD(before,-1);
+ c.date=ymd(before);
+ c.warn=(ev.date>ref.limit?'쪽지에 적힌 주보다 뒤에 있어요. 날짜를 확인하세요. ':'')+md(pd(ev.date))+' '+ev.title+' 전 평일을 제안해요. 쪽지에 정해진 마감일은 없어요.'
+}
 function parseText(text,defCal){const out=[];let sender='';
+ const note=noteHead(text);text=note.body;
  const sm=text.match(/(보낸\s*사람|보낸이|발신자?|작성자|From)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/);if(sm)sender=sm[2];
  const dm=text.match(/^\s*\[([가-힣]{2,5})\]/m);const dept=dm&&!/쪽지|오전|오후|메시지/.test(dm[1])?dm[1]:'';
- const sent=findSent(text);
+ const sent=note.stamp||findSent((text.match(/^(?:보낸|발신)\s*(?:시각|시간|일시).*$/m)||[])[0]||'');
+ const approval=approvalDeadline(text,sent);
+ const week=!approval&&weeklyNote(text,sent);
+ if(approval||week){
+  const c={id:uid(),on:true,date:'',time:'',title:'',kind:'마감',cal:'me',from:sender,sent,src:text.trim(),...approval};
+  if(week){c.title=week.title.trim();c.week=week;chooseReference(c,week.id)}
+  return [c]
+ }
  const place=((text.match(/장소\s*[:：]\s*([^/\n,]+)/)||[])[1]||'').trim();
  const agenda=((text.match(/안건\s*[:：]\s*([^/\n]+)/)||[])[1]||'').trim();
  const att=(text.match(/\(?\s*첨부\s*[:：]\s*([^)\n]+)\)?/)||[])[1]||(/첨부\s*파일/.test(text)?'첨부 파일 있음':'');
  const etc=[agenda&&'안건: '+agenda,att&&(att==='첨부 파일 있음'?att:'첨부: '+att.trim())].filter(Boolean).join(' / ');
  let prev='';
  for(let line of text.split(/\n+/)){
+  if(noteStamp(line)||/^\s*(?:붙임|첨부\s*파일)\s*\d*[.：: ]/.test(line))continue;
   const bare=line.replace(/^\[[^\]]*\]\s*/,'');
   if(/^(보낸|받은)\s*(시각|시간|날짜|일시)|^(보낸\s*사람|보낸이|발신|받는\s*사람|수신|작성자|From|To)(?:\s*[:：]|\s+|$)/.test(bare.trim()))continue;
   let ls=sender||dept;line=line.replace(/^\s*\[(오전|오후)\s*\d{1,2}:\d{2}\]\s*/,'');
@@ -3074,6 +3168,11 @@ function parseText(text,defCal){const out=[];let sender='';
   if(cm&&!/장소|안건|첨부|일시|시간/.test(cm[1])){ls=cm[1];line=line.slice(cm[0].length)}
   const parts=line.split(/(?<=니다[.!])\s+|(?<=[.!?~])\s+(?!\d)|(?<=니다)\s*(?=[가-힣])|(?<=[요죠])\s+(?=\S)/);
   for(const s of parts){const fd=findDate(s);
+   if(fd&&sent){
+    if(/^(오늘|금일|내일|명일|모레)$/.test(fd.m))fd.d=addD(pd(sent.slice(0,10)),fd.m==='모레'?2:/내일|명일/.test(fd.m)?1:0);
+    const day=fd.m.match(/^(이번\s*주|금주|다다음\s*주|다음\s*주|차주)\s*([월화수목금토일])요일/);
+    if(day)fd.d=addD(noteWeek(sent,day[1]),(WK.indexOf(day[2])+6)%7)
+   }
    if(!fd){const c=cleanTitle(s.replace(/장소\s*[:：].*$/,''),null,null).replace(/\s*(링크|명단|안내|공유|자료)$/,'').trim();if(c&&c!=='(제목 없음)')prev=c;continue}
    const rest=s.replace(fd.m,' ').replace(/\[[^\]]*\]/g,' ');const ft=findTime(rest);const slot=(rest.match(SLOT)||[''])[0].replace(/\s+/g,'');
    const wm=s.slice(s.indexOf(fd.m)+fd.m.length).match(/^\s*\(\s*([월화수목금토일])\s*\)/);const warn=wm&&WK[fd.d.getDay()]!==wm[1]?`쪽지에는 ${wm[1]}요일로 적혀 있는데 날짜는 ${WK[fd.d.getDay()]}요일이에요. 날짜를 확인해 주세요.`:'';
@@ -3775,7 +3874,7 @@ function drawTodo(){const from=addD(TODAY,-14),t=ymd(TODAY);
  const ckHtml=myCk.length?`<h4>내 체크리스트</h4>${myCk.map(({c,i})=>{const dd=c.due?dleft(c.due):null;
  if(c.needFile&&!i.done)return`<div class="ti"><span class="tt">${esc(i.text)} · ${esc(c.title)}${c.due?' · '+esc(md(pd(c.due)))+' 마감':''}</span>${submitButton(c,i)}</div>`;
  return`<label class="ti ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''}><b class="${dd!=null&&dd<=1&&!i.done?'hot':''}">${dd==null?'':dd<0?(-dd)+'일 지남':dd===0?'오늘':'D-'+dd}</b><span class="tt">${esc(i.text)}</span><span class="tag">${esc(c.title)}</span></label>`}).join('')}`:'';
- $('todo').innerHTML=teamTodo()+(V!=='나'?`<p class="muted small" style="margin:0">${esc(V)}${isBoss()?'':' 선생님'}의 할 일이에요.</p>`:'')+ckHtml+(myPolls.length?`<h4>답할 참여 조사</h4>${myPolls.map(p=>`<div class="ti"><b>${p.deadline?'D-'+Math.max(0,dleft(p.deadline)):'-'}</b><span class="tt">${esc(p.title)}</span><a class="small" href="#polls" data-openpoll="${esc(p.id)}">답하기</a></div>`).join('')}`:'')+
+ $('todo').innerHTML=(pendingNotes().length?'<h4>기한 없는 내 할 일</h4>'+pendingNotes().map(noteRow).join(''):'')+teamTodo()+(V!=='나'?`<p class="muted small" style="margin:0">${esc(V)}${isBoss()?'':' 선생님'}의 할 일이에요.</p>`:'')+ckHtml+(myPolls.length?`<h4>답할 참여 조사</h4>${myPolls.map(p=>`<div class="ti"><b>${p.deadline?'D-'+Math.max(0,dleft(p.deadline)):'-'}</b><span class="tt">${esc(p.title)}</span><a class="small" href="#polls" data-openpoll="${esc(p.id)}">답하기</a></div>`).join('')}`:'')+
   ((grp('밀린 마감',late)+grp('오늘',today)+grp('앞으로 7일',wk))||'<p class="muted">남은 할 일이 없어요.</p>')+(V==='나'?lastYearHtml():'')}
 function renderTop(){if(typeof drawMapp==='function')drawMapp();if(typeof drawLogin==='function')drawLogin();if(typeof drawSide==='function')drawSide(curView);drawTodo();drawCal();drawLogs();drawMemos();drawWeekList();drawNext();if(curView==='home')renderHome()}
 function goDate(k){sel=k;const d=pd(sel);if(view==='month'&&(d.getMonth()!==cur.getMonth()||d.getFullYear()!==cur.getFullYear()))cur=new Date(d.getFullYear(),d.getMonth(),1);drawCal()}
@@ -3796,7 +3895,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-cv]');if(b
 $('shownei').onchange=drawCal;$('showsch').onchange=drawCal;$('showme').onchange=drawCal;
 
 /* ---------- memo ---------- */
-function drawMemos(){$('memos').innerHTML=S.memos.length?S.memos.map(m=>{const fd=findDate(m.text);return`<div class="memo" data-mopen="${esc(m.id)}"><span class="tt" tabindex="0">${esc(m.text)}</span><span class="macts"><input type="date" data-md="${esc(m.id)}" value="${fd?ymd(fd.d):ymd(TODAY)}" aria-label="옮길 날짜"><button class="sm" data-mto="${esc(m.id)}">내 업무 달력으로</button><button class="sm" data-mdel="${esc(m.id)}">지우기</button></span></div>`}).join(''):'<p class="muted small" style="margin:0">적어 둔 메모가 없어요.</p>'}
+function drawMemos(){$('memos').innerHTML=S.memos.length?S.memos.map(m=>{const fd=findDate(m.text);return`<div class="memo" data-mopen="${esc(m.id)}">${m.task?noteCheck(m):''}<span class="tt" tabindex="0">${esc(m.text)}</span><span class="macts"><input type="date" data-md="${esc(m.id)}" value="${fd?ymd(fd.d):ymd(TODAY)}" aria-label="옮길 날짜"><button class="sm" data-mto="${esc(m.id)}">내 업무 달력으로</button><button class="sm" data-mdel="${esc(m.id)}">지우기</button></span></div>`}).join(''):'<p class="muted small" style="margin:0">적어 둔 메모가 없어요.</p>'}
 $('memof').onsubmit=e=>{e.preventDefault();const t=$('memoin').value.trim();if(!t)return;S.memos.unshift({id:uid(),text:t,at:new Date().toISOString()});if(!save()){S.memos.shift();return}$('memoin').value='';drawMemos()};
 $('memos').addEventListener('click',e=>{const to=e.target.closest('[data-mto]'),dl_=e.target.closest('[data-mdel]');
  if(!to&&!dl_&&e.target.closest('.memo .tt')){const r=e.target.closest('.memo');const was=r.classList.contains('open');document.querySelectorAll('.memo.open').forEach(x=>x.classList.remove('open'));if(!was)r.classList.add('open');return}
@@ -3823,7 +3922,7 @@ document.addEventListener('click',e=>{const fo=e.target.closest('[data-fopen]');
 
 /* ---------- paste ---------- */
 function drawCands(){
- $('candbtns').hidden=!lastText;
+ $('candbtns').hidden=!lastText;$('reg').hidden=!cands.length;
  if(!cands.length){$('cands').innerHTML=lastText?`<p class="muted small" style="margin:0 0 6px">날짜가 없는 부탁이에요. 메모로 남기거나 기록만 남길 수 있어요.</p>${noDateHelp(lastText)}`:'';return}
  $('cands').innerHTML=`<p class="muted small" style="margin:0 0 6px">${cands.length}개를 찾았어요. 고친 다음 등록하세요.</p>`+cands.map((c,i)=>`<div class="cand" style="margin-bottom:8px"><input type="checkbox" data-ci="${i}" data-k="on" ${c.on?'checked':''} aria-label="등록할지 선택"><div class="f">
   <input class="ttl" data-ci="${i}" data-k="title" value="${esc(c.title)}" aria-label="제목">
@@ -3832,7 +3931,12 @@ function drawCands(){
   <select data-ci="${i}" data-k="cal" aria-label="달력"><option value="me" ${c.cal==='me'?'selected':''}>내 업무</option><option value="school" ${c.cal==='school'?'selected':''}>학교 주간업무</option></select>
   <select data-ci="${i}" data-k="kind" aria-label="종류"><option ${c.kind==='마감'?'selected':''}>마감</option><option ${c.kind==='일정'?'selected':''}>일정</option></select>
   <input data-ci="${i}" data-k="from" value="${esc(c.from)}" placeholder="보낸 사람" aria-label="보낸 사람"></div>
-  ${candMeta(c)}${ownRow(c,i)}${withRow(c,i)}<div class="src">근거: ${esc(c.src)}</div></div>`).join('')+`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`}
+  ${refPicker(c,i)}${candMeta(c)}${ownRow(c,i)}${withRow(c,i)}<div class="src">근거: ${esc(c.src)}</div></div>`).join('')+`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`}
+function refPicker(c,i){
+ if(!c.week)return '';
+ const list=c.week.options;
+ return '<div class="src noteRef">'+(list.length?'<label>주간업무와 연결<select data-note-ref="'+i+'"><option value="">일정 선택</option>'+list.map(e=>'<option value="'+esc(e.id)+'" '+(c.noteFor===e.id?'selected':'')+'>'+esc(md(pd(e.date))+' '+(e.time||'')+' '+e.title)+'</option>').join('')+'</select></label>':'')+'<button type="button" class="sm" data-undated="'+i+'">기한 없이 내 할 일에 담기</button></div>'
+}
 function ownRow(c,i){if(c.cal!=='school')return'';const st=staff().map(x=>x.n);
  return`<div class="src">담당 <select data-ci="${i}" data-k="owner" aria-label="담당자"><option value="">정하지 않음 (등록한 사람)</option>${st.map(n=>`<option ${n===c.owner?'selected':''}>${esc(n)}</option>`).join('')}</select> ${c.sug&&c.sug.n===c.owner?`<span class="muted">업무분장 ‘${esc(c.sug.key)}’로 골랐어요</span>`:''}</div>`}
 function withRow(c,i){const W=c.with||[];const unk=candPeople.unk;if(!W.length&&!unk.length&&!candPeople.many)return'';
@@ -3840,13 +3944,35 @@ function withRow(c,i){const W=c.with||[];const unk=candPeople.unk;if(!W.length&&
 document.addEventListener('click',e=>{const d=e.target.closest('[data-cwd]');if(d){const c=cands[+d.dataset.cwd];c.with=(c.with||[]).filter(x=>x!==d.dataset.n);drawCands();return}const a=e.target.closest('[data-cwall]');if(a){cands.forEach(c=>c.with=[]);drawCands()}});
 function candMeta(c){const L=[c.dept&&`요청 부서 ${c.dept}`,c.ttxt&&`시간 ${c.ttxt}`,c.place&&`장소 ${c.place}`,c.etc].filter(Boolean);
  const lk=c.link==='training'?' <a class="small" href="#data-training">연수 현황에서 체크하기</a>':'';
- return (c.warn?`<div class="src" style="color:var(--bad)">${esc(c.warn)}</div>`:'')+(L.length||lk?`<div class="src">${esc(L.join(' · '))}${lk}</div>`:'')}
+ return (c.warn?`<div class="src" style="color:#795222">${esc(c.warn)}</div>`:'')+(L.length||lk?`<div class="src">${esc(L.join(' · '))}${lk}</div>`:'')}
 function ckLinks(t){return S.checklists.filter(c=>{const k=(c.title.match(/[가-힣]{2,}/)||[''])[0];return k&&t.includes(k)&&/역할|분담|맡으신|준비|체크/.test(t)}).map(c=>`<a class="small" href="#req-ck" data-ckopen="${esc(c.id)}">${esc(c.title)} 체크리스트 열기</a>`).join(' ')}
-function noDateHelp(t){return`<div class="row small"><button type="button" class="sm pri" data-memo-all>빠른 메모로 남기기</button>${ckLinks(t)}</div>`}
+function noDateHelp(t){return`<div class="row small"><button type="button" class="sm" data-undated="">기한 없이 내 할 일에 담기</button><button type="button" class="sm pri" data-memo-all>빠른 메모로 남기기</button>${ckLinks(t)}</div>`}
+function pendingNotes(){return V==='나'?S.memos.filter(m=>m.task&&!m.done):[]}
+function noteCheck(m){return '<input type="checkbox" aria-label="'+esc(m.text)+' 완료" data-note-check="'+esc(m.id)+'" '+(m.done?'checked':'')+'>'}
+function noteRow(m){return '<label class="tk">'+noteCheck(m)+'<span class="tt">'+esc(m.text)+'</span></label>'}
+$('cands').addEventListener('click',e=>{
+ const b=e.target.closest('[data-undated]');if(!b||!lastText)return;
+ const text=(b.dataset.undated===''?memoText(noteHead(lastText).body):cands[+b.dataset.undated]?.title)?.trim();
+ if(!text||text==='(제목 없음)'){toastMsg('할 일을 먼저 적어 주세요.');return}
+ if(pendingNotes().some(m=>m.text===text)){toastMsg('이미 내 할 일에 있어요.');return}
+ S.memos.unshift({id:uid(),task:true,text,at:new Date().toISOString()});
+ if(!save()){S.memos.shift();return}
+ $('clear').click();renderTop();toastMsg('내 할 일에 담았어요. 빠른 메모에서 나중에 날짜를 정할 수 있어요.')
+});
+document.addEventListener('change',e=>{
+ const t=e.target;if(!t.matches('[data-note-check]'))return;
+ const m=S.memos.find(x=>x.task&&x.id===t.dataset.noteCheck);if(!m)return;
+ m.done=t.checked;if(!save())m.done=t.checked=!t.checked;renderTop()
+});
 function memoText(t){const one=t.replace(/\s+/g,' ').trim();const m=one.match(/^(.*?(?:니다|요|세요)[.!?~]?)(\s|$)/);const first=cleanTitle((m?m[1]:one).replace(/\(\s*첨부[^)]*\)/,''),null,null);return first.length>4?first:one.slice(0,60)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-memo-all]');if(!b||!lastText)return;const tx=memoText(lastText);
  S.memos.unshift({id:uid(),text:tx,at:new Date().toISOString(),src:lastText});save();drawMemos();b.disabled=true;b.textContent='메모에 남겼어요: '+tx});
-const candEdit=e=>{const t=e.target;if(t.dataset.ci==null)return;const c=cands[+t.dataset.ci];c[t.dataset.k]=t.type==='checkbox'?t.checked:t.value;
+const candEdit=e=>{const t=e.target;
+ if(t.dataset.noteRef!=null&&e.type==='change'){chooseReference(cands[+t.dataset.noteRef],t.value);drawCands()}
+ if(t.dataset.ci==null)return;const c=cands[+t.dataset.ci];c[t.dataset.k]=t.type==='checkbox'?t.checked:t.value;
+ if(e.type==='change'&&t.dataset.k==='date'&&c.week){
+  c.on=!!t.value;if(c.on)c.warn='직접 고른 날짜를 마감일로 사용해요.';drawCands()
+ }
  if(e.type==='change'&&t.dataset.k==='title'){const w=dutyWho(c.title);if(w&&(!c.owner||(c.sug&&c.owner===c.sug.n))){c.sug=w;c.owner=w.n}drawCands()}else if(e.type==='change'&&t.dataset.k==='cal')drawCands()};
 $('cands').addEventListener('input',candEdit);$('cands').addEventListener('change',candEdit);
 function msgPeople(t){const names=staff().map(x=>x.n).filter(n=>n&&n!==V&&n!=='나');const ok=new Set(),unk=new Set();let many=false;
@@ -3855,10 +3981,12 @@ function msgPeople(t){const names=staff().map(x=>x.n).filter(n=>n&&n!==V&&n!=='�
   if(toks.length>6)many=true;for(const tk of toks){if(/전체|교직원|모두|부서|학년$/.test(tk))continue;const hit=names.filter(n=>tk===n||tk.includes(n));if(hit.length===1)ok.add(hit[0]);else if(/^[가-힣]{2,4}$/.test(tk)&&tk!==V&&tk!=='나')unk.add(tk+(hit.length>1?' (둘 이상 맞음)':''))}}
  return{ok:[...ok],unk:[...unk],many}}
 let candPeople={ok:[],unk:[],many:false};
-function extract(){capSequence++;lastText=$('drop').value.trim();cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
+function extract(){capSequence++;lastText=latestNote($('drop').value.trim());cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
 function register(withEvents){if(!lastText)return;const made=withEvents?cands.filter(c=>c.on&&c.date&&c.title):[];
- const sent=findSent(lastText),from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
- const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:c.time?'':(c.ttxt||''),title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',etc:c.etc||'',link:c.link||'',sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
+ if(withEvents&&!made.length){toastMsg('등록할 일정과 날짜를 확인해 주세요.');return}
+ if(made.some(c=>c.noteFor&&findEv(c.noteFor)?.date!==c.week.options.find(o=>o.id===c.noteFor)?.date)){toastMsg('주간업무 날짜가 바뀌었어요. 다시 일정을 뽑아 주세요.');return}
+ const sent=noteHead(lastText).stamp,from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
+ const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:c.time?'':(c.ttxt||''),title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
  const nt=t=>String(t||'').replace(/\s+|하기$/g,'');
  const fresh=[],changes=[],upd=[],ids=[];let dup=0;
  for(const ev of evs){
@@ -3889,7 +4017,7 @@ function register(withEvents){if(!lastText)return;const made=withEvents?cands.fi
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
 /* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
-async function captureText(f){
+async function captureText(f,note=false){
  if(!window.dashApp?.readCapture||f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return '';
  let bmp;
  try{
@@ -3900,7 +4028,17 @@ async function captureText(f){
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
   const rgba=ctx.getImageData(0,0,w,h).data,pixels=new Uint8Array(w*h);
   for(let i=0,j=0;i<pixels.length;i++,j+=4)pixels[i]=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2])>>8;
-  return await window.dashApp.readCapture(pixels,w,h);
+  const text=await window.dashApp.readCapture(pixels,w,h);
+  if(!note||!text)return text;
+  const head=noteHead(text);
+  if(head.screen&&!head.stamp){
+   // 연한 회색 발송 시각만 보강한다. 본문이나 인용의 날짜로 대신하지 않는다.
+   const top=Math.max(1,Math.floor(h*.4));
+   const contrast=pixels.slice(0,w*top).map(p=>p<212?0:255);
+   const header=noteHead(await window.dashApp.readCapture(contrast,w,top)||'');
+   if(header.screen&&header.stamp)head.stamp=header.stamp;
+  }
+  return ((head.stamp?'보낸 시각: '+head.stamp+'\n':'')+head.body).trim();
  }catch{return ''}finally{bmp?.close()}
 }
 let capSequence=0;
@@ -3908,7 +4046,7 @@ $('capimg').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  const n=++capSequence,old=$('drop').value;
  $('candbtns').hidden=true;$('cands').textContent='이 PC에서 쪽지 글자를 읽는 중이에요.';
- const text=await captureText(f);
+ const text=await captureText(f,true);
  if(n!==capSequence||old!==$('drop').value)return;
  if(!text){$('cands').textContent='글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';return}
  $('drop').value=old?old+'\n'+text:text;extract();
@@ -3935,7 +4073,7 @@ dz.addEventListener('drop',async e=>{e.preventDefault();e.stopPropagation();dz.c
 dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();feedInput($('capimg'),im.slice(0,1));return}setTimeout(afterInput,0)});
 // 해가 분명한 날짜 또는 쪽지의 가까운 상대 날짜만 자동으로 등록합니다.
 function clearDates(text,list,relative=false){
- if(!list.length||list.length>30||/취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
+ if(!list.length||list.length>30||/품\s*의|취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
    list.some(x=>x.warn||x.auto||!x.title?.trim()||x.title.includes('제목 없음')||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))return false;
  const dates=[];
  for(const m of text.matchAll(/(?<!\d)(?:(20\d{2})\s*[년./-]\s*)?(\d{1,2})\s*[월./-]\s*(\d{1,2})(?!\d)(?:\s*일)?\.?\s*(?:\(([월화수목금토일])\))?/g)){
@@ -3966,7 +4104,7 @@ $('auto').onchange=$('autoPref').onchange=e=>{
 function exPrompt(text){return`초등학교 교사의 학교 업무 쪽지예요. 오늘은 ${ymd(TODAY)}(${WK[TODAY.getDay()]}요일)이에요. 아래 글에서 날짜가 있는 할 일과 일정을 모두 찾아 한 줄에 하나씩 "YYYY-MM-DD / HH:MM(없으면 비움) / 짧은 제목 / 마감 또는 일정 / 학교 또는 내 업무" 꼴로만 답해 주세요. 나에게 언제까지 무엇을 해 달라고 한 것과 내 출장은 '내 업무', 학교 전체 행사·회의는 '학교'예요. 다른 말은 붙이지 마세요.\n\n${text}`}
 function exParse(ans){const out=[];String(ans||'').split(/\n+/).forEach(l=>{const m=l.match(/(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})/);if(!m)return;const date=`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;const parts=l.split('/').map(x=>x.trim());const tm=(l.match(/\b(\d{1,2}):(\d{2})\b/)||[]);
   const title=(parts[2]||l.replace(m[0],'')).replace(/^[-*·\s]+/,'').slice(0,60);if(!title)return;out.push({id:uid(),on:true,date,time:tm[1]?tm[1].padStart(2,'0')+':'+tm[2]:'',title,kind:/일정/.test(parts[3]||'')?'일정':'마감',cal:/학교/.test(parts[4]||'')?'school':'me',from:'',sent:findSent(lastText||''),src:''})});return out}
-function aiExtract(){const text=$('drop').value.trim();if(!text){toastMsg('먼저 쪽지 글을 붙여넣어 주세요.');return}const c=aiCur();
+function aiExtract(){const text=latestNote($('drop').value.trim());if(!text){toastMsg('먼저 쪽지 글을 붙여넣어 주세요.');return}const c=aiCur();
  if(!c){$('cands').innerHTML=`<div class="capbox"><p class="small" style="margin:0">쓰실 AI를 먼저 정해 주세요. <a href="#ask-ai">AI 연결</a>에서 전북AI 주소나 쓰시는 AI를 넣고 고르면 이 단추가 그 AI로 뽑아요.</p></div>`;return}
  lastText=text;const q=exPrompt(text);
  $('cands').innerHTML=`<div class="capbox"><p class="small" style="margin:0"><b>${esc(c.name)}</b>로 뽑아요. 아래 글을 복사해서 ${esc(c.name)} 창에 붙여넣고, 받은 답을 아래 칸에 붙여넣으면 일정 후보로 바뀌어요.</p><p class="small" style="margin:0;color:#8a3b12"><b>보내기 전에 확인:</b> 학생 이름·연락처 같은 개인정보나 밖에 알리면 안 되는 내용이 있으면 아래 칸에서 지우거나 고친 뒤 복사하세요.</p><textarea id="exqt" rows="5" style="width:100%" aria-label="AI에게 보낼 글 (고칠 수 있어요)">${esc(q)}</textarea><div class="row"><button type="button" class="sm pri" id="exq">글 복사</button>${c.url?`<button type="button" class="sm" data-aiopen="${esc(c.id)}">${esc(c.name)} 창 열기</button>`:`<a href="#ask-ai">${esc(c.name)} 주소 넣기</a>`}</div><textarea id="exans" rows="3" style="width:100%" placeholder="${esc(c.name)}의 답을 여기에 붙여넣기" aria-label="AI 답"></textarea><button type="button" class="sm" id="exgo">이 답으로 일정 뽑기</button></div>`;
@@ -5249,6 +5387,8 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
  const gd=R.guides.map(g=>`<div class="li"><span class="tt">${esc(g.title)} (${esc(g.owner)})</span><a class="small" href="#info-guide" data-guideopen="${esc(g.id)}">열기</a></div>`).join('');
  const ly=R.lastYear.map(x=>`<div class="li"><span class="tt" data-eid="${esc(x.id)}">${esc(md(pd(x.date)))} ${esc(x.title)}</span></div>`).join('');
  const opts2=[...S.sheets.map(x=>[`sheet:${x.id}`,`시트: ${x.name}`]),...S.plans.map(x=>[`plan:${x.id}`,`계획서: ${x.title}`]),...S.checklists.filter(c=>c.owner===V).map(x=>[`ck:${x.id}`,`체크리스트: ${x.title}`])];
+ const ref=e.noteFor&&findEv(e.noteFor);
+ if(e.noteFor)facts.push(['연결한 주간업무',ref?md(pd(ref.date))+' '+ref.title:'연결한 일정을 찾지 못했어요.']);
  $('evdt').textContent=e.title;
  $('evdb').innerHTML=`<dl class="dfacts">${facts.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
  ${fixed?'':`<details class="small"><summary>제목·날짜·시각 고치기</summary><div class="row"><input id="edti" value="${esc(e.title)}" aria-label="제목" style="flex:1 1 220px"><input type="date" id="edd" value="${esc(e.date)}" aria-label="날짜"><input type="time" id="edt" value="${esc(e.time||'')}" aria-label="시각"><button class="sm pri" id="edgo">바꾸기</button></div><p class="muted small" style="margin:4px 0 0">바꾸면 달력에 '바뀜' 표시가 붙어요.</p></details>`}
@@ -6058,7 +6198,7 @@ function planDivider(key,name){
  const [min,max]=planSizes[key],v=splitValue(key,S.ui.planWidths?.[key]);
  return `<div tabindex="0" role="separator" aria-orientation="vertical" data-split="${key}" aria-label="${name} 너비" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${v}" aria-valuetext="${v}%" title="끌거나 좌우 방향키로 너비 조절 · 두 번 누르면 기본 너비"></div>`;
 }
-function planCount(D){return D.late.length+D.today.filter(e=>!e.done).length+D.cks.length+D.team.length+D.polls.length}
+function planCount(D){return pendingNotes().length+D.late.length+D.today.filter(e=>!e.done).length+D.cks.length+D.team.length+D.polls.length}
 function homePlanner(D){
  const n=planCount(D);
  const widths=Object.keys(planSizes).map(k=>'--'+k+'-width:'+splitValue(k,S.ui.planWidths?.[k])+'%').join(';');
@@ -6161,7 +6301,7 @@ function hcard(k,D,ds){const box=(t,b,x='')=>`<div class="hc" data-hk="${k}"><h2
   const days=Array.from({length:7},(_,i)=>addD(first,i)).filter(d=>d.getDay()%6||ymd(d)===ymd(planDate)||dayEvents(d).length);
   return box(same?'이번 주 일정':'주간 일정','<div class="week-options">'+(same?'':'<button type="button" class="sm" data-planstep="0">이번 주</button>')+togHtml()+'</div>'+weekListHtml(days),homeModes());
  }
- if(k==='todo')return box(`할 일 <span class="cnt">${D.late.length+D.today.length+D.cks.length+D.team.length+D.polls.length+D.wk.length}</span>`,todoHtml(D,ds==='C'));
+ if(k==='todo')return box(`할 일 <span class="cnt">${pendingNotes().length+D.late.length+D.today.length+D.cks.length+D.team.length+D.polls.length+D.wk.length}</span>`,todoHtml(D,ds==='C'));
  if(k==='cap')return`<div class="hc" data-hk="cap"><h2 class="hs">쪽지·계획서 넣기</h2><div id="capslot"></div></div>`;
  if(k==='memo')return`<div class="hc" data-hk="memo"><h2 class="hs">빠른 메모</h2><div id="memoslot"></div></div>`;
  if(k==='links')return box('바로가기',linksHtml());
@@ -6188,7 +6328,7 @@ function tkRow(e){const d=dleft(e.date);return`<label class="tk ${e.done?'done':
 function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">${esc(c.title)} · ${esc(c.owner)} 선생님 요청</span></span>${c.due?`<span class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`}
 function pollRow(p){return`<div class="tk"><span class="tt">${esc(p.title)}<span class="sub2">${esc(md(pd(p.date)))} ${esc(p.time||'')} · 참여 여부 답하기</span></span><a href="#req-poll" data-openpoll="${esc(p.id)}" class="dd">답하기</a></div>`}
 function todoHtml(D,compact){const g=(h,L,f)=>L.length?`<div class="grp"><h3>${h}</h3>${L.map(f).join('')}</div>`:'';
- const body=teamTodo()+g('밀린 마감',D.late,tkRow)+g('오늘',D.today,tkRow)+g('내게 온 요청',D.cks,ckRow)+g('답할 조사',D.polls,pollRow)+(compact?'':g('이번 주',D.wk,tkRow));
+ const body=teamTodo()+g('밀린 마감',D.late,tkRow)+g('오늘',D.today,tkRow)+g('기한 없는 내 할 일',pendingNotes(),noteRow)+g('내게 온 요청',D.cks,ckRow)+g('답할 조사',D.polls,pollRow)+(compact?'':g('이번 주',D.wk,tkRow));
  return body||'<p class="empty">남은 할 일이 없어요.</p>'}
 function hShow(){const u=S.ui;return{school:u.hs!==false,me:u.hm!==false&&V==='나'}}
 function togHtml(){const o=hShow();return`<span class="tog"><button type="button" class="s" data-htog="hs" aria-pressed="${o.school}">학교 업무</button><button type="button" class="m" data-htog="hm" aria-pressed="${o.me}">내 업무</button></span>`}
