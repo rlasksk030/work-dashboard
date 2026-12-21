@@ -158,7 +158,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       signal.addEventListener('abort', cancel, {once:true});
       timer = setTimeout(() => stop(new Error(messages.timeout)), timeout);
       const query = new URLSearchParams({ client_id:cfg.clientId, redirect_uri:redirect, response_type:'code',
-        scope:files ? 'openid email ' + fileScope : 'openid email', access_type:'offline', prompt:'select_account consent', hd:cfg.domain,
+        scope:files ? 'openid email ' + fileScope : 'openid email', access_type:files==='manager'?'online':'offline', prompt:'select_account consent', hd:cfg.domain,
         state, nonce, code_challenge:hash(verifier), code_challenge_method:'S256' });
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
       catch { stop(new Error(messages.browser)); }
@@ -319,24 +319,40 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       throw e;
     }
   }
-  // 학교 로그인과 파일 동의를 분리합니다. 다른 계정의 권한은 수락하지 않습니다.
-  async function fileToken(user, interactive, signal) {
+  // 학교 공용 계정은 최초 관리자 본인이 직접 동의한 파일 작업에만 사용합니다.
+  async function fileToken(user, interactive, signal, manager=false) {
     const cfg=readConfig(), saved=session.read();
     if (!cfg?.sheets || user.school!==cfg.school || user.clientId!==cfg.clientId ||
         saved?.id!==user.id || saved.clientId!==cfg.clientId || saved.school!==cfg.school) fail('denied');
-    if (!interactive && !saved.files) return null;
-    const flow=interactive ? await receiveCode(cfg,openExternal,signal,180000,true) : null;
+    const member=cfg.members.get(user.email);
+    const managerOnly=!!cfg.sharedDriveManager && member?.role==='admin';
+    if (!member || manager!==managerOnly || (manager && user.role!=='admin')) fail('denied');
+    if (!interactive && (manager || !saved.files)) return null;
+    const flow=interactive ? await receiveCode(cfg,openExternal,signal,180000,manager?'manager':true) : null;
     const tokens=await request(credentials(cfg),flow ? {grant_type:'authorization_code',code:flow.code,
       code_verifier:flow.verifier,redirect_uri:flow.redirect} :
       {grant_type:'refresh_token',refresh_token:saved.files},signal);
     const claims=flow || tokens.id_token ? await validate(cfg,tokens.id_token,flow?.nonce)
       : await userInfo(tokens,signal);
     const latest=readConfig(), now=session.read();
-    if (!latest?.sheets || latest.clientId!==cfg.clientId || authorize(latest,claims).id!==user.id ||
-        user.subject!==claims.sub || claims.email.toLowerCase()!==user.email || now?.id!==user.id ||
+    if (!latest?.sheets || latest.school!==cfg.school || latest.clientId!==cfg.clientId ||
+        latest.sharedDriveManager!==cfg.sharedDriveManager || latest.sharedFolder!==cfg.sharedFolder ||
+        latest.members.get(user.email)?.role!==member.role || now?.id!==user.id ||
+        now.school!==cfg.school || now.clientId!==cfg.clientId ||
         signal.aborted || user.expires<=Date.now() || !tokens.access_token ||
         !Number.isInteger(tokens.expires_in) || tokens.expires_in<90 ||
         !String(tokens.scope||'').split(' ').includes(fileScope)) fail('denied');
+    if (manager) {
+      // 공용 계정의 접근 권한은 이 창의 메모리에만 둡니다. 로그인·서버 세션에는 넣지 않습니다.
+      if (!interactive || user.role!=='admin' || claims.hd!==latest.domain || claims.email_verified!==true ||
+          typeof claims.sub!=='string' || !claims.sub || claims.sub===user.subject ||
+          claims.email?.toLowerCase()!==latest.sharedDriveManager || !Number.isFinite(claims.exp) ||
+          claims.exp*1000<=Date.now()+60000 || (member.subject && member.subject!==user.subject) ||
+          latest.members.get(user.email).subject!==member.subject) fail('denied');
+      return {key:tokens.access_token,until:Math.min(claims.exp*1000,Date.now()+tokens.expires_in*1000)-60000};
+    }
+    if (authorize(latest,claims).id!==user.id || user.subject!==claims.sub ||
+        claims.email.toLowerCase()!==user.email) fail('denied');
     const files=tokens.refresh_token || now.files;
     if (!files) fail('verify');
     session.write({...now, files});

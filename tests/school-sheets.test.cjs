@@ -81,7 +81,7 @@ function mock(options={}){
   throw Error();
  };
  const login={readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
- const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,send});
+ const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,approved:options.approved,send});
  return {run,stop,calls,permissions,file};
 }
 test('일반 교사도 비공개 시트를 만들고 재시도에서 같은 파일을 사용',async()=>{
@@ -176,6 +176,60 @@ test('응답이 끊긴 뒤 같은 삭제를 다시 보내도 그리드 크기가
  assert.ok(plan(base,base,{...base,height:999},[{axis:'row',index:2}]).conflict);
 });
 
+test('학교 공용 AIEP 동의는 최초 관리자의 파일 세션으로만 사용하고 로그인과 분리',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drive-consent-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const configFile=path.join(dir,'school-login.json'),manager='drive@school.example';
+ const school={...setup,sheets:{enabled:true,sharedFolderId:'sharedFolder10',sharedDriveManager:manager}};
+ fs.writeFileSync(configFile,JSON.stringify(school));
+ const signal=new AbortController().signal,flows=[],writes=[];
+ let email=emails[2],verified=true;
+ const login=createLogin({configFile,userData:dir,storage:{isEncryptionAvailable:()=>true,encryptString:s=>{writes.push(s);return Buffer.from(s)},decryptString:b=>b.toString()},
+  openExternal:async url=>{
+   const q=new URL(url).searchParams;flows.push([q.get('scope'),q.get('access_type')]);
+   await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test');
+  },
+  request:async()=>({id_token:'test',access_token:'fixture',expires_in:3600,refresh_token:email===manager?'not-for-disk':'local',scope:'openid email https://www.googleapis.com/auth/drive.file'}),
+  validate:async()=>({hd:cfg.domain,email,email_verified:verified,sub:'sub-'+email,exp:Math.floor(Date.now()/1000)+3600})});
+ const u=await login.signIn(false,signal);
+ assert.equal(u.role,'admin');
+ const run=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const status=await run('status');
+ assert.equal(status.managerMode,true);assert.equal(status.connected,false);
+ assert.equal((await run('connect')).error,'confirm');
+ assert.equal((await run('connect',{managerMode:true})).error,'connect');
+ email=emails[1];assert.equal((await run('connect',{managerMode:true})).error,'connect');
+ email=manager;verified=false;await assert.rejects(login.fileToken(u,true,signal,true));
+ verified=true;
+ assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
+ assert.equal((await run('status')).connected,true);
+ assert.ok(flows.slice(1).every(([scope,type])=>type==='online'&&scope==='openid email https://www.googleapis.com/auth/drive.file'));
+ assert.equal(writes.length,1);assert.ok(!writes.join('').includes('not-for-disk'));
+ assert.equal(await login.fileToken(u,false,signal,true),null);
+ assert.equal((await run('status')).staff.includes(manager),false);
+ u.role='teacher';assert.equal((await run('status')).error,'account');
+ await assert.rejects(login.fileToken(u,true,signal,true));
+ email=emails[0];const teacher=await login.signIn(false,signal);
+ email=manager;
+ await assert.rejects(login.fileToken(teacher,true,signal,true));
+ await assert.rejects(login.fileToken(teacher,true,signal));
+ await assert.rejects(login.signIn(false,signal));
+ login.logout();
+});
+test('승인 교사가 한 명이어도 학교 공용 계정과 지정 폴더의 권한을 확인',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const m=mock({folder,manager,user:{...user,email:emails[2],role:'admin'},approved:()=>new Set([emails[2]])});
+ const x={choice:{scope:'all',people:[]},key:randomUUID(),team:true,schoolOnly:true,folderId:folder,rows:base.rows,name:'업무 시트',confirmed:true};
+ assert.deepEqual((await m.run('status')).staff,[]);
+ assert.equal((await m.run('connect',{managerMode:true})).connected,true);
+ m.permissions.push({type:'user',role:'organizer',emailAddress:manager});
+ assert.equal((await m.run('create',x)).error,'folder');
+ m.permissions.push({type:'user',role:'writer',emailAddress:emails[2]});
+ Object.assign(m.file,{driveId:'teamDrive01',ownedByMe:false});
+ assert.ok((await m.run('create',x)).file.team);
+ assert.deepEqual(m.file.parents,[folder]);
+});
 test('학교 공용 AIEP는 앱 계정과 분리하고 폴더 지정을 요구',()=>{
  const sharedDriveManager='drive@school.example';
  const sheets={enabled:true,sharedFolderId:'sharedFolder10',sharedDriveManager};

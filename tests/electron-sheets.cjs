@@ -12,16 +12,17 @@ fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const staff=['second@school.example','third@school.example'];
 const id='fixtureFileId1234';
-let schoolOnly=false;
+let schoolOnly=false,managerMode=false;
 let file,connected=false,offline=false,people=[],writes=0,mode='school',errors=[],delay=0;
-ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
+ipcMain.on('school:state',e=>{e.returnValue={mode,role:managerMode?'admin':'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:roles',()=>({members:[{email:'first@school.example',role:'admin'}]}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
- if(op==='status')return {enabled:true,connected,staff,schoolOnly,team:schoolOnly,folderId:schoolOnly?'fixtureFolder01':undefined};
+ if(op==='status')return {enabled:true,connected,staff:managerMode?[]:staff,schoolOnly,managerMode,team:schoolOnly,folderId:schoolOnly?'fixtureFolder01':undefined};
  if(op==='checkFolder'&&schoolOnly&&connected)return {verified:true};
- if(op==='connect')return {connected:connected=true};
+ if(op==='connect'){assert.equal(x.managerMode,managerMode);return {connected:connected=true}}
  if(!connected || mode!=='school')return {error:'disabled'};
  if(offline)return {error:'network'};
  if(op==='create'){
@@ -46,7 +47,7 @@ async function check(width,local=false){
  mode=local?'local':'school';connected=false;offline=false;file=null;people=[];writes=0;
  const height=width===1366?860:844;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
-   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+mode+schoolOnly}});
+   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+mode+schoolOnly+managerMode}});
  w.webContents.setZoomFactor(1);
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
@@ -61,7 +62,7 @@ async function check(width,local=false){
   const issues=await run('('+function(){
     const problems=[],d=document.querySelector('dialog[open]'),width=document.documentElement.clientWidth;
     if(document.documentElement.scrollWidth>width+1)problems.push('페이지 넘침');
-    const root=d||document.querySelector('[data-p="sheet"]');
+    const root=d||document.querySelector(location.hash==='#set-accounts'?'#adminDrive':'[data-p="sheet"]');
     if(root.scrollWidth>root.clientWidth+2)problems.push('영역 넘침');
     const b=[...root.querySelectorAll('button,a,select,input')].filter(e=>e.offsetWidth&&!e.closest('.ownwrap,#stable'));
     for(const [i,e] of b.entries()){
@@ -86,14 +87,32 @@ async function check(width,local=false){
  assert.equal(await run('innerWidth'),width);
  if(!local){
   await until("!document.getElementById('sheetConnect').hidden");
-  await click('#sheetConnect');await click('#sheetAccept');
+  if(managerMode){
+   assert.equal(await run("!!document.querySelector('#sheetTools #sheetConnect')"),false);
+   await run('location.hash="set-accounts"');
+   await until("document.querySelector('#adminDrive #sheetConnect')?.offsetWidth>0");
+   await shot('manager-menu');
+  }else{
+   assert.ok(await run("document.querySelector('#adminDrive').hidden && !document.querySelector('#adminDrive #sheetConnect')"));
+  }
+  await click('#sheetConnect');
+  if(managerMode){
+   assert.ok(await run("document.getElementById('sheetHeading').textContent.includes('공용 AIEP')"));
+   await shot('manager-consent');await click('#sheetCancel');assert.equal(connected,false);
+   await click('#sheetConnect');
+  }
+  await click('#sheetAccept');
   await until("document.getElementById('sheetConnect').hidden && document.getElementById('sheetNote').textContent.includes('자동 저장')");
  }
  if(schoolOnly){
-  await click('#sheetCheck');
+  if(!managerMode)await click('#sheetCheck');
   await until("document.getElementById('folderCheck').textContent.includes('편집 권한을 확인했어요')");
   assert.equal(file,null);
-  await shot('folder-check');
+  await shot(managerMode?'manager-check':'folder-check');
+  if(managerMode){
+   await run('location.hash="data-sheet"');
+   await until("document.querySelector('#ownnew')?.offsetWidth>0");
+  }
   await click('#ownnew');await value('#sheetForm [name=title]','내 초안');
   assert.equal(await run("document.querySelector('[name=share]:checked').value"),'private');
   assert.equal(await run("!!document.querySelector('[name=share][value=some]')"),false);
@@ -103,7 +122,7 @@ async function check(width,local=false){
   await click('[data-cloud=options]');await click('[name=share][value=all]');
   await click('[name=safe]');await click('#sheetAccept');
   await until("document.getElementById('sheetForm').innerText.includes('학교 공유 드라이브')");
-  assert.equal(file,null);await shot('folder-confirm');
+  assert.equal(file,null);await shot(managerMode?'manager-confirm':'folder-confirm');
   await click('#sheetAccept');
   await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
   assert.ok(file.team);assert.ok(writes>0);assert.equal(people.length,0);
@@ -169,5 +188,7 @@ app.whenReady().then(async()=>{
  await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');
  schoolOnly=true;
  for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
+ managerMode=true;
+ for(const n of [1366,390,320]){await check(n);console.log('PASS manager',n)}
  assert.deepEqual(errors,[]);app.exit(0);
 }).catch(e=>{console.error(e,errors);app.exit(1)});

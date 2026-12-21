@@ -18,7 +18,7 @@ function audience(cfg, user, choice) {
   const staff = [...cfg.members.keys()].filter(m=>m!==user.email);
   const targets = [...new Set(choice.people)];
   if (targets.some(m=>!staff.includes(m)) || targets.length!==choice.people.length ||
-      (choice.scope==='private' && targets.length) || (choice.scope!=='private' && !targets.length) ||
+      (choice.scope==='private' && targets.length) || (choice.scope!=='private' && !targets.length && !(cfg.sharedDriveManager && choice.scope==='all')) ||
       (choice.scope==='all' && targets.length!==staff.length)) fail('people');
   return targets;
 }
@@ -101,7 +101,9 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     const cfg=login.readConfig(), member=cfg?.members.get(user.email);
     if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
         cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
-    const policy=JSON.stringify([cfg.sharedFolder,cfg.sharedDriveManager]);
+    const manager=!!cfg.sharedDriveManager && member.role==='admin';
+    if(manager && (user.role!=='admin'||(user.team && user.team.role!=='admin')))fail('account');
+    const policy=JSON.stringify([cfg.sharedFolder,cfg.sharedDriveManager,manager]);
     storagePolicy??=policy;
     if(storagePolicy!==policy)fail('folder');
     if(approved){
@@ -111,11 +113,14 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     }
     return cfg;
   }
+  const managerMode=cfg=>!!cfg.sharedDriveManager && cfg.members.get(user.email)?.role==='admin';
   async function token(connect=false) {
-    if (!check().sheets) fail('disabled');
+    const cfg=check(),manager=managerMode(cfg);
+    if (!cfg.sheets) fail('disabled');
+    if (manager && !connect && !(access?.until>Date.now()))return null;
     if (!connect && access?.until>Date.now()) return access;
     if (!pending) {
-      pending=login.fileToken(user,connect,signal).then(t=>{check();access=t;return t;})
+      pending=login.fileToken(user,connect,signal,manager).then(t=>{check();access=t;return t;})
         .catch(()=>fail('connect')).finally(()=>{pending=null;});
     }
     return pending;
@@ -247,9 +252,12 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
   }
   async function dispatch(op,x) {
     const cfg=check();
-    if(op==='status')return {enabled:cfg.sheets,team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
+    if(op==='status')return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
       connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
-    if(op==='connect')return {connected:!!await token(true)};
+    if(op==='connect'){
+      if(managerMode(cfg)!==(x.managerMode===true))fail('confirm');
+      return {connected:!!await token(true)};
+    }
     if(!cfg.sheets)fail('disabled');
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');

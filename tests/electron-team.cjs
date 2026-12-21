@@ -141,11 +141,15 @@ async function check(width){
  await nav('set-accounts');await until('!!document.querySelector("[data-op=approve]")');
  await shot('admin','#adminRoster');await click('[data-op=approve]');await shot('approval','#roleDialog');await click('#roleConfirm');
  await until('!document.querySelector("[data-op=approve]")');
- await nav('more');await click('#schoolSetup summary');
+ assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
+ await click('#schoolSetup summary');
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
+ await click('#sfSheets');await value('sfFolder','fixtureFolder01');await value('sfDriveManager','drive@school.example');
  await click('#schoolForm button');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
+ assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
+ assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);
  assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 공동 업무, 응답, 등록, 대기, 달력, 승인, 설정 · '+width);
 }
