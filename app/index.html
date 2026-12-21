@@ -122,6 +122,39 @@ input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
 .noteRef label,.noteRef select{min-width:0;max-width:100%}
 .noteRef select{display:block;width:100%}
 .noteRef .refNames{width:100%;overflow-wrap:anywhere}
+.cand .f>label{display:flex;gap:6px;min-width:0;align-items:center;white-space:nowrap}
+.cand .f>label input{flex:1;min-width:0;width:100%}
+
+/* 날짜와 업무명부터 확인하고 필요한 항목만 펼친다. */
+#cands .cand{border:0;border-top:1px solid #cbd6e1;border-radius:0;background:transparent;padding:6px 0;gap:3px 8px;margin:0}
+#cands .cand>input[type=checkbox]{width:22px!important;height:22px!important;margin:10px 3px 0;cursor:pointer}
+#cands .cand .noteReview{grid-column:2;min-width:0;margin:0;padding:0;border:0;background:none}
+#cands .cand .noteReview summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;box-sizing:border-box;margin:0;width:100%;min-width:0;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:44px;padding:5px 0;text-align:left}
+#cands .noteReview:not([open])>:not(summary){display:none!important}
+#cands .noteReview summary::-webkit-details-marker{display:none}
+#cands .noteReview summary>span:first-child{min-width:0;white-space:normal}
+#cands .cand .noteReview{max-width:100%;box-sizing:border-box}
+#cands .noteReview summary strong,#cands .noteReview summary small{display:block;overflow-wrap:anywhere;word-break:keep-all;line-height:1.55}
+#cands .noteReview summary strong{font-weight:650;color:#2e4053}
+#cands .noteReview summary small{font-size:.91rem;color:#4d6379}
+#cands .noteEditLabel{font-size:.88rem;color:#435e7b;white-space:nowrap}
+#cands .noteEditLabel:after{content:'고치기'}
+#cands .noteReview[open] .noteEditLabel:after{content:'접기'}
+#candbtns{gap:8px}
+@media(max-width:520px){
+ #candbtns>button{min-height:44px!important;margin:0!important;padding-inline:9px!important}
+ #cands .noteReview .f .ttl{font-size:1rem}
+}
+#cands .noteReview summary:focus-visible{outline:2px solid #456487;outline-offset:2px}
+#cands .noteReview .f{grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));align-items:end;margin:5px 0 8px}
+#cands .noteReview .f label{display:grid;gap:2px;color:#435e7b;font-size:.88rem}
+#cands .noteReview .f input,#cands .noteReview .f select{width:100%;min-width:0;min-height:42px}
+#cands .cand .src{overflow-wrap:anywhere;line-height:1.55;font-size:.91rem}
+#cands .cand.single .src,#cands .cand.single .noteReview{grid-column:1/-1}
+#cands .cand .src.noteRef{grid-column:1/-1}
+#cands .cand [data-related]{color:#385876}
+#cands .cand.single{grid-template-columns:minmax(0,1fr)}
+#cands .cand summary::before,#cands .cand summary::after{display:none}
 .cand .ttl{grid-column:1/-1}.cand>input{margin-top:10px}
 .src{font-size:0.9375rem;color:var(--mut);grid-column:2}
 .ti{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -3371,7 +3404,8 @@ function noteRequests(text,out,task){
    if(docs.length)c.etc=[c.etc,'제출 서류 '+docs.join(' · ')].filter(Boolean).join(' / ');
   }
   if(/제출완료|기제출|제출하신분|이미제출/.test(plain)||/제출불필요/.test(context)){
-   c.on=false;c.warn='이미 제출한 분이 있어요. 본인이 명단에 없고 제출이 필요할 때만 선택하세요. '+(c.warn||'')
+   c.confirmSubmit=c.on&&!!c.date&&!c.warn;c.on=false;
+   c.warn='제출 완료 안내가 있어요. 아직 내지 않았다면 내 할 일에 담으세요. '+(c.warn||'')
   }
  }
  const sessions=out.filter(c=>c.kind==='일정'&&c.date&&!c.status);
@@ -3380,7 +3414,7 @@ function noteRequests(text,out,task){
  // 물품을 챙겨 달라는 부탁은 연수·회의와 분리해 선택할 수 있게 한다.
  const pick=plain.match(/(밀키트|준비물|자료집|연수자료|기념품|교재|배부물|꾸러미|물품)(?:을|를|은|는)?[^.!?\n]{0,40}?(?:챙겨|가져가|수령해|받아가)/);
  if(!pick||!/주세요|주시기|부탁|바랍니다|챙겨가/.test(plain))return;
- out.push({...task(),on:false,date:event.date,title:pick[1]+' 챙기기',src:pick[0],
+ out.push({...task(),on:false,date:event.date,title:pick[1]+' 챙기기',src:text.split(/\n+/).filter(l=>l.includes(pick[1])||/챙\s*겨|가져가|수령해/.test(l)).slice(-2).join(' '),
   warn:'따로 정한 기한이 없어 행사 당일로 제안해요. 필요하면 선택하세요.'})
 }
 function parseText(text,defCal){
@@ -4060,7 +4094,7 @@ function showTab(){let h=location.hash.slice(1);if(ALIAS[h]){history.replaceStat
  if(!SUBS.find(x=>x.id===h))h='home';if(h==='home-layout'){history.replaceState(null,'','#home');h='home';hpickOpen=true}curView=h;
  if(S.ui.resumeMenu&&safeStart.includes(h)&&S.ui.startView!==h){S.ui.startView=h;save()}
  const inputDrop=$('drop');inputDrop.dataset.fullHint||=inputDrop.placeholder;
- inputDrop.placeholder=h==='sched-cal'?'쪽지·계획서에서 일정 뽑기':inputDrop.dataset.fullHint;
+ inputDrop.placeholder=h==='sched-cal'?'쪽지·캡처 붙여넣기 (Ctrl+V) · 계획서 놓기':inputDrop.dataset.fullHint;
  if(h==='data-sheet')queueMicrotask(scheduleFiles);const sub=SUBS.find(x=>x.id===h);
  $('tabsnav').innerHTML=MENU.filter(m=>m[0]!=='more').map(m=>`<a href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''}>${esc(m[1])}</a>`).join('');
  drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]&&(x[0]!=='set-accounts'||isAdmin()));
@@ -4295,16 +4329,21 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-cv]');if(b
 $('shownei').onchange=drawCal;$('showsch').onchange=drawCal;$('showme').onchange=drawCal;
 
 /* ---------- memo ---------- */
-function drawMemos(){$('memos').innerHTML=S.memos.length?S.memos.map(m=>{const fd=findDate(m.text);return`<div class="memo" data-mopen="${esc(m.id)}">${m.task?noteCheck(m):''}<span class="tt" tabindex="0">${esc(m.text)}</span><span class="macts"><input type="date" data-md="${esc(m.id)}" value="${fd?ymd(fd.d):ymd(TODAY)}" aria-label="옮길 날짜"><button class="sm" data-mto="${esc(m.id)}">내 업무 달력으로</button><button class="sm" data-mdel="${esc(m.id)}">지우기</button></span></div>`}).join(''):'<p class="muted small" style="margin:0">적어 둔 메모가 없어요.</p>'}
+function drawMemos(){$('memos').innerHTML=S.memos.length?S.memos.map(m=>{const fd=findDate(m.text);return`<div class="memo" data-mopen="${esc(m.id)}">${m.task?noteCheck(m):''}<span class="tt" tabindex="0" role="button" aria-expanded="false">${esc(m.text)}</span><span class="macts"><input type="date" data-md="${esc(m.id)}" value="${fd?ymd(fd.d):ymd(TODAY)}" aria-label="옮길 날짜"><button class="sm" data-mto="${esc(m.id)}">내 업무 달력으로</button><button class="sm" data-mdel="${esc(m.id)}">지우기</button></span></div>`}).join(''):'<p class="muted small" style="margin:0">적어 둔 메모가 없어요.</p>'}
 $('memof').onsubmit=e=>{e.preventDefault();const t=$('memoin').value.trim();if(!t)return;S.memos.unshift({id:uid(),text:t,at:new Date().toISOString()});if(!save()){S.memos.shift();return}$('memoin').value='';drawMemos()};
 $('memos').addEventListener('click',e=>{const to=e.target.closest('[data-mto]'),dl_=e.target.closest('[data-mdel]');
- if(!to&&!dl_&&e.target.closest('.memo .tt')){const r=e.target.closest('.memo');const was=r.classList.contains('open');document.querySelectorAll('.memo.open').forEach(x=>x.classList.remove('open'));if(!was)r.classList.add('open');return}
+ if(!to&&!dl_&&e.target.closest('.memo .tt')){const r=e.target.closest('.memo');const was=r.classList.contains('open');document.querySelectorAll('.memo.open').forEach(x=>{x.classList.remove('open');x.querySelector('.tt')?.setAttribute('aria-expanded','false')});if(!was){r.classList.add('open');r.querySelector('.tt').setAttribute('aria-expanded','true')}return}
  if(dl_&&dl_.dataset.arm!=='1'){dl_.dataset.arm='1';dl_.textContent='한 번 더';setTimeout(()=>{if(dl_.isConnected){dl_.dataset.arm='';dl_.textContent='지우기'}},4000);return}
  if(to){const m=S.memos.find(x=>x.id===to.dataset.mto);const di=document.querySelector(`[data-md="${to.dataset.mto}"]`);if(!m)return;
   const fd=findDate(m.text),ft=findTime(fd?m.text.replace(fd.m,' '):m.text);
-  S.events.push({id:uid(),cal:'me',date:di.value||ymd(TODAY),time:ft?ft.t:'',title:fd?cleanTitle(m.text,fd.m,ft&&ft.m):m.text,kind:/까지|마감|제출|확인|정리/.test(m.text)?'마감':'일정',from:'빠른 메모',done:false});
-  S.memos=S.memos.filter(x=>x!==m);save();goDate(di.value||ymd(TODAY));renderTop()}
- if(dl_){S.memos=S.memos.filter(x=>x.id!==dl_.dataset.mdel);save();drawMemos()}});
+  S.events.push({id:uid(),cal:'me',date:di.value||ymd(TODAY),time:ft?ft.t:'',title:fd||ft?cleanTitle(m.text,fd?.m,ft?.m):m.text,kind:/까지|마감|제출|확인|정리/.test(m.text)?'마감':'일정',from:'빠른 메모',done:false});
+  const old=S.memos;S.memos=S.memos.filter(x=>x!==m);
+  if(!save()){S.events.pop();S.memos=old;toastMsg('일정으로 옮기지 못해 메모를 그대로 두었어요.');return}
+  goDate(di.value||ymd(TODAY));renderTop()}
+ if(dl_){const old=S.memos;S.memos=S.memos.filter(x=>x.id!==dl_.dataset.mdel);if(!save()){S.memos=old;toastMsg('메모를 지우지 못했어요.');drawMemos();return}renderTop()}});
+$('memos').addEventListener('keydown',e=>{
+ if(e.target.matches('.memo .tt')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+});
 
 /* ---------- search ---------- */
 $('gsearch').oninput=()=>{if(window.scrollY)window.scrollTo(0,0);const q=$('gsearch').value.trim();if(!q){$('sres').innerHTML='';return}
@@ -4322,18 +4361,56 @@ $('gsearch').oninput=()=>{if(window.scrollY)window.scrollTo(0,0);const q=$('gsea
 document.addEventListener('click',e=>{const fo=e.target.closest('[data-fopen]');if(fo){fSel=fo.dataset.fopen;drawFolders()}if(e.target.id==='sclose'||e.target.closest('#sres a')){const close=e.target.id==='sclose';$('gsearch').value='';$('sres').innerHTML='';if(close)$('gsearch').focus()}});
 
 /* ---------- paste ---------- */
+// 한 건짜리 제출 안내에서만, 교사가 직접 고른 동작으로 처리한다.
+function singleSubmission(){
+ const c=cands[0];
+ return cands.length===1&&c.confirmSubmit&&!c.status&&!c.week&&c.cal==='me'&&c.kind==='마감'&&!!c.date
+}
+function sharedNoteMatch(c){
+ const norm=s=>String(s||'').normalize('NFC').replace(/\s+/g,'').replace(/하기$/,'');
+ const related=sharedEvents.filter(e=>e.cal===c.cal&&e.kind===c.kind&&e.date===c.date&&norm(e.title)===norm(c.title));
+ const exact=related.find(e=>(e.time||'')===(c.time||'')&&(!c.place||norm(c.place)===norm(e.place)));
+ return {exact,related}
+}
+function noteReview(c){
+ const {exact,related}=sharedNoteMatch(c);
+ if(exact)return '공동 업무에 이미 있어요. 같은 일정은 다시 넣지 않아요.';
+ if(related.length)return '공동 업무에 제목이 같은 항목이 있어요. '+related.map(e=>[e.time,e.place].filter(Boolean).join(' · ')||'시각과 장소 미정').join(' / ')+' — 따로 등록할 때만 선택하세요.';
+ return ''
+}
+function noteEnd(c){return c.ttxt?.match(/^\d\d:\d\d~(\d\d:\d\d)$/)?.[1]||''}
+function noteSummary(c){
+ const end=c.end??noteEnd(c);
+ const day=c.date?md(pd(c.date)):'날짜 확인';
+ const time=c.time?c.time+(end?'~'+end:''):!noteEnd(c)?c.ttxt:'';
+ const label=c.cal==='me'?(c.kind==='마감'?'내 할 일':/출장/.test(c.title)?'내 출장':'내 업무'):'학교 일정';
+ const facts=[day,time,c.place,c.owner||c.from,label].filter(Boolean);
+ return '<span><strong>'+esc(c.title||'제목 확인')+'</strong><small>'+esc(facts.join(' · '))+'</small></span><span class="noteEditLabel"></span>'
+}
 function drawCands(){
+ const opened=new Set([...$('cands').querySelectorAll('details[data-edit-note][open]')].map(e=>e.dataset.editNote));
+ const focus=document.activeElement;
+ const active=focus?.closest('#cands [data-ci]')?{key:focus.dataset.k,index:focus.dataset.ci}:null;
+ const submitting=singleSubmission();
+ $('reg').textContent=submitting?'내 할 일에 담기':matchMedia('(max-width:520px)').matches?'선택 등록':'선택한 일정 등록';
+ $('clear').textContent=submitting?'이미 제출했어요':'비우기';
+ $('logonly').hidden=submitting;
  $('candbtns').hidden=!lastText;$('reg').hidden=!cands.length;
  if(!cands.length){$('cands').innerHTML=lastText?`<p class="muted small" style="margin:0 0 6px">날짜가 없는 부탁이에요. 메모로 남기거나 기록만 남길 수 있어요.</p>${noDateHelp(lastText)}`:'';return}
  const stampInput=cands.some(c=>c.needsStamp)?'<label class="small">보낸 날 확인 <input type="date" id="noteSentDay"></label>':'';
- $('cands').innerHTML=stampInput+`<p class="muted small" style="margin:0 0 6px">${cands.length}개를 찾았어요. 고친 다음 등록하세요.</p>`+cands.map((c,i)=>`<div class="cand" style="margin-bottom:8px"><input type="checkbox" data-ci="${i}" data-k="on" ${c.on?'checked':''} aria-label="등록할지 선택"><div class="f">
+ $('cands').innerHTML=stampInput+`<p class="muted small" style="margin:0 0 6px">${submitting?'제출 여부를 골라 주세요. 이 PC에서만 처리해요.':cands.length+'건 · 선택한 항목만 이 PC에 등록해요.'}</p>`+cands.map((c,i)=>`<div class="cand${submitting?' single':''}"><input type="checkbox" data-ci="${i}" data-k="on" ${submitting?'hidden':''} ${c.on?'checked':''} aria-label="${esc(c.title)} 등록할지 선택"><details class="noteReview" data-edit-note="${esc(c.id)}" ${opened.has(c.id)||!c.date&&!c.week&&!c.needsStamp?'open':''}><summary>${noteSummary(c)}</summary><div class="f">
   <input class="ttl" data-ci="${i}" data-k="title" value="${esc(c.title)}" aria-label="제목">
-  <input type="date" data-ci="${i}" data-k="date" value="${esc(c.date)}" aria-label="날짜">
-  <input type="time" data-ci="${i}" data-k="time" value="${esc(c.time)}" aria-label="시각">
+  <label>날짜<input type="date" data-ci="${i}" data-k="date" value="${esc(c.date)}"></label>
+  <label>${noteEnd(c)?'시작 시각':'시각'}<input type="time" data-ci="${i}" data-k="time" value="${esc(c.time)}"></label>
+  ${noteEnd(c)?`<label class="small">끝 시각<input type="time" data-ci="${i}" data-k="end" value="${esc(c.end??noteEnd(c))}"></label>`:''}
+  ${c.place||c.kind==='일정'?`<input data-ci="${i}" data-k="place" aria-label="장소" placeholder="장소" value="${esc(c.place||'')}">`:''}
   <select data-ci="${i}" data-k="cal" aria-label="달력"><option value="me" ${c.cal==='me'?'selected':''}>내 업무</option><option value="school" ${c.cal==='school'?'selected':''}>학교 주간업무</option></select>
   <select data-ci="${i}" data-k="kind" aria-label="종류"><option ${c.kind==='마감'?'selected':''}>마감</option><option ${c.kind==='일정'?'selected':''}>일정</option></select>
   <input data-ci="${i}" data-k="from" value="${esc(c.from)}" placeholder="보낸 사람" aria-label="보낸 사람"></div>
-  ${refPicker(c,i)}${candMeta(c)}${ownRow(c,i)}${withRow(c,i)}<div class="src">근거: ${esc(c.src)}</div></div>`).join('')+`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`}
+  ${ownRow(c,i)}${withRow(c,i)}<div class="src">근거 · ${esc(c.src)}</div></details>
+  ${refPicker(c,i)}<div class="src" data-related="${i}" ${noteReview(c)?'':'hidden'}>${esc(noteReview(c))}</div>${candMeta(c)}</div>`).join('')+(submitting?'':`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`);
+ if(active)$('cands').querySelector('[data-ci="'+active.index+'"][data-k="'+active.key+'"]')?.focus({preventScroll:true});
+}
 function refPicker(c,i){
  if(!c.week)return '';
  const list=c.week.options;
@@ -4344,7 +4421,7 @@ function ownRow(c,i){if(c.cal!=='school')return'';const st=staff().map(x=>x.n);
 function withRow(c,i){const W=c.with||[];const unk=candPeople.unk;if(!W.length&&!unk.length&&!candPeople.many)return'';
  return`<div class="src withrow">${W.length?`함께: ${W.map(n=>`<button type="button" class="chipw" aria-pressed="true" data-cwd="${i}" data-n="${esc(n)}" title="빼기">${esc(n)} ✕</button>`).join(' ')} <button type="button" class="sm" data-cwall="${i}">모두 빼기</button>`:''}${unk.length?` <span class="muted">명단에서 못 찾음: ${esc(unk.join(', '))} (일정 옆 칸에서 골라 주세요)</span>`:''}${candPeople.many?' <span class="muted">받는 사람이 많아 함께할 사람은 자동으로 넣지 않았어요.</span>':''}</div>`}
 document.addEventListener('click',e=>{const d=e.target.closest('[data-cwd]');if(d){const c=cands[+d.dataset.cwd];c.with=(c.with||[]).filter(x=>x!==d.dataset.n);drawCands();return}const a=e.target.closest('[data-cwall]');if(a){cands.forEach(c=>c.with=[]);drawCands()}});
-function candMeta(c){const L=[c.dept&&`요청 부서 ${c.dept}`,c.ttxt&&`시간 ${c.ttxt}`,c.place&&`장소 ${c.place}`,c.etc].filter(Boolean);
+function candMeta(c){const L=[c.dept&&`요청 부서 ${c.dept}`,c.etc].filter(Boolean);
  const lk=c.link==='training'?' <a class="small" href="#data-training">연수 현황에서 체크하기</a>':'';
  return (c.warn?`<div class="src" style="color:#795222">${esc(c.warn)}</div>`:'')+(L.length||lk?`<div class="src">${esc(L.join(' · '))}${lk}</div>`:'')}
 function ckLinks(t){return S.checklists.filter(c=>{const k=(c.title.match(/[가-힣]{2,}/)||[''])[0];return k&&t.includes(k)&&/역할|분담|맡으신|준비|체크/.test(t)}).map(c=>`<a class="small" href="#req-ck" data-ckopen="${esc(c.id)}">${esc(c.title)} 체크리스트 열기</a>`).join(' ')}
@@ -4367,8 +4444,11 @@ document.addEventListener('change',e=>{
  m.done=t.checked;if(!save())m.done=t.checked=!t.checked;renderTop()
 });
 function memoText(t){const one=t.replace(/\s+/g,' ').trim();const m=one.match(/^(.*?(?:니다|요|세요)[.!?~]?)(\s|$)/);const first=cleanTitle((m?m[1]:one).replace(/\(\s*첨부[^)]*\)/,''),null,null);return first.length>4?first:one.slice(0,60)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-memo-all]');if(!b||!lastText)return;const tx=memoText(lastText);
- S.memos.unshift({id:uid(),text:tx,at:new Date().toISOString(),src:lastText});save();drawMemos();b.disabled=true;b.textContent='메모에 남겼어요: '+tx});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-memo-all]');if(!b||!lastText)return;const tx=memoText(noteHead(lastText).body);
+ if(!S.memos.some(m=>m.src===lastText&&m.text===tx)){
+  S.memos.unshift({id:uid(),text:tx,at:new Date().toISOString(),src:lastText});if(!save()){S.memos.shift();toastMsg('메모를 저장하지 못했어요. 다시 시도해 주세요.');return}drawMemos()
+ }
+ b.disabled=true;b.textContent='빠른 메모에 남겼어요'});
 const candEdit=e=>{const t=e.target;
  if(t.id==='noteSentDay'&&e.type==='change'&&t.value){
   $('drop').value='보낸 시각: '+t.value+'\n'+noteHead(lastText).body.replace(/^보낸 시각: 확인 필요\s*/,'');
@@ -4377,6 +4457,11 @@ const candEdit=e=>{const t=e.target;
  if(t.dataset.noteRef!=null&&e.type==='change'){chooseReference(cands[+t.dataset.noteRef],t.value);drawCands()}
  if(t.dataset.ci==null)return;const c=cands[+t.dataset.ci];c[t.dataset.k]=t.type==='checkbox'?t.checked:t.value;
  (c.edited??=new Set()).add(t.dataset.k);
+ const heading=t.closest('.cand')?.querySelector('.noteReview summary');
+ if(heading)heading.innerHTML=noteSummary(c);
+ const message=$('cands').querySelector('[data-related="'+t.dataset.ci+'"]');
+ if(message){message.textContent=noteReview(c);message.hidden=!message.textContent}
+ if(e.type==='change'&&c.confirmSubmit&&['kind','date'].includes(t.dataset.k))drawCands();
  if(e.type==='change'&&t.dataset.k==='date'&&c.week){
   c.explicit=true;c.on=!!t.value;if(c.on)c.warn='직접 고른 날짜를 마감일로 사용해요.';drawCands()
  }
@@ -4388,26 +4473,32 @@ function msgPeople(t){const names=staff().map(x=>x.n).filter(n=>n&&n!==V&&n!=='�
   if(toks.length>6)many=true;for(const tk of toks){if(/전체|교직원|모두|부서|학년$/.test(tk))continue;const hit=names.filter(n=>tk===n||tk.includes(n));if(hit.length===1)ok.add(hit[0]);else if(/^[가-힣]{2,4}$/.test(tk)&&tk!==V&&tk!=='나')unk.add(tk+(hit.length>1?' (둘 이상 맞음)':''))}}
  return{ok:[...ok],unk:[...unk],many}}
 let candPeople={ok:[],unk:[],many:false};
-function extract(){clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
+function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
 function sameAppointment(a,b){
  const norm=x=>String(x||'').normalize('NFC').replace(/\s+/g,'').replace(/하기$/,'');
  return a.date===b.date&&(a.time||'')===(b.time||'')&&norm(a.title)===norm(b.title)&&
   (!a.place||!b.place||norm(a.place)===norm(b.place))&&(!a.owner||!b.owner||a.owner===b.owner);
 }
-function register(withEvents){
+function register(withEvents,submit=false){
  if(latestNote($('drop').value.trim())!==lastText){extract();toastMsg('고친 원문으로 다시 뽑았어요. 내용을 확인해 주세요.');return}
  if(!lastText)return;
  if(withEvents&&cands.some(c=>c.on&&(!c.date||!c.title.trim()))){toastMsg('선택한 일정의 제목과 날짜를 확인해 주세요.');return}
- const made=withEvents?cands.filter(c=>c.on&&c.date&&c.title):[];
+ const made=withEvents?cands.filter(c=>(c.on||submit&&singleSubmission())&&c.date&&c.title.trim()):[];
+ if(made.some(c=>{const end=c.end??noteEnd(c);return end&&(!c.time||end<=c.time)})){
+  toastMsg('끝 시각은 시작 시각보다 뒤로 정해 주세요.');return
+ }
  if(withEvents&&!made.length){toastMsg('등록할 일정과 날짜를 확인해 주세요.');return}
  if(made.some(c=>c.noteFor&&findEv(c.noteFor)?.date!==c.week.options.find(o=>o.id===c.noteFor)?.date)){toastMsg('주간업무 날짜가 바뀌었어요. 다시 일정을 뽑아 주세요.');return}
  const sent=noteHead(lastText).stamp,from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
- const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:!c.time||c.ttxt?.startsWith(c.time+'~')?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
+ const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:noteEnd(c)?(c.end===''?'':c.time+'~'+(c.end||noteEnd(c))):!c.time?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
  const nt=t=>String(t||'').replace(/\s+|하기$/g,'');
- const fresh=[],changes=[],upd=[],ids=[];let dup=0;
+ const fresh=[],changes=[],upd=[],ids=[];let dup=0,sharedCount=0;
  for(const [index,ev] of evs.entries()){
   const c=made[index];
   if(c.status==='cancel'&&!confirm('취소 안내예요. 그래도 '+ev.title+' 일정을 추가할까요?'))return;
+  const shared=sharedNoteMatch(ev);
+  if(shared.exact){ids.push(shared.exact.id);dup++;sharedCount++;continue}
+  if(shared.related.length&&!confirm('공동 업무에 같은 날 같은 제목이 있어요. '+ev.title+' 항목을 이 PC에 따로 담을까요?'))return;
   const old=[...S.events,...fresh].find(o=>o.cal===ev.cal&&o.kind!=='학사'&&sameAppointment(o,ev));
   if(old){
    ids.push(old.id);
@@ -4440,11 +4531,11 @@ function register(withEvents){
   if(ev.kind!=='마감'||!/연수/.test(ev.title)||!/이수/.test(source)||!/전교직원|교직원전체|모든교직원|대상[:：]전체/.test(source)||/신청|담당자만|희망자|미이수자|취소/.test(source))continue;
   S.trainings=S.trainings||[];const base=ev.title.replace(/\s*(이수|듣기|완료|신청)?\s*(마감|하기)?\s*$/,'').trim();
   let t=S.trainings.find(x=>nt(x.name)===nt(base));if(!t){t={id:uid(),name:base,due:ev.kind==='마감'?ev.date:'',target:'전체',how:ev.place||'',by:ev.from||'쪽지',done:{},at:new Date().toISOString(),auto:true};S.trainings.unshift(t);trn++}ev.trid=t.id;ev.link='training'}
- if(!dup||fresh.length||changes.length||!S.logs.some(l=>l.text===lastText&&ids.every(id=>l.eids?.includes(id))))
+ if((!sharedCount||fresh.length||changes.length)&&(!dup||fresh.length||changes.length||!S.logs.some(l=>l.text===lastText&&ids.every(id=>l.eids?.includes(id)))))
   S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
- if(!save()){Object.assign(S,rollback);return}if(evs[0])goDate(evs[0].date);
+ if((!sharedCount||fresh.length||changes.length)&&!save()){Object.assign(S,rollback);return}if(evs[0])goDate(evs[0].date);
  cands=[];lastText='';$('drop').value='';
- $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
+ $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>${sharedCount?'공동 업무에 있는 항목을 포함해 ':''}같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
 /* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
@@ -4477,15 +4568,22 @@ $('capimg').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  const n=++capSequence,old=$('drop').value;
  $('candbtns').hidden=true;$('cands').textContent='이 PC에서 쪽지 글자를 읽는 중이에요.';
+ $('cands').setAttribute('aria-busy','true');
  const text=await captureText(f,true);
- if(n!==capSequence||old!==$('drop').value)return;
+ if(n!==capSequence)return;
+ $('cands').removeAttribute('aria-busy');
+ if(old!==$('drop').value){extract();return}
  if(!text){$('cands').textContent='글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';return}
  $('drop').value=old?old+'\n'+text:text;extract();
  if(!old&&autoNote(true))return;
  $('cands').prepend(Object.assign(document.createElement('p'),{textContent:'캡처에서 읽었어요. 원문과 날짜를 확인한 뒤 등록해 주세요.'}));
 };
-$('reg').onclick=()=>register(true);$('logonly').onclick=()=>register(false);
-$('clear').onclick=()=>{capSequence++;cands=[];lastText='';$('drop').value='';drawCands()};
+$('reg').onclick=()=>register(true,singleSubmission());$('logonly').onclick=()=>register(false);
+$('clear').onclick=()=>{
+ const dismissed=singleSubmission();$('cands').removeAttribute('aria-busy');capSequence++;clearTimeout(noteEditTimer);
+ cands=[];lastText='';$('drop').value='';drawCands();
+ if(dismissed)toastMsg('할 일을 추가하지 않고 닫았어요. 학교 제출 기록은 그대로예요.')
+};
 $('exsel').innerHTML+=EX10.map((x,i)=>`<option value="t${i}">${esc(x[0])}</option>`).join('')+EXN.map((n,i)=>`<option value="e${i}">더 보기: ${esc(n)}</option>`).join('');
 function useEx(v){if(!v)return;const i=+v.slice(1);$('drop').value=v[0]==='t'?EX10[i][1]:EX[i]();$('defcal').value=v==='e3'?'school':'auto';extract()}
 $('exsel').onchange=e=>useEx(e.target.value);
@@ -4493,6 +4591,26 @@ $('exnext').onclick=()=>{const o=[...$('exsel').options].map(x=>x.value).filter(
 function dropChoice(f,plan){$('cands').innerHTML=`<div class="capbox"><p class="small" style="margin:0"><b>${esc(f.name)}</b>을 어떻게 할까요?</p><div class="row">${plan?'<button type="button" class="sm pri" data-dch="plan">계획서에서 일정 뽑기</button>':''}<button type="button" class="sm ${plan?'':'pri'}" data-dch="fold">공유 폴더에 올리기</button><button type="button" class="sm" data-dch="no">그만두기</button></div></div>`;
  $('cands').querySelectorAll('[data-dch]').forEach(b=>b.onclick=()=>{const k=b.dataset.dch;$('cands').innerHTML='';if(k==='plan'){location.hash='data-plan';planFromFile(f)}else if(k==='fold'){location.hash='data-folder';setTimeout(()=>{requestFiles([f])},0)}})}
 const dz=$('drop');
+ // 사용자가 붙여넣은 순간에만 읽는다. 입력 중인 칸이나 열린 창에 끼어들지 않는다.
+ document.addEventListener('paste',e=>{
+  if(e.defaultPrevented)return;
+  const a=document.activeElement,editable='input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
+  const busy=[...document.querySelectorAll('dialog[open],#mform,#pcwrap,[aria-modal=true]')].some(n=>n.offsetWidth);
+  const noteZone=['home','sched-cal'].includes(curView)&&dz.offsetWidth>0;
+  const im=clipImgs(e);
+  if(noteZone&&!busy&&!a?.closest(editable)&&!e.target?.closest?.(editable)){
+   const text=e.clipboardData?.getData('text/plain')?.trim()||'';
+   if(!im.length&&!text)return;
+   e.preventDefault();
+   dz.scrollIntoView({block:'center'});
+   if(dz.value.trim()||$('cands').getAttribute('aria-busy')==='true'){
+    toastMsg('확인 중인 쪽지가 있어요. 먼저 등록하거나 비워 주세요.');return
+   }
+   if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}
+   if(im.length){feedInput($('capimg'),im);return}
+   dz.value=text;afterInput();return
+  }
+ });
 let noteEditTimer;
 dz.addEventListener('input',()=>{
  clearTimeout(noteEditTimer);
@@ -4520,8 +4638,8 @@ dz.addEventListener('drop',async e=>{e.preventDefault();e.stopPropagation();dz.c
  if(f&&/^image\//.test(f.type)){feedInput($('capimg'),[f]);return}
  if(f&&!(/^text\//.test(f.type)||!f.type&&/\.txt$/i.test(f.name))){dropChoice(f,false);return}
  if(f){if(/^text\/|^$/.test(f.type)&&f.size<2e6){try{t=await f.text()}catch{}}}else t=e.dataTransfer.getData('text/plain')||e.dataTransfer.getData('text');
- if(!t)return;dz.value=(dz.value?dz.value+'\n':'')+t;afterInput()});
-dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();feedInput($('capimg'),im.slice(0,1));return}setTimeout(afterInput,0)});
+ if(!t)return;const existing=!!dz.value.trim();dz.value=(existing?dz.value+'\n':'')+t;if(existing)extract();else afterInput()});
+dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}feedInput($('capimg'),im);return}setTimeout(dz.value.trim()?extract:afterInput,0)});
 // 해가 분명한 날짜 또는 쪽지의 가까운 상대 날짜만 자동으로 등록합니다.
 function clearDates(text,list,relative=false){
  if(!list.length||list.length>30||/품\s*의|취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
@@ -6284,7 +6402,7 @@ document.addEventListener('click',async e=>{
  b.disabled=true;
  try{
   if(!await window.dashApp.openSnip())throw Error();
-  toastMsg('학생 개인정보·비공개 자료는 제외해 주세요. 일정은 쪽지 칸에, 품의서는 예산에서 Ctrl+V로 붙여넣으세요.')
+  toastMsg('학생 개인정보·비공개 자료는 제외해 주세요. 쪽지는 오늘·달력에서, 품의서는 예산에서 Ctrl+V로 붙여넣으세요.')
  }catch{toastMsg('캡처 도구를 열지 못했어요. Windows + Shift + S로 열 수 있어요.')}
  finally{b.disabled=false}
 });
@@ -6357,7 +6475,7 @@ function drawLogs(){const q=$('lq').value.trim();const L=S.logs.filter(l=>!q||l.
  $('logs').innerHTML=L.length?L.map(l=>`<div class="log"><div class="row" style="justify-content:space-between"><span><b>${esc(l.from||'보낸 사람 모름')}</b> <span class="muted small">${l.sent?'보낸 시각 '+esc(/^\d{4}-\d\d-\d\d[ T]\d/.test(l.sent)?stamp(l.sent.replace(' ','T')):l.sent)+' · ':''}${esc(stamp(l.at))} 붙여넣음</span></span><button class="sm" data-dlog="${esc(l.id)}">기록 지우기</button></div>
   <pre class="raw">${esc(l.text)}</pre><div class="muted small">${l.titles&&l.titles.length?'만든 일정: '+esc(l.titles.join(', ')):'만든 일정 없음'}</div></div>`).join(''):'<p class="muted">아직 기록이 없어요.</p>'}
 $('lq').oninput=drawLogs;
-$('logs').addEventListener('click',e=>{const b=e.target.closest('[data-dlog]');if(b){if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워져요';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='기록 지우기'}},4000);return}S.logs=S.logs.filter(l=>l.id!==b.dataset.dlog);save();drawLogs()}});
+$('logs').addEventListener('click',e=>{const b=e.target.closest('[data-dlog]');if(b){if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워져요';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='기록 지우기'}},4000);return}const old=S.logs;S.logs=S.logs.filter(l=>l.id!==b.dataset.dlog);if(!save()){S.logs=old;toastMsg('쪽지 기록을 지우지 못했어요.')}drawLogs()}});
 
 /* ---------- backup ---------- */
 const bmsg=t=>$('bmsg').textContent=t;
@@ -7139,6 +7257,7 @@ $('spman').onclick=()=>{spRead++;$('spimg').replaceChildren();const N=spNames();
 let spRead=0;
 $('spfile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(spDraft&&(spDraft.title||spDraft.amt||spDraft.bizTxt)&&!confirm('아직 넣지 않은 예산 내용이 있어요. 새 자료로 바꿀까요?'))return;
  const n=++spRead;$('spimg').replaceChildren();spDraft=null;drawSpConf();
  if(/^image\//.test(f.type)){
   $('spmsg').textContent='이 PC에서 캡처를 읽고 있어요.';
@@ -7360,6 +7479,16 @@ function drawNext(){const now=new Date();const L=allEvents(TODAY,addD(TODAY,7)).
 }
 setInterval(drawNext,60000);
 /* ---------- 단축키 ---------- */
+$('gsearch').setAttribute('aria-keyshortcuts','Control+k Meta+k /');
+$('gsearch').title='업무 찾기 (Ctrl+K 또는 /)';
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||e.altKey||e.shiftKey||document.querySelector('dialog[open],#mform'))return;
+ const search=$('gsearch');if(!search?.offsetWidth)return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search.focus();search.select()}
+ else if(e.key==='Escape'&&(e.target===search||$('sres').contains(e.target))){
+  e.preventDefault();search.value='';$('sres').replaceChildren();search.focus()
+ }
+});
 addEventListener('keydown',e=>{if($('roleDialog').open||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))||e.target.isContentEditable)return;const k=e.key.toLowerCase();
  if(k==='/'){e.preventDefault();$('gsearch').focus()}else if(k==='t'){location.hash='sched-cal';$('today').click()}else if(k==='h'){location.hash='home'}else if(k==='n'){e.preventDefault();$('newbtn').click()}
  else if((k==='j'||k==='k')&&curView==='sched-cal'){$(k==='j'?'next':'prev').click()}});
@@ -7594,7 +7723,7 @@ function renderHome(){const on=curView==='home';
  if(!on||editing){$('vtitle').parentElement.parentElement.hidden=false;if($('drop').closest('#homeX')||$('memof').closest('#homeX'))mountCap(false);$('homeX').hidden=true;$('dsbar').hidden=true;grid.hidden=false;return}
  drawNext();const ds=homeDesign();$('dsbar').hidden=true;$('dsbar').innerHTML=`<span class="muted small">홈 모양</span><span class="seg">${Object.entries(DSN).map(([k,n])=>`<button type="button" data-ds="${k}" aria-pressed="${k===ds}">${n}</button>`).join('')}</span><button type="button" id="hpickbtn" aria-expanded="${hpickOpen}">홈 꾸미기</button>`;
  if($('drop').closest('#homeX')||$('memof').closest('#homeX'))mountCap(false);
- $('drop').placeholder=ds==='P'?'쪽지 붙여넣기 · 계획서 놓기':$('drop').dataset.fullHint;
+ $('drop').placeholder=ds==='P'?'쪽지·캡처 붙여넣기 (Ctrl+V) · 계획서 놓기':$('drop').dataset.fullHint;
  $('memoin').placeholder=ds==='P'?'빠른 메모': '한 줄로 적어 두기 (예: 금요일까지 협의록 정리)';
  const D=hd();$('homeX').innerHTML=teamHome()+(hpickOpen?pickHtml():'')+(document.body.classList.contains('tb')?homeTW:ds==='P'?homePlanner:ds==='C'?homeC:homeB)(D);$('homeX').hidden=false;grid.hidden=true;$('vtitle').parentElement.parentElement.hidden=true;
  const root=$('homeX').querySelector('.hx');if(root)setupBlocks(root,ds);
@@ -7754,7 +7883,7 @@ function qOpen(){let q=$('qadd');if(!q){q=document.createElement('div');q.id='qa
 function qClose(){const q=$('qadd');if(q){q.hidden=true;q.innerHTML=''}$('newbtn')&&$('newbtn').setAttribute('aria-expanded','false')}
 document.addEventListener('click',e=>{const q=$('qadd');if(!q||q.hidden)return;if(e.target.closest('[data-mclose]')){qClose();e.stopPropagation();return}
  const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){openStaffTool(g);location.hash=g.dataset.mgo;qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qadd')&&!$('qadd').hidden)qClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qadd')&&!$('qadd').hidden){qClose();$('newbtn')?.focus()}});
 /* 폰: 다른 메뉴도 폰 화면 틀 안에서 (12-20 불편한 점 1) */
 function mShell(){const on=MOBQ.matches&&mFull;document.body.classList.toggle('mfull',on);let t=$('mtop2');if(!on){if(t)t.hidden=true;return}
  if(!t){t=document.createElement('div');t.id='mtop2';document.body.appendChild(t)}const sb=SUBS.find(x=>x.id===curView);t.hidden=false;t.innerHTML=`<button type="button" data-mhome="1">‹ 폰 화면</button><b>${esc(sb?sb.name:'')}</b>`}
@@ -8228,8 +8357,16 @@ function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.f
  document.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();clr();const files=[...e.dataTransfer.files];if(!files.length)return;
   const inp=pick(e.target,files);if(inp){feedInput(inp,inp.multiple?files:files.slice(0,1));return}
   say('여기는 파일을 받는 칸이 아니에요. 파일 올리기 단추가 있는 칸에 놓아 주세요.')});
- document.addEventListener('paste',e=>{const im=clipImgs(e);if(!im.length)return;const a=document.activeElement;
-  const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);if(!inp){say('이 화면에는 캡처를 넣는 칸이 없어요.');return}e.preventDefault();feedInput(inp,inp.multiple?im:im.slice(0,1));const l=inp.closest('label');l&&l.scrollIntoView&&l.scrollIntoView({block:'nearest'})});
+ document.addEventListener('paste',e=>{
+  if(e.defaultPrevented)return;
+  const a=document.activeElement,editable='input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
+  const im=clipImgs(e);
+  if(!im.length||document.getElementById('drop')?.offsetWidth||e.target?.closest?.(editable)||a?.closest(editable))return;
+  const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);if(!inp){say('이 화면에는 캡처를 넣는 칸이 없어요.');return}
+  e.preventDefault();
+  if(!inp.multiple&&im.length>1){say('캡처는 한 장씩 붙여넣어 주세요.');return}
+  feedInput(inp,im);const l=inp.closest('label');l?.scrollIntoView?.({block:'nearest'})
+ });
 })();
 }
 </script>

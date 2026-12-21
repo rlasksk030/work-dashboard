@@ -2,7 +2,7 @@
 // 학교 계정과 개인정보를 사용하지 않는 쪽지·저장 실패 회귀 시험
 const assert=require('node:assert/strict');
 const {exercise}=require('./electron-teacher.cjs');
-exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>{
+exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,data,actor})=>{
  const state=()=>js('JSON.parse(localStorage.getItem("work-dash-v2"))');
  const date=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('sv-SE')};
  const block=()=>js('window.write=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException("test","QuotaExceededError")};true');
@@ -14,6 +14,7 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>
   trainings:[{id:'t1',name:'모의 연수',target:['나'],done:{},by:'나',how:'연수',due:today}],
   events:[0,-13,-14,-15,-16,-17,-18,-19].map((n,i)=>({id:'e'+i,date:date(n),cal:'me',kind:'마감',title:'점검 '+i,done:false}))};
  base.events.push({id:'workshop',date:'2027-04-26',kind:'일정',cal:'school',title:'3차 운영 워크숍',time:'15:00'});
+ data.events.push({id:require('node:crypto').randomUUID(),author_id:actor,revision:1,title:'공동 협의회',event_date:'2027-04-06',event_time:'14:30:00',place:'서관'});
  await load();await until('document.getElementById("intro").open');await click('#introOK');await wait(250);
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(base))+');true');
  await load();await wait(420);
@@ -48,6 +49,47 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>
  const fields=()=>js('('+function(){
   return Array.from(document.querySelectorAll('#cands .cand'),el=>Object.fromEntries([...el.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.type==='checkbox'?n.checked:n.value])))
  }.toString()+')()');
+ const paste=async(text,into='body')=>js('('+function(text,into){
+  document.activeElement.blur();const target=document.querySelector(into);
+  if(into!=='body')target.focus();
+  const dt=new DataTransfer();dt.setData('text/plain',text);
+  return !target.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}))
+ }.toString()+')('+JSON.stringify(text)+','+JSON.stringify(into)+')');
+ await click('#auto');
+ assert.equal(await paste('2027. 04. 06. 2시 반 점검 회의'),true);
+ assert.equal((await fields())[0].time,'14:30');
+ assert.equal(await paste('2027. 04. 09. 3시 추가 안내'),true);
+ assert.equal((await fields())[0].date,'2027-04-06');
+ await click('details[data-edit-note] summary');
+ assert.equal(await paste('보안 점검','[data-k=title]'),false);
+ await click('#clear');await click('#auto');
+ const submitText='보낸 시각: 2027.04.05 09:02\n<업무 지원비 지급>\n영수증과 이수증 등 증빙자료를\n4월 9일 금요일까지 제출해 주세요.\n(일부 제출 완료)';
+ const beforeSubmit=await state();
+ await drop(submitText);
+ assert.deepEqual(await js('[document.querySelector("#reg").textContent,document.querySelector("#clear").textContent]'),['내 할 일에 담기','이미 제출했어요']);
+ await shot('reply-choice','#cands');await shot('reply-actions','#candbtns');
+ await click('#clear');
+ assert.equal((await state()).events.length,beforeSubmit.events.length);assert.equal((await state()).logs.length,beforeSubmit.logs.length);
+ await drop(submitText);await click('#reg');
+ const after=(await state()).events;
+ assert.equal(after.length,beforeSubmit.events.length+1);
+ assert.equal(after.at(-1).date,'2027-04-09');assert.match(after.at(-1).etc,/영수증.*이수증/);
+ await drop('2027. 04. 06. 2시 30분 공동 협의회\n장소: 서관');
+ assert.equal((await state()).events.length,after.length);
+ assert.match(await js('document.querySelector("#cands").textContent'),/공동 업무/);
+ await drop('2027. 04. 06. 15:00 공동 협의회\n장소: 동관');
+ assert.equal((await fields())[0].on,false);
+ assert.equal((await state()).events.length,after.length);
+ await shot('shared-match','#cands');
+ await click('#auto');await drop('2027. 4. 6. 2:30~4:30 행사 준비\n장소: 강당');
+ await click('details[data-edit-note] summary');
+ assert.ok(await js("document.querySelector('[data-k=place]').offsetWidth>0"));
+ await value('[data-k=place]','도서실');await value('[data-k=end]','13:00');await click('#reg');
+ assert.equal((await state()).events.length,after.length);
+ await value('[data-k=end]','16:00');await shot('edit-place','#cands');await click('details[data-edit-note] summary');await shot('edit-result','#cands');await click('#reg');
+ const corrected=(await state()).events.at(-1);
+ assert.deepEqual([corrected.place,corrected.time,corrected.ttxt],['도서실','14:30','14:30~16:00']);
+ await click('#auto');
  const header='보낸 시각: 2027.04.05 08:51\n';
  await drop(header+'이번 주 수요일 전까지 8만원 품의 부탁해요.\n금요일 14:00 기획 회의, 16:00 운영 회의');
  assert.deepEqual((await fields()).map(x=>[x.date,x.time]),[['2027-04-06',''],['2027-04-09','14:00'],['2027-04-09','16:00']]);
@@ -87,5 +129,21 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today})=>
  assert.equal((await state()).events.at(-1).date,'2027-04-15');
  assert.ok((await state()).logs[0].text.includes('15:00 검토 회의'));
  assert.deepEqual((await state()).trainings[0].done,{});
- console.log('PASS',width,'복구·초안·초점·시각·마감·취소·장소·변경·원문 재분석');
+ await goto('home');
+ if(width===1366){
+  await js('document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));true');
+  assert.equal(await js('document.activeElement.id'),'gsearch');
+  await value('#gsearch','회의');await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));true');
+  assert.equal(await js('document.querySelector("#sres").textContent'),'');
+ }
+ await value('#memoin','2시 반 연수 준비');
+ await js('document.querySelector("#memof").requestSubmit();true');
+ const count=(await state()).events.length;
+ await js('document.querySelector("#memos .memo .tt").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));true');
+ assert.equal(await js('document.querySelector("#memos .memo .tt").getAttribute("aria-expanded")'),'true');
+ await block();await click('[data-mto]');await unblock();
+ await value('#memoin','다음 업무 확인');await js('document.querySelector("#memof").requestSubmit();true');
+ assert.equal((await state()).events.length,count);
+ assert.equal((await state()).memos[1].text,'2시 반 연수 준비');
+ console.log('PASS',width,'메모 복원·제출 판단·공동 중복·직접 수정·복구·초안·초점·시각·마감·취소·장소·변경·원문 재분석');
 });
