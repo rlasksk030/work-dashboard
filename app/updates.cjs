@@ -48,6 +48,7 @@ module.exports = function setupUpdates(getMain, getScope) {
         delete data.ui.masked;
         delete data.ui.domain;
         delete data.ui.oneAcct;
+        delete data.ui.sheetFolders;
       }
       const all = { 'work-dash-v2':JSON.stringify(data) };
       const dir = path.join(app.getPath('userData'), 'update-backup', scope); await fs.mkdir(dir, { recursive: true });

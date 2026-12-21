@@ -226,7 +226,7 @@ function createWindow(next) {
   desktopAlert?.close();
   account = next;
   sheetSession = next.mode==='school' ? schoolSheets({
-    login, user:next, signal:sheetAbort.signal, approved:next.team?.approved,
+    login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
     openExternal:url=>shell.openExternal(url),
     active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
   }) : null;
