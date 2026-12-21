@@ -173,6 +173,16 @@ async function exercise(width){
   }
  }
  console.log('BLOCKS',width,'주간·월간 전환, 위치, 초안과 재시작 복원');
+ if(width===1366){
+  // 예시 자료 전체를 내보낸 뒤 직접 복원 화면에서 확인합니다. 운영 클립보드는 건드리지 않습니다.
+  await js('Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.testBackup=text}}});true');
+  await click('#bcopy');
+  const excluded=await js('["locks","lockLog","accounts","signups"].every(k=>!(k in JSON.parse(window.testBackup)))');
+  assert.ok(excluded);
+  await js('document.querySelector("#bin").value=window.testBackup;true');await click('#brestore');
+  assert.ok(await js('!!document.querySelector("#brok")'),await js('document.querySelector("#bmsg").textContent'));
+  await click('#brno');
+ }
  // 실제 화면에서 제목, 요약, 개인 표식과 범례를 대조합니다.
  if([1920,1366,390,320].includes(width)){
   await js('('+function(){
