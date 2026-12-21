@@ -9,7 +9,7 @@ const CSP = [
   "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.googleapis.com https://*.supabase.co",
-  "frame-src 'self'",
+  "frame-src 'self' https://docs.google.com/forms/",
   "object-src 'none'",
   "base-uri 'none'"
 ].join('; ');

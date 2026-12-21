@@ -69,8 +69,9 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  signal?.addEventListener('abort',close,{once:true});
  async function authenticate(proof){
   const {data,error}=await api.auth.signInWithIdToken({provider:'google',token:proof.token,...(proof.nonce?{nonce:proof.nonce}:{})});
+  if(error)throw Error('serverAuth');
   const u=data?.user;
-  check(!error&&uuid(u?.id)&&u.email?.toLowerCase()===user.email&&!u.is_anonymous&&
+  check(uuid(u?.id)&&u.email?.toLowerCase()===user.email&&!u.is_anonymous&&
     u.app_metadata?.provider==='google'&&(!actor||actor===u.id),'denied');
   actor=u.id;
  }

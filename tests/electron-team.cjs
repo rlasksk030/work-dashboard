@@ -11,7 +11,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const actor=randomUUID(),other=randomUUID(),rid=randomUUID(),date=new Date().toLocaleDateString('sv-SE');
 const people=[{id:actor,email:'a@school.example',role:'admin'},{id:other,email:'second.teacher@school.example',role:'teacher'}];
-let data,delay,roster,exported,alerts;
+let data,delay,roster,exported,alerts,existing;
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin',email:people[0].email,windows:true}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -19,7 +19,7 @@ ipcMain.handle('school:sheets',()=>({enabled:false}));
 ipcMain.handle('school:roles',(_,op,email)=>{if(op==='approve')roster.find(r=>r.email===email).role='teacher';return {members:roster}});
 ipcMain.handle('school:neis',()=>({enabled:true,year:2026,at:Date.now(),items:[{date,title:'예시 학사 행사'}]}));
 ipcMain.handle('school:notify',(_,count)=>{alerts.push(count);return true});
-ipcMain.handle('dash:save-file',(_,name,text)=>{exported={name,cfg:JSON.parse(text)};return 'ok'});
+ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -147,7 +147,18 @@ async function check(width){
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
- await click('#sfSheets');await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');await value('sfDriveManager','drive@school.example');
+ await click('#sfSheets');await value('sfDriveManager','drive@school.example');
+ await click('#schoolForm button');
+ assert.ok(await js('document.activeElement.id==="sfFolder"&&document.getElementById("sfStatus").textContent.includes("업무 폴더")'));
+ await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');
+ await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
+ await click('#schoolForm button');
+ assert.ok(await js('document.activeElement.id==="sfSchool"'));
+ await click('#sfServer');
+ existing=true;await click('#schoolForm button');
+ await until('document.getElementById("sfStatus").innerText.includes("보호했어요")');
+ assert.equal(exported,null);assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
+ existing=false;
  await click('#schoolForm button');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));

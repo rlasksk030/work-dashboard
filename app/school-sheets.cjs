@@ -2,6 +2,7 @@
 // 학교별 설정, 로그인 사용자와 Google의 실제 파일 권한을 모두 확인합니다.
 // 계정 토큰, 임의의 URL, 다른 대시보드 자료는 화면과 주고받지 않습니다.
 const {schoolFiles}=require('./school-files.cjs');
+const {schoolSurveys}=require('./school-surveys.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const MIME = 'application/vnd.google-apps.spreadsheet';
@@ -185,9 +186,10 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return folder.driveId;
   }
   const files=schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base:DRIVE});
+  const surveys=schoolSurveys({api,check,checkDestination,teamAccess,base:DRIVE,sheets:SHEETS,user});
   function allowed(f) {
     const cfg=check();
-    return validId(f.id) && !f.trashed && f.mimeType===MIME &&
+    return validId(f.id) && !f.trashed && f.mimeType===MIME && f.appProperties?.wdKind!=='survey' &&
       (f.driveId?teamFile(f):!cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
   }
   function summary(f) {
@@ -264,7 +266,8 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
       await checkDestination(cfg.sharedFolder);
       return {verified:true};
     }
-    if(op==='folderFiles'||op==='uploadFile'||op==='forgetUpload')return files(op,x);
+    if(['surveys','makeSurvey','readSurvey','respondSurvey'].includes(op))return surveys(op,x);
+    if(op==='folderFiles'||op==='makeFolder'||op==='uploadFile'||op==='forgetUpload')return files(op,x);
     if(op==='list')return {files:(await list()).map(summary)};
     if(op==='create') {
       if(x.confirmed!==true || !/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -284,6 +287,7 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
         appProperties:{wdSchool:cfg.school,wdKey:x.key}});
       if(!allowed(f)||f.appProperties?.wdKey!==x.key||f.appProperties.wdSchool!==cfg.school||
         (folder?!teamFile(f):!summary(f).managed))fail('permission');
+      if(folder)await teamAccess(f.id);
       // 파일 생성과 내용 저장, 공유를 분리해 재시도 때 원본을 덮어쓰지 않습니다.
       return {file:summary(f)};
     }
@@ -308,12 +312,12 @@ function schoolSheets({login,user,signal,active,approved,send=fetch}) {
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='create'?'create':op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
+    const lock=op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm',
-      'duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
+      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }

@@ -37,7 +37,7 @@ function fixture(){
   assert.equal(options.auth.persistSession,false);
   const ok=data=>({data,status:200}),missing=()=>({error:{},status:0});
   return {auth:{signInWithIdToken:async args=>{
-   assert.equal(args.provider,'google');return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
+   assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
@@ -68,6 +68,11 @@ function fixture(){
  const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient});
  return {state,store,open};
 }
+test('학교 서버 Google 인증 실패와 명단 승인 대기는 서로 다르게 안내한다',async()=>{
+ const {explain}=require('../app/school-login.cjs'),{state,open}=fixture();
+ state.authFailed=true;await assert.rejects(open(),err=>explain(err).startsWith('S07'));
+ state.authFailed=false;state.enabled=false;await assert.rejects(open(),err=>explain(err).startsWith('S04'));
+});
 test('오프라인 작성, 재시작, 실제 저장 후 응답 유실 재전송과 중복 방지',async()=>{
  const {state,store,open}=fixture();
  let t=await open();state.up=false;

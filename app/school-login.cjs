@@ -12,6 +12,7 @@ const messages = {
   denied: 'S02 · 학교 조직과 승인 명단에 등록된 교직원 계정으로 로그인해 주세요.',
   personal: 'S03 · 학교 소속을 확인할 수 없어요. 학교에서 발급받은 교육용 계정을 선택해 주세요.',
   approval: 'S04 · 학교 서버의 사용 승인이 필요해요. 담당자에게 교직원 등록을 요청해 주세요.',
+  serverAuth: 'S07 · 학교 서버에서 Google 로그인을 확인하지 못했어요. 담당자에게 서버의 Google 로그인 설정 확인을 요청하세요.',
   policy: 'S05 · 학교의 Google 앱 사용 허용 여부를 계정 관리자에게 확인해 주세요.',
   school: 'S06 · 학교 서버 연결과 승인 명단을 담당자에게 확인해 주세요.',
   cancel: '로그인을 취소했어요.',
@@ -40,7 +41,8 @@ const messages = {
 };
 function fail(key) { throw new Error(messages[key]); }
 // 원문에는 이메일, 로그인 코드 등이 섞일 수 있어 고정된 안내만 화면에 전달한다.
-const explain = (e, fallback='internal') => e?.message==='denied' ? messages.approval :
+const explain = (e, fallback='internal') => e?.message==='serverAuth' ? messages.serverAuth :
+  e?.message==='denied' ? messages.approval :
   Object.values(messages).includes(e?.message) ? e.message : messages[fallback] || messages.internal;
 function googleError(error) {
   switch (error) {
