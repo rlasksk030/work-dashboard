@@ -26,13 +26,14 @@ async function exercise(width){
   fs.writeFileSync(path.join(out,width+'-'+tag+'.png'),img.resize({width}).toPNG());
   const issues=await js('('+function(){
    const b=e=>e.getBoundingClientRect(),bad=[],vw=document.documentElement.clientWidth;
-   const nodes=[...document.querySelectorAll('.plan-head button,.plan-grid button,.planner .ev2,.hbar button,.hbar input,.hbar time,.hbar .brand,.plan-head h2,.plan-range strong,.plan-head .tog button,.mtop button,.mvsel button')].filter(e=>e.offsetWidth);
+   const nodes=[...document.querySelectorAll('.hgrip,#drop,#memoin,.block-menu button,.plan-head button,.plan-grid button,.planner .ev2,.hbar button,.hbar input,.hbar time,#deskSummary,#deskCount,#deskNext,.hbar .brand,.plan-head h2,.plan-range strong,.plan-head .tog button,.mtop button,.mvsel button')].filter(e=>e.offsetWidth);
    for(const [i,a] of nodes.entries()){
     const r=b(a);
     // 알림 수는 단추의 오른쪽 위에 걸쳐 있다. 단추와 숫자 모두 화면 안에 있어야 한다.
     const badge=a.id==='bell'&&b(document.getElementById('belln'));
     if(r.x< -1||r.right>vw+1||(badge?badge.top<0||badge.right>vw:a.scrollWidth>a.clientWidth+2||a.scrollHeight>a.clientHeight+2))bad.push('넘침 '+(a.id||a.className)+' '+a.textContent.slice(0,8));
     for(const other of nodes.slice(i+1)){
+     if(a.contains(other)||other.contains(a)||!!a.closest('dialog')!==!!other.closest('dialog'))continue;
      const z=b(other);
      if(Math.min(r.right,z.right)-Math.max(r.x,z.x)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.y,z.y)>2)bad.push('겹침 '+a.textContent.slice(0,8));
     }
@@ -117,6 +118,61 @@ async function exercise(width){
    assert.ok(await js('!!document.querySelector("#homeX .'+(mode==='P'?'planner':'h'+mode)+' #drop")'));
   }
  }
+ // 홈 모양에 따라 달력을 바꾸고 칸 배치가 서로 섞이지 않는지 실제 UI에서 확인합니다.
+ const modeSet=async mode=>js('(()=>{const sel=document.getElementById("homesel");sel.value="'+mode+'";sel.dispatchEvent(new Event("change"));return true})()');
+ const order=()=>js('Array.from(document.querySelectorAll("'+root+'[data-hgrip]"),b=>b.dataset.hgrip)');
+ const swap=async (from,to,tag)=>{
+  await plan('[data-hgrip="'+from+'"]');
+  if(tag)await shot(tag);
+  await click('.block-menu button[data-target="'+to+'"]');
+  await wait(100);
+ };
+ await setFont(100);
+ for(const mode of phone?['M']:['B','C','P']){
+  if(!phone)await modeSet(mode);
+  await js('window.scrollTo(0,0);true');
+  const small=['P','M'].includes(mode);
+  const from=small?'cal':'week',to=small?'tasks':'todo';
+  const orig=await order();
+  if(!phone){
+   assert.equal(await js('document.querySelectorAll("#homeX .hdate,#homeX .hsub").length'),0);
+   assert.match(await js('document.getElementById("deskCount").textContent'),/오늘 챙길 일/);
+  }
+  assert.ok(orig.includes(from)&&orig.includes(to));
+  assert.equal(new Set(orig).size,orig.length);
+  await plan('[data-planview=week]');await shot(mode+'-week');
+  await plan('[data-planview=month]');
+  assert.ok(await js('document.querySelectorAll("'+root+'.months [data-planday]").length>=28'));
+  await shot(mode+'-month');
+  if(!phone)await js('document.getElementById("drop").value="입력 중";document.getElementById("memoin").value="초안";true');
+  await swap(from,to,mode+'-move');
+  const changed=orig.map(k=>k===from?to:k===to?from:k);
+  assert.deepEqual(await order(),changed);
+  if(!phone)assert.equal(await js('document.getElementById("drop").value+document.getElementById("memoin").value'),'입력 중초안');
+  await load();
+  assert.deepEqual(await order(),changed);
+  assert.equal((await state()).planMode,'month');
+  await shot(mode+'-changed');
+  await swap(from,to);
+  assert.deepEqual(await order(),orig);
+  await plan('[data-planview=week]');
+  if(small&&[1920,1366,390,320].includes(width)){
+   await js('window.scrollTo(0,0);true');await wait(120);
+   const point=async key=>js('(()=>{const r=document.querySelector('+JSON.stringify(root+'[data-hgrip="'+key+'"]')+').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]})()');
+   const [x,y]=await point('cal'),[u,v]=await point('day');
+   for(const [type,dx,dy] of [['mouseMove',x,y],['mouseDown',x,y],['mouseMove',x+8,y],['mouseMove',u,v],['mouseUp',u,v]]){
+    w.webContents.sendInputEvent({type,button:'left',x:dx,y:dy,clickCount:1,modifiers:type==='mouseMove'&&dx!==x?['leftButtonDown']:[]});await wait(60);
+   }
+   assert.deepEqual((await order()).slice(0,2),['day','cal'],JSON.stringify({width,x,y,u,v,order:await order()}));
+   await swap('day','cal');
+   await js('window.scrollTo(0,0);true');
+   await js('document.querySelector("'+root+'[data-hgrip=cal]").dispatchEvent(new KeyboardEvent("keydown",{key:"'+(width===1920?'ArrowRight':'ArrowDown')+'",bubbles:true}));true');
+   assert.notDeepEqual(await order(),orig);
+   await swap('day','cal');
+   assert.deepEqual(await order(),orig);
+  }
+ }
+ console.log('BLOCKS',width,'주간·월간 전환, 위치, 초안과 재시작 복원');
  // 실제 화면에서 제목, 요약, 개인 표식과 범례를 대조합니다.
  if([1920,1366,390,320].includes(width)){
   await js('('+function(){
@@ -169,4 +225,4 @@ async function exercise(width){
  }
  w.destroy();console.log('PASS',width,'주간·월간, 날짜 이동, 글씨와 설정 복원',phone?'폰':'시계, 검색, 메뉴, 칸 조절, 입력 보존');
 }
-app.whenReady().then(async()=>{for(const width of [1920,2560,1366,900,390,320])await exercise(width);app.exit(0)}).catch(e=>{console.error(e);app.exit(1)});
+app.whenReady().then(async()=>{for(const width of [1366,900,390,320,1920,2560])await exercise(width);app.exit(0)}).catch(e=>{console.error(e);app.exit(1)});

@@ -141,8 +141,10 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
     return {error:'account'};
   const who=account;
   if(who.team){
-    try{await who.team.verify();await who.team.refreshPeople()}catch{return {error:'account'}}
+    try{if(await who.team.verify()!==who.role)return {error:'account'};await who.team.refreshPeople()}catch{return {error:'account'}}
     if(!senderOK(e)||account!==who)return {error:'account'};
+  }else{
+    try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}
   }
   return sheetSession(op,input);
 });
