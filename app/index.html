@@ -121,6 +121,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
 .cand .noteRef{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;grid-column:1/-1}
 .noteRef label,.noteRef select{min-width:0;max-width:100%}
 .noteRef select{display:block;width:100%}
+.noteRef .refNames{width:100%;overflow-wrap:anywhere}
 .cand .ttl{grid-column:1/-1}.cand>input{margin-top:10px}
 .src{font-size:0.9375rem;color:var(--mut);grid-column:2}
 .ti{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -3137,7 +3138,7 @@ function weeklyNote(body,sent){
 function chooseReference(c,id){
  const ref=c.week,ev=ref.options.find(x=>x.id===id);
  c.noteFor=ev?.id||'';c.date='';c.on=!!ev;
- if(!ev){c.warn=(c.sent?'':'발송일이 없어 오늘 기준으로 찾았어요. ')+ref.range+' 주간업무에서 '+ref.label+(ref.options.length?' 일정을 고르거나 직접 날짜를 입력하세요.':' 일정을 찾지 못했어요. 기한 없이 담거나 날짜를 입력하세요.');return}
+ if(!ev){c.warn=(ref.options.length===1?ref.options[0].title+' · ':'')+(c.sent?'':'발송일이 없어 오늘 기준으로 찾았어요. ')+ref.range+' 주간업무에서 '+ref.label+(ref.options.length?' 일정을 고르거나 직접 날짜를 입력하세요.':' 일정을 찾지 못했어요. 기한 없이 담거나 날짜를 입력하세요.');return}
  let before=addD(pd(ev.date),-1);while(offDay(before))before=addD(before,-1);
  c.date=ymd(before);
  c.warn=(ev.date>ref.limit?'쪽지에 적힌 주보다 뒤에 있어요. 날짜를 확인하세요. ':'')+md(pd(ev.date))+' '+ev.title+' 전 평일을 제안해요. 쪽지에 정해진 마감일은 없어요.'
@@ -3935,7 +3936,7 @@ function drawCands(){
 function refPicker(c,i){
  if(!c.week)return '';
  const list=c.week.options;
- return '<div class="src noteRef">'+(list.length?'<label>주간업무와 연결<select data-note-ref="'+i+'"><option value="">일정 선택</option>'+list.map(e=>'<option value="'+esc(e.id)+'" '+(c.noteFor===e.id?'selected':'')+'>'+esc(md(pd(e.date))+' '+(e.time||'')+' '+e.title)+'</option>').join('')+'</select></label>':'')+'<button type="button" class="sm" data-undated="'+i+'">기한 없이 내 할 일에 담기</button></div>'
+ return '<div class="src noteRef">'+(list.length?'<label>주간업무와 연결<select data-note-ref="'+i+'"><option value="">일정 선택</option>'+list.map((e,n)=>'<option value="'+esc(e.id)+'" '+(c.noteFor===e.id?'selected':'')+'>'+esc(matchMedia('(max-width:520px)').matches?(n+1)+'. '+md(pd(e.date))+' '+(e.time||''):md(pd(e.date))+' '+(e.time||'')+' '+e.title)+'</option>').join('')+'</select></label>'+(matchMedia('(max-width:520px)').matches&&list.length>1?'<div class="refNames">'+list.map((e,n)=>'<div>'+(n+1)+'. '+esc(e.title)+'</div>').join('')+'</div>':''):'')+'<button type="button" class="sm" data-undated="'+i+'">기한 없이 내 할 일에 담기</button></div>'
 }
 function ownRow(c,i){if(c.cal!=='school')return'';const st=staff().map(x=>x.n);
  return`<div class="src">담당 <select data-ci="${i}" data-k="owner" aria-label="담당자"><option value="">정하지 않음 (등록한 사람)</option>${st.map(n=>`<option ${n===c.owner?'selected':''}>${esc(n)}</option>`).join('')}</select> ${c.sug&&c.sug.n===c.owner?`<span class="muted">업무분장 ‘${esc(c.sug.key)}’로 골랐어요</span>`:''}</div>`}
@@ -3981,7 +3982,7 @@ function msgPeople(t){const names=staff().map(x=>x.n).filter(n=>n&&n!==V&&n!=='�
   if(toks.length>6)many=true;for(const tk of toks){if(/전체|교직원|모두|부서|학년$/.test(tk))continue;const hit=names.filter(n=>tk===n||tk.includes(n));if(hit.length===1)ok.add(hit[0]);else if(/^[가-힣]{2,4}$/.test(tk)&&tk!==V&&tk!=='나')unk.add(tk+(hit.length>1?' (둘 이상 맞음)':''))}}
  return{ok:[...ok],unk:[...unk],many}}
 let candPeople={ok:[],unk:[],many:false};
-function extract(){capSequence++;lastText=latestNote($('drop').value.trim());cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
+function extract(){capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
 function register(withEvents){if(!lastText)return;const made=withEvents?cands.filter(c=>c.on&&c.date&&c.title):[];
  if(withEvents&&!made.length){toastMsg('등록할 일정과 날짜를 확인해 주세요.');return}
  if(made.some(c=>c.noteFor&&findEv(c.noteFor)?.date!==c.week.options.find(o=>o.id===c.noteFor)?.date)){toastMsg('주간업무 날짜가 바뀌었어요. 다시 일정을 뽑아 주세요.');return}
