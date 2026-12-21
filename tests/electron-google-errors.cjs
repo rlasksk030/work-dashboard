@@ -1,0 +1,73 @@
+'use strict';
+// 브라우저 복귀는 루프백, Google 응답은 고정 예시만 사용한다. 실제 인증 페이지는 열지 않는다.
+const {app,BrowserWindow}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-login-errors-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');
+fs.mkdirSync(out,{recursive:true});
+const version=require('../package.json').version;
+app.getVersion=()=>version;
+const email='example@school.example';
+fs.writeFileSync(path.join(profile,'school-login.json'),JSON.stringify({
+ schoolId:'demo',domain:'school.example',clientId:'sample.apps.googleusercontent.com',members:[{email,role:'admin'}]
+}));
+const mod=require('../app/school-login.cjs'),create=mod.createLogin;
+const marker='DO_NOT_DISPLAY',loopback=global.fetch;
+let sample,requests=0;
+global.fetch=async(url,opts)=>{
+ if(url!=='https://oauth2.googleapis.com/token'||opts.redirect!=='error')throw Error('blocked');
+ requests++;
+ return new Response(JSON.stringify({error:sample[1],error_description:sample[2]+' '+marker}),{status:400});
+};
+mod.createLogin=opts=>create({...opts,openExternal:async url=>{
+ const q=new URL(url).searchParams,back=new URL(q.get('redirect_uri'));
+ if(back.hostname!=='127.0.0.1'||q.get('scope')!=='openid email')throw Error('blocked');
+ back.searchParams.set('code',marker);back.searchParams.set('state',q.get('state'));
+ await loopback(back);
+}});
+require('../app/main.cjs');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function check(){
+ let w;
+ for(let i=0;i<100;i++){
+  await wait(100);w=BrowserWindow.getAllWindows()[0];
+  if(w&&!w.webContents.isLoading()&&await w.webContents.executeJavaScript("document.querySelector('.lgnote')?.innerText.includes('v"+version+"')"))break;
+ }
+ const run=code=>w.webContents.executeJavaScript(code);
+ w.setMinimumSize(280,400);
+ for(const width of [1366,390,320]){
+  w.setContentSize(width,width===1366?768:680);
+  await wait(200);
+  for(sample of [['G02','invalid_request','client_secret is missing.'],['G03','invalid_client',''],['S05','admin_policy_enforced','']]){
+   const before=requests;
+   await run("document.querySelector('#lgbtn').click()");
+   let message;
+   for(let i=0;i<70;i++){
+    await wait(60);
+    message=await run("document.querySelector('#lgstatus').textContent");
+    if(message.startsWith(sample[0]))break;
+   }
+   assert.equal(requests,before+1);
+   assert.equal(message.slice(0,3),sample[0]);
+   assert.ok(!message.includes(marker)&&!message.includes(email));
+   const result=await run(`(()=>{
+    const p=document.querySelector('#loginx'),s=p.querySelector('#lgstatus'),b=p.querySelector('#lgbtn');
+    const r=b.getBoundingClientRect(),d=s.getBoundingClientRect();
+    return [innerWidth,p.scrollWidth-p.clientWidth,p.scrollHeight-p.clientHeight,d.top-r.bottom,r.height,
+        s.scrollWidth-s.clientWidth,!b.disabled&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+        p.querySelector('.lgnote').textContent.includes('v'+${JSON.stringify(version)}),localStorage.length]
+   })()`);
+   const [actual,x,y,gap,height,clip,visible,tag,saved]=result;
+   assert.ok(actual===width&&x<=1&&y<=1&&gap>=0&&height>=44&&clip<=1&&visible&&tag&&!saved,JSON.stringify(result));
+   await wait(340);
+   fs.writeFileSync(path.join(out,width+'-'+sample[0]+'.png'),(await w.webContents.capturePage()).toPNG());
+   console.log('PASS',width,sample[0],JSON.stringify(result));
+  }
+ }
+ assert.ok(!fs.existsSync(path.join(profile,'school-session.bin')));
+ app.exit(0);
+}
+app.whenReady().then(check).catch(e=>{console.error(e);app.exit(1)});
