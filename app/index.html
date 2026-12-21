@@ -561,7 +561,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--acc);min-height:0}
 #side .sideend>a:hover{background:var(--soft);color:var(--ink)}
 #side .sidelinks{padding:0 12px}#side .sidelinks .slh{font-size:0.75rem;letter-spacing:.02em;margin:10px 0 4px;color:var(--mut);font-weight:600}
 #side .sidelinks a,#side .sidelinks button{min-height:30px;font-size:0.875rem;padding:2px 0;color:var(--ink);font-weight:500;box-shadow:none}
-#side .sidelinks a:hover{color:var(--acc)}
+#side .sidelinks a:hover,#side .sidelinks button:hover{color:var(--acc)}
+#side .sidelinks button[data-snip]{min-height:36px;font-weight:600}
+#snipLink button{background:none!important;border:0!important;gap:6px;padding-inline:0!important}
 #side .sidelinks .fo::before,#side .sidelinks .site::before{content:none}
 #side .sidelinks .ed{color:var(--mut);text-decoration:none}#side .sidelinks .nourl{color:var(--mut)}
 .shell{grid-template-columns:216px minmax(0,1fr)}
@@ -2875,7 +2877,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
    </div>
 <div data-v="set-links" class="panel" data-p="linkedit" data-own="1" data-name="바로가기">
     <div class="ph"><h3>사이트·폴더 바로가기</h3><span class="scope my">나만 보는 칸</span></div>
-    <div id="ledit"></div><div class="row"><button class="sm" id="laddb">바로가기 추가</button></div>
+    <div id="snipLink"></div><div id="ledit"></div><div class="row"><button class="sm" id="laddb">바로가기 추가</button></div>
    </div>
 <div data-v="set-backup" class="panel" data-p="backup" data-name="백업">
     <div class="ph"><h3>백업</h3></div>
@@ -5013,12 +5015,25 @@ $('rlist').addEventListener('click',e=>{const b=e.target.closest('[data-rdel]');
 function linkKind(l){return l.kind||(l.fold?'drive':/^[a-zA-Z]:\\|^\\\\/.test(l.url||'')?'local':/drive\.google\.com/.test(l.url||'')?'drive':'site')}
 function drawLinks(){$('links').innerHTML=linksBar();document.querySelectorAll('.sidelinks').forEach(x=>x.innerHTML=`<div class="slh">바로가기</div>${linksBar()}`);
  const fo=S.folders.map(f=>`<option value="fold:${esc(f.id)}">공유 폴더: ${esc(f.name)}</option>`).join('');LEDIT(fo)}
-function linksBar(){return S.links.map((l,i)=>{const k=linkKind(l);
+function snipShortcut(){
+ if(!loginContext.windows||!window.dashApp?.openSnip)return '';
+ return '<button type="button" data-snip title="Windows 캡처 도구 열기 (Win + Shift + S) · 학생 개인정보와 비공개 자료는 제외하세요"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 7V3h4m8 0h4v4m0 6v4h-4m-8 0H2v-4"/><rect x="6" y="7" width="8" height="6" rx="1"/></svg>캡처 도구</button>'
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-snip]');if(!b||!loginContext.windows||b.disabled)return;
+ b.disabled=true;
+ try{
+  if(!await window.dashApp.openSnip())throw Error();
+  toastMsg('학생 개인정보·비공개 자료는 제외해 주세요. 일정은 쪽지 칸에, 품의서는 예산에서 Ctrl+V로 붙여넣으세요.')
+ }catch{toastMsg('캡처 도구를 열지 못했어요. Windows + Shift + S로 열 수 있어요.')}
+ finally{b.disabled=false}
+});
+function linksBar(){return snipShortcut()+S.links.map((l,i)=>{const k=linkKind(l);
   if(k==='local')return`<button type="button" class="fo" data-local="${i}" title="${esc(l.url)}">${esc(l.name)}</button>`;
   if(k==='drive'&&l.fold)return`<a class="fo" href="#data-folder" data-gofold="${esc(l.fold)}">${esc(l.name)}</a>`;
   if(/^https:\/\//.test(l.url))return`<a class="${k==='drive'?'fo':'site'}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`;
   return`<a class="site nourl" href="#set-links" title="주소를 넣어 주세요">${esc(l.name)}</a>`}).join('')+`<a class="ed" href="#set-links">＋ 바로가기</a>`}
-function LEDIT(fo){ $('ledit').innerHTML=S.links.map((l,i)=>`<div class="row" style="margin-bottom:6px"><select data-li="${i}" data-k="kind" aria-label="종류"><option value="site" ${linkKind(l)==='site'?'selected':''}>사이트</option><option value="drive" ${linkKind(l)==='drive'?'selected':''}>드라이브 폴더</option><option value="local" ${linkKind(l)==='local'?'selected':''}>내 컴퓨터 폴더</option></select><input data-li="${i}" data-k="name" value="${esc(l.name)}" aria-label="이름" style="flex:1 1 120px">${l.fold?`<span class="muted small" style="flex:2 1 200px">대시보드의 '${esc((S.folders.find(f=>f.id===l.fold)||{}).name||'')}' 폴더</span>`:`<input data-li="${i}" data-k="url" value="${esc(l.url||'')}" placeholder="${linkKind(l)==='local'?'예: D:\\업무\\2027':'https://'}" aria-label="주소" style="flex:2 1 200px">`}<button class="sm" data-ldel="${i}">빼기</button></div>`).join('')+
+function LEDIT(fo){ $('snipLink').innerHTML=snipShortcut();$('ledit').innerHTML=S.links.map((l,i)=>`<div class="row" style="margin-bottom:6px"><select data-li="${i}" data-k="kind" aria-label="종류"><option value="site" ${linkKind(l)==='site'?'selected':''}>사이트</option><option value="drive" ${linkKind(l)==='drive'?'selected':''}>드라이브 폴더</option><option value="local" ${linkKind(l)==='local'?'selected':''}>내 컴퓨터 폴더</option></select><input data-li="${i}" data-k="name" value="${esc(l.name)}" aria-label="이름" style="flex:1 1 120px">${l.fold?`<span class="muted small" style="flex:2 1 200px">대시보드의 '${esc((S.folders.find(f=>f.id===l.fold)||{}).name||'')}' 폴더</span>`:`<input data-li="${i}" data-k="url" value="${esc(l.url||'')}" placeholder="${linkKind(l)==='local'?'예: D:\\업무\\2027':'https://'}" aria-label="주소" style="flex:2 1 200px">`}<button class="sm" data-ldel="${i}">빼기</button></div>`).join('')+
   `<p class="muted small" style="margin:4px 0 0">내 컴퓨터 폴더(예: D:\\업무\\2027)는 exe 판에서 누르면 바로 열려요. 미리보기에서는 열 수 없어요.</p><div class="row"><select id="lfold" aria-label="공유 폴더 바로가기 추가"><option value="">공유 폴더를 바로가기에 넣기</option>${fo}</select></div>`;
  const lf=$('lfold');if(lf)lf.onchange=e=>{const id=e.target.value.slice(5);const f=S.folders.find(x=>x.id===id);if(f){S.links.push({name:f.name,fold:f.id,kind:'drive'});save();drawLinks()}}}
 document.addEventListener('click',e=>{const lc=e.target.closest('[data-local]');if(lc){const l=S.links[+lc.dataset.local];if(window.dashApp&&window.dashApp.openFolder){window.dashApp.openFolder(l.url).then(r=>{if(r)toastMsg(`'${l.url}' 폴더를 열지 못했어요. ${r}`)});return}toastMsg(`exe 판에서는 '${l.url}' 폴더가 바로 열려요. 미리보기에서는 내 컴퓨터 폴더를 열 수 없어요.`);return}
@@ -6180,7 +6195,7 @@ function togHtml(){const o=hShow();return`<span class="tog"><button type="button
 function evBtn(e,showDate){return`<button type="button" data-ink="${eventInk(e)}" class="ev2 ${e.cal==='me'?'m':e.sec==='출장'?'k-trip':e.sec==='참고'?'k-note':''} ${e.kind==='학사'?'nei':''} ${e.done?'done':''}" data-eid="${esc(e.id)}">${eventLines(e,{date:showDate?md(pd(e.date)):'',fallback:e.kind==='마감'?'마감':'종일',badge:e.changed?' <span class="tag chgt">바뀜</span>':''})}</button>`}
 function dayEvents(d){const o=hShow();return allEvents(d,d).filter(e=>(o[e.cal]&&e.kind!=='학사')||(e.kind==='학사'&&o.school)).sort(byTime)}
 function nextDays(n){const out=[];let d=new Date(TODAY);while(out.length<n){if(!offDay(d))out.push(new Date(d));d=addD(d,1)}return out}
-function linksHtml(){return`<div class="hlinks">${S.links.map((l,i)=>{const k=linkKind(l),ic=esc((l.name||'?').replace(/[^가-힣A-Za-z]/g,'').slice(0,1));
+function linksHtml(){return`<div class="hlinks">${snipShortcut()}${S.links.map((l,i)=>{const k=linkKind(l),ic=esc((l.name||'?').replace(/[^가-힣A-Za-z]/g,'').slice(0,1));
   if(k==='local')return`<button type="button" class="fo" data-local="${i}"><span class="ic">${ic}</span>${esc(l.name)}</button>`;
   if(k==='drive'&&l.fold)return`<a class="fo" href="#data-folder" data-gofold="${esc(l.fold)}"><span class="ic">${ic}</span>${esc(l.name)}</a>`;
   if(/^https:\/\//.test(l.url))return`<a href="${esc(l.url)}" target="_blank" rel="noopener"><span class="ic">${ic}</span>${esc(l.name)}</a>`;

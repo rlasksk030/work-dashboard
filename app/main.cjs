@@ -72,6 +72,19 @@ function senderOK(e) {
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
 const canUse = e => senderOK(e) && account.mode !== 'gate';
+// 바로가기는 Windows 캡처 도구만 연다. 경로·명령을 화면에서 받거나 클립보드를 읽지 않는다.
+ipcMain.handle('dash:snip',async e=>{
+  if(process.platform!=='win32'||!canUse(e)||!win?.isFocused())return false;
+  try{
+    const root=process.env.SystemRoot;
+    if(root&&path.isAbsolute(root)){
+      const tool=path.join(root,'System32','SnippingTool.exe');
+      if(require('node:fs').existsSync(tool))return (await shell.openPath(tool))==='';
+    }
+    await shell.openExternal('ms-screenclip://capture/image?rectangle&user-agent=WorkDashboard&api-version=1.2');
+    return true;
+  }catch{return false}
+});
 ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
   if(!canUse(e))return '';
   const owner=account;

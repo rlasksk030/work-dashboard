@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('dashApp', {
   cancelLogin: () => ipcRenderer.send('school:cancel'),
   logout: () => ipcRenderer.invoke('school:logout'),
   neis: refresh => ipcRenderer.invoke('school:neis',refresh===true),
+  openSnip: () => ipcRenderer.invoke('dash:snip'),
   readCapture: (pixels,width,height) => ipcRenderer.invoke('dash:read-capture',pixels,width,height),
   notify: count => ipcRenderer.invoke('school:notify',count),
   onBell: cb => ipcRenderer.on('school:bell',()=>cb()),

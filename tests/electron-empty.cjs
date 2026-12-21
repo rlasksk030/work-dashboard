@@ -14,8 +14,10 @@ app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','ht
  if(req.method!=='GET'||req.resourceType!=='stylesheet'||u.hostname!=='cdn.jsdelivr.net'||u.search||!u.pathname.startsWith('/npm/'))traffic.push(req.resourceType);
  cb({cancel:true});
 }));
-let role;
-ipcMain.on('school:state',e=>e.returnValue={mode:'school',email:'staff@school.example',role});
+let role,snips=0;
+ipcMain.handle('dash:snip',()=>++snips%3!==0);
+ipcMain.handle('school:notify',()=>true);
+ipcMain.on('school:state',e=>e.returnValue={mode:'school',email:'staff@school.example',role,windows:true});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:app.getVersion()}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:roles',()=>({members:[{email:'staff@school.example',role}]}));
@@ -90,7 +92,14 @@ async function test(width){
  };
  await swap();assert.equal((await state()).memos.length,0);
  assert.equal(await js('document.querySelector("#intro").open'),false);
- await go('sched-cal');
+ const snip=async()=>{
+  const selector='#side .sidelinks [data-snip]';
+  if(width===1366)assert.ok(await js("document.querySelector('#side .sidelinks [data-snip]').offsetWidth>0"));
+  const hash=await js('location.hash'),n=snips;
+  await click(selector);await wait(100);
+  assert.equal(snips,n+1);assert.equal(await js('location.hash'),hash);
+ };
+ await go('sched-cal');await snip();await shot('snip');
  const drop=txt=>js(`(()=>{const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(txt)});document.querySelector('#drop').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));return true})()`);
  const note='보낸 사람: 준비팀\n2027. 4. 7. 15:30 독서 협의회\n장소: 회의실';
  assert.ok(await js('document.querySelector("#auto").checked'));
@@ -109,7 +118,7 @@ async function test(width){
   const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,800,112);t.fillStyle='#171717';t.font='32px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
   t.fillText('2027. 04. 15.  14:00  운영 회의',28,64);
   const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'일정.png',{type:'image/png'}));
-  const f=document.getElementById('capimg');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true;
+  document.getElementById('drop').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true;
  })()`);
  await until("!document.getElementById('cands').textContent.includes('글자를 읽는 중')");
  console.log('CAP',await js("document.getElementById('cands').innerText.slice(0,140)"));
@@ -121,14 +130,14 @@ async function test(width){
  const saved=await state();assert.deepEqual(saved.plans[0].rows,[]);assert.equal(saved.plans[0].eids.length,2);
  assert.ok(saved.events.some(x=>x.title==='도서 전시회'&&x.date==='2027-04-12'&&x.time==='14:00'&&x.place==='강당'));
  assert.ok(saved.events.some(x=>x.title==='전시대 설치'&&x.date==='2027-04-09'&&x.time==='10:30'&&x.owner==='시설팀'));
- await go('data-budget');
+ await go('data-budget');await snip();
  await js(`(()=>{const f=document.querySelector('[data-bnew=work]');f.elements.n.value='독서교육';f.elements.b.value='800000';f.requestSubmit();return true})()`);
  const image=await js(`(async()=>{
    const c=document.createElement('canvas');c.width=760;c.height=300;
    const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,760,300);t.fillStyle='#111';t.font='30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
    ['건명 : 도서 구입','사업명 : 독서교육','품의금액 : 125,000원','날짜 : 2027. 04. 08.'].forEach((s,i)=>t.fillText(s,32,56+i*60));
    const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'품의.png',{type:'image/png'}));
-   const f=document.getElementById('spfile');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));
+   const f=document.getElementById('spman');f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
    return c.toDataURL().split(',')[1];
  })()`);
  fs.writeFileSync(path.join(out,width+'-fixture.png'),Buffer.from(image,'base64'));
@@ -137,6 +146,7 @@ async function test(width){
  console.log('OCR',JSON.stringify(result));await shot('budget','#spconf');
  assert.equal((await state()).spends.length,0);
  assert.equal(result[1].replace(/\s/g,''),'도서구입');assert.equal(result[2],'work|독서교육');assert.equal(result[3],'125,000');assert.equal(result[4],'2027-04-08');
+ await snip();assert.ok(await js("document.querySelector('#mini-toast').textContent.includes('Shift + S')"));
  await click('#spgo');assert.equal((await state()).spends[0].amt,125000);
  await load();assert.equal((await state()).events.length,5);
  await swap();assert.equal((await state()).memos[0].text,'먼저 쓴 메모');
