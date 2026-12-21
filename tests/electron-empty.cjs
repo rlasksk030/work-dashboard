@@ -116,13 +116,13 @@ async function test(width){
  await js(`(async()=>{
   const c=document.createElement('canvas');c.width=800;c.height=112;
   const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,800,112);t.fillStyle='#171717';t.font='32px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-  t.fillText('2027. 04. 15.  14:00  운영 회의',28,64);
+  t.fillText('2027. 04. 15.  ${width===1366?'2시 30분':'14:00'}  운영 회의',28,64);
   const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'일정.png',{type:'image/png'}));
   document.getElementById('drop').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true;
  })()`);
  await until("!document.getElementById('cands').textContent.includes('글자를 읽는 중')");
  console.log('CAP',await js("document.getElementById('cands').innerText.slice(0,140)"));
- assert.ok((await state()).events.some(x=>x.date==='2027-04-15'&&x.time==='14:00'&&x.title.replace(/\s/g,'').includes('운영회의')));
+ assert.ok((await state()).events.some(x=>x.date==='2027-04-15'&&x.time===(width===1366?'14:30':'14:00')&&x.title.replace(/\s/g,'').includes('운영회의')));
  await go('data-plan');
  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${documentBytes()}'),c=>c.charCodeAt())],'전시회.hwpx'));const input=document.getElementById('planfile');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
  await until("!!document.querySelector('#planlist [data-eid]')");
@@ -156,7 +156,9 @@ async function test(width){
  await drop(header+'이번 주 도서 대금 8만원 품의 부탁해요. 목\n요일 전까지만요.\n2시부터 사전 회의\n--- 원본 메시지 ---\n발신자: 안내팀\n발신일시: 2027-04-02 11:01\n2027.04.16 16:00 이전 안내');
  const value=k=>js("document.querySelector('[data-ci=\"0\"][data-k=\""+k+"\"]').value");
  assert.equal(await value('title'),'8만 원 품의');assert.equal(await value('date'),'2027-04-07');assert.equal(await value('time'),'');
- assert.equal(await js("document.querySelectorAll('#cands .cand').length"),1);
+ assert.equal(await js("document.querySelectorAll('#cands .cand').length"),2);
+ assert.equal(await js("document.querySelectorAll('#cands [data-k=on]')[1].checked"),false);
+ assert.equal(await js("document.querySelectorAll('#cands [data-k=date]')[1].value"),'');
  await shot('approval','#cands');assert.equal((await state()).events.length,5);await click('#clear');
  const request=header+'공모사업을 희망하는 경우 미리 알려 주세요. 다음 주 2차 워크숍에서 논의합니다.\n붙임1. 사업목록.xlsx';
  await drop(request);await click('[data-undated]');assert.equal((await state()).memos[0].task,true);

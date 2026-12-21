@@ -1,0 +1,66 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
+function section(a,b){
+ const i=html.indexOf(a),j=html.indexOf(b,i);
+ assert.ok(i>=0&&j>i);return html.slice(i,j)
+}
+const {parseSpend,parseText}=vm.runInNewContext([
+ section('const WK=','const TODAY='),
+ section('//PARSER-START','//PARSER-END'),
+ section('function spendWon(','function drawSpConf('),
+ '({parseSpend,parseText})'
+].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:()=>[]});
+const note=s=>parseText(s,'auto');
+test('품의 단위와 숫자가 온전할 때만 원으로 환산한다',()=>{
+ for(const [s,expected] of [['12 만 원',120000],['125,000원',125000],['12만 3천 원',123000],['12.5만원',125000],['1,2원',0],['12만 원 / 9만원',0],['12 원\n품의금액 13 원',0],['1 2만 원',0],['약 15만원',0],['12억 원',0]]){
+  assert.equal(parseSpend('품 의 금 액 : '+s).amt,expected,s);
+ }
+});
+test('기안일과 납품기한은 순서와 무관하게 구분한다',()=>{
+ const d=parseSpend('납 품 기한 : 2027. 4. 28.\n기 안 일 : 2027. 4. 8.\n품의금액 : 12만 원\n잔액 : 34만원');
+ assert.equal(d.date,'2027-04-08');assert.equal(d.amt,120000);assert.equal(d.dates.length,2);
+ assert.equal(parseSpend('기안일 : 2027. 2. 30.').date,'');
+ assert.equal(parseSpend('납품기한 : 2027. 2. 17.').date,'');
+});
+test('오전과 오후, 정오와 자정, 마침표, 종료 시각을 구분한다',()=>{
+ for(const [time,expected] of [['오후 2:30','14:30'],['오후 2시 30분','14:30'],['오전 12:30','00:30'],['오후 12시','12:00']]){
+  const [c]=note('2027. 04. 07. '+time+' 회의');assert.equal(c.time,expected);assert.equal(c.title,'회의')
+ }
+ const [c]=note('2027. 04. 07. 14:00~16:00 독서 협의회');
+ assert.equal(c.ttxt,'14:00~16:00');assert.equal(c.title,'독서 협의회');
+});
+test('잘못된 날짜와 시간, 취소·부정·변경은 바로 넣지 않는다',()=>{
+ for(const s of ['2. 30. 10:00 회의','4. 9. 25:70 협의회','4. 8. 14:30 연수 취 소','4. 9. 15:00 회의는 진행하지 않습니다.','4. 9. 14:00 회의가 15:00으로 변경됩니다.']){
+  assert.equal(note('2027. '+s)[0].on,false,s)
+ }
+ const [a,b]=note('보낸 시각: 2027.04.05 08:51\n오늘 15:00 교직원 회의는 취소됐어요.\n다음 주 화요일 14:30에 다시 모입니다.');
+ assert.equal(a.on,false);assert.equal(b.on,false);assert.equal(b.title,'교직원 회의');assert.equal(b.date,'2027-04-13');
+});
+test('발송일과 회신 기한, 장소와 같은 날 다른 시각을 구분한다',()=>{
+ const [c]=note('보낸 시각: 2027.04.05 09:02\n금요일까지 수요 조사 회신 부탁드립니다.');
+ assert.equal(c.date,'2027-04-09');assert.equal(c.title,'수요 조사 회신');
+ const [a,b]=note('2027. 4. 8. 13:00 기획 회의\n14:00 본행사\n장소: 강당');
+ assert.equal(a.place,'');assert.equal(b.place,'강당');assert.equal(b.date,a.date);
+});
+test('학교 업무의 1~6시는 오후로 읽고 오전이나 24시간 표기를 존중한다',()=>{
+ for(const [time,expected] of [['2시 30분','14:30'],['2시 반','14:30'],['2:30','14:30'],['2 시 30 분','14:30'],['오전 2:30','02:30'],['오전 2시 반','02:30'],['0시','00:00'],['9시','09:00'],['12시','12:00'],['14:30','14:30'],['6시','18:00']]){
+  const [c]=note('2027. 4. 7. '+time+' 준비 회의');
+  assert.equal(c.time,expected,time);assert.equal(c.title,'준비 회의',time);
+ }
+ assert.equal(note('2027. 4. 7. 오전 2:30~3:30 회의')[0].ttxt,'02:30~03:30');
+ assert.equal(note('2027. 4. 7. 2시간 연수')[0].time,'');
+});
+test('본문과 번호가 붙은 안내의 반복은 한 건, 수령 요청은 별도 후보',()=>{
+ const list=note('보낸 시각: 2027.04.05 08:51\n[전 교직원 연수 안내]\n오늘 4월 5일(월) 2:30~4:30, 전 교직원 대상 독서\n연수를 실시합니다.\n1. 일 시: 2027. 4. 5.(월)14:30~16:30\n2.장소: 꿈터\n3.대 상: 전 교직원\n4.내용: 책 만들기\n자료집을 꼭 챙겨 주세요.');
+ assert.equal(list.length,2);const [a,b]=list;
+ assert.equal(a.title,'독서 연수');assert.equal(a.place,'꿈터');assert.equal(a.target,'전교직원');
+ assert.equal(a.ttxt,'14:30~16:30');assert.equal(b.title,'자료집 챙기기');assert.equal(b.on,false);
+});
+test('제출 완료 안내가 있으면 증빙서류와 기한만 제안한다',()=>{
+ const [c]=note('보낸 시각: 2027.04.05 08:51\n<업무 지원비 지급>\n영 수 증, 이수증 등 증 빙 자 료 를\n4 월 9 일 금 요 일 까지 제 출 해 주시기 바랍니다.\n(일부 제출 완료)\n20270405120422.jpg');
+ assert.equal(c.date,'2027-04-09');assert.equal(c.title,'업무지원비 증빙자료 제출');
+ assert.equal(c.on,false);assert.match(c.etc,/영수증.*이수증/);
+});
