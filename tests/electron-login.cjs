@@ -57,7 +57,9 @@ const start=async gate=>{
   await waitFor(()=>run(gate,'!document.getElementById("lgbtn").hidden'),'로그인 버튼');
   assert.equal(await run(gate,'localStorage.length'),0);
   await click(gate,'lgbtn');
-  return view('school',gate);
+  const w=await view('school',gate);
+  if(await run(w,'document.getElementById("intro").open'))await click(w,'introOK');
+  return w;
 };
 async function roleClick(w,op,target,confirm=true) {
   const selector=JSON.stringify('[data-op="'+op+'"][aria-label^="'+target+' "]');
@@ -76,6 +78,7 @@ async function test() {
   assert.equal(await run(a,'document.querySelector("#viewer")===null'),true);
   assert.equal(await run(a,'window.dashApp.account.email'),members[0].email);
   assert.ok(await run(a,'window.dashApp.lock("save",{name:"test",kind:"기타",value:"demo"}).then(r=>!!r.error)'));
+  assert.equal(await run(a,'window.dashApp.setupFields()'),null);
   await go(a,'set-accounts');
   assert.equal(await run(a,'location.hash'),'#home');
   assert.ok(await run(a,'window.dashApp.roles("list").then(x=>!!x.error)'));
@@ -100,6 +103,10 @@ async function test() {
   await waitFor(()=>run(admin,'!!document.querySelector("[data-lshow]")'),'관리자 등록');
   assert.equal(await run(admin,'document.querySelector("[data-lv]").textContent'),'●●●●●●');
   await go(admin,'set-accounts');
+  await click(admin,'sfLoad');
+  await waitFor(()=>run(admin,'document.getElementById("sfId").value==="test"'),'설치 설정 불러오기');
+  assert.equal(await run(admin,'document.getElementById("sfAdmin").value'),members[2].email);
+  assert.equal(await run(admin,'document.getElementById("sfStaff").value'),members.slice(0,2).map(m=>m.email).join('\n'));
   const other=members[0].email;
   await roleClick(admin,'grant',other,false);
   assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 1명 · 전체 3명');
@@ -110,6 +117,8 @@ async function test() {
   assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 1명 · 전체 3명');
   await roleClick(admin,'transfer',members[1].email);
   assert.equal(await run(admin,'document.querySelector("#roleList").childElementCount'),0);
+  assert.equal(await run(admin,'window.dashApp.setupFields()'),null);
+  assert.equal(await run(admin,'document.getElementById("sfAdmin").value'),'');
   assert.equal(await run(admin,'document.body.classList.contains("admin")'),false);
   assert.equal(await run(admin,'localStorage.getItem("test-marker")'),'original-admin');
   assert.ok(await run(admin,'window.dashApp.roles("list").then(x=>!!x.error)'));

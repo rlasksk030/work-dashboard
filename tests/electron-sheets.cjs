@@ -82,6 +82,7 @@ async function check(width,local=false){
   assert.deepEqual(issues,[],tag+' '+JSON.stringify(issues));
  }
  await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'data-sheet'});
+ await run("document.getElementById('introOK').click();true");
  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-sheet"]')}
  await until("document.querySelector('#ownnew')?.offsetWidth>0");
  assert.equal(await run('innerWidth'),width);

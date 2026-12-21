@@ -72,6 +72,12 @@ function senderOK(e) {
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
 const canUse = e => senderOK(e) && account.mode !== 'gate';
+ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
+  if(!canUse(e))return '';
+  const owner=account;
+  const text=await require('./read-capture.cjs').readCapture(pixels,width,height);
+  return canUse(e)&&account===owner?text:'';
+});
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
@@ -147,6 +153,15 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
     try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}
   }
   return sheetSession(op,input);
+});
+ipcMain.handle('school:setup-fields',async e=>{
+  try{
+    const user=account;
+    if(!canUse(e)||user.mode!=='school'||user.role!=='admin'||!(user.expires>Date.now()))return null;
+    const role=user.team?await user.team.verify():rights(user).role;
+    if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+    return login.setupFields(user);
+  }catch{return null}
 });
 ipcMain.handle('school:roles', async (e, op, target, expected) => {
   try {

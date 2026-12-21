@@ -85,3 +85,15 @@ test('다운로드를 마친 뒤 지금 설치를 누르면 다시 받지 않음
  const h=harness(t);h.choice=1;await h.check();await wait(10);
  await h.check();assert.equal(h.downloads,1);assert.deepEqual(h.installs,[[true,true]]);
 });
+
+test('진행률은 실제 다운로드를 따르고 백업과 설치를 구분한다',async t=>{
+ const h=harness(t),steps=[];
+ h.w.webContents.send=(_,s)=>steps.push(s);
+ h.auto.downloadUpdate=async()=>{
+  h.auto.emit('download-progress',{total:5000,transferred:1200});
+  h.auto.emit('download-progress',{percent:52.7});
+ };
+ await h.check();
+ assert.deepEqual(steps.filter(x=>x.phase==='downloading').map(x=>x.percent),[null,24,52]);
+ assert.deepEqual(steps.slice(-2).map(x=>x.phase),['backing-up','installing']);
+});

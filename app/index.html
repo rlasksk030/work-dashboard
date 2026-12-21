@@ -2516,6 +2516,36 @@ body #mapp [data-blocks] .hgrip{scroll-margin:120px 0 84px}
 .block-menu p{font-size:.9rem;margin:6px 0 12px;color:#506780}
 body .block-menu button{width:100%;border:0;border-radius:0!important;border-top:1px solid #d6dfe8;min-height:44px;padding:8px;text-align:left;background:white;color:#345679}
 body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
+
+#upStrip{box-sizing:border-box;padding:8px 18px 7px;background:#eff4f8;color:#29465e;font:500 13px/1.5 system-ui,sans-serif;word-break:keep-all}
+#upStrip[hidden]{display:none!important}
+#upStrip>div{display:flex;gap:0 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#upStrip b{font-variant-numeric:tabular-nums}
+#upStrip progress{display:block;width:100%;height:6px;margin-top:4px;accent-color:#426889}
+#loginx #upStrip{margin-top:12px;padding:10px}
+body>#upStrip{position:sticky;top:0;z-index:98}
+body:has(>#upStrip:not([hidden]))>header{top:var(--upH,46px)!important}
+body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
+@media(max-width:540px){#upStrip{padding:7px 12px;font-size:12px}}
+#intro{width:min(570px,calc(100% - 24px));max-width:none;max-height:min(85dvh,740px);padding:0;border:1px solid #cbd5e1;border-radius:8px;color:#273747;background:white;line-height:1.55;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+#intro[open]{display:flex;flex-direction:column}
+#intro::backdrop{background:rgba(24,37,50,.42)}
+#intro header,#intro footer{padding:14px 20px;flex:none}
+#intro h2{font-size:1.2em!important;font-weight:700!important;color:#263c56!important;margin:0;outline:none}
+#intro section{min-height:0;overflow:auto;padding:0 20px;border-block:1px solid #d9e0e7;overscroll-behavior:contain}
+#intro dl{display:grid;grid-template-columns:6em 1fr;margin:0}
+#intro dt,#intro dd{border-bottom:1px solid #e4e9ee;padding:10px 0;margin:0}
+#intro dt,#adminGuide summary{font-weight:700;color:#365572}
+#intro footer{display:flex;gap:12px;justify-content:space-between;align-items:center;color:#506378;font-size:13px}
+#intro button,#adminGuide summary{min-height:44px}
+#introOK{border-radius:5px!important;min-width:76px;font-size:15px}
+#introClean{margin:0 0 16px;white-space:normal}
+#adminGuide{border-block:1px solid #dae1e9;line-height:1.65;overflow-wrap:anywhere}
+#adminGuide summary{padding-block:10px;cursor:pointer}
+#adminGuide ol{padding-left:1.5em}
+#adminGuide li{margin-bottom:10px}
+#adminGuide code{white-space:normal;word-break:break-all}
+@media(max-width:480px){#intro dl{display:block}#intro dt{padding-bottom:0;border:0}#intro dd{padding-top:3px}#intro header,#intro footer{padding:10px 14px}#intro section{padding:0 14px}}
 </style>
 </head>
 <body class="booting">
@@ -2573,8 +2603,8 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
     <div class="row" id="candbtns" hidden><button class="pri" id="reg">선택한 일정 등록</button><button id="logonly">기록만 남기기</button><button id="clear">비우기</button></div>
     <details class="more small"><summary>더 보기: 예시로 해 보기·넣는 방법</summary>
      <div class="row exrow"><label class="muted" for="exsel">예시 쪽지 넣어 보기</label><select id="exsel"><option value="">골라 보세요</option></select><button class="sm" id="exnext">다음 예시</button></div>
-     <div class="row"><select id="defcal" aria-label="넣을 달력"><option value="auto">달력 알아서 고르기</option><option value="school">학교 업무</option><option value="me">내 업무</option></select><label class="row small autorow"><input type="checkbox" id="auto"> 붙여넣으면 확인 없이 바로 등록</label></div>
-     <div class="row exrow"><span class="muted">exe 판: JB메신저에서 복사만 하면 알림이 떠요</span><button class="sm" id="clipsim">복사 감지 알림 미리 보기</button></div>
+     <div class="row"><select id="defcal" aria-label="넣을 달력"><option value="auto">달력 알아서 고르기</option><option value="school">학교 업무</option><option value="me">내 업무</option></select><label class="row small autorow"><input type="checkbox" id="auto"> 분명한 일정 자동 등록</label></div>
+     <div class="row exrow"><span class="muted">JB메신저에서 복사한 글을 붙여넣어 주세요.</span><button class="sm" id="clipsim">복사 감지 알림 미리 보기</button></div>
     </details>
    </div>
 <div data-v="home" class="panel" data-p="week" data-name="이번 주 일정">
@@ -2616,7 +2646,7 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
 <div data-v="none" class="panel bare" data-p="calme" data-own="1" data-name="내 업무 달력">
     <div class="cal me"><h3>내 업무 <span class="row" style="gap:6px"><span class="note" id="cnt-me"></span><span class="scope">나만 보는 칸</span></span></h3><div class="cg" id="g-me"></div></div>
    </div>
-<div data-v="sched-cal" class="panel full" data-p="dayview" data-name="고른 날 일정"><div id="dayview"></div><p class="small"><a href="#req-team">공동 업무에서 학교 일정 공유하기</a></p><div class="teamline"><span id="neisHint" role="status">나이스 연결 전이에요. 회색 학사일정은 예시예요.</span><button id="neisRefresh" type="button" hidden>학사일정 새로고침</button></div></div>
+<div data-v="sched-cal" class="panel full" data-p="dayview" data-name="고른 날 일정"><div id="dayview"></div><p class="small"><a href="#req-team">공동 업무에서 학교 일정 공유하기</a></p><div class="teamline"><span id="neisHint" role="status">나이스 연결 전이에요.</span><button id="neisRefresh" type="button" hidden>학사일정 새로고침</button></div></div>
 <div data-v="req-team" class="panel full" data-p="team" data-name="공동 업무">
  <section class="wdteam" aria-labelledby="teamHeading">
   <div class="teamline"><h3 id="teamHeading">학교 서버</h3><button id="teamRefresh" type="button" hidden>새로고침</button></div>
@@ -2723,15 +2753,15 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
 <div data-v="data-budget" class="panel full" data-p="budget" data-own="1" data-name="예산 집행 현황">
     <div class="ph"><h3>예산</h3><span class="row"><select id="bsel" aria-label="예산 시트"></select><span class="scope my">나만 보는 칸</span></span></div>
     <div class="box" style="background:var(--soft);border-radius:12px;padding:10px 12px;display:grid;gap:8px"><b>쓴 것 넣기</b>
-     <div class="row"><label class="filebtn sm pri">에듀파인 품의서나 화면 캡처로 넣기<input type="file" id="spfile" accept=".hwp,.hwpx,.pdf,.txt,image/*" hidden></label><button type="button" class="sm" id="spman">직접 적기</button><span class="muted small" id="spmsg">캡처·파일은 건명·사업·금액·날짜를 뽑아 확인 표로 보여 드려요. 업무 예산·학급 예산 어디에 넣을지 골라요.</span></div>
+     <div class="row"><label class="filebtn sm pri">에듀파인 품의서나 화면 캡처로 넣기<input type="file" id="spfile" accept=".hwp,.hwpx,.pdf,.txt,image/*" hidden></label><button type="button" class="sm" id="spman">직접 적기</button><span class="muted small" id="spmsg">학생 개인정보나 비공개 자료는 넣지 마세요. 이 PC에서 읽은 건명·사업·금액·날짜를 확인한 뒤 등록해요.</span></div>
      <div id="spimg"></div><div id="spconf"></div></div>
     <div id="bview"></div>
    </div>
 <div data-v="data-training" class="panel full" data-p="trs" data-name="연수별 이수 현황"><div class="ph"><h3>연수별 이수 현황</h3><span class="row"><span class="big" id="mytr" style="font-size:1.375rem"></span><span class="scope sh">함께 보는 칸</span></span></div><div class="row" style="justify-content:flex-end"><button type="button" id="trnewbtn" aria-expanded="false">＋ 연수 등록</button></div><form id="trnewf" hidden class="trform"><label>연수 이름 <input id="trn" required placeholder="예: 학교폭력 예방 교원 연수"></label><label>마감 날짜 <input id="trd" type="date"></label><label>어디서·몇 시간 <input id="trh" placeholder="예: 원격교육연수원 · 4시간"></label><fieldset class="trtg"><legend>누가 들어요</legend><label class="row"><input type="radio" name="trt" value="all" checked> 전체 교직원</label><label class="row"><input type="radio" name="trt" value="pick"> 골라서</label><div id="trpick" hidden></div><label style="flex-basis:100%;display:grid;gap:4px;font-weight:600">교직원이 아닌 사람도 넣기 <span class="chips" id="trxs"></span><input id="trx" placeholder="예: 방과후 강사 김하늘, 방과후 강사 이바다 (쉼표로)"></label><label style="flex-basis:100%;display:grid;gap:4px;font-weight:600">이수 확인 담당 <select id="trmgr"></select></label></fieldset><label class="row"><input type="checkbox" id="trcal" checked> 학교 업무 달력에 마감 넣기</label><div class="row" style="justify-content:flex-end"><button type="button" id="trno">그만두기</button><button class="pri">등록하기</button></div><p class="small muted" id="trmsg" style="margin:0"></p></form><div class="cards" id="trs"></div></div>
 <div data-v="data-plan" class="panel full" data-p="plan" data-name="계획서">
-    <div class="ph"><h3>계획서 올리기</h3><span class="scope sh">등록한 일정·배정은 함께 보는 칸</span></div>
+    <div class="ph"><h3>계획서 올리기</h3><span class="scope sh">등록한 일정은 이 PC에 저장</span></div>
     <div class="row"><label class="filebtn pri" style="background:var(--sch);color:var(--schink);border:0">한글 계획서 고르기 (hwp·hwpx)<input type="file" id="planfile" accept=".hwp,.hwpx,.pdf,.txt" hidden></label><button type="button" id="plansample">예시 계획서로 해 보기</button><span class="muted small" id="planmsg"></span></div>
-    <p class="muted small" style="margin:0">계획서 안의 날짜·할 일·담당자를 뽑아 아래 확인 표로 먼저 보여 드려요. 고친 다음 등록하면 학교 업무 달력과 담당자 할 일에 들어가요. 옛 한글(hwp)과 새 한글(hwpx) 모두 읽어요. PDF는 글자가 들어 있는 것만 읽어요.</p>
+    <p class="muted small" style="margin:0">학생 개인정보나 비공개 자료는 넣지 마세요. 연도와 날짜가 분명하면 학교 업무 달력에 자동 등록해요. 모호한 내용은 확인 표에서 고쳐 주세요. 설정에서 자동 등록을 끌 수 있어요. 옛 한글(hwp)과 새 한글(hwpx) 모두 읽어요. PDF는 글자가 들어 있는 것만 읽어요.</p>
     <details class="small"><summary>파일 없이 글로 붙여넣기</summary><textarea id="plantext" rows="5" placeholder="계획서 글을 복사해 붙여넣으세요."></textarea><button type="button" id="plantextgo">이 글로 뽑기</button></details>
     <div id="planconf"></div>
     <h4 style="margin:6px 0 0">올린 계획서</h4><div id="planlist"></div>
@@ -2781,9 +2811,10 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
     <div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
-<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>기본 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span></p><details class="wdteam" id="schoolSetup">
+<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><button type="button" id="showGuide" class="sm">메뉴 사용법</button><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>기본 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><label class="row small" style="min-height:44px"><input id="autoPref" type="checkbox"> 쪽지·캡처·계획서의 분명한 일정을 이 PC에 자동 등록</label><p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span></p><details class="wdteam" id="schoolSetup">
  <summary>학교 담당자용 초기 설정</summary>
- <p>업무용 PC에 설치할 설정 파일을 만들어요. 서버 연결은 선택 사항이에요. 실제 학교 설정 파일은 학교 안에서만 관리하고 공개 저장소에 올리지 마세요.</p>
+ <div id="sfExisting" hidden><button type="button" id="sfLoad">현재 설정 불러오기</button><p role="status" id="sfLoadNote">이 PC의 설정 파일에서 학교 정보와 명단을 채워요. 비밀번호와 인증값은 불러오지 않아요.</p></div>
+ <p>업무용 PC에 설치할 설정 파일을 만들어요. 기존 파일은 자동으로 바뀌지 않아요. 서버 연결은 선택 사항이에요. 실제 학교 설정 파일은 학교 안에서만 관리하고 공개 저장소에 올리지 마세요.</p>
  <form id="schoolForm" class="wdform" autocomplete="off">
   <label>학교 이름<input id="sfName" required maxlength="60"></label>
   <label>학교 식별자<input id="sfId" pattern="[A-Za-z0-9_]{1,64}" required placeholder="고정 영문·숫자"></label>
@@ -2792,7 +2823,8 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
   <label class="wide">최초 관리자 이메일<input id="sfAdmin" type="email" required></label>
   <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3"></textarea></label>
   <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
-  <label class="wide">학교 공유 드라이브 폴더 ID · 선택<input id="sfFolder"></label>
+  <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
+  <p class="wide small" id="sfWhere">구글 드라이브 → 공유 드라이브에서 업무 폴더를 열고 주소를 붙여넣으세요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
   <label class="wide">공유 드라이브 관리자 · 학교 공용 AIEP 이메일 <input id="sfDriveManager" type="email" aria-describedby="sfDriveHint" placeholder="선택"></label>
   <p class="wide small" id="sfDriveHint">공용 계정을 지정하면 최초 관리자는 파일 연결 때만 학교 공용 AIEP를 선택해요. 교직원은 각자 AIEP로 같은 공유 폴더를 사용해요. 공용 계정은 로그인 명단에 넣지 마세요. 나만 보는 표는 이 PC에 남아요.</p>
   <h4 class="wide">학교 서버 · 선택</h4>
@@ -2851,10 +2883,23 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
     <div class="row"><button id="bfile" hidden>백업 파일 내려받기</button><button id="bcopy">백업 글 복사</button></div>
     <label class="sm btnlike">백업 파일 불러오기<input type="file" id="bload" accept=".json,application/json,text/plain" hidden></label>
     <details><summary>백업 글 붙여넣어 되살리기</summary><textarea id="bin" rows="3"></textarea><button id="brestore" style="margin-top:8px">되살리기</button></details>
+    <section id="spaceTools" hidden><h4>이 PC의 업무 공간</h4><p class="small" id="spaceInfo"></p><button id="spaceSwitch" type="button"></button></section>
     <div class="row"><button id="reset">처음 예시로 되돌리기</button></div>
     <p id="bmsg" class="muted small" aria-live="polite" style="margin:0"></p>
    </div>
 <div data-v="set-accounts" class="panel full" data-p="accounts" data-name="관리자 설정">
+    <details id="adminGuide" hidden>
+     <summary>관리자 설정 안내서</summary>
+     <ol>
+      <li><b>로그인 계정 확인</b>　관리자는 본인의 교직원 AIEP로 로그인해요. 개인 구글 계정은 개발용이에요. 학교 공용 AIEP는 교직원 명단에서 빼 주세요.</li>
+      <li><b>처음 설치할 때</b>　아래 ‘학교 담당자용 초기 설정’에서 도메인, 데스크톱 앱 ID, 최초 관리자와 승인할 교직원 이메일을 입력해요. 이미 설정한 PC에서는 ‘현재 설정 불러오기’를 눌러 바꿀 칸만 고치세요.</li>
+      <li><b>공유 위치 지정</b>　업무 시트 사용을 켜고 학교 공유 드라이브의 폴더 ID와 학교 공용 AIEP 이메일을 함께 넣어요. 해당 폴더에서 사용할 계정의 편집 권한을 확인해요.</li>
+      <li><b>새 설정 적용</b>　설정이 바뀐 경우에만 파일을 저장해요. 각 PC에서 기존 설정을 안전하게 보관한 뒤 <code>ProgramData\WorkDashboard\school-login.json</code>에 적용하고 앱을 다시 열어요. 설정 파일은 학교 안에서만 관리하세요.</li>
+      <li><b>파일 사용 승인</b>　지정된 최초 관리자는 ‘학교 공용 AIEP 연결’을 눌러 브라우저에서 학교 공용 계정을 선택해요. 앱으로 돌아와 폴더 편집 권한 확인 문구를 보세요. 다시 승인을 요청하면 같은 계정을 선택해요.</li>
+      <li><b>교직원 확인</b>　선생님은 본인 AIEP로 로그인해 공유 자료 → 업무 시트 → 내 AIEP 파일 사용 승인을 눌러요. 비밀번호는 공유하지 마세요. 학교 서버 연결과 파일 승인은 별개예요.</li>
+     </ol>
+     <p>연결 단추가 없으면 최초 관리자와 폴더 설정을 확인하세요. ‘이 PC에만 저장 중’인 자료는 다른 PC에서 보이지 않아요.</p>
+    </details>
     <section id="adminDrive" aria-labelledby="driveTitle" hidden>
      <div class="ph"><h3 id="driveTitle">학교 드라이브와 구글 시트</h3></div>
      <p id="adminDriveNote" class="small"></p>
@@ -2879,6 +2924,25 @@ body .block-menu button:is(:hover,:focus-visible){background:#eef4fa}
 </div></main></div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
 <div id="pipmini" hidden><div class="pmh"><b id="pipmt"></b><span class="muted small">미리보기에서는 이 페이지 안에 떠요</span><button type="button" class="sm" id="pipx">닫기</button></div><div id="pipmb"></div></div>
+<dialog id="intro" aria-labelledby="introTitle">
+ <header><h2 id="introTitle" tabindex="-1" autofocus>업무 대시보드 사용법</h2></header>
+ <section tabindex="0" aria-label="메뉴별 사용법">
+  <p id="introState"></p>
+  <dl>
+   <dt>오늘</dt><dd>오늘 챙길 일과 일정을 확인해요. 주간·월간을 바꾸거나 ⠿ 손잡이로 칸을 옮겨요.</dd>
+   <dt>일정</dt><dd>달력에 쪽지를 붙여넣거나 계획서 파일을 골라요. 날짜가 분명하면 이 PC에 자동 등록해요. 모호한 내용은 확인 후 등록해요.</dd>
+   <dt>요청·제출</dt><dd>제출할 일을 확인하고 조사에 답해요. 학교 서버가 연결되면 ‘공동 업무’에서 함께 쓸 요청을 만들어요.</dd>
+   <dt>공유 자료</dt><dd>업무 시트에서 표를 만들어요. 학교 폴더에 저장하려면 먼저 AIEP로 파일 사용을 승인해요.</dd>
+   <dt>예산</dt><dd>사업과 예산을 먼저 적고 품의서 캡처를 넣어요. 금액과 날짜를 대조한 뒤 저장해요.</dd>
+   <dt>업무 정보</dt><dd>업무분장에서 담당자를 찾고 업무 안내에서 절차를 확인해요. 잠금 정보를 볼 때마다 기록돼요.</dd>
+   <dt>설정</dt><dd>글씨와 홈 모양을 바꾸고 자료를 백업해요. ‘메뉴 사용법’에서 이 안내를 다시 볼 수 있어요.</dd>
+  </dl>
+  <p id="introAdmin" hidden><b>관리자</b>　설정 → 관리자 설정에서 ‘관리자 설정 안내서’를 먼저 읽어 주세요.</p>
+  <p>학생 개인정보와 비공개 자료는 넣지 마세요.</p>
+  <button type="button" id="introClean" hidden>기존 자료를 남기고 예시 없이 시작</button>
+ </section>
+ <footer><span id="introHint">확인하면 이 PC의 내 계정에서는 다시 뜨지 않아요.</span><button id="introOK" class="pri" type="button">확인</button></footer>
+</dialog>
 <dialog id="sheetDialog" aria-labelledby="sheetHeading"></dialog>
 <div id="npanel" hidden role="dialog" aria-label="알림"></div>
 <div id="msheet" hidden role="dialog" aria-label="메뉴"></div>
@@ -2930,7 +2994,8 @@ const schoolMode=loginContext.mode==='school';
  Store: 지금은 이 브라우저(localStorage). 실제 판은 '함께 보는 칸' 자료(학교 달력, 참여 조사, 연수·업무분장 시트, 업무 안내, 잠금 정보)를 공유 서버에, 나머지는 내 계정 공간에 저장.
  Live: 실제 판은 공유 서버의 실시간 알림을 받아 다른 선생님이 바꾼 내용을 바로 다시 그림.
  Neis: 실제 판은 나이스 교육정보 개방 포털 학사일정을 인증키로 불러옴. 이 미리보기는 바깥 주소에 접속하지 못해 예시를 씀. */
-const KEY='work-dash-v2';
+const BASE_KEY='work-dash-v2',LIVE_KEY='work-dash-live-v1',SPACE_KEY='work-dash-space-v1';
+const KEY=(()=>{try{if(schoolMode&&localStorage.getItem(SPACE_KEY)==='live')return LIVE_KEY}catch{}return BASE_KEY})();
 const Store={load(){try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},save(s){try{localStorage.setItem(KEY,JSON.stringify(s));Store.bad=0;return true}catch(err){if(!Store.bad||Date.now()-Store.bad>60000){Store.bad=Date.now();setTimeout(()=>{if(typeof toastMsg==='function')toastMsg('저장하지 못했어요. 저장 공간이 꽉 찼을 수 있어요. 설정 › 백업에서 백업 파일을 먼저 저장해 주세요.')},0)}return false}}};
 
 const WK=['일','월','화','수','목','금','토'];
@@ -3001,7 +3066,7 @@ function parseText(text,defCal){const out=[];let sender='';
  let prev='';
  for(let line of text.split(/\n+/)){
   const bare=line.replace(/^\[[^\]]*\]\s*/,'');
-  if(/^(보낸|받은)\s*(시각|시간|날짜|일시)|^(보낸\s*사람|보낸이|발신|받는\s*사람|수신|작성자|From|To)\b/.test(bare))continue;
+  if(/^(보낸|받은)\s*(시각|시간|날짜|일시)|^(보낸\s*사람|보낸이|발신|받는\s*사람|수신|작성자|From|To)(?:\s*[:：]|\s+|$)/.test(bare.trim()))continue;
   let ls=sender||dept;line=line.replace(/^\s*\[(오전|오후)\s*\d{1,2}:\d{2}\]\s*/,'');
   const cm=line.match(/^\s*\[?([가-힣]{2,4})\]?\s*(선생님|쌤)?\s*[:：]\s*/);
   if(cm&&!/장소|안건|첨부|일시|시간/.test(cm[1])){ls=cm[1];line=line.slice(cm[0].length)}
@@ -3175,13 +3240,18 @@ function sample(){
 const FIELDS=['bud','contacts','extList','lockLog','trainings','spends','plans','nudges','ui','ai','works','checklists','folders','events','logs','memos','polls','repeats','repDone','links','guides','locks','layout','sheets','due'];
 function fill(s){const d=initialState();for(const k of FIELDS)if(!s[k])s[k]=d[k];return s}
 function initialState(){
- const s=sample();
- if(!loginContext.team)return s;
- for(const k of ['events','checklists','memos','logs','polls','trainings','spends','repeats','contacts','works','folders','guides','locks'])s[k]=[];
- s.due={};s.bud={items:[]};s.extList={};s.links=s.links.slice(0,4);
- s.sheets=s.sheets.filter(x=>['training','budget','duty'].includes(x.id)).map(x=>({...x,owner:'',rows:x.rows.slice(0,1)}));
- Object.assign(s.ui,{pq:1,nb1:1,bud2:1});
- return s;
+ if(!schoolMode&&!loginContext.team)return sample();
+ const sheet=(id,name,head)=>({id,name,owner:'',url:'',range:'',live:false,org:2,rows:[head]});
+ return {
+  bud:{items:[]},contacts:[],extList:{},lockLog:[],trainings:[],spends:[],plans:[],nudges:[],
+  ui:{emptyStart:1,pip:'todo',pq:1,nb1:1,bud2:1,sidelinks:1},ai:{kind:'inside',jbUrl:'',name:'',url:''},
+  works:[],checklists:[],folders:[],events:[],logs:[],memos:[],polls:[],repeats:[],repDone:{},
+  links:['나이스','K-에듀파인','업무관리시스템','원격교육연수원'].map(name=>({name,url:''})),
+  guides:[],locks:[],layout:{},due:{},sheets:[
+   sheet('training','필수 연수 이수 현황',['이름','업무']),
+   sheet('budget','업무 예산 집행',['사업','예산','집행액','비고']),
+   sheet('duty','업무분장표',['이름','직위','부서','담당 업무','장소'])]
+ };
 }
 let S=Store.load();if(!S||!S.events)S=initialState();fill(S);
 function stripPreviewState(state){
@@ -3194,6 +3264,7 @@ function stripPreviewState(state){
  return state;
 }
 stripPreviewState(S);
+if(!schoolMode){
 (function bellMigrate(){if(!(S.ui||{}).nb1){const T=(n,o)=>({id:uid(),cal:'school',date:ymd(wd(n)),time:'',kind:'일정',sec:'업무',done:false,...o});
  S.events.push(T(3,{title:'졸업식 영상 상영 준비',owner:'문윤슬',by:'문윤슬',with:['나','강한별'],vp:false,pr:false,time:'14:00',place:'강당'}),T(6,{title:'학년말 학부모 상담 주간 안내',owner:'정라온',by:'정라온',with:['나'],changed:{before:'12월 21일(월)',at:new Date(Date.now()-5*3600e3).toISOString()}}));S.ui.nb1=1}})();
 (function pollMigrate(){if(!(S.ui||{}).pq){const d=sample();const p3=d.polls.find(x=>x.q);if(p3&&!S.polls.some(x=>x.q))S.polls.push(p3);S.ui.pq=1}})();
@@ -3204,6 +3275,7 @@ stripPreviewState(S);
   const tr=S.sheets.find(x=>x.id==='training'),nt=d.sheets.find(x=>x.id==='training');if(tr&&!tr.live&&!tr.url)tr.rows=nt.rows;
   for(const k of Object.keys(S.extList||{}))S.extList[k]=(S.extList[k]||[]).filter(n=>!/돌봄\s*전담사/.test(n));
   if(!(S.works||[]).some(w=>w.id==='w7'))S.works=d.works;}})();
+}
 const save=()=>Store.save(S);
 const PHONE=!!(window.matchMedia&&matchMedia('(max-width:899px)').matches);
 let sel=ymd(TODAY.getDay()%6===0?wd(0):TODAY),cur=new Date(pd(sel).getFullYear(),pd(sel).getMonth(),1),view=['week','month','3day'].includes(S.ui.calendarMode)?S.ui.calendarMode:PHONE?'week':'month',sheetSel='training',cands=[],lastText='',pollSel=null,guideSel=null,guideEdit=false;
@@ -3397,7 +3469,38 @@ function startTeam(){
  window.addEventListener('focus',queueTeam);setInterval(()=>teamSync(),60000);teamSync();
 }
 $('schoolSetup').hidden=schoolMode&&!isAdmin();
+const setupInputs=()=>[...$('schoolForm').querySelectorAll('input,textarea')];
+$('sfLoad').onclick=async()=>{
+ if(!isAdmin())return;
+ const b=$('sfLoad'),out=$('sfLoadNote');
+ b.disabled=true;out.textContent='현재 설정을 확인하고 있어요.';
+ try{
+  const fields=await window.dashApp.setupFields();
+  if(!isAdmin())return;
+  if(!fields)throw Error();
+  if(fields.custom){
+   out.textContent='이 PC에는 양식만으로 옮길 수 없는 별도 설정이 있어요. 기존 설정 파일을 유지해 주세요.';return
+  }
+  const list=setupInputs();
+  if(list.some(el=>!Object.hasOwn(fields,el.id)))throw Error();
+  if(list.some(el=>el.type==='checkbox'?el.checked:el.value)&&!confirm('입력 중인 칸을 이 PC에 설치된 설정으로 바꿀까요? 기존 파일은 그대로예요.')){
+   out.textContent='입력 중인 내용을 유지했어요.';return
+  }
+  for(const el of list)if(el.type==='checkbox')el.checked=fields[el.id];else el.value=fields[el.id];
+  out.textContent='이 PC에 설치된 파일을 불러왔어요. 최초 관리자와 명단은 설치 파일 기준이에요. 바꿀 칸만 고쳐 주세요.';
+  $('sfStatus').textContent='';
+ }catch{out.textContent='현재 설정을 불러오지 못했어요. 관리자 로그인과 설치 파일을 확인해 주세요.'}
+ finally{b.disabled=false}
+};
+function normalizeFolder(){
+ const field=$('sfFolder'),v=field.value.trim();
+ const match=v.match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/i);
+ if(match)field.value=match[1];
+ return field.value.trim();
+}
+$('sfFolder').onchange=normalizeFolder;
 $('schoolForm').onsubmit=async e=>{
+ if(schoolMode&&!isAdmin())return;
  e.preventDefault();
  const val=id=>$(id).value.trim(),status=$('sfStatus');
  const msg=t=>{status.textContent=t};
@@ -3408,7 +3511,7 @@ $('schoolForm').onsubmit=async e=>{
  if(new Set(users).size!==users.length||users.some(mail=>!/^[^\s*@]+@[^\s*@]+$/.test(mail)||mail.split('@')[1]!==domain))
   return msg('교직원 명단에 중복되거나 학교 도메인과 다른 주소가 있어요.');
  const cfg={name:val('sfName'),schoolId,domain,clientId,members:users.map((email,i)=>({email,role:i?'teacher':'admin'}))};
- const folder=val('sfFolder');
+ const folder=normalizeFolder();
  if(folder&&(!/^[A-Za-z0-9_-]{10,180}$/.test(folder)||!$('sfSheets').checked))return msg('학교 드라이브 사용 여부와 공유 폴더 ID를 확인해 주세요.');
  const manager=val('sfDriveManager').toLowerCase();
  if(manager&&(!folder||users.includes(manager)||manager.split('@')[1]!==domain||manager.includes('*')))
@@ -3444,7 +3547,7 @@ async function neisRefresh(force=false){
    drawCal();if(curView==='home')renderHome();drawMapp();
   }
   hint.textContent=(n.items?n.year+'학년도 '+n.items.length+'건 · '+new Date(n.at).toLocaleDateString('ko-KR')+' 확인. ':'')+
-   (n.notice||(!n.enabled?'나이스 연결 전이에요. 회색 학사일정은 예시예요.':''));
+   (n.notice||(!n.enabled?'나이스 연결 전이에요.':''));
  }catch{hint.textContent='나이스에 연결하지 못했어요. 기존 일정은 유지해요.'}
  finally{b.disabled=false}
 }
@@ -3653,8 +3756,14 @@ function drawDay(){const d=pd(sel),EV=allEvents(d,d);
  $('dayview').innerHTML=`<h3>${esc(md(d))}</h3><div class="grid2" style="margin-top:8px">${['school','me'].filter(c=>curView!=='sched-cal'||(c==='school'?$('showsch').checked:$('showme').checked)).filter(c=>c==='school'||V==='나').map(c=>{const ev=EV.filter(e=>e.cal===c).sort(byTime);
   return`<div><div class="tag t-${c}">${CALN[c]}</div>${ev.length?ev.map(evRow).join(''):'<p class="muted" style="margin:8px 0">일정 없음</p>'}</div>`}).join('')}</div>
   <form id="addev" class="row" style="margin-top:12px"><input id="nt" placeholder="일정 직접 추가" style="flex:1 1 200px" aria-label="일정 제목"><input id="ntm" type="time" aria-label="시각"><select id="nc" aria-label="달력"><option value="me">내 업무</option><option value="school">학교 주간업무</option></select><select id="nk" aria-label="종류"><option>일정</option><option>마감</option></select><button class="pri">추가</button></form>`}
+function myAction(e){
+ if(e.teamRequest||e.kind==='학사')return false;
+ if(e.plan&&S.checklists.some(c=>c.plan===e.plan&&c.items.some(i=>i.who===V&&i.text.endsWith(e.title))))return false;
+ return e.cal==='me'||e.kind==='마감'||!!personalLabel(e)||(e.with||[]).includes(V)||
+  (!e.owner&&!!(e.plan||e.src)&&/준비|제출|회신|마감|신청|점검|설치|작성|확인|보고|이수/.test(e.title));
+}
 function drawTodo(){const from=addD(TODAY,-14),t=ymd(TODAY);
- const EV=V==='나'?allEvents(from,addD(TODAY,7)).filter(e=>!e.teamRequest&&e.kind!=='학사'&&(e.cal==='me'||e.kind==='마감'||(e.cal==='school'&&(e.with||[]).includes(V)))):allEvents(from,addD(TODAY,7)).filter(e=>e.cal==='school'&&(e.owner===V||(e.with||[]).includes(V)||(V==='교감'&&e.vp)||(V==='교장'&&e.pr))&&e.kind!=='학사');
+ const EV=V==='나'?allEvents(from,addD(TODAY,7)).filter(myAction):allEvents(from,addD(TODAY,7)).filter(e=>e.cal==='school'&&(e.owner===V||(e.with||[]).includes(V)||(V==='교감'&&e.vp)||(V==='교장'&&e.pr))&&e.kind!=='학사');
  const myPolls=S.polls.filter(p=>p.targets.includes(V)&&!p.answers[V]&&p.date>=t);
  const myCk=S.checklists.flatMap(c=>c.items.filter(i=>i.who===V).map(i=>({c,i})));
  const late=EV.filter(e=>e.date<t&&!e.done&&e.kind==='마감').sort(byTime),today=EV.filter(e=>e.date===t).sort(byTime),wk=EV.filter(e=>e.date>t).sort(byTime);
@@ -3744,27 +3853,68 @@ function msgPeople(t){const names=staff().map(x=>x.n).filter(n=>n&&n!==V&&n!=='�
   if(toks.length>6)many=true;for(const tk of toks){if(/전체|교직원|모두|부서|학년$/.test(tk))continue;const hit=names.filter(n=>tk===n||tk.includes(n));if(hit.length===1)ok.add(hit[0]);else if(/^[가-힣]{2,4}$/.test(tk)&&tk!==V&&tk!=='나')unk.add(tk+(hit.length>1?' (둘 이상 맞음)':''))}}
  return{ok:[...ok],unk:[...unk],many}}
 let candPeople={ok:[],unk:[],many:false};
-function extract(){lastText=$('drop').value.trim();cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
+function extract(){capSequence++;lastText=$('drop').value.trim();cands=lastText?parseText(lastText,$('defcal').value):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});drawCands()}
 function register(withEvents){if(!lastText)return;const made=withEvents?cands.filter(c=>c.on&&c.date&&c.title):[];
  const sent=findSent(lastText),from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
  const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:c.time?'':(c.ttxt||''),title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',etc:c.etc||'',link:c.link||'',sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
- const nt=t=>String(t||'').replace(/\s+|하기$/g,'');let upd=[],dup=0;
- const fresh=evs.filter(ev=>{const a1=nt(ev.title).replace(/(일정)?(변경|연기|취소)(안내|알림)?$/,'');const old=S.events.find(o=>{if(o.kind==='학사'||Math.abs(dleft(o.date)-dleft(ev.date))>60)return false;const b1=nt(o.title);return b1===a1||(Math.min(b1.length,a1.length)>=4&&(b1.includes(a1)||a1.includes(b1)))});if(!old)return true;
-  if(old.date!==ev.date||(old.time||'')!==(ev.time||'')){old.changed={before:`${md(pd(old.date))}${old.time?' '+old.time:''}`,at:new Date().toISOString()};old.date=ev.date;old.time=ev.time||old.time;old.src=ev.src;upd.push(old)}else dup++;return false});
+ const nt=t=>String(t||'').replace(/\s+|하기$/g,'');
+ const fresh=[],changes=[],upd=[],ids=[];let dup=0;
+ for(const ev of evs){
+  const old=[...S.events,...fresh].find(o=>o.cal===ev.cal&&o.kind!=='학사'&&o.date===ev.date&&
+   (o.time||'')===(ev.time||'')&&nt(o.title)===nt(ev.title));
+  if(old){ids.push(old.id);dup++;continue}
+  // 제목이 비슷하거나 다른 해에 다시 열리는 행사도 새 일정입니다.
+  const changed=nt(ev.title).match(/^(.+?)(?:일정)?(?:변경|연기)(?:안내|알림)?$/);
+  const match=changed?S.events.filter(o=>o.cal===ev.cal&&o.kind!=='학사'&&nt(o.title)===changed[1]&&Math.abs(dleft(o.date)-dleft(ev.date))<=60):[];
+  if(match.length===1){
+   const o=match[0];
+   if(!confirm(o.title+' 일정을 '+o.date+' '+(o.time||'')+'에서 '+ev.date+' '+(ev.time||o.time||'')+'로 바꿀까요?'))return;
+   changes.push([o,ev]);ids.push(o.id);
+  }else{fresh.push(ev);ids.push(ev.id)}
+ }
+ const rollback={events:S.events.map(o=>({...o})),logs:S.logs.slice(),trainings:S.trainings.slice()};
+ for(const [old,ev] of changes){
+  old.changed={before:md(pd(old.date))+(old.time?' '+old.time:''),at:new Date().toISOString()};
+  old.date=ev.date;old.time=ev.time||old.time;old.src=ev.src;upd.push(old);
+ }
  S.events.push(...fresh);
  let trn=0;for(const ev of fresh){if(ev.link!=='training'&&!/연수/.test(ev.title))continue;if(!/연수/.test(ev.title))continue;S.trainings=S.trainings||[];const base=ev.title.replace(/\s*(이수|듣기|완료|신청)?\s*(마감|하기)?\s*$/,'').trim();
   let t=S.trainings.find(x=>nt(x.name)===nt(base));if(!t){t={id:uid(),name:base,due:ev.kind==='마감'?ev.date:'',target:'전체',how:ev.place||'',by:ev.from||'쪽지',done:{},at:new Date().toISOString(),auto:true};S.trainings.unshift(t);trn++}ev.trid=t.id;ev.link='training'}
- S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:evs.map(e=>e.id),titles:evs.map(e=>e.title)});
- save();if(evs[0])goDate(evs[0].date);
+ S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
+ if(!save()){Object.assign(S,rollback);return}if(evs[0])goDate(evs[0].date);
  cands=[];lastText='';$('drop').value='';
  $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 날짜를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
-$('capimg').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const capUrl=URL.createObjectURL(f);const q='이 JB메신저 쪽지 캡처의 글자를 보낸 사람, 받는 사람, 본문 순서 그대로 옮겨 적어 주세요.';
- $('cands').innerHTML=`<div class="capbox"><img src="${capUrl}" alt="넣은 쪽지 캡처" style="max-width:100%;max-height:260px;border:1px solid var(--line)"><p class="small" style="margin:0">미리보기에서는 캡처 글자를 직접 읽지 못해요. 쓰시는 AI에 캡처와 아래 글을 함께 넣고, 받은 글을 위 칸에 붙여넣은 뒤 ‘일정 뽑기’를 눌러 주세요. 캡처에 학생 이름 같은 개인정보가 있으면 가리고 넣어 주세요.</p><div class="row"><input readonly value="${esc(q)}" style="flex:1" aria-label="AI에게 보낼 글"><button type="button" class="sm" id="capq">글 복사</button></div></div>`;
- $('capq').onclick=async()=>{try{await navigator.clipboard.writeText(q);$('capq').textContent='복사했어요'}catch{$('capq').textContent='복사가 막혔어요'}}};
+/* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
+async function captureText(f){
+ if(!window.dashApp?.readCapture||f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return '';
+ let bmp;
+ try{
+  bmp=await createImageBitmap(f);
+  if(!bmp.width||!bmp.height||bmp.width*bmp.height>24000000)return '';
+  const factor=Math.min(2,4100/Math.max(bmp.width,bmp.height),Math.sqrt(7800000/(bmp.width*bmp.height)));
+  const canvas=document.createElement('canvas'),w=canvas.width=Math.round(bmp.width*factor),h=canvas.height=Math.round(bmp.height*factor);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
+  const rgba=ctx.getImageData(0,0,w,h).data,pixels=new Uint8Array(w*h);
+  for(let i=0,j=0;i<pixels.length;i++,j+=4)pixels[i]=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2])>>8;
+  return await window.dashApp.readCapture(pixels,w,h);
+ }catch{return ''}finally{bmp?.close()}
+}
+let capSequence=0;
+$('capimg').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ const n=++capSequence,old=$('drop').value;
+ $('candbtns').hidden=true;$('cands').textContent='이 PC에서 쪽지 글자를 읽는 중이에요.';
+ const text=await captureText(f);
+ if(n!==capSequence||old!==$('drop').value)return;
+ if(!text){$('cands').textContent='글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';return}
+ $('drop').value=old?old+'\n'+text:text;extract();
+ if(!old&&autoNote(true))return;
+ $('cands').prepend(Object.assign(document.createElement('p'),{textContent:'캡처에서 읽었어요. 원문과 날짜를 확인한 뒤 등록해 주세요.'}));
+};
 $('reg').onclick=()=>register(true);$('logonly').onclick=()=>register(false);
-$('clear').onclick=()=>{cands=[];lastText='';$('drop').value='';drawCands()};
+$('clear').onclick=()=>{capSequence++;cands=[];lastText='';$('drop').value='';drawCands()};
 $('exsel').innerHTML+=EX10.map((x,i)=>`<option value="t${i}">${esc(x[0])}</option>`).join('')+EXN.map((n,i)=>`<option value="e${i}">더 보기: ${esc(n)}</option>`).join('');
 function useEx(v){if(!v)return;const i=+v.slice(1);$('drop').value=v[0]==='t'?EX10[i][1]:EX[i]();$('defcal').value=v==='e3'?'school':'auto';extract()}
 $('exsel').onchange=e=>useEx(e.target.value);
@@ -3775,13 +3925,42 @@ const dz=$('drop');
 dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
 dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',async e=>{e.preventDefault();e.stopPropagation();dz.classList.remove('over');let t='';
- const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f&&/\.(hwp|hwpx|pdf)$/i.test(f.name)){dropChoice(f,true);return}
+ const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f&&/\.(hwp|hwpx|pdf)$/i.test(f.name)){if($('auto').checked)openPlanFile(f);else dropChoice(f,true);return}
  if(f&&/^image\//.test(f.type)){feedInput($('capimg'),[f]);return}
  if(f&&!(/^text\//.test(f.type)||!f.type&&/\.txt$/i.test(f.name))){dropChoice(f,false);return}
  if(f){if(/^text\/|^$/.test(f.type)&&f.size<2e6){try{t=await f.text()}catch{}}}else t=e.dataTransfer.getData('text/plain')||e.dataTransfer.getData('text');
  if(!t)return;dz.value=(dz.value?dz.value+'\n':'')+t;afterInput()});
 dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();feedInput($('capimg'),im.slice(0,1));return}setTimeout(afterInput,0)});
-function afterInput(){extract();if($('auto').checked&&cands.length)register(true)}
+// 해가 분명한 날짜 또는 쪽지의 가까운 상대 날짜만 자동으로 등록합니다.
+function clearDates(text,list,relative=false){
+ if(!list.length||list.length>30||/취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
+   list.some(x=>x.warn||x.auto||!x.title?.trim()||x.title.includes('제목 없음')||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))return false;
+ const dates=[];
+ for(const m of text.matchAll(/(?<!\d)(?:(20\d{2})\s*[년./-]\s*)?(\d{1,2})\s*[월./-]\s*(\d{1,2})(?!\d)(?:\s*일)?\.?\s*(?:\(([월화수목금토일])\))?/g)){
+  if(!m[1]&&!relative)return false;
+  const d=m[1]?new Date(+m[1],+m[2]-1,+m[3]):guessYear(+m[2],+m[3]);
+  if(d.getMonth()+1!==+m[2]||d.getDate()!==+m[3]||m[4]&&WK[d.getDay()]!==m[4])return false;
+  dates.push(ymd(d));
+ }
+ if(relative)for(const m of text.matchAll(/오늘|내일|모레|금일|명일/g))dates.push(ymd(findDate(m[0]).d));
+ return dates.length===list.length&&list.every(x=>dates.includes(x.date))&&dates.every(d=>list.some(x=>x.date===d));
+}
+function autoNote(capture=false){
+ if(!$('auto').checked||!clearDates(lastText,cands,!capture))return false;
+ register(true);
+ return !lastText
+}
+function afterInput(){extract();autoNote()}
+function syncAuto(on){
+ $('auto').checked=$('autoPref').checked=on;
+}
+syncAuto(S.ui.autoCollect??schoolMode);
+$('auto').onchange=$('autoPref').onchange=e=>{
+ const keep=S.ui.autoCollect??schoolMode;
+ S.ui.autoCollect=e.target.checked;
+ if(!save())S.ui.autoCollect=keep;
+ syncAuto(S.ui.autoCollect)
+};
 function exPrompt(text){return`초등학교 교사의 학교 업무 쪽지예요. 오늘은 ${ymd(TODAY)}(${WK[TODAY.getDay()]}요일)이에요. 아래 글에서 날짜가 있는 할 일과 일정을 모두 찾아 한 줄에 하나씩 "YYYY-MM-DD / HH:MM(없으면 비움) / 짧은 제목 / 마감 또는 일정 / 학교 또는 내 업무" 꼴로만 답해 주세요. 나에게 언제까지 무엇을 해 달라고 한 것과 내 출장은 '내 업무', 학교 전체 행사·회의는 '학교'예요. 다른 말은 붙이지 마세요.\n\n${text}`}
 function exParse(ans){const out=[];String(ans||'').split(/\n+/).forEach(l=>{const m=l.match(/(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})/);if(!m)return;const date=`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;const parts=l.split('/').map(x=>x.trim());const tm=(l.match(/\b(\d{1,2}):(\d{2})\b/)||[]);
   const title=(parts[2]||l.replace(m[0],'')).replace(/^[-*·\s]+/,'').slice(0,60);if(!title)return;out.push({id:uid(),on:true,date,time:tm[1]?tm[1].padStart(2,'0')+':'+tm[2]:'',title,kind:/일정/.test(parts[3]||'')?'일정':'마감',cal:/학교/.test(parts[4]||'')?'school':'me',from:'',sent:findSent(lastText||''),src:''})});return out}
@@ -4933,7 +5112,7 @@ function restore(txt){let v;try{v=JSON.parse(txt);if(!v.events||!Array.isArray(v
  }}
 $('brestore').onclick=()=>restore($('bin').value);
 $('bload').onchange=async e=>{const f=e.target.files[0];if(f)restore(await f.text());e.target.value=''};
-let rsArm=false;$('reset').onclick=e=>{if(!rsArm){rsArm=true;e.target.textContent='한 번 더 누르면 지금 내용이 지워져요';setTimeout(()=>{rsArm=false;e.target.textContent='처음 예시로 되돌리기'},4000);return}
+let rsArm=false;$('reset').onclick=e=>{if(schoolMode)return;if(!rsArm){rsArm=true;e.target.textContent='한 번 더 누르면 지금 내용이 지워져요';setTimeout(()=>{rsArm=false;e.target.textContent='처음 예시로 되돌리기'},4000);return}
  rsArm=false;e.target.textContent='처음 예시로 되돌리기';S=stripPreviewState(sample());save();renderAll();bmsg('처음 예시로 되돌렸어요.')};
 
 function drawDerived(){drawTraining();drawBudget();drawDuty();drawPollForm();drawCkForm()}
@@ -5111,37 +5290,56 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
 const PLANEX=[['2026학년도 졸업식 운영 계획(예시)'],['1. 목적'],['6학년 학생들의 졸업을 축하하고 새 출발을 격려한다.'],['2. 개요'],['○ 일시: 2027. 1. 8.(금) 10:00~11:30'],['○ 장소: 강당'],['○ 대상: 6학년 학생, 학부모, 교직원'],['3. 추진 일정'],
  ['일시','추진 내용','담당'],['12. 28.(월)','졸업장·상장 명단 확인','표이음'],['12. 30.(수)','졸업식 순서지 만들기','문윤슬'],['1. 4.(월)','강당 좌석 배치·음향 점검','정라온, 강한별'],['1. 6.(수) 15:00','졸업식 예행연습','6학년 담임'],['1. 8.(금) 10:00','졸업식','전 교직원'],
  ['4. 업무 분담'],['역할','담당자','세부 내용'],['사회','문윤슬','식 진행 대본 준비'],['영상·음향','강한별','졸업 영상 재생, 마이크 점검'],['송사·답사','서새봄','학생자치회 송사·답사 지도'],['안전·응급','윤가온','응급 키트, 출입 동선 안내'],['장학금 전달','나','교육복지 장학금 대상자 명단']];
-function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,source};for(const x of planDraft.events){if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}}drawPlanConf()}
-async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`;planShow(rows,f.name,f)}catch(err){$('planmsg').textContent=err.message||'파일을 읽지 못했어요.'}}
-function drawPlanConf(){const D=planDraft,el=$('planconf');if(!D){el.innerHTML='';return}const names=staff().map(s=>s.n);
+function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,source};for(const x of planDraft.events){if(!x.owner&&x.ownerTxt)x.owner=x.ownerTxt;if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}}drawPlanConf()}
+async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`;planShow(rows,f.name,f);
+ const draft=planDraft;
+ if($('auto').checked&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
+    !S.plans.some(p=>p.title===draft.title)&&!draft.events.some(x=>S.events.some(o=>o.title===x.title&&o.cal==='school'))){
+  $('planreg').click();
+ }else $('planmsg').textContent+=' 날짜와 담당자를 확인하고 등록해 주세요.';
+ }catch(err){$('planmsg').textContent=err.message||'파일을 읽지 못했어요.'}}
+function drawPlanConf(){const D=planDraft,el=$('planconf');if(!D){el.innerHTML='';return}const names=[...new Set([V,...staff().map(s=>s.n)])];
  const so=(v,i)=>`<select data-pi="${i}" data-pk="who" aria-label="담당자">${names.map(n=>`<option ${n===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
  el.innerHTML=`<div class="box" style="background:var(--accbg);border-radius:12px;padding:12px 14px;display:grid;gap:10px">
  <b>이렇게 등록할까요? 고친 다음 아래 단추를 눌러 주세요.</b>
  <label>계획서 이름<br><input id="ptitle" value="${esc(D.title)}" style="width:100%"></label>
- <div><b class="small">학교 업무 달력에 넣을 일정 ${D.events.length}개</b><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기"></td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}"></td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner||x.ownerTxt)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
- <div><b class="small">담당자 할 일로 나눠 보낼 것 ${D.items.length}개</b> <span class="muted small">받은 선생님의 할 일과 체크리스트에 들어가요.</span><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>담당자</th><th>할 일</th><th>기한</th></tr></thead><tbody>${D.items.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pi="${i}" data-pk="on" ${x.on?'checked':''} aria-label="보내기"></td><td>${so(x.who,i)}</td><td><input data-pi="${i}" data-pk="text" value="${esc(x.text)}"></td><td><input type="date" data-pi="${i}" data-pk="due" value="${esc(x.due)}"></td></tr>`).join('')}</tbody></table></div></div>
- <label class="row small"><input type="checkbox" id="ppii"> 이 계획서에는 학생 개인정보나 밖에 알리면 안 되는 내용이 없어요 (있으면 일정·배정만 등록하고 원문은 저장하지 않아요)</label>${D.source&&driveFolder()?'<label class="row small"><input type="checkbox" id="pfold"> 등록 후 학교 공유 폴더에 원본 올리기 (교직원 전체)</label>':''}
+ <div><b class="small">학교 업무 달력에 넣을 일정 ${D.events.length}개</b><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기"></td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}"></td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
+ <div><b class="small">담당자 할 일로 묶을 것 ${D.items.length}개</b> <span class="muted small">이 PC의 체크리스트에 들어가요.</span><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>담당자</th><th>할 일</th><th>기한</th></tr></thead><tbody>${D.items.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pi="${i}" data-pk="on" ${x.on?'checked':''} aria-label="보내기"></td><td>${so(x.who,i)}</td><td><input data-pi="${i}" data-pk="text" value="${esc(x.text)}"></td><td><input type="date" data-pi="${i}" data-pk="due" value="${esc(x.due)}"></td></tr>`).join('')}</tbody></table></div></div>
+ <label class="row small"><input type="checkbox" id="ppii"> 개인정보와 비공개 자료가 없음을 확인했고 이 PC에 원문도 함께 저장할게요.</label>${D.source&&driveFolder()?'<label class="row small"><input type="checkbox" id="pfold"> 등록 후 학교 공유 폴더에 원본 올리기 (교직원 전체)</label>':''}
  <div class="row"><button type="button" class="pri" id="planreg">이렇게 등록하기</button><button type="button" id="plancancel">취소</button><span class="muted small" id="planrmsg"></span></div></div>`}
 $('planconf').addEventListener('change',e=>{const t=e.target,D=planDraft;if(!D)return;const v=t.type==='checkbox'?t.checked:t.value;if(t.dataset.pe!=null)D.events[+t.dataset.pe][t.dataset.pk]=v;if(t.dataset.pi!=null)D.items[+t.dataset.pi][t.dataset.pk]=v;if(t.id==='ptitle')D.title=v});
 $('planconf').addEventListener('click',e=>{if(e.target.id==='plancancel'){planDraft=null;drawPlanConf();return}if(e.target.id!=='planreg')return;const D=planDraft;
  const keep=$('ppii').checked,upload=$('pfold')?.checked;
  if(upload&&!keep){$('planrmsg').textContent='원본을 공유하려면 개인정보와 비공개 자료가 없는지 먼저 확인해 주세요.';return}
- const pid=uid();const eids=[];let moved=0;
- for(const x of D.events.filter(x=>x.on&&x.date&&x.title)){const old=S.events.find(o=>o.cal==='school'&&o.title===x.title&&o.from==='계획서');
-  if(old){if(old.date!==x.date||(old.time||'')!==(x.time||'')){old.changed={before:`${md(pd(old.date))}${old.time?' '+old.time:''}`,at:new Date().toISOString()};old.date=x.date;old.time=x.time;moved++}old.plan=pid;eids.push(old.id);continue}
-  const ev={id:uid(),cal:'school',date:x.date,time:x.time,title:x.title,kind:'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id)}
+ const pid=uid();const eids=[];
+ const chosen=D.events.filter(x=>x.on&&x.date&&x.title);
+ if(!chosen.length&&!D.items.some(x=>x.on&&x.who&&x.text)&&!keep){
+  $('planrmsg').textContent='등록할 일정이나 담당자가 없어요. 날짜와 선택 표시를 확인해 주세요.';return
+ }
+ const existing=x=>S.events.find(o=>o.cal==='school'&&o.title===x.title&&o.from==='계획서'&&o.date===x.date&&(o.time||'')===(x.time||''));
+ if(chosen.length&&chosen.every(existing)&&S.plans.some(p=>p.title===D.title&&chosen.every(x=>p.eids.includes(existing(x).id)))&&
+    !confirm('이미 등록된 일정이에요. 일정은 그대로 두고 계획서와 담당자 할 일을 한 번 더 등록할까요?'))return;
+ const rollback={events:S.events.slice(),plans:S.plans.slice(),checklists:S.checklists.slice()};
+ for(const x of chosen){
+  const old=existing(x);if(old){if(!eids.includes(old.id))eids.push(old.id);continue}
+  const ev={id:uid(),cal:'school',date:x.date,time:x.time,title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id)}
  const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>({id:uid(),who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:''}));let ck=null;
  if(items.length){ck={id:uid(),title:`${D.evName||D.title} 업무 분담`,owner:V,due:D.main||D.items.map(x=>x.due).sort().pop()||'',needFile:false,items,plan:pid,rel:eids.slice()};S.checklists.unshift(ck)}
  S.plans.unshift({id:pid,title:D.title,file:D.file||'붙여넣은 글',at:new Date().toISOString(),by:V,rows:keep?D.rows.slice(0,400):[],eids,ck:ck&&ck.id,rel:eids.slice()});
- planSel=pid;planDraft=null;save();drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
- $('planmsg').textContent=`일정 ${eids.length}개${moved?`(날짜가 바뀐 ${moved}개는 '바뀜' 표시)`:''}를 달력에 넣고, ${items.length}개 할 일을 담당자별로 등록했어요.`;if(upload&&D.source)requestFiles([D.source],{events:eids})});
+ if(!save()){Object.assign(S,rollback);$('planrmsg').textContent='저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.';return}
+ planSel=pid;planDraft=null;drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
+ $('planmsg').textContent=`일정 ${eids.length}개를 달력에 넣고, ${items.length}개 할 일을 담당자별로 등록했어요.`;if(upload&&D.source)requestFiles([D.source],{events:eids})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pldel]');if(!b)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워요 (뽑은 일정은 남아요)';return}S.plans=S.plans.filter(p=>p.id!==b.dataset.pldel);save();drawPlans();toastMsg('계획서를 지웠어요. 뽑은 일정은 달력에 그대로 있어요.')});
 function drawPlans(){$('planlist').innerHTML=S.plans.length?S.plans.map(p=>{const E=p.eids.map(findEv).filter(Boolean),c=S.checklists.find(x=>x.id===p.ck);
   return`<details class="ckl" ${p.id===planSel?'open':''}><summary><b>${esc(p.title)}</b> <span class="muted small">${esc(p.file)} · 일정 ${E.length}개${c?` · 배정 ${c.items.length}개`:''}</span></summary>
   <div class="row small" style="margin-top:6px">${E.map(e=>`<button type="button" class="sm" data-eid="${esc(e.id)}">${esc(md(pd(e.date)))} ${esc(e.title)}</button>`).join('')}${c?`<a href="#req-ck" data-ckopen="${esc(c.id)}">${esc(c.title)} 열기</a>`:''}</div>
   ${p.rows.length?`<details><summary class="small">계획서 글 보기</summary><pre class="raw">${esc(p.rows.map(r=>r.join(' | ')).join('\n'))}</pre></details>`:'<p class="muted small">원문은 저장하지 않았어요.</p>'}<div class="row" style="justify-content:flex-end"><button type="button" class="sm" data-pldel="${esc(p.id)}">이 계획서 지우기</button></div></details>`}).join(''):'<p class="muted small">아직 올린 계획서가 없어요.</p>'}
 $('planfile').onchange=e=>{const f=e.target.files[0];if(f)planFromFile(f);e.target.value=''};
-$('planpick').onchange=e=>{const f=e.target.files[0];if(f){location.hash='data-plan';planFromFile(f)}e.target.value=''};
+function openPlanFile(f){
+ if(MOBQ.matches){mFull=true;mAdd=false;drawMapp()}
+ location.hash='data-plan';planFromFile(f)
+}
+$('planpick').onchange=e=>{const f=e.target.files[0];if(f)openPlanFile(f);e.target.value=''};
 $('plansample').onclick=()=>{$('planmsg').textContent='예시 계획서(가짜 내용)를 읽었어요.';planShow(PLANEX,'졸업식 운영 계획(예시).hwp')};
 $('plantextgo').onclick=()=>{const t=$('plantext').value.trim();if(!t)return;planShow(t.split(/\r?\n/).map(l=>l.split(/\t|\s\|\s/).map(x=>x.trim())),'붙여넣은 글')};
 /* ---------- 승인된 학교 공유 폴더에 직접 올리기 ---------- */
@@ -5536,31 +5734,53 @@ $('aicopy').onclick=async()=>{try{await navigator.clipboard.writeText($('aiq').v
 let spDraft=null;
 function budgetSheet(){const L=S.sheets.filter(s=>/예산/.test(s.name));return L.find(s=>s.id===bPick)||L[0]}
 function spNames(){const P=budParts();return P.work.items.map(i=>'work|'+i.name).concat(P.cls.items.map(i=>'cls|'+i.name))}
-function parseSpend(text){const t=String(text).replace(/\s+/g,' ');const names=spNames();
- const lab=re=>{const m=t.match(re);return m?m[1].trim():''};
- const title=lab(/(?:건\s*명|제\s*목)\s*[:：]?\s*(.{2,40}?)(?=\s*[/|,]|\s(?:세부|단위|사업|과목|금액|예산|일자|기안|품의|합계|총액|날짜|건명)|$)/);
- const bizTxt=lab(/(?:세부\s*사업|단위\s*사업|사업\s*명|예산\s*과목|과\s*목)\s*[:：]?\s*(.{2,40}?)(?=\s*[/|,]|\s(?:세부|단위|사업|과목|금액|예산|일자|기안|품의|합계|총액|날짜|건명)|$)/);
- const am=[...t.matchAll(/(?:품의\s*금액|합\s*계|총\s*액|금\s*액|금)\s*[:：]?\s*([\d,]{4,})\s*원?/g)].map(m=>num(m[1]));const all=[...t.matchAll(/([\d]{1,3}(?:,\d{3})+)\s*원/g)].map(m=>num(m[1]));
- const amt=am.length?Math.max(...am):all.length?Math.max(...all):0;const fd=findDate(t);
- const K=kws(bizTxt+' '+title+' '+t.slice(0,300));let biz=names.map(n=>({n,sc:kws(n.split('|')[1]).filter(k=>K.some(x=>x.includes(k)||k.includes(x))).length})).sort((a,b)=>b.sc-a.sc)[0];
- return{title:title||bizTxt||'품의',biz:biz&&biz.sc?biz.n:(names[0]||''),bizTxt,amt,date:fd?ymd(fd.d):ymd(TODAY)}}
+function parseSpend(text){
+ // 캡처의 한글 자모 사이 공백을 필드 이름에 한해 정돈합니다.
+ const t=String(text).replace(/(건\s*명|제\s*목|세\s*부\s*사\s*업|단\s*위\s*사\s*업|사\s*업\s*명|예\s*산\s*과\s*목|품\s*의\s*금\s*액|금\s*액|합\s*계|총\s*액|기\s*안\s*일|일\s*자|날\s*짜)/g,m=>m.replace(/\s/g,''));
+ const field=re=>(t.match(re)?.[1]||'').trim();
+ const title=field(/(?:건명|제목)[ \t]*[:：]?[ \t]*([^\n|/]{1,100}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜)|$)/);
+ const bizTxt=field(/(?:세부사업|단위사업|사업명|예산과목|과목)[ \t]*[:：]?[ \t]*([^\n|/]{1,80}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜|건명)|$)/);
+ const amounts=re=>[...new Set([...t.matchAll(re)].map(m=>num(m[1])).filter(Number.isSafeInteger))];
+ let values=amounts(/품의금액\s*[:：]?\s*금?\s*([\d,]+)\s*원?/g);
+ if(!values.length)values=amounts(/(?:합계|총액|금액)\s*[:：]?\s*금?\s*([\d,]+)\s*원?/g);
+ if(!values.length)values=amounts(/([\d,]+)\s*원/g);
+ const normalize=s=>s.replace(/\s/g,'');
+ const matches=spNames().filter(n=>normalize(n.split('|')[1])===normalize(bizTxt));
+ const fd=findDate(t);
+ return{title,biz:matches.length===1?matches[0]:'',bizTxt,amt:values.length===1?values[0]:0,date:fd?ymd(fd.d):''}
+}
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,dn]=String(D.biz||'').split('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
  const opt=k=>P[k].items.length?`<optgroup label="${BK[k]}">${P[k].items.map(i=>`<option value="${esc(k+'|'+i.name)}" ${k+'|'+i.name===D.biz?'selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`:'';
- el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'이렇게 넣을까요? 고칠 게 있으면 고쳐 주세요.'}</b><div class="scroll"><table class="ptab"><thead><tr><th>건명</th><th>사업</th><th>금액(원)</th><th>날짜</th></tr></thead><tbody><tr><td><input data-sp="title" value="${esc(D.title)}"></td><td><select data-sp="biz" aria-label="어느 예산">${opt('work')}${opt('cls')}</select>${D.bizTxt?`<div class="muted small">품의서: ${esc(D.bizTxt)}</div>`:''}</td><td><input data-sp="amt" inputmode="numeric" value="${D.amt?D.amt.toLocaleString('ko-KR'):''}"></td><td><input type="date" data-sp="date" value="${esc(D.date)}"></td></tr></tbody></table></div>
- ${it?`<p class="small" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b>${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
+ el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'이렇게 넣을까요? 고칠 게 있으면 고쳐 주세요.'}</b><div class="scroll"><table class="ptab"><thead><tr><th>건명</th><th>사업</th><th>금액(원)</th><th>날짜</th></tr></thead><tbody><tr><td><input aria-label="건명" data-sp="title" value="${esc(D.title)}"></td><td><select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${opt('work')}${opt('cls')}</select>${D.bizTxt?`<div class="muted small">품의서: ${esc(D.bizTxt)}</div>`:''}</td><td><input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${D.amt?D.amt.toLocaleString('ko-KR'):''}"></td><td><input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></td></tr></tbody></table></div>
+ ${it?`<p class="small spbalance" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b>${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
  <div class="row"><button type="button" class="sm pri" id="spgo">넣기</button><button type="button" class="sm" id="spno">취소</button></div>`}
-$('spconf').addEventListener('input',e=>{const k=e.target.dataset.sp;if(!k||!spDraft)return;spDraft[k]=k==='amt'?num(e.target.value):e.target.value;if(k!=='title')drawSpConf()});
+$('spconf').addEventListener('input',e=>{const k=e.target.dataset.sp;if(!k||!spDraft)return;spDraft[k]=k==='amt'?num(e.target.value):e.target.value;if(k==='amt'){const tip=$('spconf').querySelector('.spbalance');if(tip)tip.hidden=true}});
 $('spconf').addEventListener('change',e=>{const k=e.target.dataset.sp;if(k==='biz'||k==='date'){spDraft[k]=e.target.value;drawSpConf()}});
-$('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spDraft=null;drawSpConf();$('spimg').innerHTML='';return}if(e.target.id!=='spgo')return;const D=spDraft,sh=budgetSheet();if(!D.amt||!D.biz){$('spmsg').textContent='어느 예산인지와 금액을 넣어 주세요. 예산이 없으면 아래에서 먼저 적어 주세요.';return}
- const [k,n]=D.biz.split('|');S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});spDraft=null;save();drawSpConf();$('spimg').innerHTML='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`});
-$('spman').onclick=()=>{const N=spNames();spDraft={title:'',biz:N[0]||'',bizTxt:'',amt:0,date:ymd(TODAY),file:'',how:'직접'};drawSpConf();const i=$('spconf').querySelector('[data-sp="title"]');if(i)i.focus()};
-$('spfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('spimg').innerHTML='';
- if(/^image\//.test(f.type)){const url=URL.createObjectURL(f);const q='이 K-에듀파인 품의서 화면에서 건명, 사업명(또는 예산 과목), 품의 금액, 날짜를 "건명: … / 사업명: … / 금액: …원 / 날짜: …" 한 줄로 알려 주세요.';
-  $('spimg').innerHTML=`<img src="${url}" alt="넣은 캡처" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line)"><p class="small" style="margin:0">미리보기에서는 캡처 글자를 직접 읽지 못해요. ${esc(aiName()==='대시보드 안'?'쓰시는 AI':aiName())}에 캡처와 아래 글을 함께 넣고, 받은 답을 아래 칸에 붙여넣어 주세요. exe 판에서는 전북AI 연결로 캡처를 바로 읽어요.</p><div class="row"><input readonly value="${esc(q)}" style="flex:1" aria-label="AI에게 보낼 글"><button type="button" class="sm" data-spq="${esc(q)}">글 복사</button></div><textarea id="spans" rows="2" placeholder="AI 답 붙여넣기 (예: 건명: 겨울 체험 버스 임차 / 사업명: 문화·체험 지원 / 금액: 450,000원 / 날짜: 12월 22일)"></textarea><button type="button" class="sm" id="spansgo">이 답으로 뽑기</button>`;
-  spDraft={title:'',biz:'',amt:0,date:ymd(TODAY),file:f.name,...parseSpend('')};spDraft.file=f.name;drawSpConf();return}
- try{const rows=await readPlanFile(f);spDraft={...parseSpend(rows.map(r=>r.join(' ')).join('\n')),file:f.name};$('spmsg').textContent=`${f.name}을 읽었어요. 확인해 주세요.`;drawSpConf()}catch(err){$('spmsg').textContent=err.message||'파일을 읽지 못했어요.'}};
-$('spimg').addEventListener('click',async e=>{const q=e.target.closest('[data-spq]');if(q){try{await navigator.clipboard.writeText(q.dataset.spq);q.textContent='복사했어요'}catch{q.textContent='복사가 막혔어요'}return}
- if(e.target.id==='spansgo'){const t=$('spans').value.trim();if(!t)return;const f=spDraft&&spDraft.file;spDraft={...parseSpend(t),file:f};drawSpConf()}});
+$('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spDraft=null;drawSpConf();$('spimg').innerHTML='';return}if(e.target.id!=='spgo')return;const D=spDraft,sh=budgetSheet();if(!D.amt||!D.biz||!D.date||!D.title.trim()){$('spmsg').textContent='건명, 사업, 금액과 날짜를 확인해 주세요. 예산이 없으면 아래에서 먼저 적어 주세요.';return}
+ const [k,n]=D.biz.split('|');S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});if(!save()){S.spends.shift();$('spmsg').textContent='저장 공간을 확인하고 다시 시도해 주세요.';return}spDraft=null;drawSpConf();$('spimg').innerHTML='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`});
+$('spman').onclick=()=>{spRead++;$('spimg').replaceChildren();const N=spNames();spDraft={title:'',biz:N[0]||'',bizTxt:'',amt:0,date:ymd(TODAY),file:'',how:'직접'};drawSpConf();const i=$('spconf').querySelector('[data-sp="title"]');if(i)i.focus()};
+let spRead=0;
+$('spfile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ const n=++spRead;$('spimg').replaceChildren();spDraft=null;drawSpConf();
+ if(/^image\//.test(f.type)){
+  $('spmsg').textContent='이 PC에서 캡처를 읽고 있어요.';
+  const t=await captureText(f);if(n!==spRead)return;
+  $('spmsg').textContent=t?'원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':'글자를 읽지 못했어요. 선명한 캡처로 다시 시도하거나 아래에 직접 입력해 주세요.';
+  $('spimg').innerHTML='<details><summary>읽은 글 확인·수정</summary><textarea id="spans" rows="5" aria-label="캡처에서 읽은 글"></textarea><button type="button" class="sm" id="spansgo">수정한 글로 다시 채우기</button></details>';
+  $('spans').value=t;
+  const apply=()=>{
+   spDraft={...parseSpend($('spans').value),how:'캡처'};
+   drawSpConf();
+  };
+  $('spansgo').onclick=apply;apply();return
+ }
+ try{
+  const rows=await readPlanFile(f);if(n!==spRead)return;
+  spDraft={...parseSpend(rows.map(r=>r.join(' ')).join('\n')),file:f.name};
+  $('spmsg').textContent='품의서를 읽었어요. 확인해 주세요.';drawSpConf()
+ }catch(err){if(n===spRead)$('spmsg').textContent=err.message||'파일을 읽지 못했어요.'}
+};
 function spendList_old(sh){const L=(S.spends||[]).filter(x=>x.sheet===sh.id);return L.length?`<details class="small" style="margin-top:8px"><summary>품의서로 넣은 것 ${L.length}건</summary>${L.map(x=>`<div class="li"><span class="tt">${esc(md(pd(x.date)))} ${esc(x.title)} · ${esc(x.biz)} · <b>${esc(won(x.amt))}</b>${x.file?` <span class="muted">${esc(x.file)}</span>`:''}</span><button class="sm" data-spdel="${esc(x.id)}">빼기</button></div>`).join('')}</details>`:''}
 document.addEventListener('click',e=>{const d=e.target.closest('[data-spdel]');if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='한 번 더 누르면 빼요';return}S.spends=S.spends.filter(x=>x.id!==d.dataset.spdel);save();drawBudget();toastMsg('쓴 내역에서 뺐어요.');return}
  if(e.target.closest('[data-spclose]')){const a=e.target.closest('.spact');a&&a.remove();return}
@@ -5676,7 +5896,14 @@ function drawLogin(){
  $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
  $('schoolSetup').hidden=!window.dashApp?.isDesktop||(schoolMode&&!isAdmin());
  $('accountHelp').textContent=schoolChannel?'공동 업무에 등록한 일정·요청·응답만 학교 서버에 저장해요. 개인 자료는 이 PC에 남아요.':schoolMode?'연결한 구글 시트를 제외한 업무 자료는 이 PC에만 저장해요. 로그아웃해도 PC 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
- $('logout').hidden=!schoolMode;$('reset').hidden=schoolChannel;
+ $('logout').hidden=!schoolMode;$('reset').hidden=schoolMode;
+ $('adminGuide').hidden=$('introAdmin').hidden=!isAdmin();
+ $('sfExisting').hidden=!isAdmin();
+ if(schoolMode&&!isAdmin()){$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent=''}
+ $('clipsim').closest('.exrow').hidden=schoolMode;
+ $('plansample').hidden=schoolMode;
+ $('exsel').closest('.exrow').hidden=schoolMode;
+ if(schoolMode)$('exsel').closest('details').querySelector('summary').textContent='넣는 방법과 달력 선택';
 }
 async function signOut(){
  try{if(await window.dashApp.logout())return}catch{}
@@ -5691,11 +5918,11 @@ $('wipeme').onclick=()=>{
  }
  if(!wipeArm){
   wipeArm=true;$('wipeme').textContent='한 번 더 누르면 지워요';
-  m.textContent=schoolMode?'현재 계정의 이 PC 자료(일정·할 일·표·메모·쪽지 원문)를 지우고 로그아웃해요. 다른 계정과 학교 잠금 정보는 유지돼요.':'이 PC의 혼자 쓰기 자료(일정·할 일·표·메모·쪽지 원문·잠금 정보)를 모두 지워요. 필요하면 먼저 백업해 주세요.';
+  m.textContent=schoolMode?'현재 계정의 이 PC 자료(기존·새 업무 공간 모두, 일정·할 일·표·메모·쪽지 원문)를 지우고 로그아웃해요. 다른 계정과 학교 잠금 정보는 유지돼요.':'이 PC의 혼자 쓰기 자료(일정·할 일·표·메모·쪽지 원문·잠금 정보)를 모두 지워요. 필요하면 먼저 백업해 주세요.';
   setTimeout(()=>{wipeArm=false;$('wipeme').textContent='이 PC의 내 업무 자료 지우기';m.textContent=''},8000);
   return
  }
- try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(KEY)}catch{m.textContent='지우지 못했어요.';return}
+ try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(BASE_KEY);if(schoolMode){localStorage.removeItem(LIVE_KEY);localStorage.removeItem(SPACE_KEY)}}catch{m.textContent='지우지 못했어요.';return}
  if(schoolMode){signOut();return}
  location.hash='home';location.reload()
 };
@@ -5937,7 +6164,7 @@ function pickHtml(){const L=hcList();const ds=S.ui.design==='C'?'C':'B';
  <div class="pl">${[...L,...HC.map(c=>c[0]).filter(k=>!L.includes(k))].map(k=>{const c=HC.find(x=>x[0]===k),on=L.includes(k),i=L.indexOf(k);return`<div class="pi ${on?'on':''}"><input type="checkbox" data-hpk="${k}" ${on?'checked':''} aria-label="${esc(c[1])} 홈에 넣기"><span class="no">${on?i+1:''}</span><span class="t"><b>${esc(c[1])}</b><span>${esc(c[2])}</span></span>${on?`<span class="ord"><button type="button" class="sm" data-hpm="-1" data-hpid="${k}" aria-label="${esc(c[1])} 앞으로" ${i===0?'disabled':''}>↑</button><button type="button" class="sm" data-hpm="1" data-hpid="${k}" aria-label="${esc(c[1])} 뒤로" ${i===L.length-1?'disabled':''}>↓</button></span>`:''}</div>`}).join('')}</div>
  <div class="row" style="margin-top:14px"><button type="button" class="pri" data-hpdone>다 했어요</button><button type="button" data-hpreset>처음대로</button></div></div>`}
 function hd(){const t=ymd(TODAY),from=addD(TODAY,-14);
- const EV=V==='나'?allEvents(from,addD(TODAY,7)).filter(e=>!e.teamRequest&&e.kind!=='학사'&&(e.cal==='me'||e.kind==='마감')):allEvents(from,addD(TODAY,7)).filter(e=>e.cal==='school'&&e.owner===V&&e.kind!=='학사');
+ const EV=V==='나'?allEvents(from,addD(TODAY,7)).filter(myAction):allEvents(from,addD(TODAY,7)).filter(e=>e.cal==='school'&&e.owner===V&&e.kind!=='학사');
  const late=EV.filter(e=>e.date<t&&!e.done&&e.kind==='마감').sort(byTime),today=EV.filter(e=>e.date===t).sort(byTime),wk=EV.filter(e=>e.date>t).sort(byTime);
  const polls=S.polls.filter(p=>p.targets.includes(V)&&!p.answers[V]&&p.date>=t);const cks=S.checklists.flatMap(c=>c.items.filter(i=>i.who===V&&!i.done).map(i=>({c,i})));
  const own=S.checklists.filter(c=>c.owner===V);return{t,late,today,wk,polls,cks,own,team:assignedRequests(true)}}
@@ -6305,7 +6532,53 @@ new MutationObserver(()=>{const h=$('newmenu').hidden;document.body.classList.to
 document.addEventListener('click',e=>{if(!e.target.closest('.newwrap'))$('newmenu').hidden=true;const n=e.target.closest('[data-new]');if(n){$('newmenu').hidden=true;
  if(n.dataset.new==='owntbl')setTimeout(()=>$('ownnew').click(),80);if(n.dataset.new==='memo')setTimeout(()=>{$('memoin').focus()},50);if(n.dataset.new==='tr')setTimeout(()=>{if($('trnewf').hidden)$('trnewbtn').click()},60);if(n.dataset.new==='fold')setTimeout(()=>pickSchoolFiles(),60);if(n.dataset.new==='ev')setTimeout(()=>{const f=$('nt');if(f){f.focus();f.scrollIntoView({block:'center'})}},80)}else if(e.target.closest('.newmenu a'))$('newmenu').hidden=true});
 function renderAll(){{const dl=$('stafflist');if(dl)dl.innerHTML=staff().map(x=>`<option value="${esc(x.n)}">${esc(x.pos||'')}</option>`).join('')}drawViewer();showTab();drawWorks();drawChecklists();drawFolders();drawLinks();renderTop();drawWeekList();drawPlans();drawNbar();drawHandover();drawAI();applyUI();drawSheets();drawDerived();drawRepeats();drawPolls();drawGuides();drawLocks();applyLayout('home')}
+const INTRO_KEY='wd-guide-confirmed', live=KEY===LIVE_KEY;
+function refreshGuide(){
+ let prior=false,seen=false;
+ try{prior=!!localStorage.getItem(LIVE_KEY);seen=localStorage.getItem(INTRO_KEY)==='1'}catch{}
+ const canStart=schoolMode&&!live&&!prior&&!S.ui.emptyStart;
+ $('spaceTools').hidden=!schoolMode||(!canStart&&!live&&!prior);
+ $('spaceSwitch').textContent=live?'기존 자료로 돌아가기':prior?'새 업무 공간 열기':'예시 없이 시작';
+ $('spaceInfo').textContent=live?'새 업무 공간을 사용 중이에요. 기존 자료는 이 PC에 그대로 있어요.':prior?'기존 자료를 보고 있어요. 새 업무 공간에 저장한 내용은 그대로 있어요.':'예시와 직접 입력한 자료가 섞여 있다면 빈 업무 공간을 따로 열 수 있어요. 기존 자료는 지우지 않아요.';
+ $('introState').textContent=canStart?'이 PC에 기존 자료가 있어요. 설정 → 백업에서 예시 없이 시작해도 이전 자료를 다시 열 수 있어요.':'자주 쓰는 일부터 시작해 보세요.';
+ $('introClean').hidden=!canStart;
+ $('introAdmin').hidden=$('adminGuide').hidden=!isAdmin();
+ return seen;
+}
+function openIntro(){
+ refreshGuide();$('intro').showModal();$('intro').querySelector('section').scrollTop=0;
+}
+$('introOK').onclick=()=>{
+ if(schoolMode)try{localStorage.setItem(INTRO_KEY,'1')}catch{toastMsg('확인 기록을 저장하지 못했어요. PC 저장 공간을 확인해 주세요.')}
+ $('intro').close();
+};
+$('intro').onkeydown=e=>e.stopPropagation();
+$('showGuide').onclick=openIntro;
+$('spaceSwitch').onclick=$('introClean').onclick=()=>{
+ if(!schoolMode)return;
+ const warn=t=>{if($('intro').open)$('introState').textContent=t;else bmsg(t)};
+ if(fileJobs.size||teamBusy||watchDrafts.length||S.sheets.some(s=>s.publish||s.pending||s.pendingShare||s.clash)){
+  warn('공동 업무와 시트의 저장 대기 또는 충돌을 먼저 확인해 주세요.');return
+ }
+ try{
+  const next=live?BASE_KEY:LIVE_KEY,raw=localStorage.getItem(next);
+  if(raw!==null&&!Array.isArray(JSON.parse(raw)?.events))throw Error();
+  if(live&&!raw)throw Error();
+  if(!confirm((live?'기존 자료로 돌아갈까요?':raw?'새 업무 공간을 열까요?':'예시 없이 빈 업무 공간을 열까요?')+' 저장된 자료는 두 공간에 각각 남아요. 작성 중인 내용은 사라질 수 있어요. 학교 서버와 드라이브는 그대로 연결돼요.'))return;
+  if(!save())throw Error();
+  if(!raw){
+   const fresh=initialState();
+   for(const k of ['autoCollect','design','fontScale','planMode','calendarMode','sideClosed','hcards','hcols','blockLayout','planWidths','phoneCalendar','theme','palette']){
+    if(Object.hasOwn(S.ui,k))fresh.ui[k]=S.ui[k];
+   }
+   localStorage.setItem(next,JSON.stringify(fresh));
+  }
+  localStorage.setItem(SPACE_KEY,live?'base':'live');
+  location.reload();
+ }catch{warn('업무 공간을 열지 못했어요. 기존 자료를 백업하고 PC 저장 공간을 확인해 주세요.')}
+};
 renderAll();startExtras();tickMinute();
+if(!refreshGuide()&&schoolMode&&window===window.top)openIntro();
 sheetStatus().then(()=>{drawSheets();scheduleFiles()});
 
 /* ---------- reload-safe draft ---------- */
@@ -6322,22 +6595,46 @@ if(hot){hot.snapshot&&hot.snapshot(()=>({draft:$('drop').value,q:$('q').value,me
 </script>
 <script>
 /* ===== 윈도우 앱(exe)에서만: 버전·업데이트 확인 줄 ===== */
-(function(){const A=window.dashApp;if(!A||loginContext.mode==='gate')return;document.body.classList.add('isapp');
- const P={installing:'백업을 마쳤어요. 새 버전을 설치하고 있어요.',checking:'새 버전이 있는지 확인하는 중이에요.',current:'가장 새 버전이에요.',available:'새 버전이 있어요.',downloading:'새 버전을 내려받는 중이에요.','ready-on-quit':'대시보드를 닫으면 새 버전이 설치돼요.','check-error':'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',error:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.',dev:'개발용으로 실행 중이에요.'};
+(function(){const A=window.dashApp;if(!A)return;if(loginContext.mode!=='gate')document.body.classList.add('isapp');
+ const gate=loginContext.mode==='gate';
+ const box=document.createElement('div');box.id='upStrip';box.hidden=true;
+ box.innerHTML='<div><span role="status"></span><b></b></div><progress max="100" aria-label="업데이트 다운로드"></progress>';
+ const bar=box.querySelector('progress'),label=box.querySelector('span'),meter=box.querySelector('b');
+ if(gate)document.querySelector('#loginx .lgrow').after(box);else document.body.prepend(box);
+ let dismiss;
+ function progress(s){
+  clearTimeout(dismiss);
+  const state=s.phase,dl=state==='downloading',finished=state==='ready-on-quit',error=state==='error';
+  const busy=dl||['checking','backing-up','installing'].includes(state);
+  box.hidden=!(busy||finished||error);
+  if(box.hidden)return;
+  const has=dl&&Number.isFinite(s.percent),pct=has?Math.max(0,Math.min(100,Math.floor(s.percent))):0;
+  const text=dl?'업데이트 받는 중':finished?'받기 완료 · 앱을 닫으면 설치해요':state==='backing-up'?'저장 자료 백업 중':state==='installing'?'설치 시작 · 잠시 기다려 주세요':error?'업데이트 보류 · 설정에서 다시 시도해 주세요':'새 버전 확인 중';
+  const msg=error&&gate?'업데이트 보류 · 앱을 다시 열어 주세요.':text;
+  if(label.textContent!==msg)label.textContent=msg;
+  const size=dl&&s.total>0&&s.transferred>=0?Math.floor(s.transferred/1048576)+' / '+Math.ceil(s.total/1048576)+' MB · ':'';
+  meter.textContent=has?size+pct+'%':s.version&&state!=='checking'?'v'+s.version:'';
+  bar.hidden=error;bar.setAttribute('aria-label',msg);
+  if(has||finished)bar.value=finished?100:pct;else bar.removeAttribute('value');
+  if(finished||error)dismiss=setTimeout(()=>{box.hidden=true},9000);
+ }
+ if(!gate)new ResizeObserver(()=>document.body.style.setProperty('--upH',box.offsetHeight+'px')).observe(box);
+ const P={'backing-up':'이 PC 자료를 백업하는 중이에요.',installing:'백업을 마쳤어요. 새 버전을 설치하고 있어요.',checking:'새 버전이 있는지 확인하는 중이에요.',current:'가장 새 버전이에요.',available:'새 버전이 있어요.',downloading:'새 버전을 내려받는 중이에요.','ready-on-quit':'대시보드를 닫으면 새 버전이 설치돼요.','check-error':'업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.',error:'업데이트하지 못했어요. 지금 버전을 계속 쓸 수 있어요.',dev:'개발용으로 실행 중이에요.'};
  function put(){const host=document.querySelector('[data-p="moretiles"]');if(!host||document.getElementById('appver'))return;const d=document.createElement('div');d.className='panel';d.id='appver';d.style.marginBottom='12px';
   d.innerHTML='<div class="ph"><h3>프로그램 정보</h3></div><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="small">업무 대시보드 <b id="appvn">-</b> <span class="muted" id="appvs" role="status"></span></span><button type="button" class="sm" id="appchk">업데이트 확인</button></div>';
   host.appendChild(d);document.getElementById('appchk').onclick=async()=>{
    const b=document.getElementById('appchk');if(b.disabled)return;b.disabled=true;
    try{show(await A.checkUpdate())}catch{b.disabled=false;document.getElementById('appvs').textContent='다시 시도해 주세요.'}
   };}
- function show(s){put();
+ function show(s){progress(s);if(gate)return;put();
   const b=document.getElementById('appchk');
   if(b){
-   b.disabled=['checking','available','downloading','installing'].includes(s.phase);
+   b.disabled=['checking','available','downloading','backing-up','installing'].includes(s.phase);
    b.textContent=s.phase==='ready-on-quit'?'지금 설치하고 다시 열기':/error/.test(s.phase)?'업데이트 다시 시도':'업데이트 확인';
   }
   const n=document.getElementById('appvn'),t=document.getElementById('appvs');if(n)n.textContent=s.currentVersion||'';if(t){let m=P[s.phase]||'';if(s.phase==='available'&&s.version)m=`새 버전 ${s.version}이 있어요.`;if(s.phase==='downloading'&&s.percent!=null)m=`새 버전을 내려받는 중이에요 (${s.percent}%).`;if(s.message&&/error/.test(s.phase))m=s.message;t.textContent=m}}
- A.onUpdate(show);A.updateState().then(show).catch(()=>{});
+ let received=false;
+ A.onUpdate(s=>{received=true;show(s)});A.updateState().then(s=>{if(!received)show(s)}).catch(()=>{});
 })();
 </script>
 <script>

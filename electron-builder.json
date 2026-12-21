@@ -7,9 +7,18 @@
   },
   "files": [
     "app/**/*",
+    "!node_modules/tesseract.js-core/tesseract-core.wasm*",
+    "!node_modules/tesseract.js-core/tesseract-core-simd*",
+    "!node_modules/tesseract.js-core/tesseract-core-lstm.wasm",
+    "!node_modules/@tesseract.js-data/kor/4.0.0_best_int/**",
     "package.json"
   ],
   "asar": true,
+  "asarUnpack": [
+    "app/ocr-worker.cjs",
+    "node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js",
+    "node_modules/@tesseract.js-data/kor/4.0.0/kor.traineddata.gz"
+  ],
   "win": {
     "target": [
       {

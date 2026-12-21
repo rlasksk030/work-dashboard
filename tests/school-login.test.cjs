@@ -231,3 +231,17 @@ test('데스크톱 설정은 일치하는 앱과 학교에만 사용하고 잘�
   const locked=createLogin({configFile,userData,storage:{isEncryptionAvailable:()=>false}});
   assert.throws(()=>locked.prepareDesktop(file)(),/P03/);
 });
+
+test('양식은 설치된 공개 설정만 표시하고 추가 인증 설정은 복제하지 않는다',t=>{
+ const dir=scratch(t),configFile=path.join(dir,'config.json');
+ const api=createLogin({configFile,userData:dir,storage});
+ const actor={school:cfg.school,clientId:cfg.clientId,email:'admin@school.example'};
+ const original={...config,name:'연습',neis:{office:'A01',code:'1234567'},sheets:{enabled:true,sharedFolderId:'exampleFolder',sharedDriveManager:'drive@school.example'}};
+ fs.writeFileSync(configFile,JSON.stringify(original));
+ const form=api.setupFields(actor);
+ assert.equal(form.sfName,'연습');assert.equal(form.sfId,'demo');assert.equal(form.sfFolder,'exampleFolder');
+ assert.equal(form.sfCode,'1234567');assert.equal(form.sfStaff,address);
+ assert.throws(()=>api.setupFields({...actor,school:'other'}));
+ fs.writeFileSync(configFile,JSON.stringify({...original,clientSecret:'example-only'}));
+ assert.deepEqual(api.setupFields(actor),{custom:true});
+});
