@@ -156,7 +156,9 @@ async function test(width){
  await drop(header+'이번 주 도서 대금 8만원 품의 부탁해요. 목\n요일 전까지만요.\n2시부터 사전 회의\n--- 원본 메시지 ---\n발신자: 안내팀\n발신일시: 2027-04-02 11:01\n2027.04.16 16:00 이전 안내');
  const value=k=>js("document.querySelector('[data-ci=\"0\"][data-k=\""+k+"\"]').value");
  assert.equal(await value('title'),'8만 원 품의');assert.equal(await value('date'),'2027-04-07');assert.equal(await value('time'),'');
- assert.equal(await js("document.querySelectorAll('#cands .cand').length"),1);
+ assert.equal(await js("document.querySelectorAll('#cands .cand').length"),2);
+ assert.equal(await js("document.querySelectorAll('#cands [data-k=on]')[1].checked"),false);
+ assert.equal(await js("document.querySelectorAll('#cands [data-k=date]')[1].value"),'');
  await shot('approval','#cands');assert.equal((await state()).events.length,5);await click('#clear');
  const request=header+'공모사업을 희망하는 경우 미리 알려 주세요. 다음 주 2차 워크숍에서 논의합니다.\n붙임1. 사업목록.xlsx';
  await drop(request);await click('[data-undated]');assert.equal((await state()).memos[0].task,true);
