@@ -107,7 +107,9 @@ function authorize(cfg, claims) {
 }
 
 const fileScope = 'https://www.googleapis.com/auth/drive.file';
-function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false) {
+function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false, picker = null) {
+  if(picker&&(!files||typeof picker.id!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(picker.id)||
+     typeof picker.account!=='string'||!picker.account.endsWith('@'+cfg.domain)))fail('denied');
   const state = random(), rawNonce = random(), verifier = random();
   const nonce = cfg.server && !files ? createHash('sha256').update(rawNonce).digest('hex') : rawNonce;
   return new Promise((resolve, reject) => {
@@ -134,9 +136,11 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
         return;
       }
       const code = url.searchParams.get('code'), error = url.searchParams.get('error');
-      const ok = !error && code && url.searchParams.getAll('code').length === 1;
+      const picked = url.searchParams.getAll('picked_file_ids');
+      const ok = !error && code && url.searchParams.getAll('code').length === 1 &&
+        (!picker || (picked.length===1 && picked[0]===picker.id));
       const reason = error === 'access_denied' ? 'cancel' : googleError(error) || 'callback';
-      res.writeHead(200, headers).end('업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
+      res.writeHead(200, headers).end(picker?'업무 대시보드 창에서 파일 연결 결과를 확인해 주세요.':'업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
       stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
     });
     // 일부 PC는 OS가 자동 할당한 포트(예: 6668)를 브라우저에서 차단한다.
@@ -162,6 +166,13 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false)
       const query = new URLSearchParams({ client_id:cfg.clientId, redirect_uri:redirect, response_type:'code',
         scope:files ? 'openid email ' + fileScope : 'openid email', access_type:files==='manager'?'online':'offline', prompt:'select_account consent', hd:cfg.domain,
         state, nonce, code_challenge:hash(verifier), code_challenge_method:'S256' });
+      if(picker){
+        // 데스크톱 파일 선택은 로그인과 분리합니다. Google은 이 흐름에서 drive.file만 받습니다.
+        query.delete('nonce');
+        for(const [k,v] of Object.entries({scope:fileScope,access_type:'online',prompt:'consent',
+          trigger_onepick:'true',login_hint:picker.account,file_ids:picker.id,
+          mimetypes:'application/vnd.google-apps.spreadsheet',include_granted_scopes:'false'}))query.set(k,v);
+      }
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
       catch { stop(new Error(messages.browser)); }
     });
@@ -379,6 +390,26 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     session.write({...now, files});
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
-  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, logout: session.clear };
+  async function pickFile(user,signal,id){
+    const cfg=readConfig(),saved=session.read();
+    if(!cfg?.sheets||!cfg.members.has(user.email)||cfg.school!==user.school||cfg.clientId!==user.clientId||
+       user.expires<=Date.now()||saved?.id!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
+       !cfg.sharedDriveManager||cfg.members.get(user.email).role!=='admin'||user.role!=='admin'||
+       user.team?.role!=='admin')fail('denied');
+    const account=cfg.sharedDriveManager;
+    const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account});
+    const tokens=await request(credentials(cfg),{grant_type:'authorization_code',code:flow.code,
+      redirect_uri:flow.redirect,code_verifier:flow.verifier},signal);
+    const current=readConfig(),now=session.read();
+    if(signal.aborted||!tokens?.access_token||tokens.scope!==fileScope||tokens.expires_in<90||
+       !Number.isInteger(tokens.expires_in)||!current?.sheets||current.school!==cfg.school||
+       current.clientId!==cfg.clientId||current.sharedDriveManager!==cfg.sharedDriveManager||
+       current.sharedFolder!==cfg.sharedFolder||current.members.get(user.email)?.role!==cfg.members.get(user.email).role||
+       now?.id!==user.id||now.school!==cfg.school||now.clientId!==cfg.clientId||
+       user.role!=='admin'||user.team?.role!=='admin'||user.expires<=Date.now())fail('denied');
+    // 로그인 토큰을 교체하거나 저장하지 않고 일회성 파일 권한만 계정 대조에 사용합니다.
+    return {key:tokens.access_token,account};
+  }
+  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };

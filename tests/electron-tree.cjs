@@ -13,7 +13,7 @@ const actor='00000000-0000-4000-8000-000000000001',people=[{id:actor,email:'teac
 const id='fixtureBookNumber0123456789',baseUrl='https://docs.google.com/spreadsheets/d/'+id+'/edit';
 const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연구] 연수 신청':tab===61?'협의 일정':tab===62?'행사 준비물':tab===80?'3월 업무 인수인계 및 학년별 공통 사항 <예시>':'업무 자료 '+(tab+1)}));
 const book={id,name:'학교 업무 자료',tabs};
-let connected=true,reads=[],errors=[];
+let connected=true,reads=[],errors=[],external=false,picked=0;
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin',email:people[0].email}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:roles',()=>({members:people}));
@@ -23,7 +23,12 @@ ipcMain.handle('school:team',(_,op)=>op==='sheetLinks'?{links:[{id,tab:61}]}:{da
 ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='status')return {enabled:true,connected,staff:[],managerMode:true,schoolOnly:true,team:true,folderId:'fixtureFolder01'};
  if(!connected)return {error:'disabled'};
- if(op==='tabs')return {book};
+ if(op==='linkedTabs'&&external&&!picked)return {error:'pickerRequired'};
+ if(op==='pickSheet'){
+  assert.ok(external);assert.deepEqual(x,{id,confirmed:true,managerMode:true});picked++;
+  return {book:{...book,externalOnly:true}};
+ }
+ if(op==='tabs'||op==='linkedTabs')return {book};
  if(op==='list')return {files:[{id,name:book.name}]};
  if(op==='read'){
   reads.push(x.tab);
@@ -32,11 +37,12 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  }
  return {error:'disabled'};
 });
-async function check(width,online=true){
+async function check(width,online=true,linksOnly=false){
+ external=linksOnly;picked=0;
  connected=online;reads=[];
  const height=width===1366?860:844;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
-   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+online}});
+   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width+online+linksOnly}});
  w.webContents.setZoomFactor(1);
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
@@ -96,6 +102,20 @@ async function check(width,online=true){
   assert.equal(await run(layout+'.querySelector("a").href'),baseUrl+'?gid=61#gid=61');
   assert.deepEqual(reads,[]);await shot('link');w.destroy();return;
  }
+ if(external){
+  await until(layout+'.querySelector("[data-pick]")?.offsetWidth');
+  assert.equal(picked,0);await shot('choose');
+  assert.equal(await run('(()=>{const b=document.querySelector("[data-pick]").getBoundingClientRect(),r=document.querySelector("#bookTree").getBoundingClientRect();return b.top>=r.top&&b.bottom<=Math.min(innerHeight,r.bottom)+1})()'),true);
+  await click('[data-pick]');
+  await until(layout+'.querySelectorAll("a").length===120');
+  assert.equal(picked,1);assert.deepEqual(reads,[]);
+  assert.equal(await run(layout+'.querySelectorAll("[data-pick],[data-open^=g]").length'),0);
+  assert.equal(await run(layout+'.querySelector("a").href'),baseUrl+'?gid=61#gid=61');
+  await shot('external');
+  await value('#bookFind','행사 준비물');
+  assert.equal(await run(layout+'.querySelector("a").href'),baseUrl+'?gid=62#gid=62');
+  assert.deepEqual(reads,[]);w.destroy();return;
+ }
  await until(layout+'.querySelectorAll("[data-open^=g]").length===120');
  assert.deepEqual(reads,[]);
  await value('#bookFind','연구');
@@ -143,6 +163,6 @@ async function check(width,online=true){
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- for(const n of [1366,390,320]){await check(n);await check(n,false);console.log('PASS tree',n)}
+ for(const n of [1366,390,320]){await check(n);await check(n,false);await check(n,true,true);console.log('PASS tree',n)}
  assert.deepEqual(errors,[]);app.exit(0);
 }).catch(err=>{console.error(err,errors);app.exit(1)});
