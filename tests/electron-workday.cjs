@@ -9,6 +9,7 @@ exercise('workday',async({width,js,load,wait,until,value,click,goto,shot})=>{
  await load();await until('document.getElementById("intro").open');await click('#introOK');await wait(250);
  if(width<700){await click('[data-pcview]');await wait(160)}
  await goto('sched-week');await until('!!document.getElementById("wkft")');
+ await click('.weekEntry summary');
  await value('#wkft','부서 협의');await value('#wkfm','2시 반');
  await click('[data-wkgo="7"]');assert.equal(await field('#wkft'),'');
  await click('[data-wkgo="-7"]');assert.equal(await field('#wkft'),'부서 협의');

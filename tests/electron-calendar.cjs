@@ -33,7 +33,7 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
  const open=async()=>{
   await click('#dayview [data-eid="case1"]');
   assert.ok(await visible('#evd'));
-  await click('#evdb details:has(#edgo) summary');
+  assert.ok(await js('document.querySelector("#evdb details:has(#edgo)").open'));
  };
  const persist=async()=>{
   await value('#memoin','확인용 메모');

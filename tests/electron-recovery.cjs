@@ -64,6 +64,7 @@ async function run(){
  await js(reader,'localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(seed))+');true');
  await reader.loadFile(path.resolve('app/index.html'));
  const page=await js(reader,'document.body.innerText');assert.match(page,/자료 준비/);
+ assert.match(page,/오프라인 · 읽기 전용 · \d+분 남음/);
  assert.doesNotMatch(page,/서버 전용|메모 비공개/);
  assert.equal(await js(reader,'window.dashApp.team("sync").then(x=>x.error)'),'disabled');
  assert.equal(await js(reader,'window.dashApp.sheets("status").then(x=>x.error)'),'account');
@@ -76,7 +77,8 @@ async function run(){
  const live=await windowFor('school',reader);
  if(await js(live,'document.getElementById("intro").open'))await click(live,'introOK');
  await js(live,'location.hash="sched-cal";true');await wait(280);
- const fill='document.getElementById("memoin").value="작성 메모";document.getElementById("nt").value="작성 일정";document.getElementById("drop").value="작성 쪽지";true';
+ const fill='document.getElementById("memoin").value="작성 메모";document.getElementById("nt").value="작성 일정";document.getElementById("drop").value="작성 쪽지";document.getElementById("ckt").value="준비물";document.getElementById("cki").value="자료 준비";document.getElementById("pt").value="참여 여부";true';
+ const forms='["ckt","cki","pt"].map(id=>document.getElementById(id).value)';
  const check='["memoin","nt","drop"].map(id=>document.getElementById(id).value)';
  await js(live,fill);await click(live,'newbtn');
  await js(live,'document.getElementById("mft").value="준비 회의";document.getElementById("mfp").value="도서관";true');
@@ -94,8 +96,10 @@ async function run(){
  assert.equal(auth.offline(),null);
  assert.equal(await js(locked,'window.dashApp.localAgenda()'),false);
  assert.equal(await js(locked,'window.dashApp.resumeInputs()'),null);
- offline=false;period=3900;await click(locked,'lgbtn');
- const back=await windowFor('school',locked);await wait(500);
+ offline=false;period=7800;await click(locked,'lgbtn');
+ const back=await windowFor('school',locked);
+ await until(()=>js(back,'document.getElementById("ckt")?.value==="준비물"'),'체크리스트 복구');
+ assert.deepEqual(await js(back,forms),['준비물','자료 준비','참여 여부']);
  assert.deepEqual(await js(back,check),['작성 메모','작성 일정','작성 쪽지']);
  assert.deepEqual(await js(back,'["mft","mfp"].map(id=>document.getElementById(id)?.value)'),['준비 회의','도서관']);
  assert.equal(await js(back,'window.dashApp.resumeInputs()'),null);
@@ -103,7 +107,8 @@ async function run(){
  offline=true;
  const again=await windowFor('gate',back);who=1;period=62000;offline=false;
  await click(again,'lgbtn');
- const other=await windowFor('school',again);await wait(300);
+ const other=await windowFor('school',again);await until(()=>js(other,'!!document.getElementById("ckt")'),'다른 계정');
+ assert.deepEqual(await js(other,forms),['','','']);
  assert.deepEqual(await js(other,check),['','','']);
  assert.equal(await js(other,'!!document.querySelector("#mft")'),false);
  denied=true;

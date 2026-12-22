@@ -12,7 +12,7 @@ exercise('display',async({width,js,load,wait,until,value,click,goto,shot,today})
  if(await js('!!document.querySelector("[data-pcview]")?.offsetWidth')){await click('[data-pcview]');await wait(160)}
  await goto('sched-cal');await click('#today');
  if(!await js('!!document.querySelector("#dayview [data-eid=case1]")'))await js('document.querySelector("[data-d=\\"'+today+'\\"]")?.click();true');
- await click('#dayview [data-eid="case1"]');await click('#evdb details:has(#edgo) summary');
+ await click('#dayview [data-eid="case1"]');assert.ok(await js('document.querySelector("#evdb details:has(#edgo)").open'));
  await shot("editor120","#evdb details:has(#edgo)");
  const box=await js('('+function(){
   const field=document.querySelector('#edt'),end=document.querySelector('#edend');

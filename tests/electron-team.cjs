@@ -150,6 +150,16 @@ async function check(width){
  await value('tfTitle','변경한 요청');await value('tfDate','2027-05-17');await click('#tfSafe');await click('#tfSend');
  await until('document.querySelector("#teamRequests").innerText.includes("변경한 요청")');
  assert.equal(own.due,'2027-05-17');assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
+ const toggle=async()=>{
+  await click(row+'summary');await click(row+'[data-requestpause]');
+  await until('!document.querySelector("#teamRequests details[open]")');
+ };
+ await toggle();assert.equal(own.title,'[취소] 변경한 요청');
+ assert.equal(await js('!!document.querySelector("#teamRequests [data-reply=done]")'),false);
+ await toggle();assert.equal(own.title,'변경한 요청');
+ assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
+ await toggle();
+ console.log('FLOW',width,'요청 취소와 복구 뒤 기존 응답 유지');
  await click(row+'summary');await js('window.confirm=()=>false;true');await click(row+'[data-requestremove]');
  assert.ok(data.requests.includes(own));await js('window.confirm=()=>true;true');await click(row+'[data-requestremove]');
  await until('!document.querySelector("#teamRequests [data-requestremove]")');

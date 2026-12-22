@@ -33,6 +33,11 @@ jobs:
           node --test tests/*.test.cjs
           npx --no-install electron tests/electron-calendar.cjs
           npx --no-install electron tests/electron-imports.cjs
+          npx --no-install electron tests/electron-display.cjs
+          npx --no-install electron tests/electron-login.cjs
+          npx --no-install electron tests/electron-recovery.cjs
+          npx --no-install electron tests/electron-team.cjs
+          npx --no-install electron tests/electron-usability.cjs
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh

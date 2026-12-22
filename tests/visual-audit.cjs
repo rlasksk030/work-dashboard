@@ -11,6 +11,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function checkWeek(w,js,width){
  const info=await js('('+function(){
   const $=id=>document.getElementById(id);
+  const entry=document.querySelector('.weekEntry');
+  if(!entry.open)entry.querySelector('summary').click();
   const input=(title,when='',where='',owner='',target='')=>{
    for(const [id,v] of Object.entries({wkft:title,wkfm:when,wkfp:where,wkfo:owner,wkfg:target}))$(id).value=v;
    $('wkform').requestSubmit();
@@ -22,7 +24,7 @@ async function checkWeek(w,js,width){
   input('자율 점검');
   const rows=[...document.querySelectorAll('#wkedit .wer2')];
   const find=t=>rows.find(r=>r.querySelector('.event-name').textContent===t);
-  for(const [title,detail] of [[name,'11:10~12:20 · 회의실 · 가람 · 교직원'],[long,'14:00 · 나래'],['자율 점검','']]){
+  for(const [title,detail] of [[name,'11:10~12:20 · 회의실 · 가람 · 교직원 · 이 PC'],[long,'14:00 · 나래 · 이 PC'],['자율 점검','이 PC']]){
    const r=find(title),top=r.querySelector('.event-name'),sub=r.querySelector('.event-info');
    if((sub?.textContent||'')!==detail||(!detail&&sub))throw Error('상세 순서 또는 빈 줄');
    if(sub){

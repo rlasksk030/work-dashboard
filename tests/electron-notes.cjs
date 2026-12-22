@@ -35,6 +35,7 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  await pc();await goto('data-training');await block();await vis('[data-trreg]');
  assert.equal(await js('document.querySelector("[data-trreg]").checked'),false);
  await unblock();await goto('sched-week');
+ await click('.weekEntry summary');
  await value('#wkft','점검 협의회');await value('#wkfm','2:30');await click('#wkform button[type=submit]');
  assert.equal((await state()).events.find(e=>e.title==='점검 협의회').time,'14:30');
  await goto('sched-cal');
