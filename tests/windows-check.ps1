@@ -78,6 +78,8 @@ if ($Published) {
 } else {
   Start-Sleep -Seconds 6
   if ($window.HasExited) {throw '시작 직후 종료'}
+  & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $found[0].DirectoryName 'resources\app.asar')
+  if ($LASTEXITCODE -ne 0) {throw '설치판 한글 캡처 인식 실패'}
   & .\node_modules\.bin\electron.cmd tests/windows-notice.cjs
   if ($LASTEXITCODE -ne 0) {throw '알림 호출 실패'}
 }
