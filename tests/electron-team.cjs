@@ -106,7 +106,17 @@ async function check(width){
  const home=width<701?'#mapp':'#homeX';
  const goHome=async()=>{if(width<701){await click('#mback');await click('[data-mtab=today]')}else await nav('home');await wait(150)};
  await until('!!document.querySelector("'+home+' [data-reply=yes]")');
- await tap(home+' [data-reply=yes]');
+ if(width===1366){
+  // 퇴근 전 확인 창 안에서 답하면 창 안의 요청 줄과 건수도 바로 바뀐다.
+  await click('[data-eod]');await until('document.querySelector("#eod").open');
+  const left=()=>js('document.querySelector("#eod p").textContent');
+  const before=+(await left()).match(/(\d+)건/)[1];
+  assert.equal(await js('document.querySelectorAll("#eod .teamrequest").length'),1);
+  await click('#eod [data-reply=yes]');
+  await until('!document.querySelector("#eod [data-reply]")');
+  assert.equal(before>1?+(await left()).match(/(\d+)건/)[1]:/모두 마쳤어요/.test(await left())?0:-1,before-1);
+  await click('#eod [data-eodx]');assert.equal(await js('document.querySelector("#eod").open'),false);
+ }else await tap(home+' [data-reply=yes]');
  await until('!document.querySelector("'+home+' [data-reply=yes]")');
  assert.equal(data.answers[0].answer,'yes');
  await nav('req-poll');
@@ -130,6 +140,16 @@ async function check(width){
  assert.equal(data.requests.length,2);
  await goHome();
  await until('!!document.querySelector("'+home+' [data-reply=done]")');
+ if(width===1366){
+  // 창 안에서 ‘제목·마감 수정’을 누르면 창이 닫히고 수정 칸이 가려지지 않는다.
+  await click('[data-eod]');await until('document.querySelector("#eod").open');
+  await js('document.querySelector("#eod details").open=true');await click('#eod [data-requestedit]');
+  await until('location.hash==="#req-team"&&!document.querySelector("#teamForm").hidden');
+  assert.equal(await js('document.querySelector("#eod").open'),false);
+  assert.ok(await js('(()=>{const f=document.querySelector("#tfTitle"),r=f.getBoundingClientRect();return f.contains(document.elementFromPoint(r.x+8,r.y+8))})()'),'수정 칸이 가려짐');
+  await click('#tfCancel');await goHome();
+  await until('!!document.querySelector("'+home+' [data-reply=done]")');
+ }
  await tap(home+' [data-reply=done]');
  await until('!document.querySelector("'+home+' [data-reply=done]")');
  assert.ok(data.answers.some(a=>a.answer==='done'&&a.respondent_id===actor));

@@ -11,7 +11,8 @@ const errors=[],traffic=[];
 app.on('window-all-closed',()=>{});
 app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(req,cb)=>{
  const u=new URL(req.url);
- if(req.method!=='GET'||req.resourceType!=='stylesheet'||u.hostname!=='cdn.jsdelivr.net'||u.search||!u.pathname.startsWith('/npm/'))traffic.push(req.resourceType);
+ // 글꼴은 앱에 든 것만 쓴다. 화면을 여는 동안 바깥으로 나가는 요청은 하나도 없어야 한다.
+ traffic.push(req.resourceType+' '+u.hostname);
  cb({cancel:true});
 }));
 let role,snips=0;
@@ -187,6 +188,6 @@ async function test(width){
  await swap();assert.equal((await state()).memos[0].text,'먼저 쓴 메모');
  await swap();assert.equal((await state()).spends[0].amt,125000);
  assert.deepEqual(errors,[]);assert.deepEqual(traffic,[]);
- console.log('PASS',width,role,'빈 공간·안내·보존·쪽지·HWPX·한글 캡처·저장·글꼴 CSS 외 외부 요청 0 (모두 차단)');w.destroy();
+ console.log('PASS',width,role,'빈 공간·안내·보존·쪽지·HWPX·한글 캡처·저장·외부 요청 0');w.destroy();
 }
 app.whenReady().then(async()=>{for(const width of [1366,390,320])await test(width);app.exit(0)}).catch(e=>{console.error(e,errors);app.exit(1)});

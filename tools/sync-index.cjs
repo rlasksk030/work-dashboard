@@ -5,8 +5,8 @@ const src = process.argv[2]; if (!src) { console.error('경로를 주세요'); p
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
-  "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.googleapis.com https://*.supabase.co",
   "frame-src 'self' https://docs.google.com/forms/",
