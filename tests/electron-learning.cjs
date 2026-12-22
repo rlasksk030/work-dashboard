@@ -45,6 +45,11 @@ exercise('learning',async({js,load,until,width,click,value,goto,shot,wait})=>{
  const fresh=at(21)+' 음악 연수입니다. 활동 기록은 목요일까지 제출';
  await note(fresh);
  assert.equal(await chosen(),at(23));assert.equal(await learnText(),true);
+ await note(at(21)+' 음악 연 수 입 니다.\n활동 기 록 은 목 요 일 까 지 제 출');
+ assert.equal(await chosen(),at(23));assert.equal(await learnText(),true);
+ await note(at(21)+' 음악 연 수 입 니다.\n사 전 사 진 은 목 요 일 까 지 제 출');
+ assert.equal(await chosen(),at(16));assert.equal(await learnText(),false);
+ await note(fresh);
  await shot('learned','#cands');
  const indent=await js('Array.from(document.querySelectorAll("#cands .noteReview"),n=>n.getBoundingClientRect().left)');
  assert.equal(indent[1],indent[0]);

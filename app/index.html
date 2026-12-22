@@ -3558,6 +3558,7 @@ function chooseReference(c,id){
 }
 // 요일만 적힌 기한에 한해, 기준 행사 직전과 직후의 같은 요일을 비교한다.
 function weekdayDue(anchor,token,text,base){
+ text=text.replace(/\s/g,'');
  const day=pd(anchor),diff=(day.getDay()-WK.indexOf(token)+7)%7;
  const before=ymd(addD(day,-diff)),after=ymd(addD(day,7-diff));
  const post=/결과|보고서|협의록|회의록|소감문|사후|(?:행사|연수|회의|종료|참석|이수|협의)\s*(?:가\s*끝난\s*)?후/.test(text);
@@ -3644,7 +3645,10 @@ function noteVenue(s){
  return venue?{place:venue[1],title:s.replace(venue[0],' ')}:null
 }
 function noteWords(text){
- return text.replace(/정오(?=\s*(?:까지|에|부터|[~～]|$))/g,'12:00').replace(/([월화수목금토일])\s*요\s*일/g,'$1요일')
+ // 캡처에서 음절 사이가 벌어져도 줄 경계와 문서 원문을 보존한다.
+ return text.replace(/보[ \t]*고[ \t]*서|협[ \t]*의[ \t]*록|회[ \t]*의[ \t]*록|소[ \t]*감[ \t]*문|기[ \t]+록|실[ \t]+적|사[ \t]+진|자[ \t]+료|명[ \t]+단|사[ \t]+전|사[ \t]+후|결[ \t]+과|입[ \t]*니[ \t]*다/g,m=>m.replace(/[ \t]/g,''))
+  .replace(/(보고서|기록|실적|사진|자료|명단|협의록|회의록|소감문)[ \t]+([은는을를])(?=[ \t]|$)/gm,'$1$2')
+  .replace(/정오(?=\s*(?:까지|에|부터|[~～]|$))/g,'12:00').replace(/([월화수목금토일])\s*요\s*일/g,'$1요일')
   .replace(/오[ \t]+[전후]|장[ \t]+소|까[ \t]+지|회[ \t]+신|회[ \t]+의|취[ \t]+소|신[ \t]+청|출[ \t]+장|제[ \t]+출|연[ \t]+수|마[ \t]+감|변[ \t]+경|일[ \t]+시|부[ \t]+터|시[ \t]+작|붙[ \t]+임|품[ \t]+의|준[ \t]+비/g,m=>m.replace(/\s/g,''))
   .replace(/(\d)\s*：\s*(\d)/g,'$1:$2')
 }
@@ -5048,6 +5052,7 @@ let candPeople={ok:[],unk:[],many:false};
 const dateTopics=[/워크[숍샵]/,/연수|교육과정|교육/,/협의|회의|간담/,/행사|축제|체험|공연/,/점검|안전/,/출장|방문/];
 const dateTasks=[/설문|조사|평가/,/명단|인원|참석/,/정산|영수|증빙|예산/,/기록|사진|실적/,/신청|동의/,/자료|파일|서류/,/제출|취합|보내|송부|회신/];
 function dateFeatures(anchor,task){
+ anchor=String(anchor||'').replace(/\s/g,'');task=String(task||'').replace(/\s/g,'');
  const topic=dateTopics.findIndex(r=>r.test(anchor)),intent=dateTasks.findIndex(r=>r.test(task));
  if(topic<0||intent<0)return [];
  // 공통 문맥 및 문맥과 업무 유형의 조합을 분리해 학습한다.
