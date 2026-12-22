@@ -313,14 +313,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const title=matches[0].name;
       // 탭 번호로 요청해 이름 변경·동명 탭 교체 중에도 다른 시트를 읽지 않습니다.
       const result=await api(SHEETS+id+'/values:batchGetByDataFilter',{},'POST',{
-        dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,endRowIndex:160,startColumnIndex:0,endColumnIndex:8}}],
+        dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],
         majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'
       });
       await requireAssignment(id);
       const range=result.valueRanges?.[0]?.valueRange;
       if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
       const rows=range.values||[];
-      if(!Array.isArray(rows)||rows.length>160||rows.some(r=>!Array.isArray(r)||r.length>8)||
+      if(!Array.isArray(rows)||rows.length>500)fail('weeklyLimit');
+      if(rows.some(r=>!Array.isArray(r)||r.length>8)||
           JSON.stringify(rows).length>250000)fail('size');
       return {rows};
     }
@@ -422,7 +423,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
+      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }

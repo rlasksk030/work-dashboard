@@ -7,12 +7,15 @@ function section(a,b){
  const i=html.indexOf(a),j=html.indexOf(b,i);
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
+const fixtures=[];
 const {parseSpend,parseText}=vm.runInNewContext([
  section('const WK=','const TODAY='),
+ section('const md=d=>','const esc=s=>'),
  section('//PARSER-START','//PARSER-END'),
  section('function spendWon(','function drawSpConf('),
  '({parseSpend,parseText})'
-].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:()=>[]});
+].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
+ byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
 test('품의 단위와 숫자가 온전할 때만 원으로 환산한다',()=>{
  for(const [s,expected] of [['12 만 원',120000],['125,000원',125000],['12만 3천 원',123000],['12.5만원',125000],['1,2원',0],['12만 원 / 9만원',0],['12 원\n품의금액 13 원',0],['1 2만 원',0],['약 15만원',0],['12억 원',0]]){
@@ -99,4 +102,32 @@ test('12월과 새해가 만나는 주를 한 번씩 읽고 빈 열과 셀 안 �
  assert.throws(()=>importWeekly(rows,2026,11));
  assert.throws(()=>importWeekly(rows.slice(1),2026,12));
  assert.throws(()=>weekClipboard('구분\t"끊긴 표'));
+});
+
+test('협의와 자료 제출을 두 건으로 나누고 바로 앞 행사의 주를 따른다',()=>{
+ for(const split of [', ','，','\n','. ']){
+  const rows=note('다음 주 수요일 2시 반 강당에서 협의'+split+'자료는 화요일까지 제출');
+  assert.equal(rows.length,2);const [meet,due]=rows;
+  assert.equal(meet.date,'2026-12-30');assert.equal(meet.time,'14:30');assert.equal(meet.place,'강당');
+  assert.equal(meet.kind,'일정');assert.equal(due.kind,'마감');assert.equal(due.date,'2026-12-29');assert.equal(due.time,'');
+ }
+ const [,d]=note('다음 주 수요일 2시 반 강당에서 협의, 자료는 이번 주 화요일까지 제출');
+ assert.equal(d.date,'2026-12-22');
+});
+test('괄호 안 장소와 전날 제출을 분리한다',()=>{
+ const [e,d]=note('내일 14:30~16:00 전체 회의 (장소: 강당). 자료는 전날까지 제출');
+ assert.equal(e.title,'전체 회의');assert.equal(e.place,'강당');assert.equal(d.date,'2026-12-21');
+});
+test('주 표현 없이 사전 요청을 받으면 한 달 안의 같은 행사 후보만 보여준다',()=>{
+ fixtures.push(...['2027-01-08','2027-01-23','2026-12-20','2026-12-29'].map((date,i)=>({cal:'school',id:'m'+i,date,title:i===3?'교직원 워크숍':'교육과정 워크숍'})));
+ try{
+  for(const text of ['교육과정 워크숍 자료 미리 제출해 주세요','다음 주 교육과정 워크숍 자료 사전 회신해 주세요']){
+   const [r]=note(text);assert.equal(r.week.options.length,text.startsWith('다음 주')?2:1);assert.equal(r.week.options[0].date,'2027-01-08');assert.equal(r.on,false);
+  }
+ }finally{fixtures.length=0}
+});
+test('품의명과 품의제목, 최대 500행 주간업무를 처리한다',()=>{
+ for(const name of ['품의명','품 의 제 목','건명'])assert.equal(parseSpend(name+' : 도서 구입\n품의금액 : 12만 원').title,'도서 구입');
+ assert.equal(weekClipboard('구분\t업무\n'.repeat(500)).length,500);
+ assert.throws(()=>weekClipboard('구분\t업무\n'.repeat(501)),/500/);
 });

@@ -27,6 +27,16 @@ ipcMain.handle('school:team',(_,op,x)=>{
   data.requests.push({id,revision:1,author_id:actor,due:x.date,title:x.title,kind:x.kind});
   for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null});
  }
+ if(op==='editRequest'){
+  const req=data.requests.find(r=>r.id===x.id&&r.author_id===actor);
+  assert.equal(req.revision,x.revision);req.title=x.title;req.due=x.date;req.revision++;
+ }
+ if(op==='deleteRequest'||op==='deleteEvent'){
+  const key=op==='deleteRequest'?'requests':'events';
+  assert.ok(x.confirm);assert.ok(data[key].some(y=>y.id===x.id&&y.author_id===actor&&y.revision===x.revision));
+  data[key]=data[key].filter(r=>r.id!==x.id);
+  if(key==='requests')data.answers=data.answers.filter(y=>y.request_id!==x.id)
+ }
  if(op==='answer'){
   const a=data.answers.find(a=>a.request_id===x.id&&a.respondent_id===actor);
   assert.equal(a.revision,x.revision);a.answer=x.answer;a.revision++;
@@ -133,6 +143,18 @@ async function check(width){
  if(new Date().getDay()%6!==0)assert.ok(await js('!!document.querySelector("#wkedit [data-eid^=team-]")'));
  await nav('req-team');
  console.log('FLOW',width,'오늘 제출 완료 1회, 제출 목록·달력 연결, 마감에서 요청 1회, 학교 일정 반영');
+ const own=data.requests.find(r=>r.author_id===actor);
+ const row='#teamRequests [data-teamrow="'+own.id+'"] ';
+ assert.equal(await js('document.querySelectorAll("#teamRequests [data-requestedit]").length'),1);
+ await click(row+'summary');await shot('manage','#teamRequests');await click(row+'[data-requestedit]');
+ await value('tfTitle','변경한 요청');await value('tfDate','2027-05-17');await click('#tfSafe');await click('#tfSend');
+ await until('document.querySelector("#teamRequests").innerText.includes("변경한 요청")');
+ assert.equal(own.due,'2027-05-17');assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
+ await click(row+'summary');await js('window.confirm=()=>false;true');await click(row+'[data-requestremove]');
+ assert.ok(data.requests.includes(own));await js('window.confirm=()=>true;true');await click(row+'[data-requestremove]');
+ await until('!document.querySelector("#teamRequests [data-requestremove]")');
+ await click('#teamEvents [data-eventremove]');await until('!document.querySelector("#teamEvents [data-eventremove]")');
+ console.log('FLOW',width,'작성자만 마감 수정, 기존 응답 유지, 삭제 취소와 확정');
  delay=true;await click('#teamRefresh');await until('document.querySelector("#teamDrafts").innerText.includes("전송 대기")');
  await shot('offline','[data-p=team] .wdteam');delay=false;
  w.webContents.send('school:changed');await until('!document.getElementById("teamDrafts").innerText');

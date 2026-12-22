@@ -4,11 +4,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/windows-check.yml'
-      - 'tests/windows-check.ps1'
-      - 'tests/windows-notice.cjs'
-      - 'tests/windows-live.cjs'
-      - 'app/updates.cjs'
-      - 'app/school-extras.cjs'
+      - 'app/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/release.yml'
       - 'electron-builder.json'
   workflow_dispatch:
 permissions:
@@ -28,7 +28,10 @@ jobs:
       - run: npm ci
       - name: 업데이트·권한·알림 검사
         shell: bash
-        run: node --test tests/*.test.cjs
+        run: |
+          set -e
+          node --test tests/*.test.cjs
+          npx --no-install electron tests/electron-calendar.cjs
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
