@@ -73,7 +73,12 @@ ipcMain.handle('school:neis',async(e,refresh)=>{
   const result=await neis(refresh===true);
   return senderOK(e)?result:{enabled:false};
 });
-const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+// Windows 휴대용 실행 파일의 임시 폴더에는 짧은 경로가 쓰일 수 있다.
+// 화면 로드와 IPC 발신자 확인에는 같은 실제 경로를 쓴다.
+const appDir = standalone && process.platform==='win32'
+  ? path.join(require('original-fs').realpathSync.native(app.getAppPath()),'app') : __dirname;
+const indexFile = path.join(appDir, 'index.html');
+const home = require('node:url').pathToFileURL(indexFile).href;
 let configDir;
 let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
@@ -483,7 +488,7 @@ function createWindow(next) {
     autoHideMenuBar: true,
     webPreferences: {
       ...(partition ? { partition } : {}),
-      preload: path.join(__dirname, 'preload.cjs'),
+      preload: path.join(appDir, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -494,7 +499,7 @@ function createWindow(next) {
   if(next.team)next.team.watch(()=>{if(win===current&&!current.isDestroyed())current.webContents.send('school:changed')});
   if (previous) previous.destroy();
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadFile(indexFile);
   // 바깥 링크(구글 시트, 나이스, 에듀파인 등)는 기본 브라우저로 엽니다.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);

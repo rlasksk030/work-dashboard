@@ -6,29 +6,22 @@ $exe=(Resolve-Path 'wizard-dist/work-dashboard-school-wizard.exe').Path
 $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 Write-Output "WIZARD SHA256 $hash"
 Write-Output ('SIGNATURE '+(Get-AuthenticodeSignature -LiteralPath $exe).Status)
-$proc=Start-Process -FilePath $exe -ArgumentList '--force-renderer-accessibility' -PassThru
-$stop=(Get-Date).AddSeconds(90)
+$free=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+$free.Start()
+$port=$free.LocalEndpoint.Port
+$free.Stop()
+$log=Join-Path $env:RUNNER_TEMP 'wd-first-start.log'
+$proc=Start-Process -FilePath $exe -ArgumentList "--remote-debugging-port=$port","--remote-debugging-address=127.0.0.1","--enable-logging=file","--log-file=$log" -PassThru
 $w=$null
-$seen=@{}
 try {
-  do {
-    Start-Sleep -Seconds 2
-    if($proc.HasExited){ throw "설치 마법사 시작 직후 종료 $($proc.ExitCode)" }
-    # portable은 압축을 푼 뒤 별도 자식 프로세스가 창을 만든다. 일회용 검사기의 새 창만 확인한다.
-    foreach($p in (Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.StartTime -ge $proc.StartTime })) {
-      if(!$seen[$p.Id] -or $seen[$p.Id] -ne $p.MainWindowTitle){
-        $seen[$p.Id]=$p.MainWindowTitle
-        Write-Output "WINDOW $($p.ProcessName) $($p.MainWindowTitle)"
-      }
-      if($p.MainWindowTitle -eq '학교 자동 설치 · 업무 대시보드' -and $p.Path -like '*\업무 대시보드 설치 마법사.exe'){
-        $w=$p
-        break
-      }
-    }
-    if($w){break}
-  } while((Get-Date) -lt $stop)
-  if(!$w){throw '첫 화면에서 학교 자동 설치 항목을 확인하지 못했습니다.'}
-  Write-Output 'PASS portable EXE + school wizard first screen'
+  node tests/windows-wizard-screen.cjs $port
+  $code=$LASTEXITCODE
+  $w=Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -like '*\업무 대시보드 설치 마법사.exe' -and $_.StartTime -ge $proc.StartTime } | Select-Object -First 1
+  if($code -ne 0){
+    if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log | Select-String -Pattern 'CONSOLE|Failed to load|Unable to load|preload'|Select-Object -Last 10}
+    throw '자동 설치 시작 화면이나 2단계 인증 안내를 확인하지 못했습니다.'
+  }
+  if(!$w){throw '설치 마법사 창을 확인하지 못했습니다.'}
 } finally {
   if($w){[void]$w.CloseMainWindow()}
 }
