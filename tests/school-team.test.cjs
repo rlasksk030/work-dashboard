@@ -44,7 +44,7 @@ function fixture(){
    if(name==='wd_manage_staff'){state.commands.push(body);return ok(null)}
    throw Error(name);
   },from(name){
-   let fields,patch,filters={};
+   let fields,patch,remove=false,filters={};
    const q={
     eq(k,v){filters[k]=v;return q},order(){return q},range(){return q},
     insert(v){
@@ -54,11 +54,12 @@ function fixture(){
      if(state.lost){state.lost=false;return missing()}
      return ok(null);
     },
-    select(v){fields=v;return q},update(v){patch=v;return q},
+    select(v){fields=v;return q},update(v){patch=v;return q},delete(){remove=true;return q},
     then(cb,reject){try{
      if(!state.up)return cb(missing());
      if(name==='wd_members')return cb(ok(state.enabled?[{school_id:sid,staff_role:state.role}]:[]));
      const rows=state[name.slice(3)].filter(x=>Object.keys(filters).every(k=>x[k]===filters[k]));
+     if(remove)state[name.slice(3)]=state[name.slice(3)].filter(x=>!rows.includes(x));
      if(patch)for(const x of rows)Object.assign(x,patch,{revision:x.revision+1});
      return cb(ok(rows.map(x=>Object.fromEntries(fields.split(',').map(k=>[k,x[k]])))));
     }catch(e){return reject(e)}}
@@ -124,4 +125,21 @@ test('개인별 시작 탭은 현재 학교와 본인만, 잘못된 번호 제�
  state.enabled=false;
  await assert.rejects(team.dispatch('sheetLinks'),/denied/);
  team.close();
+});
+
+test('작성자만 공동 요청을 고치고 확인한 최신 일정과 요청만 지운다',async()=>{
+ const {state,open}=fixture(),t=await open(),id=randomUUID(),event=randomUUID();
+ state.requests.push({id,author_id:a,school_id:sid,due:'2027-03-01',title:'본인 요청',kind:'poll',revision:1});
+ state.events.push({id:event,school_id:sid,author_id:b,revision:1,title:'동료 일정'});
+ const edit={id,revision:1,date:'2027-03-05',title:'마감 수정',reviewed:true};
+ await t.dispatch('editRequest',edit);
+ assert.equal(state.requests[0].due,edit.date);assert.equal(state.requests[0].revision,2);
+ await assert.rejects(t.dispatch('deleteRequest',{id,revision:2}),/input/);
+ await assert.rejects(t.dispatch('deleteRequest',{id,revision:1,confirm:true}),/conflict/);
+ await assert.rejects(t.dispatch('deleteEvent',{id:event,revision:1,confirm:true}),/conflict/);
+ state.up=false;await assert.rejects(t.dispatch('deleteRequest',{id,revision:2,confirm:true}),/offline/);
+ state.up=true;assert.equal((await t.dispatch('sync')).drafts.length,0);assert.equal(state.requests.length,1);
+ await t.dispatch('deleteRequest',{id,revision:2,confirm:true});assert.equal(state.requests.length,0);
+ state.events[0].author_id=a;await t.dispatch('deleteEvent',{id:event,revision:1,confirm:true});
+ assert.equal(state.events.length,0);t.close();
 });

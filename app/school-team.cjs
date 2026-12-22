@@ -20,6 +20,10 @@ function text(value,max){
 function command(input,people){
  const {op,id,revision}=input;
  const key=randomUUID();
+ if(op==='deleteRequest'||op==='deleteEvent'){
+  check(input.confirm===true&&uuid(id)&&Number.isSafeInteger(revision)&&revision>0);
+  return {op,key,id,revision};
+ }
  if(op==='answer'){
   check(uuid(id)&&Number.isSafeInteger(revision)&&revision>0&&['yes','no','maybe','done','pending'].includes(input.answer));
   return {key,op,id,revision,answer:input.answer};
@@ -27,6 +31,10 @@ function command(input,people){
  check(input.reviewed===true&&day(input.date));
  const title=text(input.title,150);
  check(title);
+ if(op==='editRequest'){
+  check(uuid(id)&&Number.isSafeInteger(revision)&&revision>0);
+  return {op,key,id,title,date:input.date,revision};
+ }
  if(op==='newRequest'){
   const {targets,kind}=input;
   check(['poll','check'].includes(kind)&&Array.isArray(targets)&&targets.length>0&&targets.length<=200&&
@@ -133,6 +141,8 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   if(c.op==='newEvent')return result(table('events').insert({...fields,id:c.id,school_id:sid}));
   if(c.op==='newRequest')return result(api.rpc('wd_new_request',{item:c.id,group_id:sid,category:c.kind,
    heading:c.title,deadline:c.date,targets:c.targets}));
+  if(c.op==='editRequest')return rows(table('requests').update({title:c.title,due:c.date})
+   .eq('school_id',sid).eq('id',c.id).eq('author_id',actor).eq('revision',c.revision));
   if(c.op==='editEvent')return rows(table('events').update(fields).eq('id',c.id).eq('author_id',actor).eq('revision',c.revision));
   if(c.op==='answer')return rows(table('answers').update({answer:c.answer}).eq('request_id',c.id)
    .eq('respondent_id',actor).eq('revision',c.revision));
@@ -143,10 +153,11 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    const [r]=await result(table('answers').select('answer,revision').eq('request_id',c.id).eq('respondent_id',actor));
    return r?.answer===c.answer&&r?.revision===c.revision+1;
   }
-  const request=c.op==='newRequest';
-  const [r]=await result(table(request?'requests':'events').select(request?'title,kind,due':'title,event_date,event_time,place,revision')
+  const request=c.op==='newRequest'||c.op==='editRequest';
+  const [r]=await result(table(request?'requests':'events').select(request?'title,kind,due,revision':'title,event_date,event_time,place,revision')
     .eq('id',c.id).eq('author_id',actor));
   if(!r||r.title!==c.title)return false;
+  if(c.op==='editRequest')return r.due===c.date&&r.revision===c.revision+1;
   if(request)return r.kind===c.kind&&r.due===c.date;
   return r.revision===c.revision+1&&r.event_date===c.date&&(r.event_time||'').slice(0,5)===c.time&&r.place===c.place;
  }
@@ -167,6 +178,16 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    active();
    return {links:rows.filter(r=>typeof r.document_id==='string'&&/^[a-zA-Z0-9_-]{10,180}$/.test(r.document_id)&&
     Number.isInteger(r.tab_id)&&r.tab_id>=0&&r.tab_id<=2147483647).map(r=>({id:r.document_id,tab:r.tab_id}))};
+  }
+  // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
+  if(op==='deleteRequest'||op==='deleteEvent'){
+   const c=command({...input,op},members);
+   check(!pending.some(x=>x.id===c.id),'pending');
+   await verify();active();
+   const gone=await result(table(op==='deleteRequest'?'requests':'events').delete()
+    .eq('school_id',sid).eq('author_id',actor).eq('id',c.id).eq('revision',c.revision).select('id'));
+   check(gone?.length===1,'conflict');
+   return {data:await load(),drafts:drafts(),queued:false};
   }
   let queued=false;
   if(op==='discard'){

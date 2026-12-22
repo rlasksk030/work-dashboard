@@ -29,13 +29,6 @@ jobs:
           n=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[]|select(.tag_name==\"v$v\")|select(any(.assets[];.name==\"latest.yml\"))]|length")
           if [ "$n" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "v$v Release가 이미 다 올라가 있어요. package.json 버전을 올려야 새로 만들어요."
           else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
-      - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
-        if: steps.ver.outputs.skip == 'false'
-        shell: bash
-        run: |
-          t="v${{ steps.ver.outputs.version }}"
-          if git ls-remote --exit-code --tags origin "refs/tags/$t" >/dev/null 2>&1; then echo "$t 태그가 이미 있어요"; else
-            git tag "$t" "$GITHUB_SHA" && git push origin "$t"; fi
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.skip == 'false'
         with:
@@ -43,6 +36,20 @@ jobs:
           cache: npm
       - if: steps.ver.outputs.skip == 'false'
         run: npm ci
+      - name: 배포 전 단위 검사와 교사 일정 점검
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        run: |
+          set -e
+          node --test tests/*.test.cjs
+          npx --no-install electron tests/electron-calendar.cjs
+      - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        run: |
+          t="v${{ steps.ver.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$t" >/dev/null 2>&1; then echo "$t 태그가 이미 있어요"; else
+            git tag "$t" "$GITHUB_SHA" && git push origin "$t"; fi
       - name: 설치 파일 만들기
         if: steps.ver.outputs.skip == 'false'
         run: npx electron-builder --win nsis --x64 --publish never

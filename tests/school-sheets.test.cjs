@@ -436,7 +436,7 @@ test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월�
  assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
  const reads=calls.filter(c=>c.path.endsWith('/values:batchGetByDataFilter'));
  assert.equal(reads.length,1);
- assert.deepEqual(reads[0].body,{dataFilters:[{gridRange:{sheetId:7,startRowIndex:0,endRowIndex:160,startColumnIndex:0,endColumnIndex:8}}],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ assert.deepEqual(reads[0].body,{dataFilters:[{gridRange:{sheetId:7,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
  for(const m of [assigned({file:{name:'2026학년도 예산'},tabs}),assigned({file,tabs:[{properties:{...tabs[0].properties,hidden:true}}]}),mock({file,tabs})]){
   await m.run('connect',{managerMode:true});
   assert.ok((await m.run('weekly',x)).error);
