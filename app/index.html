@@ -2120,7 +2120,7 @@ body:not(.tb) :is(.panel,.wdteam,#mapp,#homeX) button.pri:not(.polltools *,.mtr 
 body:not(.tb) .panel :is(.row,.ph,.teamline) button:not(.pri,[aria-pressed=true],.bad,.danger,.odate):not(:hover){
  background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:4px!important;
 }
-body:not(.tb) #polls .polltools button[data-sum]{color:#2f4d71!important;font-weight:700!important}
+body:not(.tb) #polls .polltools button[data-sum]{color:#fff!important;font-weight:700!important}
 body:not(.tb) #polls .polltools button[data-pdel]{color:#943e42!important}
 body:not(.tb) :is(.calbar,.wkh,.mwk,.mseg,.mvsel,.polltools,.ans-row,.teamreplies,.teamshortcuts) button:hover,
 body:not(.tb) .shell #tabs2 a:hover{background-color:#edf2f7!important}
@@ -3010,7 +3010,7 @@ body header #newbtn small{display:none}
  /* 일정: 시간, 이름, 장소 한 줄 */
  body #homeX#homeX .planner .plan-events .ev2{padding:9px 0!important;min-height:42px!important}
  body #homeX#homeX .planner .ev2 .event-lines{display:grid!important;grid-template-columns:52px minmax(0,1fr) auto;gap:0 12px;align-items:baseline;width:100%}
- body #homeX#homeX .planner .evT{font-size:.9375rem;font-weight:500;color:#526477;font-variant-numeric:tabular-nums}
+ body #homeX#homeX .planner .evT{font-size:.9375rem;font-weight:500;color:#526477;font-variant-numeric:tabular-nums;white-space:nowrap}
  body #homeX#homeX .planner .ev2 .event-name{font-size:1rem!important;font-weight:500!important;margin:0!important}
  body #homeX#homeX .planner .ev2 .event-info{font-size:.875rem!important;color:#596775!important;margin:0!important;text-align:right;max-width:15rem}
  body #homeX#homeX .planner .pastEvent :is(.evT,.event-name,.event-info){color:#66727e!important;font-weight:400!important}
@@ -9690,7 +9690,7 @@ function evTimed(e,items){
  const left=m<60?m+'분 뒤':Math.floor(m/60)+'시간'+(m%60?' '+m%60+'분':'')+' 뒤';
  return html.replace('class="ev2','class="nextEvent ev2').replace('</button>','<span class="nextIn">'+left+'</span></button>');
 }
-function agendaRow(e,items,mine){const row=evTimed(e,items).replace(/<b class="event-name">([^]*?)<\/b><span class="event-info">([^<·~]+?)(~[^<· ]+)?(?: · |(?=<))/,(_,name,at,end)=>'<span class="evT">'+at.trim()+'</span><b class="event-name">'+name+'</b><span class="event-info">'+(end?end+' ':'')+(eventTone(e)==='trip'&&!personalLabel(e)?'출장 · ':''));return mine.has(e.id)&&inAgenda(e)?'<div class="evRow">'+row+taskCheck(e)+'</div>':row}
+function agendaRow(e,items,mine){const row=evTimed(e,items).replace(/<b class="event-name">([^]*?)<\/b><span class="event-info">([^<·~]+?)(~[^<· ]*)?(?: · |(?=<))/,(_,name,at,end)=>'<span class="evT">'+at.trim()+(end==='~'?'~':'')+'</span><b class="event-name">'+name+'</b><span class="event-info">'+(end&&end!=='~'?end+' ':'')+(eventTone(e)==='trip'&&!personalLabel(e)?'출장 · ':''));return mine.has(e.id)&&inAgenda(e)?'<div class="evRow">'+row+taskCheck(e)+'</div>':row}
 function planAgenda(){
  const mine=new Set(hd().today.map(e=>e.id));
  const visibleTasks=ymd(planDate)===ymd(TODAY)?new Set(hd().today.map(e=>e.id)):null;
