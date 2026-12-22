@@ -63,4 +63,23 @@ exercise('learning',async({js,load,until,width,click,value,goto,shot,wait})=>{
  await js('window.confirm=()=>true;true');await click('#clearDatesModel');assert.equal(await count(),0);
  await note(fresh);assert.equal(await chosen(),at(16));
  console.log('PASS',width,'저장 실패·취소 제외, 반복 수정, 재시작 후 새 쪽지와 계획서, 직접 쓴 날짜 우선, 끄기와 초기화');
+ await goto('data-plan');
+ const plan=async d=>{
+  await value('#plantext','교사 연수 계획 '+d+'\n일시: '+at(d)+'\n날짜\t내용\t담당\n목요일까지\t연수 사진 제출\t나');
+  await click('#plantextgo');
+ };
+ const setPlan=async d=>{
+  const q='[data-pe="0"][data-pk="date"]';
+  await value(q,d);await js('document.querySelector(\''+q+'\').dispatchEvent(new Event("change",{bubbles:true}));true');
+ };
+ await plan(35);await setPlan(at(37));await click('#planreg');
+ assert.equal(await count(),1);
+ await plan(42);
+ const selected=()=>js('document.querySelector(\'[data-pe="0"][data-pk=on]\').checked');
+ assert.equal(await selected(),false);
+ await setPlan(at(44));assert.equal(await selected(),true);
+ await setPlan(at(37));assert.equal(await selected(),false);
+ await setPlan(at(44));assert.equal(await selected(),true);
+ await click('#planreg');assert.equal(await count(),2);
+ console.log('PASS',width,'계획서에서 기존 항목의 날짜 수정 후 등록 대상과 학습 갱신');
 });

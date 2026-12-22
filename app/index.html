@@ -8206,7 +8206,7 @@ function planMatch(x){return S.events.find(o=>o.cal==='school'&&o.kind!=='학사
 function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,source};for(const x of planDraft.events){
  if(x.choice)suggestDay(x,planDraft.evName,x.title);
  for(const item of planDraft.items)if(item.event===x)item.due=x.date;
- if(!x.owner&&x.ownerTxt)x.owner=x.ownerTxt;if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}if(planMatch(x)){x.known=true;x.on=false}}drawPlanConf()}
+ if(!x.owner&&x.ownerTxt)x.owner=x.ownerTxt;if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}if(planMatch(x)){x.resumePick=x.on;x.known=true;x.on=false}}drawPlanConf()}
 async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`;planShow(rows,f.name,f);
  const draft=planDraft;
  if($('auto').checked&&!draft.items.some(x=>x.warn)&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
@@ -8223,12 +8223,23 @@ function drawPlanConf(){const D=planDraft,el=$('planconf');if(!D){el.innerHTML='
  <b>이렇게 등록할까요? 고친 다음 아래 단추를 눌러 주세요.</b>
  ${D.events.some(periodChoice)?'<button class="sm" type="button" id="planAllDays">기간 전체 선택</button>':''}
  <label>계획서 이름<br><input id="ptitle" value="${esc(D.title)}" style="width:100%"></label>
- <div><b class="small">학교 업무 달력에 넣을 일정 ${D.events.length}개</b><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기">${x.known?'<small>등록됨</small>':''}${x.choice?'<small data-plan-basis="'+i+'">'+esc(choiceLine(x))+'</small>':''}${x.warn?'<small>'+esc(x.warn)+'</small>':''}</td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}"></td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
+ <div><b class="small">학교 업무 달력에 넣을 일정 ${D.events.length}개</b><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기"><small data-plan-known="${i}" ${x.known?'':'hidden'}>등록됨</small>${x.choice?'<small data-plan-basis="'+i+'">'+esc(choiceLine(x))+'</small>':''}${x.warn?'<small>'+esc(x.warn)+'</small>':''}</td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}"></td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
  <div><b class="small">담당자 할 일로 묶을 것 ${D.items.length}개</b> <span class="muted small">이 PC의 체크리스트에 들어가요.</span><div class="scroll"><table class="ptab"><thead><tr><th class="c"></th><th>담당자</th><th>할 일</th><th>기한</th></tr></thead><tbody>${D.items.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pi="${i}" data-pk="on" ${x.on?'checked':''} aria-label="할 일 넣기">${x.warn?'<small>'+esc(x.warn)+'</small>':''}</td><td>${so(x.who,i)}</td><td><input data-pi="${i}" data-pk="text" value="${esc(x.text)}"></td><td><input type="date" data-pi="${i}" data-pk="due" value="${esc(x.due)}"></td></tr>`).join('')}</tbody></table></div></div>
  <label class="row small"><input type="checkbox" id="ppii"> 개인정보와 비공개 자료가 없음을 확인했고 이 PC에 원문도 함께 저장할게요.</label>${D.source&&driveFolder()?'<label class="row small"><input type="checkbox" id="pfold"> 등록 후 학교 공유 폴더에 원본 올리기 (교직원 전체)</label>':''}
  <div class="row"><button type="button" class="pri" id="planreg">이렇게 등록하기</button><button type="button" id="plancancel">취소</button><span class="muted small" id="planrmsg"></span></div></div>`}
 $('planconf').addEventListener('change',e=>{const t=e.target,D=planDraft;if(!D)return;const v=t.type==='checkbox'?t.checked:t.value;if(t.dataset.pe!=null){
  const x=D.events[+t.dataset.pe],old=x.date;x[t.dataset.pk]=v;
+ if(t.dataset.pk==='on')x.manualPick=true;
+ else{
+  const known=!!planMatch(x);
+  if(known!==!!x.known){
+   if(known){x.resumePick=x.on;x.on=false}
+   else if(!x.manualPick)x.on=x.resumePick??(!x.warn&&!!x.date&&x.date>=ymd(TODAY)&&!!x.title.trim());
+   x.known=known;
+   $('planconf').querySelector('[data-plan-known="'+t.dataset.pe+'"]').hidden=!known;
+   $('planconf').querySelector('[data-pe="'+t.dataset.pe+'"][data-pk="on"]').checked=x.on;
+  }
+ }
  if(t.dataset.pk==='date'){
   const label=$('planconf').querySelector('[data-plan-basis="'+t.dataset.pe+'"]');
   if(label)label.textContent=choiceLine(x);
