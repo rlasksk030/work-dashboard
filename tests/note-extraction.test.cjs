@@ -11,6 +11,7 @@ const fixtures=[];
 const {parseSpend,parseText,choose}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
+ section('const HOL=','const wd='),
  section('//PARSER-START','//PARSER-END'),
  section('function spendWon(','function drawSpConf('),
  '({parseSpend,parseText,choose:chooseReference})'
@@ -171,4 +172,18 @@ test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 �
  assert.equal(plan.events.filter(e=>e.title==='실습').map(e=>e.date).join(),'2027-04-12,2027-04-13');
  const bad=parsePlan([['행사 계획'],['일시: 2027. 2. 29.']]);
  assert.equal(bad.events.some(x=>x.on||x.date),false);
+});
+
+test('명시한 행사 날짜와 그 전 주 금요일 마감을 놓치지 않는다',()=>{
+ const [,a]=note('12월 30일(수) 협의회, 자료는 화요일까지');
+ assert.equal(a.date,'2026-12-29');assert.equal(a.on,true);
+ const [,b]=note('다음 주 월요일 협의회, 자료는 금요일까지');
+ assert.equal(b.date,'2026-12-25');assert.equal(b.on,false);assert.match(b.warn,/공휴일/);
+ const [,c]=note('다음 주 월요일 협의회, 자료는 다음 주 금요일까지 제출');
+ assert.equal(c.date,'2027-01-01');assert.equal(c.on,false);
+});
+test('행사명과 자료 제출만 있어도 한 달 안의 일정을 제시한다',()=>{
+ fixtures.push({id:'w2',title:'교육과정 워크숍',cal:'school',date:'2027-01-06'});
+ try{assert.ok(note('교육과정 워크숍 자료 제출').some(c=>c.week?.options.some(o=>o.id==='w2')))}
+ finally{fixtures.pop()}
 });

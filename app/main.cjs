@@ -89,11 +89,11 @@ function validDraft(user){
 ipcMain.on('school:draft',(e,fields)=>{
   if(!senderOK(e)||!account.takeDraft||account.mode!=='school')return;
   const values={};
-  for(const key of ['memoin','nt','ntm','nc','nk','day','drop','space','title','place','target','date','kind','cal']){
+  for(const key of ['memoin','nt','ntm','nc','nk','day','drop','space','title','place','target','date','kind','cal','manual','forms','view']){
     const val=fields?.[key];
     if(typeof val==='string'&&val.length<=60000)values[key]=val;
   }
-  if(values.nt||values.memoin||values.drop||values.title||values.place||values.target){
+  if(values.forms||values.nt||values.memoin||values.drop||values.title||values.place||values.target){
     const saved=draft={owner:draftScope(account),values,until:Date.now()+600000};
     setTimeout(()=>{if(draft===saved)draft=null},600000).unref();
   }
@@ -135,6 +135,7 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
+    readUntil:account.mode==='offline'?account.expires:undefined,
     retry:account.retry, team:!!account.team, resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });
@@ -182,7 +183,8 @@ ipcMain.handle('school:login', async (e, restore) => {
     if(restore&&retryable){
       try{account.offerOffline=!!login.offline()}catch{}
     }
-    return {message:explain(error,fallback),retryable:!!restore&&retryable,offline:!!account.offerOffline};
+    const hint=restore&&retryable&&!account.offerOffline?' 오프라인 일정은 마지막 승인 후 1시간 안에만 열 수 있어요. 인터넷 연결을 확인해 주세요.':'';
+    return {message:explain(error,fallback)+hint,retryable:!!restore&&retryable,offline:!!account.offerOffline};
   }
   finally { if (attempt === request) attempt = null; }
 });
@@ -258,8 +260,8 @@ async function expire(user){
   }
   if(account!==user||previous.isDestroyed())return;
   createWindow({mode:'gate',retry:false,message:validDraft(user)?
-    '로그인 시간이 끝났어요. 10분 안에 같은 계정으로 다시 로그인하면 작성하던 내용을 불러와요.':
-    '로그인 시간이 끝났어요. 학교 계정으로 다시 로그인해 주세요.'});
+    '로그인 시간이 끝났어요. 같은 계정으로 10분 안에 다시 로그인하면 일정·메모·쪽지와 새 체크리스트·조사 등의 입력을 불러와요. 대상은 다시 확인해 주세요. 미저장 표·첨부는 복구되지 않아요.':
+    '로그인 시간이 끝났어요. 학교 계정으로 다시 로그인해 주세요. 저장하지 않은 입력은 복구되지 않아요.'});
 }
 function scheduleRenewal(user,delay){
   clearTimeout(renewal);clearTimeout(expiresTimer);
@@ -307,7 +309,7 @@ function scheduleRenewal(user,delay){
         createWindow({mode:'gate',message:explain(error),retry:false});
       }
     }finally{if(attempt===request)attempt=null}
-  },delay||Math.max(1000,remaining-60000)).unref();
+  },delay||Math.max(1000,remaining-(remaining>1200000?600000:60000))).unref();
 }
 
 // 로그인 창은 임시 공간, 기존 혼자 쓰기는 기본 공간, 학교 계정은 개별 공간을 씁니다.

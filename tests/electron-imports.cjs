@@ -14,7 +14,7 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  const data={events:[e,{...e,id:'sat',date:saturday,title:'주말 회의'},{...e,cal:'me',kind:'마감',id:'due',title:'자료 제출',date:prev.toISOString().slice(0,10)}],ui:{emptyStart:1}};
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(data))+');true');
  await load();await wait(400);
- const due=width<700?'#mapp .moveDue button':'#homeX .moveDue button';
+ const due=width<700?'#mapp .moveDue button[data-later]':'#homeX .moveDue button[data-later]';
  assert.ok(await visible(due),due);
  await shot('postpone',due);
  await click(due);await wait(200);

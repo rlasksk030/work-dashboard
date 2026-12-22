@@ -51,10 +51,6 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  if(width===1366)data.extraFiles=Array.from({length:12},(_,i)=>({id:'unavailableFile'+i,name:'테스트 파일 '+i,team:true}));
  await click('[data-scope=team]');await until('!!document.querySelector("[data-common-doc]")');
  await value('#bookFind','공유 양식');
- if(width===1366){
-  await until('!!document.querySelector("[data-next-tabs]")');
-  await click('[data-next-tabs]');
- }
  await until('document.querySelector("#bookTree").textContent.includes("공유 양식")');
  assert.ok(!await js('document.querySelector("#bookTree").textContent.includes("개인 서식")'));
  await click('[data-scope=all]');await focus('#bookFind');await value('#bookFind','워크숍');

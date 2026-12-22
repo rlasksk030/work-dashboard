@@ -44,6 +44,11 @@ jobs:
           node --test tests/*.test.cjs
           npx --no-install electron tests/electron-calendar.cjs
           npx --no-install electron tests/electron-imports.cjs
+          npx --no-install electron tests/electron-display.cjs
+          npx --no-install electron tests/electron-login.cjs
+          npx --no-install electron tests/electron-recovery.cjs
+          npx --no-install electron tests/electron-team.cjs
+          npx --no-install electron tests/electron-usability.cjs
       - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
         if: steps.ver.outputs.skip == 'false'
         shell: bash
