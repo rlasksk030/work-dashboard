@@ -57,7 +57,10 @@ async function run(width){
   fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await c.capturePage()).resize({width}).toPNG());
  };
  saved=null;installations=0;await load();assert.deepEqual(errors,[]);
- await shot('start');await click('New');await shot('auth');
+ await shot('start');
+ assert.equal(await js("document.title"),'학교 자동 설치 · 업무 대시보드');
+ assert.equal(await js("document.getElementById('sfAuto').checkVisibility()"),true);
+ await click('New');await shot('auth');
  await js("document.querySelector('#sfContact summary').click();true");await shot('contact');
  assert.ok(await js(el('Template')+'.textContent.includes("신청서")'));
  await click('Next');assert.ok(await on('Auth'));
@@ -80,7 +83,7 @@ async function run(width){
  assert.equal(saved.members.length,2);assert.ok(!saved.server&&!saved.sheets&&!saved.neis);
  assert.ok(!await js('JSON.stringify(localStorage).includes("admin@school.example")'));
  await click('OpenFolder');assert.ok(await js(el('Status')+'.textContent.includes("Windows 관리자")'));
- await click('Close');await load();assert.ok(!await js(el('Wizard')+'.open'));
+ await click('Close');assert.equal(await js('document.title'),'업무 대시보드');await load();assert.ok(!await js(el('Wizard')+'.open'));
  await js("location.hash='more'");await wait(220);await js(el('Start')+'.click();true');
  await click('Received');await click('Next');assert.ok(await on('Auth'));
  await click('Ready');await click('Next');await shot('apply');result='format';await click('Next');assert.ok(await on('Apply'));

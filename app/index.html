@@ -4774,6 +4774,7 @@ function normalizeFolder(){
 $('sfFolder').onchange=normalizeFolder;
 // 이전 학교의 승인 명단·로그인·개인 업무를 건드리지 않는 첫 설치 흐름
 const setupWizard=(()=>{
+ const dashboardTitle=document.title;
  const dlg=$('sfWizard'),form=$('schoolForm'),status=$('sfStatus'),next=$('sfNext'),back=$('sfPrev');
  const desktop=window.dashApp;
  const local=()=>!!desktop?.isDesktop && loginContext.mode==='local';
@@ -4895,6 +4896,10 @@ const setupWizard=(()=>{
   next.hidden=welcome;next.textContent=done&&(prepared||seat)?'학교 열기':automatic&&name==='Review'?'자동 설치 시작':action;
   $('sfBody').scrollTop=0;
   $('sfTitle').focus({preventScroll:true});
+  // 여러 창을 띄운 담당자가 작업 표시줄에서도 현재 설치 단계를 알 수 있게 한다.
+  const entry=$('sfAuto');
+  const canStart=welcome&&dlg.open&&!entry.disabled&&entry.checkVisibility()&&entry.offsetHeight>0;
+  document.title=(canStart?entry.querySelector('b').textContent:$('sfTitle').textContent)+' · '+dashboardTitle;
  }
  function open(){
   if(!allowed()||dlg.open||busy)return;
@@ -4906,6 +4911,7 @@ const setupWizard=(()=>{
   if(busy&&!force)return;
   if(!force&&dirty&&!saved&&!confirm('아직 저장하지 않은 입력을 지우고 마법사를 닫을까요?'))return;
   if(dlg.open)dlg.close();
+  document.title=dashboardTitle;
   reset();
   if(local())try{localStorage.setItem('work-dash-setup-seen-v1','1')}catch{}
  }
