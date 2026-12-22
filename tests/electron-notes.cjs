@@ -138,6 +138,13 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  assert.deepEqual([within.title,within.date,within.kind],['급식 인원 확인',today,'마감']);
  await drop('내일 학습지 확대 복사해서 주세요.');
  assert.equal((await state()).events.length,before+1);assert.equal(await js('document.querySelectorAll("#cands .cand").length'),1);
+ // 일시·장소·내용으로 적은 안내는 내용이 업무명이 되고, 먼저 온 취소 안내는 새 일정으로 넣지 않는다.
+ await drop('일시: 2027. 4. 20.(화) 15:00~16:30\n장소: 시청각실\n대상: 전 교직원\n내용: 모의 안전 연수');
+ const notice=(await state()).events.at(-1),noticeCount=(await state()).events.length;
+ assert.deepEqual([notice.title,notice.date,notice.time,notice.place],['모의 안전 연수','2027-04-20','15:00','시청각실']);
+ await drop('모의 안전 연수가 취소되었습니다. 2027. 4. 20. 예정이던 연수입니다.');
+ assert.equal((await state()).events.length,noticeCount);
+ assert.deepEqual([(await fields())[0].on,(await fields())[0].title],[false,'모의 안전 연수']);
  await click('#auto');await drop('2027. 4. 13. 14:00 검토 회의');
  await value('#drop','2027. 4. 15. 15:00 검토 회의');await wait(350);await click('#reg');
  assert.equal((await state()).events.at(-1).date,'2027-04-15');

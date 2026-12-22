@@ -295,6 +295,49 @@ test('문장 조각이 남은 제목은 바로 등록하지 않는다',()=>{
  for(const t of ['중으로 인원 확인','로 연장되었습니다','후 대표 모임','명단은','점검: ','2~ 안에 회신','자료를 보내 주세요','전 비품 반납하기','확인: 연구실'])assert.equal(roughTitle(t),true,t);
  for(const t of ['교직원 회의','급식 인원 확인','후관 점검','에너지 교육','이수증 제출','로봇 교육','은행 방문','가정통신문 발송','중간 보고서 제출','전 직원 회식','전교직원 연수','이상 징후 점검'])assert.equal(roughTitle(t),false,t);
 });
+test('먼저 온 취소 안내, 주 표현, 한글 시각, 금액 쉼표를 읽는다',()=>{
+ const [c,...more]=note('교직원 회의가 취소되었습니다. 12월 23일 예정이던 회의입니다.');
+ assert.equal(more.length,0);assert.equal(c.title,'교직원 회의');assert.equal(c.status,'cancel');assert.equal(c.on,false);
+ const [moved]=note('교직원 회의 시간이 변경되었습니다. 12월 23일 4시에 뵙겠습니다.');
+ assert.equal(moved.title,'교직원 회의');assert.equal(moved.status,'change');assert.equal(moved.time,'16:00');
+ const [refund]=note('현장체험학습이 취소되었습니다. 12월 24일까지 환불 신청서를 제출해 주세요.');
+ assert.ok(!refund.status);assert.equal(refund.kind,'마감');
+ const [w]=note('1월 둘째 주 화요일 신학년 준비 워크숍 예정');
+ assert.equal(w.date,'2027-01-12');assert.equal(w.on,false);assert.match(w.warn,/1월 5일/);
+ const [g]=note('2월 2주차 수요일 졸업식 예정입니다.');
+ assert.equal(g.date,'2027-02-10');assert.equal(g.title,'졸업식');assert.equal(g.on,true);
+ const [h]=note('12월 29일 화요일 오후 두 시 강당에서 졸업식 연습합니다.');
+ assert.equal(h.time,'14:00');assert.equal(h.title,'졸업식 연습');assert.equal(h.place,'강당');assert.equal(h.on,true);
+ assert.match(note('12월 29일 수요일 3시 회의가 있습니다.')[0].warn,/요일과 날짜가 달라요/);
+ assert.equal(note('이번 연수는 한 시간 과정입니다. 12월 23일까지 신청해 주세요.')[0].time,'');
+ assert.equal(note('예산 500,000원 범위에서 12월 26일까지 품의 올려 주세요.')[0].title,'예산 500,000원 범위에서 품의 올리기');
+ assert.equal(mParse('오후 두 시 졸업식 연습').time,'14:00');assert.equal(mParse('한 시간 연수').time,'');
+ assert.equal(mParse('1월 둘째 주 화요일 워크숍').date,'2027-01-12');
+});
+test('한 줄의 여러 일정과 빗금으로 나눈 칸을 나누고 되풀이되는 일은 알린다',()=>{
+ const [a,b,d,...more]=note('회의는 23일 3시, 연수는 24일 2시, 제출은 28일까지입니다.');
+ assert.equal(more.length,0);
+ assert.deepEqual([a.title,a.date,a.time,a.on],['회의','2026-12-23','15:00',true]);
+ assert.deepEqual([b.title,b.date,b.time,b.on],['연수','2026-12-24','14:00',true]);
+ assert.equal(d.title,'제출');assert.equal(d.on,false);assert.match(d.warn,/무엇을 내는지/);
+ const [r]=note('12. 30.(수) 09:00 ~ 12:00 / 강당 / 졸업식 리허설');
+ assert.deepEqual([r.title,r.place,r.ttxt,r.on],['졸업식 리허설','강당','09:00~12:00',true]);
+ const [e]=note('매주 수요일 3시 학년 협의회를 합니다.');
+ assert.equal(e.title,'매주 학년 협의회');assert.equal(e.date,'2026-12-23');assert.match(e.warn,/반복 업무/);
+ assert.equal(note('12월 23일 2시 교육 마을 방문을 합니다.')[0].title,'교육 마을 방문');
+});
+test('일시·장소·내용으로 적은 안내는 내용을 업무명으로 쓴다',()=>{
+ const [n,...more]=note('일시: 2026. 12. 29.(화) 15:00~16:30\n장소: 시청각실\n대상: 전 교직원\n내용: 학교폭력 예방 연수');
+ assert.equal(more.length,0);
+ assert.deepEqual([n.title,n.place,n.ttxt,n.on,n.warn],['학교폭력 예방 연수','시청각실','15:00~16:30',true,'']);
+ assert.equal(note('제목: 교육과정 협의회\n일시: 12월 29일(화) 15:00\n장소: 회의실')[0].title,'교육과정 협의회');
+ const [agenda]=note('일시: 12월 29일(화) 15:00\n장소: 회의실\n안건: 2027 교육과정 편성\n내용: 학년별 발표 후 토의합니다.');
+ assert.equal(agenda.title,'2027 교육과정 편성');assert.match(agenda.etc,/학년별 발표/);
+ const [sentence]=note('일시: 12월 29일 15시\n내용: 연수를 실시하오니 참석해 주시기 바랍니다.');
+ assert.equal(sentence.on,false);assert.match(sentence.warn,/업무명을 골랐어요/);
+ const [blank]=note('○ 일시: 12월 29일(화) 15시\n○ 장소: 과학실\n○ 준비물: 개인 노트북');
+ assert.equal(blank.on,false);assert.match(blank.warn,/업무명을 입력/);
+});
 test('한두 번의 수정은 추천을 바꾸지 않으며 상충하는 수정은 확신을 낮춘다',()=>{
  const m={enabled:true,count:0,weights:{},samples:{}};
  const feature=dateFeatures('독서 연수','현장 사진 제출');
