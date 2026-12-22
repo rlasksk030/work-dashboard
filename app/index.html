@@ -3115,6 +3115,29 @@ body #calScope#calScope button{border:0!important;box-shadow:none!important}
 body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
+/* 12. 새로 만들기: 단추는 글자 크기에 맞게, 날짜와 구분은 가까이 */
+#mform{grid-template-columns:minmax(0,1fr) auto!important;grid-auto-flow:dense}
+#mform>*{grid-column:1/-1}
+#mform .mchips{gap:4px;align-items:center}
+/* 내 업무는 넣기와 한 줄. 학교 업무는 구분·대상·장소를 적은 다음 넣기 */
+#mform>.mcal{grid-column:1}
+#mform>.mcal~.mgo.mgo{grid-column:2}
+#mform:has([name=mfc][value=school]:checked)>:is(.mcal,.mgo.mgo){grid-column:1/-1}
+#mform .mchips label{display:inline-flex;align-items:center}
+#mform .mchips label span{min-height:32px;padding:0 9px;border:0!important;background:transparent;color:#455f7a;font-size:.875rem}
+#mform .mchips input:checked+span{background:#e6edf4!important;color:#1f3c5a!important;font-weight:700}
+#mform .mpick input{min-height:32px!important;height:32px;width:8.75rem;padding:0 8px;font-size:.875rem;border-color:#d5dee7}
+#mform #mft{min-height:44px;height:44px}
+#mform .mgo.mgo{width:auto!important;min-height:36px!important;padding:0 18px!important;justify-self:end;margin-left:auto;font-size:.9375rem!important}
+#mform .mlinks button{min-height:36px!important}
+#mform .msh button{border:0!important;background:none!important}
+@media(max-width:700px){
+ #mform .mchips label{min-height:44px}
+ #mform .mchips label span{min-height:36px}
+ #mform .mpick input{min-height:36px!important;height:36px;width:9rem;font-size:16px}
+ #mform .mgo.mgo{min-height:44px!important}
+ #mform .mlinks button{min-height:44px!important}
+}
 </style>
 </head>
 <body class="booting">
@@ -9861,7 +9884,7 @@ function mAddSheet(){const sch=canWeek();const dd=[0,1,2].map(i=>addD(TODAY,i));
  return`<div class="mback2" data-mclose="1"></div><form id="mform" data-origin="${ymd(date)}" class="msheet" autocomplete="off"><div class="msh"><b>새로 만들기</b><button type="button" data-discard-quick hidden>초안 지우기</button><button type="button" data-mclose="1">닫기</button></div>
  <input id="mft" aria-label="새 업무 제목" placeholder="무엇을 할까요? 예: 내일 2시 협의회" required aria-describedby="mfmsg"><div class="sub" id="mfmsg" role="status" hidden></div>
  <div class="mchips">${dd.map((d,i)=>`<label><input type="radio" name="mfd" value="${ymd(d)}" ${i===picked?'checked':''}><span>${nm[i]} ${d.getMonth()+1}.${d.getDate()}</span></label>`).join('')}<label class="mpick"><input type="date" id="mfdate" value="${picked<0?ymd(date):''}" aria-label="다른 날"></label></div>
- ${sch?`<div class="mchips"><label><input type="radio" name="mfc" value="me" checked><span>내 업무</span></label><label><input type="radio" name="mfc" value="school"><span>학교 업무</span></label></div><small class="muted">이 PC에 저장돼요. 함께 보려면 공동 업무에서 공유하세요.</small>`:''}
+ ${sch?`<div class="mchips mcal"><label><input type="radio" name="mfc" value="me" checked><span>내 업무</span></label><label><input type="radio" name="mfc" value="school"><span>학교 업무</span></label></div><small class="muted">이 PC에 저장돼요. 함께 보려면 공동 업무에서 공유하세요.</small>`:''}
  ${sch?`<div class="mxtra"><select id="mfs" aria-label="구분">${WSEC.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="mfg" placeholder="대상 (예: 6학년)"><input id="mfp" placeholder="장소 (예: 강당)"></div>`:''}<button type="submit" class="pri mgo" id="mgo">넣기 · ${date.getMonth()+1}.${date.getDate()}</button>
  <div class="mlinks"><button type="button" data-mgo="sched-cal" data-mpaste="1">쪽지·캡처로 넣기 ›</button><button type="button" data-mgo="home" data-mmemo="1">메모 ›</button><button type="button" data-mgo="sched-week">주간업무 쓰기 ›</button>${teamData?'<button type="button" data-quickteam="check">제출 요청 ›</button><button type="button" data-quickteam="poll">참여 조사 ›</button>':'<button type="button" data-mgo="req-cknew">제출 요청 ›</button><button type="button" data-mgo="req-pollnew">참여 조사 ›</button>'}${surveyReady()?'<button type="button" data-mgo="req-poll" data-staff-new="surveyNew">학교 설문 ›</button><button type="button" data-mgo="data-sheet" data-staff-new="teamSheetNew">학교 구글 시트 ›</button><button type="button" data-mgo="data-folder" data-staff-new="fnewbtn">공유 폴더 ›</button>':''}<button type="button" data-mgo="data-folder" data-mfile="1">공유 폴더에 파일 ›</button><button type="button" data-mgo="data-training" data-mtr="1">연수 ›</button><button type="button" data-mgo="data-plan">계획서 올리기 ›</button></div></form>`}
 /* 12-20 검토: 날짜 고르기는 마지막으로 누른 것 하나만 */
