@@ -3071,15 +3071,15 @@ body header #newbtn small{display:none}
  body #mapp#mapp .teamhome :is(span,b){text-decoration:none!important;font-weight:500!important;border:0!important}
  body #mapp#mapp :is(.plan-head,.plan-calendar,.plan-grid,.mday>h3){border:0!important}
  body #mapp#mapp [data-blocks] .mday{margin-top:4px!important}
- body #mapp#mapp [data-blocks] .mtodo :is(.grp>h3,.linkedwork>h3){position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0!important}
- body #mapp#mapp [data-blocks] .mtodo :is(.grp,.moveDue,.tk,.teamrequest,.linkedwork){border:0!important;box-shadow:none!important;margin:0!important}
- body #mapp#mapp [data-blocks] .mtodo .grp{padding:0!important}
- body #mapp#mapp [data-blocks] .mtodo .tk{display:grid!important;grid-template-columns:32px minmax(0,1fr) auto!important;gap:0 6px!important;align-items:center!important;padding:6px 0!important;min-height:48px!important}
- body #mapp#mapp [data-blocks] .mtodo .tk .dd{grid-column:3!important;grid-row:1!important;margin:0!important;font-weight:500!important;color:#526477!important}
- body #mapp#mapp [data-blocks] .mtodo .moveDue .dd{color:#a3323f!important;font-weight:700!important}
- body #mapp#mapp [data-blocks] .mtodo .dueActions{padding:0 0 4px 38px!important;margin:0!important;justify-content:flex-start!important;border:0!important}
- body #mapp#mapp [data-blocks] .mtodo .dueActions button{text-decoration:none!important;color:#345679!important;border:0!important;padding:0 14px 0 0!important}
- body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#283e54!important}
+ body #mapp#mapp#mapp .mtodo :is(.grp>h3,.linkedwork>h3){position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0!important}
+ body #mapp#mapp#mapp .mtodo :is(.grp,.moveDue,.tk,.teamrequest,.linkedwork){border:0!important;box-shadow:none!important;margin:0!important}
+ body #mapp#mapp#mapp .mtodo .grp{padding:0!important}
+ body #mapp#mapp#mapp .mtodo .tk{display:grid!important;grid-template-columns:32px minmax(0,1fr) auto!important;gap:0 6px!important;align-items:center!important;padding:6px 0!important;min-height:48px!important}
+ body #mapp#mapp#mapp .mtodo .tk .dd{grid-column:3!important;grid-row:1!important;margin:0!important;font-weight:500!important;color:#526477!important}
+ body #mapp#mapp#mapp .mtodo .moveDue .dd{color:#a3323f!important;font-weight:700!important}
+ body #mapp#mapp#mapp .mtodo .dueActions{padding:0 0 4px 38px!important;margin:0!important;justify-content:flex-start!important;border:0!important}
+ body #mapp#mapp#mapp .mtodo .dueActions button{text-decoration:none!important;color:#345679!important;border:0!important;padding:0 14px 0 0!important}
+ body #mapp#mapp#mapp .mtodo .taskOpen{color:#283e54!important}
  body #mapp#mapp [data-blocks] .mday .mev{border-bottom-color:transparent!important}
 }
 /* 10. 달력 하나로 */
@@ -3112,7 +3112,7 @@ body #calScope#calScope button{border:0!important;box-shadow:none!important}
  body #homeX#homeX .planner .ev2[data-ink=my-work]:not(.pastEvent) .evT{color:var(--my-work-ink)}
  body #homeX#homeX .planner .ev2[data-ink=my-trip]:not(.pastEvent) .evT{color:var(--my-trip-ink)}
 }
-body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#1e2832!important}
+body #mapp#mapp#mapp .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
 /* 12. 새로 만들기: 단추는 글자 크기에 맞게, 날짜와 구분은 가까이 */
@@ -3137,6 +3137,59 @@ body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#
  #mform .mpick input{min-height:36px!important;height:36px;width:9rem;font-size:16px}
  #mform .mgo.mgo{min-height:44px!important}
  #mform .mlinks button{min-height:44px!important}
+}
+/* 13. 다른 화면도 같은 기준으로 */
+/* 고른 탭이 화면 이름이므로 같은 이름을 또 보이지 않는다. 화면 읽기 프로그램에는 남긴다 */
+body:not(.tb) #tabs2:not([hidden])~.th #vtitle{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body:not(.tb) #tabs2:not([hidden])~.th{margin:0!important;padding:0!important;min-height:0!important}
+body #npanel#npanel .nph button[aria-pressed=true]{box-shadow:none!important;background:#e6edf4!important;color:#1f3c5a!important;border-radius:3px!important}
+body #mapp#mapp .mtd,body .mday h3 .mtd{border:0!important;background:none!important;padding:0!important;color:#345679!important;font-weight:700;border-radius:0!important}
+body:not(.tb) label.filebtn.pri,body:not(.tb) .filebtn.pri{background:#3a5f88!important;border-color:#3a5f88!important}
+/* 월간 */
+body #g-one#g-one .omc{min-height:76px}
+.moreDay>summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:#345679;min-height:32px;display:flex;align-items:center;list-style:none}.moreDay>summary::-webkit-details-marker{display:none}.moreDay[open]>summary{display:none}
+/* 제출 */
+body:not(.tb) main .ckl{border:0!important;border-top:1px solid #cfd8e1!important;border-radius:0!important;padding:16px 0 20px!important;background:none!important;box-shadow:none!important}
+body:not(.tb) main .ckl .ph{border:0!important;padding:0!important;margin:0!important}
+body:not(.tb) .ckl .miss{color:#a3323f!important;font-weight:700;font-size:1rem}
+body:not(.tb) .ckl .bar{max-width:26rem}
+body:not(.tb) .ckl>.row:has(>.miss,>.small){justify-content:flex-start!important;gap:4px 20px;align-items:baseline}
+/* 공동 업무 */
+#teamWork#teamWork .teamquestion{display:flex;flex-direction:column}#teamWork#teamWork .teamquestion strong{order:-1}
+body #teamWork#teamWork h4{border-bottom:1px solid #cfd8e1!important}
+/* 업무분장: 한 사람 한 줄 */
+@media(min-width:701px){
+ body:not(.tb) main #dlist{gap:0!important}
+ body:not(.tb) main #dlist div.dp{display:grid;grid-template-columns:minmax(8rem,12rem) minmax(0,1fr) auto;align-items:center;gap:4px 20px;border:0!important;border-bottom:1px solid #edf1f5!important;border-radius:0!important;padding:4px 0!important;min-height:44px;background:none!important}
+ body:not(.tb) #dlist div.dp>.row:first-child{display:contents}
+ body:not(.tb) #dlist div.dp>.small{order:1;margin:0!important;font-size:1rem;color:#1e2832}
+ body:not(.tb) #dlist div.dp>.row>.row{order:2}
+ body:not(.tb) #dlist div.dp>.row>.row button{min-height:32px!important}
+}
+/* 예산: 남은 돈을 가장 크게, 사업은 한 줄씩 */
+body:not(.tb) #bview#bview .bpart{border:0!important;border-top:1px solid #cfd8e1!important;border-radius:0!important;padding:18px 0!important;background:none!important}
+body:not(.tb) #bview#bview .bpart .kpis{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:6px 32px!important;border:0!important}
+body:not(.tb) #bview#bview .bpart .kpi{display:flex;align-items:baseline;gap:8px;border:0!important;background:none!important;min-width:0;padding:0!important}
+body:not(.tb) #bview#bview .bpart .kpi>.small{background:none!important;padding:0!important;font-size:.9375rem!important;color:#596775!important;letter-spacing:0!important}
+body:not(.tb) #bview#bview .bpart .kpi .big{padding:0!important;font-size:1.0625rem!important;font-weight:500!important;color:#1e2832!important;line-height:1.4}
+body:not(.tb) #bview#bview .bpart .kpi.r{order:-1}body:not(.tb) #bview#bview .bpart .kpi.r .big{font-size:1.625rem!important;font-weight:700!important;letter-spacing:-.02em}
+body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!important;border:0!important;color:#1e2832!important;font-size:1rem!important}
+@media(min-width:701px){
+ body:not(.tb) #bview#bview .bpart .cards{display:block!important}
+ body:not(.tb) #bview#bview .bpart .cd{display:grid!important;grid-template-columns:16rem minmax(8rem,1fr) 11rem 17rem!important;width:auto!important;align-items:center;gap:4px 20px;border:0!important;border-bottom:1px solid #edf1f5!important;padding:4px 0!important;min-height:44px;background:none!important}
+ body:not(.tb) #bview#bview .bpart .cd>.row:nth-child(1){order:0}
+ body:not(.tb) #bview#bview .bpart .cd>.bar{order:1}
+ body:not(.tb) #bview#bview .bpart .cd>.row:nth-child(2){order:2;gap:8px}
+ body:not(.tb) #bview#bview .bpart .cd>.muted{order:3;text-align:right}
+ body:not(.tb) #bview#bview .bpart .cd>form{order:4;grid-column:1/-1}
+}
+/* 주간업무 */
+@media(max-width:700px){body #wkedit .wkh [data-wkmonth]{margin:0!important}body #wkedit .wkh .wkvw{justify-content:flex-start!important}}
+@media(max-width:700px){
+ body:not(.tb) main #dlist div.dp{border:0!important;border-bottom:1px solid #edf1f5!important;border-radius:0!important;padding:4px 0 10px!important;background:none!important}
+ body:not(.tb) main #dlist{gap:0!important}
+ body #wkedit#wkedit .wkh [data-wkmonth]{margin:0!important;padding-left:0!important}
+ body #wkedit#wkedit .wkh .wkvw{margin:0!important;padding:0!important;width:auto!important;justify-self:start!important;align-self:start!important}
 }
 </style>
 </head>
@@ -4999,11 +5052,15 @@ function isoWk(d){const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDa
 function okHead(d,t){return`<span class="ohd">${d.getMonth()+1}. ${d.getDate()}</span><span class="ohw">${WK[d.getDay()]}</span>${holOf(d)?`<span class="hn">${holOf(d)}</span>`:''}${ymd(d)===t?'<span class="obadge">오늘</span>':''}`}
 function okWeekend(wk,dayL,t,full){const W=wk.slice(5).filter(d=>dayL(d).length);if(!W.length)return'';
  return`<details class="owe"${W.some(d=>ymd(d)===t||ymd(d)===sel)?' open':''}><summary>주말 일정 · ${W.map(d=>`${WK[d.getDay()]} ${dayL(d).length}건`).join(' / ')}</summary><div class="owd">${W.map(d=>`<div class="owday"><button type="button" class="odate" data-d="${ymd(d)}">${okHead(d,t)}</button>${dayL(d).map(e=>okItem(e,full)).join('')}</div>`).join('')}</div></details>`}
+function monthItems(L){
+ const n=L.length>5?4:L.length,draw=e=>okItem(e,false);
+ return L.slice(0,n).map(draw).join('')+(L.length>n?'<details class="moreDay"><summary>+'+(L.length-n)+'건</summary>'+L.slice(n).map(draw).join('')+'</details>':'');
+}
 function okGrid(ds,dayL,t){
  if(view==='month'){const head='<div class="omh owkh">week</div>'+[['월','mon'],['화','tue'],['수','wed'],['목','thu'],['금','fri']].map(([k,e])=>`<div class="omh"><span class="ko">${k}</span><span class="en">${e}</span></div>`).join('');let rows='';
   for(let i=0;i<ds.length;i+=7){const wk=ds.slice(i,i+7);const inM=d=>d.getMonth()===cur.getMonth();
    if(!wk.slice(0,5).some(inM)&&!wk.some(inM))continue;rows+=`<div class="owk">W${isoWk(wk[0])}</div>`+wk.slice(0,5).map(d=>{if(!inM(d))return'<div aria-hidden="true"></div>';const k=ymd(d),L=dayL(d);
-    return`<section class="omc ${L.length?'has':''} ${k===t?'today':''} ${k===sel?'sel':''}"><button type="button" class="omd" data-d="${k}" aria-label="${esc(md(d))} ${L.length}개"><span class="num">${d.getDate()}</span><span class="wd2">${WK[d.getDay()]}</span>${holOf(d)?'<span class="hn">'+esc(holOf(d))+'</span>':''}${k===t?'<span class="tl">오늘</span>':''}</button>${L.map(e=>okItem(e,false)).join('')}</section>`}).join('')+okWeekend(wk.filter(inM).length?wk:[],dayL,t,false)}
+    return`<section class="omc ${L.length?'has':''} ${k===t?'today':''} ${k===sel?'sel':''}"><button type="button" class="omd" data-d="${k}" aria-label="${esc(md(d))} ${L.length}개"><span class="num">${d.getDate()}</span><span class="wd2">${WK[d.getDay()]}</span>${holOf(d)?'<span class="hn">'+esc(holOf(d))+'</span>':''}${k===t?'<span class="tl">오늘</span>':''}</button>${monthItems(L)}</section>`}).join('')+okWeekend(wk.filter(inM).length?wk:[],dayL,t,false)}
   return`<div class="omg">${head}${rows}</div>`}
  const show=view==='week'?ds.slice(0,5):ds;
  return`<div class="ogrid ${view==='week'?'five':'three'}">${show.map(d=>{const k=ymd(d),L=dayL(d);return`<section class="ocol ${k===t?'today':''} ${k===sel?'sel':''}"><h3 class="oh"><button type="button" class="odate" data-d="${k}">${okHead(d,t)}</button></h3>${L.length?L.map(e=>okItem(e,true)).join(''):'<p class="oe">일정 없음</p>'}</section>`}).join('')}</div>${view==='week'?okWeekend(ds,dayL,t,true):''}`}
@@ -5814,16 +5871,16 @@ function drawChecklists(){const mine=$('ckmine').checked;
   const groups=[...new Set(vis.map(i=>i.who))];const left=[...new Set(c.items.filter(i=>!i.done).map(i=>i.who))];
   const fold=c.needFile?driveFolder():S.folders.find(f=>f.id===c.folder);
   return`<div class="ckl ${c.id===ckSel?'on':''}"><div class="ph"><h3>${esc(c.title)}</h3><span class="row">${c.needFile?'<span class="tag">파일 제출</span>':''}${dd!=null?`<span class="tag">${dd<0?'마감 지남':dd===0?'오늘 마감':'D-'+dd}</span>`:''}</span></div>
-  ${sheetAction('c:'+c.id,c.title,true)}<div class="small muted">만든 사람 ${esc(c.owner)}${c.due?' · 마감 '+esc(md(pd(c.due))):''}${fold?` · 제출 폴더 ${esc(fold.name)}`:c.needFile?' · 학교 폴더 연결 전':''}</div>${own?dueEdit('ck',c):''}
   ${own?`<div class="row" style="justify-content:space-between"><span><span class="big" style="font-size:1.625rem">${d}</span> / ${n} 완료</span><span class="small ${left.length?'miss':''}">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</span></div>
   <div class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></div>${!c.needFile&&c.items.some(i=>i.ext&&!i.done)?`<div class="row"><button type="button" class="sm" data-ckxall="${esc(c.id)}">교직원 아닌 사람 남은 일 모두 완료</button></div>`:''}`:`<div class="muted small">내게 온 일만 보여요. 전체 진행 상황은 요청한 ${esc(c.owner)} 선생님만 봐요.</div>`}
+  ${sheetAction('c:'+c.id,c.title,true)}<div class="small muted">만든 사람 ${esc(c.owner)}${c.due?' · 마감 '+esc(md(pd(c.due))):''}${fold?` · 제출 폴더 ${esc(fold.name)}`:c.needFile?' · 학교 폴더 연결 전':''}</div>${own?dueEdit('ck',c):''}
   <details ${c.id===ckSel||mine?'open':''}><summary class="small">사람별로 보기·체크하기</summary>
   ${groups.filter(g=>!mine||g===V).map(g=>`<div class="who-grp"><b class="small">${esc(g)}</b>${c.items.some(i=>i.who===g&&i.ext)?' <span class="tag">교직원 아님 · 담당자가 체크</span>':''}${vis.filter(i=>i.who===g).map(i=>`<div class="ci ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} ${c.needFile&&!i.done?'disabled title="파일을 올리면 완료돼요"':''} aria-label="${esc(i.text)} 완료">
    <span class="tt">${esc(i.text)}</span>${i.done?`<span class="by">${esc(i.by===i.who?'본인 체크':i.by+' 선생님이 체크')} · ${esc(whenTxt(i.at))}${i.file?' · '+esc(i.file)+(i.driveId?' · 저장 확인':' · 이전 기록, 원본 미확인'):''}</span>`:''}
    ${i.previous?.length?`<details class="small"><summary>이전 제출 ${i.previous.length}건</summary>${i.previous.map(p=>'<div>'+esc(p.file)+' · '+esc(p.at?whenTxt(p.at):'이전 기록')+(p.driveId?' · 학교 드라이브':'')+'</div>').join('')}</details>`:''}${c.needFile&&(!i.done||!i.driveId)?submitButton(c,i):''}</div>`).join('')}</div>`).join('')}</details>
-  ${own&&left.length?`<div class="row small nudge"><button type="button" class="sm pri" data-nudge="${esc(c.id)}">미완료자 기록 · 이 PC</button><label>기록 시각 <input type="datetime-local" data-nat="${esc(c.id)}" aria-label="기록 시각 (비우면 지금)"></label>${(S.nudges||[]).filter(n=>n.ck===c.id).slice(0,3).map(n=>`<span class="muted">${new Date(n.at)>new Date()?'예정':'기록'} ${esc(whenTxt(n.at))} · ${n.to.length}명</span>`).join(' ')}</div>`:''}
-  ${own&&c.needFile&&c.items.some(i=>i.file)?`<div class="row small"><button type="button" class="sm" data-bulk="${esc(c.id)}">제출 파일명 목록 받기</button></div>`:''}
-  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button><button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div></div>`}).join(''):'<p class="muted">체크리스트가 없어요.</p>'}
+  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button><button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div>
+  ${own&&left.length?`<div class="row small nudge"><button type="button" class="sm" data-nudge="${esc(c.id)}">미완료자 기록 · 이 PC</button><label>기록 시각 <input type="datetime-local" data-nat="${esc(c.id)}" aria-label="기록 시각 (비우면 지금)"></label>${(S.nudges||[]).filter(n=>n.ck===c.id).slice(0,3).map(n=>`<span class="muted">${new Date(n.at)>new Date()?'예정':'기록'} ${esc(whenTxt(n.at))} · ${n.to.length}명</span>`).join(' ')}</div>`:''}
+  ${own&&c.needFile&&c.items.some(i=>i.file)?`<div class="row small"><button type="button" class="sm" data-bulk="${esc(c.id)}">제출 파일명 목록 받기</button></div>`:''}</div>`}).join(''):'<p class="muted">체크리스트가 없어요.</p>'}
 $('ckmine').onchange=drawChecklists;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ckxall]');if(!b)return;const c=S.checklists.find(x=>x.id===b.dataset.ckxall);if(!c||c.owner!==V||c.needFile)return;const before=structuredClone(c);c.items.filter(i=>i.ext&&!i.done).forEach(i=>{i.done=true;i.by=V;i.at=new Date().toISOString()});const ok=saveMark(c,before);drawChecklists();renderTop();if(ok)toastMsg('교직원 아닌 사람의 남은 일을 모두 완료로 체크했어요.')});
 document.addEventListener('change',e=>{const t=e.target;
@@ -8338,7 +8395,7 @@ function relItems(e){const K=kws(e.title),hit=t=>K.some(k=>String(t).includes(k)
  return{cks,plans,files,sheets,guides,poll,logs,lastYear}}
 function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);return}if(!e){$('evd').hidden=true;return}if(evOpen!==id){evDrv.open=false;evDrv.fid=null;evDrv.path=[]}evOpen=id;const R=relItems(e),fixed=e.external||e.rep||e.kind==='학사';
  const w=workOf(e),notes=e.cal==='school'&&!fixed&&canNotes(e);
- const facts=[['저장',eventScope(e)],['날짜',`${md(pd(e.date))}${e.time||e.ttxt?' '+(e.ttxt||e.time):''}`],['달력',CALN[e.cal]],e.kind==='마감'&&['종류','마감'],e.place&&['장소',e.place],e.target&&['대상',e.target],e.owner&&['담당',e.owner],e.dept&&['요청 부서',e.dept],e.from&&['어디서',e.from],w&&!(e.with)&&['업무',`${w.name}${notes?' (함께: '+w.members.join(', ')+')':''}`],e.etc&&['기타',e.etc],e.changed&&['바뀜',`원래 ${e.changed.before} → ${whenTxt(e.changed.at)}에 바꿈`]].filter(Boolean);
+ const facts=[['저장',eventScope(e)],(fixed||e.ttxt)&&['날짜',`${md(pd(e.date))}${e.time||e.ttxt?' '+(e.ttxt||e.time):''}`],['달력',CALN[e.cal]],e.kind==='마감'&&['종류','마감'],fixed&&e.place&&['장소',e.place],e.target&&['대상',e.target],fixed&&e.owner&&['담당',e.owner],e.dept&&['요청 부서',e.dept],e.from&&['어디서',e.from],w&&!(e.with)&&['업무',`${w.name}${notes?' (함께: '+w.members.join(', ')+')':''}`],e.etc&&['기타',e.etc],e.changed&&['바뀜',`원래 ${e.changed.before} → ${whenTxt(e.changed.at)}에 바꿈`]].filter(Boolean);
  const sec=(h,body)=>body?`<div class="dsec"><h4>${h}</h4>${body}</div>`:'';
  const ckHtml=R.cks.map(c=>{const own=c.owner===V,vis=c.items.filter(i=>own||i.who===V);if(!own&&!vis.length)return'';const d=c.items.filter(i=>i.done).length;
   return`<div class="li"><span class="tt"><b>${esc(c.title)}</b> ${own?`${d}/${c.items.length} 완료`:''}</span><a class="small" href="#req-ck" data-ckopen="${esc(c.id)}">열기</a></div>${vis.map(i=>`<div class="li small"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} aria-label="${esc(i.text)} 완료"><span class="tt">${esc(i.who)}: ${esc(i.text)}</span></div>`).join('')}${own?'':'<div class="muted small">내게 온 일만 보여요.</div>'}`}).join('');
@@ -8926,7 +8983,7 @@ function drawWeekEdit(){const el=$('wkedit');if(!el)return;keepWeekDraft();if(wk
   const edit=can&&!e.imp&&!e.external;
   const source=e.external?'공동':e.imp?'시트':'';
   const cls=edit?(e.id===wkEditId?' on':''):' ro';
-  return `<button type="button" class="wer2${cls}" ${edit?'data-wedit':'data-eid'}="${esc(e.id)}"><span class="wen">${i+1}.</span>${eventLines(e,{source})}</button>`;
+  return `<button type="button" class="wer2${cls}" ${edit?'data-wedit':'data-eid'}="${esc(e.id)}"><span class="wen">${i+1}.</span>${eventLines(e,{source,brief:true})}</button>`;
  };
  const v=k=>ed?esc(ed[k]||''):'';
  const expanded=ed||el.querySelector('.weekEntry')?.open||weekCache().has(weekDraftKey(null));
@@ -9821,7 +9878,7 @@ function drawMapp(){const el=$('mapp');if(!el)return;const on=mOn();el.hidden=!o
    const grid=cells.slice(0,rows).map(d=>{const k=ymd(d),L=mDayList(d),inks=[...new Set(L.map(eventInk))];inks.forEach(ink=>visibleInks.add(ink));return`<button type="button" class="mmc${d.getMonth()!==first.getMonth()?' out':''}${k===ymd(TODAY)?' today':''}${k===mSel?' sel':''}${d.getDay()===0?' sun':''}" data-msel="${k}" aria-label="${md(d)} 일정 ${L.length}개 ${inks.map(ink=>inkLabels[ink]).join(', ')}"><span class="n">${d.getDate()}</span><span class="dots" aria-hidden="true">${inks.map(ink=>`<i data-ink="${ink}" title="${inkLabels[ink]}"></i>`).join('')}</span></button>`}).join('');
    body=`${seg}<div class="mwk"><button type="button" data-mm="-1" aria-label="지난달">‹</button><b>${first.getFullYear()}년 ${first.getMonth()+1}월</b><button type="button" data-mm="1" aria-label="다음 달">›</button>${first.getMonth()!==TODAY.getMonth()||first.getFullYear()!==TODAY.getFullYear()?'<button type="button" data-mm="0">이번 달</button>':''}</div>
    <div class="mmg">${['일','월','화','수','목','금','토'].map((w,i)=>`<div class="mmh${i===0?' sun':''}">${w}</div>`).join('')}${grid}</div><div class="mleg">${Object.entries(inkLabels).filter(([ink])=>visibleInks.has(ink)).map(([ink,label])=>`<span data-ink="${ink}"><i data-ink="${ink}"></i>${label}</span>`).join('')}</div>${mDay(pd(mSel))}`}}
- else if(mTab==='todo'){body=`<section class="mday"><h3>할 일</h3><div class="mtodo">${todoHtml(D,false)}</div></section>`}
+ else if(mTab==='todo'){body=`<section class="mday"><h3>할 일</h3><div class="mtodo">${tidyHome(todoHtml(D,false))}</div></section>`}
  else{const G=MENU.filter(m=>m[0]!=='home');body=`<button type="button" class="mrow mpcrow" data-pcview="1">PC 화면으로 보기<span>›</span></button><div class="msearch"><input id="mq" type="search" placeholder="일정·조사·시트·안내 찾기" value="${esc(mQ)}" aria-label="찾기"></div><div id="mqres">${mSearch(mQ)}</div>`+G.map(m=>`<section class="mday"><h3>${esc(m[1])}</h3>${m[2].filter(x=>!x[3]&&!TAB_SKIP.has(x[0])&&(x[0]!=='set-accounts'||isAdmin())).map(x=>`<button type="button" class="mrow" data-mgo="${x[0]}">${esc(x[1])}<span>›</span></button>`).join('')}</section>`).join('')}
  const tabs=[['today','오늘'],['sched','일정'],['todo','할 일'+(nT?` <i>${nT}</i>`:'')],['all','전체']];
  if(mTab==='today')body='<button type="button" class="mpaste" data-mgo="sched-cal" data-mpaste="1">쪽지·캡처 붙여넣기</button>'+teamHome()+body;
