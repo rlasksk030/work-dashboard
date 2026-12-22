@@ -14,11 +14,20 @@ ipcMain.handle('dash:save-file',(_,name,t)=>{
 ipcMain.handle('school:install',(_,action)=>{installations++;return action==='folder'?'missing':result});
 const wait=n=>new Promise(r=>setTimeout(r,n));
 async function run(width){
- const w=new BrowserWindow({show:false,width,height:width===1366?768:844,useContentSize:true,
+ const height=width===1366?768:844;
+ const w=new BrowserWindow({show:false,width,height,useContentSize:true,frame:false,enableLargerThanScreen:true,
   webPreferences:{partition:'wizard'+width,preload:path.resolve('app/preload.cjs'),contextIsolation:true,sandbox:true}});
  const c=w.webContents,js=s=>c.executeJavaScript(s),errors=[];
  c.on('console-message',d=>{if(d.level==='error'&&!d.message.includes('ERR_BLOCKED_BY_CLIENT'))errors.push(d.message.slice(0,160))});
- const load=async()=>{await w.loadFile(path.resolve('app/index.html'));await js('window.confirm=()=>true;true');await wait(150)};
+ const load=async()=>{
+  await w.loadFile(path.resolve('app/index.html'));
+  // 작은 Windows 검사기의 화면 제한이 있어도 지정한 CSS 너비와 높이를 확인한다.
+  if(await js('innerWidth')!==width || await js('innerHeight')!==height){
+   if(!c.debugger.isAttached())c.debugger.attach('1.3');
+   await c.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
+  }
+  await js('window.confirm=()=>true;true');await wait(150);
+ };
  const el=id=>'document.getElementById('+JSON.stringify('sf'+id)+')';
  const click=async id=>{assert.ok(await js(el(id)+'.offsetWidth>0'),id+' is not visible '+JSON.stringify(errors));await js(el(id)+'.click();true');await wait(40)};
  const value=(id,s)=>js(el(id)+'.value='+JSON.stringify(s)+';'+el(id)+'.dispatchEvent(new Event("input",{bubbles:true}));true');
@@ -38,9 +47,9 @@ async function run(width){
     }
    }
    const body=document.getElementById('sfBody'),f=document.getElementById('sfNext');
-   return [innerWidth,dlg.open,body.scrollWidth-body.clientWidth,r.bottom<=innerHeight+1,f.hidden||f.getBoundingClientRect().bottom<=innerHeight+1,bad]
+   return [innerWidth,innerHeight,dlg.open,body.scrollWidth-body.clientWidth,r.bottom<=innerHeight+1,f.hidden||f.getBoundingClientRect().bottom<=innerHeight+1,bad]
   }+')()');
-  assert.deepEqual(state,[width,true,0,true,true,[]],name+JSON.stringify(state));
+  assert.deepEqual(state,[width,height,true,0,true,true,[]],name+JSON.stringify(state));
   fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await c.capturePage()).resize({width}).toPNG());
  };
  saved=null;installations=0;await load();assert.deepEqual(errors,[]);

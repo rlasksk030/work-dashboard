@@ -3082,39 +3082,6 @@ body header #newbtn small{display:none}
  body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#283e54!important}
  body #mapp#mapp [data-blocks] .mday .mev{border-bottom-color:transparent!important}
 }
-/* 10. 달력 하나로 */
-.cal.weekOnly h3 label,.cal.weekOnly #wkbar{visibility:hidden}
-body .cal.one{border:0!important;padding:0!important}body .cal.one>h3{padding:0!important;border:0!important;margin:0 0 4px!important}
-body .cal.one #calScope{gap:4px}
-body #g-one#g-one{padding:0!important}
-body #g-one .omc{border-color:#e4e9ef!important}body #g-one .omd .tl{border:0!important;background:none!important;color:#345679!important;font-weight:600}
-body #g-one#g-one .omc.today .omd .num{border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#14283d!important;font-weight:800!important}
-body #g-one#g-one .omc.today .omd .num::before,body #g-one#g-one .omc.today .omd .num::after{display:none!important}
-body #g-one .hn{color:#a3323f;font-size:.75rem;margin-left:6px}
-.dayHead{display:flex;align-items:center;gap:14px}.dayHead button{border:0!important;background:none!important;color:#345679!important;font-weight:600}
-body #g-one#g-one .oi{border-left:0!important;border-radius:0!important;box-shadow:none!important}
-body #g-one#g-one .omc .oi{padding:3px 0!important;margin:0 0 6px!important}
-body #g-one#g-one .omc .oi :is(.event-name,b){font-weight:500!important;font-size:.9375rem!important}
-body #g-one#g-one .omc .oi .event-info{font-size:.8125rem!important;color:#596775!important}
-body #calScope#calScope button{border:0!important;box-shadow:none!important}
-@media(max-width:700px){body.mfull .cal.one h3>span#calScope#calScope{display:flex!important}body.mfull .cal.weekOnly h3 label{display:none!important}
- body #g-one#g-one .omc .oi{white-space:normal!important}body #g-one#g-one .omc .oi :is(.event-name,b){font-size:.75rem!important}body #g-one#g-one .omc .oi .event-info{font-size:.6875rem!important}}
-@container home (min-width:42rem){
- /* 아주 많을 때만 목록 안에서 스크롤하고 아래 건수를 보인다 */
- body #homeX#homeX .planner .taskScroll .teamitem{gap:4px 8px}
- body #homeX#homeX .planner button.taskBelow{border:0!important;color:#345679!important;font-weight:600}
-}
-/* 11. 색: 이름은 먹색, 구분색은 시간에만, 누르는 것은 파랑 하나, 빨강은 지난 마감에만 */
-@container home (min-width:42rem){
- body #homeX#homeX .planner .ev2:not(.pastEvent) .event-name,body #homeX#homeX .planner .tk .taskOpen,body #homeX#homeX .planner .teamquestion strong,body #homeX#homeX .planner .memo .tt,body #homeX#homeX .planner .plan-head h2{color:#1e2832!important}
- body #homeX#homeX .planner .ev2:not(.pastEvent) .evT{font-weight:600;color:var(--activity-ink)}
- body #homeX#homeX .planner .ev2[data-ink=trip]:not(.pastEvent) .evT{color:var(--trip-ink)}
- body #homeX#homeX .planner .ev2[data-ink=my-work]:not(.pastEvent) .evT{color:var(--my-work-ink)}
- body #homeX#homeX .planner .ev2[data-ink=my-trip]:not(.pastEvent) .evT{color:var(--my-trip-ink)}
-}
-body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#1e2832!important}
-body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
-@media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
 /* 학교 설치 마법사 */
 #sfWizard{width:min(610px,calc(100% - 24px));max-width:none;max-height:min(92dvh,790px);position:fixed;inset:0;margin:auto;padding:0;background:white;color:#273746;line-height:1.6;font-size:15px;border:1px solid #c6d0dc;border-radius:8px;overflow:hidden}
 #sfWizard::backdrop{background:rgba(28,44,65,.42)}
@@ -3171,6 +3138,39 @@ body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88
  #sfSummary dt{border:0;padding-bottom:0;font-size:13px}
  #sfSummary dd{padding-top:1px}
 }
+/* 10. 달력 하나로 */
+.cal.weekOnly h3 label,.cal.weekOnly #wkbar{visibility:hidden}
+body .cal.one{border:0!important;padding:0!important}body .cal.one>h3{padding:0!important;border:0!important;margin:0 0 4px!important}
+body .cal.one #calScope{gap:4px}
+body #g-one#g-one{padding:0!important}
+body #g-one .omc{border-color:#e4e9ef!important}body #g-one .omd .tl{border:0!important;background:none!important;color:#345679!important;font-weight:600}
+body #g-one#g-one .omc.today .omd .num{border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#14283d!important;font-weight:800!important}
+body #g-one#g-one .omc.today .omd .num::before,body #g-one#g-one .omc.today .omd .num::after{display:none!important}
+body #g-one .hn{color:#a3323f;font-size:.75rem;margin-left:6px}
+.dayHead{display:flex;align-items:center;gap:14px}.dayHead button{border:0!important;background:none!important;color:#345679!important;font-weight:600}
+body #g-one#g-one .oi{border-left:0!important;border-radius:0!important;box-shadow:none!important}
+body #g-one#g-one .omc .oi{padding:3px 0!important;margin:0 0 6px!important}
+body #g-one#g-one .omc .oi :is(.event-name,b){font-weight:500!important;font-size:.9375rem!important}
+body #g-one#g-one .omc .oi .event-info{font-size:.8125rem!important;color:#596775!important}
+body #calScope#calScope button{border:0!important;box-shadow:none!important}
+@media(max-width:700px){body.mfull .cal.one h3>span#calScope#calScope{display:flex!important}body.mfull .cal.weekOnly h3 label{display:none!important}
+ body #g-one#g-one .omc .oi{white-space:normal!important}body #g-one#g-one .omc .oi :is(.event-name,b){font-size:.75rem!important}body #g-one#g-one .omc .oi .event-info{font-size:.6875rem!important}}
+@container home (min-width:42rem){
+ /* 아주 많을 때만 목록 안에서 스크롤하고 아래 건수를 보인다 */
+ body #homeX#homeX .planner .taskScroll .teamitem{gap:4px 8px}
+ body #homeX#homeX .planner button.taskBelow{border:0!important;color:#345679!important;font-weight:600}
+}
+/* 11. 색: 이름은 먹색, 구분색은 시간에만, 누르는 것은 파랑 하나, 빨강은 지난 마감에만 */
+@container home (min-width:42rem){
+ body #homeX#homeX .planner .ev2:not(.pastEvent) .event-name,body #homeX#homeX .planner .tk .taskOpen,body #homeX#homeX .planner .teamquestion strong,body #homeX#homeX .planner .memo .tt,body #homeX#homeX .planner .plan-head h2{color:#1e2832!important}
+ body #homeX#homeX .planner .ev2:not(.pastEvent) .evT{font-weight:600;color:var(--activity-ink)}
+ body #homeX#homeX .planner .ev2[data-ink=trip]:not(.pastEvent) .evT{color:var(--trip-ink)}
+ body #homeX#homeX .planner .ev2[data-ink=my-work]:not(.pastEvent) .evT{color:var(--my-work-ink)}
+ body #homeX#homeX .planner .ev2[data-ink=my-trip]:not(.pastEvent) .evT{color:var(--my-trip-ink)}
+}
+body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#1e2832!important}
+body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
+@media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
 </style>
 </head>
 <body class="booting">
