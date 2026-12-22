@@ -13,7 +13,7 @@ exercise('workday',async({width,js,load,wait,until,value,click,goto,shot})=>{
  await value('#wkft','부서 협의');await value('#wkfm','2시 반');
  await click('[data-wkgo="7"]');assert.equal(await field('#wkft'),'');
  await click('[data-wkgo="-7"]');assert.equal(await field('#wkft'),'부서 협의');
- await click('[data-wkview="m"]');await click('[data-wkview="w"]');
+ await click('[data-wkmonth]');await until('location.hash==="#sched-cal"');await goto('sched-week');
  assert.equal(await field('#wkfm'),'2시 반');
  await block();await click('#wkform button[type=submit]');assert.equal(await field('#wkft'),'부서 협의');
  await unblock();await click('#wkform button[type=submit]');
