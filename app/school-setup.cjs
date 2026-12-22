@@ -62,6 +62,10 @@ async function installSchool(dir, pick, confirm, active){
     settings=schoolFile(await fs.readFile(file,'utf8'));
   }catch{return 'format'}
   if(!active() || !await confirm(settings.review) || !active())return 'cancel';
+  return installData(dir,settings.data,active);
+}
+async function installData(dir,data,active){
+  const settings=schoolFile(data);
   const state=await available(dir);
   if(state!=='ready')return state;
   const temp=path.join(dir,'.work-dashboard-'+randomUUID()+'.tmp');
@@ -78,4 +82,55 @@ async function installSchool(dir, pick, confirm, active){
   } catch(e){return e.code==='EEXIST'?'exists':'folder'}
   finally{if(staged)await fs.unlink(temp).catch(()=>{})}
 }
-module.exports={installSchool,available,schoolFile};
+
+// Windows 관리자가 교직원 PC에서 사용자별 Google 등록까지 준비한다.
+// 학교/데스크톱 파일의 경로와 등록값은 메인 프로세스 밖으로 전달하지 않는다.
+async function bindTeacher(files,dir,login,confirm,active){
+  if(!active()||await available(dir)!=='ready'||files?.length!==2)return 'blocked';
+  const roster=files.find(f=>path.basename(f).toLowerCase()==='school-login.json');
+  const desktop=files.find(f=>f!==roster);
+  if(!roster||!desktop)return 'format';
+  try{
+    for(const f of files){
+      const st=await fs.lstat(f);
+      if(!st.isFile()||st.size>(f===roster?limit:32768)||!/\.json$/i.test(f))return 'format';
+    }
+    const settings=schoolFile(await fs.readFile(roster,'utf8'));
+    const doc=JSON.parse(settings.data);
+    const c=JSON.parse((await fs.readFile(desktop,'utf8')).replace(/^\uFEFF/,''));
+    if(!doc.server||!doc.members.some(m=>m.role==='teacher')||
+       Object.keys(c).length!==1||c.installed?.client_id!==doc.clientId||
+       typeof c.installed.client_secret!=='string'||!/^[A-Za-z0-9._~-]{12,256}$/.test(c.installed.client_secret))return 'format';
+    if(!active()||!await confirm(settings.review)||!active())return 'cancel';
+    const undo=login.stageSchool(settings.data,{id:doc.clientId,secret:c.installed.client_secret});
+    let result;
+    try{result=await installData(dir,settings.data,active);return result}
+    finally{if(result!=='installed')undo()}
+  }catch{return 'format'}
+}
+// 사용자별로 마법사가 만든 학교 설정에서 명단 추가만 허용한다.
+async function appendTeachers(dir,emails,checkAdmin,confirm){
+  check(Array.isArray(emails)&&emails.length>0&&emails.length<=300&&emails.every(e=>typeof e==='string'&&e.length<=254));
+  const file=path.join(dir,'school-login.json');
+  const st=await fs.lstat(file);
+  check(st.isFile()&&st.size<=limit&&await checkAdmin());
+  const original=await fs.readFile(file,'utf8');
+  const doc=JSON.parse(schoolFile(original).data);
+  check(doc.server);
+  const added=emails.map(email=>({email:email.toLowerCase(),role:'teacher'}));
+  doc.members.push(...added);
+  const {data}=schoolFile(JSON.stringify(doc));
+  if(!await confirm(added.map(m=>m.email)))return 'cancel';
+  const tmp=path.join(dir,'.wizard-'+randomUUID()+'.tmp');
+  const backup=path.join(dir,'roster-'+randomUUID()+'.json');
+  const h=await fs.open(tmp,'wx',0o600);
+  try{
+    try{await h.writeFile(data);await h.sync()}finally{await h.close()}
+    check(await checkAdmin()&&await fs.readFile(file,'utf8')===original);
+    await fs.link(file,backup);
+    check(await fs.readFile(backup,'utf8')===original);
+    await fs.rename(tmp,file);
+    return 'added';
+  }finally{await fs.unlink(tmp).catch(()=>{})}
+}
+module.exports={bindTeacher,appendTeachers,installData,installSchool,available,schoolFile};

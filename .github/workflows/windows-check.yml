@@ -10,6 +10,8 @@ on:
       - 'package-lock.json'
       - '.github/workflows/release.yml'
       - 'electron-builder.json'
+      - 'electron-builder.wizard.cjs'
+      - 'supabase/migrations/*.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,3 +54,34 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/windows-check.ps1
+
+  school-wizard:
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'feat/school-setup-wizard' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 설치 마법사와 계정 분리 검사
+        shell: bash
+        run: |
+          set -e
+          node --test tests/school-setup.test.cjs tests/school-cloud.test.cjs tests/school-login.test.cjs
+          npx --no-install electron tests/electron-setup.cjs
+      - name: 별도 설치 마법사 만들기
+        run: npx --no-install electron-builder --win portable --x64 --config electron-builder.wizard.cjs --publish never
+      - name: Windows 실행 파일에서 첫 화면 확인
+        shell: pwsh
+        run: ./tests/windows-wizard.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-dashboard-school-wizard
+          path: wizard-dist/work-dashboard-school-wizard.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

@@ -314,6 +314,17 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       registration.write({school:cfg.school,clientId,clientSecret:secret});
     };
   }
+  function stageSchool(data,installed,proof){
+    const cfg=policy(JSON.parse(data));
+    if(readConfig()||installed.id!==cfg.clientId||registration.read()||session.read())fail('config');
+    // 아직 설치되지 않은 이 사용자의 첫 등록에만 사용한다. 기존 세션을 덮어쓰지 않는다.
+    const id=proof&&hash(JSON.stringify([cfg.school,proof.subject]));
+    registration.write({school:cfg.school,clientId:cfg.clientId,clientSecret:installed.secret});
+    try{
+      if(proof?.refresh)session.write({school:cfg.school,clientId:cfg.clientId,id,refresh:proof.refresh});
+    }catch(err){registration.clear();throw err}
+    return ()=>{registration.clear();session.clear()};
+  }
   function credentials(cfg){
     if(cfg.clientSecret)return cfg;
     const saved=registration.read();
@@ -445,6 +456,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
-  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
+  return { readConfig, stageSchool, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
 }
-module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };
+module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode, exchange };

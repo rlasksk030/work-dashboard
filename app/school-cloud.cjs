@@ -1,0 +1,218 @@
+'use strict';
+// 첫 설치 전용. 인증값·승인 코드는 호출한 쪽에 돌려주거나 재개 기록에 넣지 않는다.
+const {randomBytes,randomUUID,createHash}=require('node:crypto');
+const {readFileSync,lstatSync}=require('node:fs');
+const path=require('node:path');
+const {setTimeout:wait}=require('node:timers/promises');
+const {schoolFile}=require('./school-setup.cjs');
+const {policy,authorize,verify,receiveCode,exchange}=require('./school-login.cjs');
+const {serverPolicy}=require('./school-team.cjs');
+
+const stages={
+  files:'같은 Google 프로젝트의 데스크톱 앱과 웹 앱 JSON 원본 두 개를 함께 선택하세요.',
+  account:'최초 관리자의 본인 AIEP로 다시 인증하세요. 학교 공용 계정은 파일 연결에만 써요.',
+  token:'Supabase 관리용 토큰과 조직 접근 권한을 확인하세요. 앱에 토큰을 저장하지 않아요.',
+  owner:'Supabase 소유자와 최초 관리자 본인 AIEP가 일치해야 해요. 공용 계정은 사용할 수 없어요. 프로필·조직 멤버 읽기 권한도 확인하세요.',
+  org:'학교 전용 무료 조직과 남은 무료 프로젝트 수를 확인하세요. 유료 조직에는 만들지 않아요.',
+  create:'프로젝트 생성 결과가 불확실해요. Supabase에서 상태를 확인한 뒤 같은 PC에서 이어서 하세요. 중복 생성하지 않아요.',
+  wait:'서울 서버가 준비 중이에요. 잠시 후 같은 설정으로 다시 누르면 이어서 확인해요.',
+  identity:'처음 선택한 학교·관리자·Google 앱·서버와 일치하지 않아요. 기존 서버는 바꾸지 않았어요.',
+  schema:'새 서버의 표와 접근 권한을 확인하지 못했어요. 기존 자료가 있는 서버는 변경하지 않아요.',
+  provider:'Google 로그인 연결을 확인하지 못했어요. 같은 프로젝트의 웹 앱과 데스크톱 앱 설정을 확인하세요.',
+  member:'서버에서 관리자 계정과 사용 권한을 확인하지 못했어요. 같은 PC에서 이어서 하세요.',
+  local:'이 PC의 보호 저장소나 설치 폴더를 확인하세요. 기존 설정은 덮어쓰지 않아요.',
+  cancel:'작업을 중단했어요. 이미 생성한 서버는 유지되며 같은 PC에서 이어서 할 수 있어요.'
+};
+class Stop extends Error{}
+function must(ok,stage){if(!ok)throw new Stop(stage)}
+const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+const refOK=r=>typeof r==='string'&&/^[a-z0-9]{20}$/.test(r);
+const uuid=r=>typeof r==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(r);
+function registrations(files){
+  must(files?.length===2,'files');
+  const both={};
+  for(const f of files){
+    const st=lstatSync(f);
+    must(st.isFile()&&st.size<=32768&&/\.json$/i.test(f),'files');
+    const o=JSON.parse(readFileSync(f,'utf8').replace(/^\uFEFF/,''));
+    const type=Object.keys(o)[0];
+    must(Object.keys(o).length===1&&['installed','web'].includes(type)&&!both[type],'files');
+    const c=o[type];
+    must(typeof c?.client_id==='string'&&/^[\w-]{1,200}\.apps\.googleusercontent\.com$/.test(c.client_id)&&
+      typeof c.client_secret==='string'&&/^[A-Za-z0-9._~-]{12,256}$/.test(c.client_secret)&&
+      typeof c.project_id==='string'&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.project_id),'files');
+    both[type]={id:c.client_id,secret:c.client_secret,project:c.project_id};
+  }
+  must(both.installed.project===both.web.project&&both.installed.id!==both.web.id,'files');
+  return both;
+}
+async function identify(cfg,open,signal){
+  const flow=await receiveCode({...cfg,server:true},open,signal);
+  const tokens=await exchange(cfg,{grant_type:'authorization_code',code:flow.code,
+    code_verifier:flow.verifier,redirect_uri:flow.redirect},signal);
+  const claims=await verify(cfg,tokens.id_token,flow.nonce);
+  must(authorize(cfg,claims).role==='admin'&&claims.exp*1000>Date.now()+120000,'account');
+  return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub,refresh:tokens.refresh_token};
+}
+const migrationFiles=['20261220153919_school_shared_work.sql','20261220155528_school_member_query_plan.sql',
+  '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql'];
+function schemaSQL(id){
+  must(uuid(id),'schema');
+  return ['begin;', "select pg_advisory_xact_lock(hashtext('wd_initial_setup'));",
+    "do $$ begin if exists(select 1 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','v','p','m','f')) or to_regnamespace('wd_private') is not null then raise exception 'not empty'; end if; end $$;",
+    ...migrationFiles.map(f=>readFileSync(path.join(__dirname,'..','supabase','migrations',f),'utf8')),
+    "comment on schema wd_private is 'wd-"+id+"';","notify pgrst, 'reload schema';",'commit;'].join('\n');
+}
+const inspectSQL="select obj_description(to_regnamespace('wd_private'),'pg_namespace') as marker, "+
+ "to_regnamespace('wd_private') is null and not exists(select 1 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','v','p','m','f')) as empty, "+
+ "count(*)::int as secured from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity "+
+ "and relname in ('wd_members','wd_events','wd_requests','wd_answers','wd_sheet_links','wd_signal') "+
+ "and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE')";
+const adminSQL="insert into public.wd_members(user_id,school_id,active,staff_role) "+
+ "select u.id,$2::uuid,true,'admin' from auth.users u join auth.identities i on i.user_id=u.id "+
+ "where u.id=$1::uuid and u.email_confirmed_at is not null and lower(u.email)=$3 and i.provider='google' and i.provider_id=$4 "+
+ "and not exists(select 1 from public.wd_members) on conflict do nothing";
+const region='ap-northeast-2';
+async function provision(input,io){
+  let stage='files';
+  const {store,signal,active,confirm,send=fetch,sleep=wait}=io;
+  const check=()=>must(active()&&!signal.aborted,'cancel');
+  const step=(s,label)=>{check();stage=s;io.progress(label)};
+  try{
+    check();
+    const files=await io.pick();
+    must(files,'cancel');
+    const {installed,web}=registrations(files);
+    const doc=JSON.parse(schoolFile(JSON.stringify({...input,clientId:installed.id})).data);
+    must(!doc.server&&doc.members[0].role==='admin'&&(!doc.sheets||doc.sheets.sharedDriveManager),'identity');
+    const cfg=policy(doc),admin=doc.members[0].email.toLowerCase();
+    const owner=hash([doc.name,cfg.domain,admin,installed.id,web.id]);
+    const saved=store.read();
+    if(saved){
+      must(saved.owner===owner&&uuid(saved.sid)&&/^wd-[0-9a-f]{16}$/.test(saved.name),'identity');
+      doc.schoolId=saved.local;
+      schoolFile(JSON.stringify(doc));
+    }
+    step('account','1 / 5　최초 관리자의 AIEP 확인 중');
+    const proof=await (io.identify||identify)({...policy(doc),clientSecret:installed.secret},io.open,signal);
+    step('token','2 / 5　학교 전용 무료 조직 확인 중');
+    const token=await io.secret();
+    must(token,'cancel');
+    must(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'token');
+    async function api(url,method='GET',body,headers={Authorization:'Bearer '+token}){
+      check();
+      const r=await send(url,{method,headers:{...headers,'Content-Type':'application/json'},redirect:'error',
+        body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])});
+      check();
+      must(r.ok,stage);
+      return r.status===204?null:r.json();
+    }
+    const mg=(p,...args)=>api('https://api.supabase.com/v1/'+p,...args);
+    step('owner','2 / 5　Supabase 가입 이메일과 본인 AIEP 대조 중');
+    const profile=await mg('profile');
+    must(uuid(profile.gotrue_id)&&profile.primary_email?.toLowerCase()===admin&&
+      admin!==cfg.sharedDriveManager,'owner');
+    const orgs=(await mg('organizations')).filter(o=>/^[a-zA-Z0-9_-]{1,100}$/.test(o.slug));
+    step('org','2 / 5　무료 요금제와 기존 서버 확인 중');
+    const org=saved?orgs.find(o=>o.slug===saved.org):orgs.length===1?orgs[0]:orgs[await io.choose(orgs.map(o=>o.name))];
+    must(org,'org');
+    const free=async()=>{
+      stage='owner';
+      const members=await mg('organizations/'+org.slug+'/members');
+      const self=members.find(m=>m.user_id===profile.gotrue_id);
+      must(self?.role_name?.toLowerCase()==='owner'&&(!self.email||self.email.toLowerCase()===admin),'owner');
+      stage='org';
+      const o=await mg('organizations/'+org.slug);
+      must(o.id===org.id&&o.plan==='free','org');
+    };
+    await free();
+    const list=await mg('projects');
+    const matches=p=>p.organization_id===org.id&&p.organization_slug===org.slug;
+    const here=list.filter(matches);
+    const rec=saved||{owner,local:doc.schoolId,org:org.slug,name:'wd-'+randomBytes(8).toString('hex'),sid:randomUUID()};
+    must(Array.isArray(list),'org');
+    must(saved||!list.some(p=>p.organization_id===org.id||p.organization_slug===org.slug),'org');
+    const same=p=>matches(p)&&p.region===region&&p.name===rec.name&&refOK(p.ref);
+    const details={school:doc.name,admin,org:org.name,project:rec.name,google:installed.project,continuing:!!saved,
+      count:doc.members.length,manager:cfg.sharedDriveManager};
+    must(await confirm(details),'cancel');
+    check();
+    await free();
+    if(!saved){
+      must(!(await mg('projects')).some(p=>p.organization_id===org.id||p.organization_slug===org.slug),'org');
+      step('create','3 / 5　서울에 학교 서버 생성 중');
+      // POST 응답이 끊겨도 재시도에서 두 번째 프로젝트를 만들지 않는다.
+      store.write(rec);
+      const created=await mg('projects','POST',{organization_slug:org.slug,name:rec.name,
+        db_pass:randomBytes(36).toString('base64url')+'9aA!',region_selection:{type:'specific',code:region},
+        data_api_use_api_schema:false,data_api_exposed_schemas:['public'],data_api_revoke_default_privileges:true});
+      must(same(created),'create');
+      rec.ref=created.ref;
+      store.write(rec);
+    }else{
+      const existing=here.filter(same);
+      must(existing.length===1&&(!rec.ref||rec.ref===existing[0].ref),'create');
+      rec.ref=existing[0].ref;store.write(rec);
+    }
+    const base='projects/'+rec.ref;
+    step('wait','3 / 5　서울 서버 준비 중 · 몇 분 걸릴 수 있어요');
+    for(let i=0;;i++){
+      const p=await mg(base);
+      must(same(p)&&p.ref===rec.ref,'identity');
+      if(p.status==='ACTIVE_HEALTHY')break;
+      must(i<35,'wait');
+      await sleep(5000,undefined,{signal});
+    }
+    step('schema','4 / 5　학교 업무 표와 접근 권한 확인 중');
+    const sql=(query,parameters)=>mg(base+'/database/query','POST',{query,...(parameters?{parameters}:{})});
+    let [state]=await sql(inspectSQL);
+    if(state.empty===true){
+      must(!saved?.configured&&rec.ref,'schema');
+      await sql(schemaSQL(rec.sid));
+      [state]=await sql(inspectSQL);
+    }
+    must(state.marker==='wd-'+rec.sid&&state.secured===6,'schema');
+    step('provider','4 / 5　학교 Google 로그인 설정 중');
+    const keys=await mg(base+'/api-keys?reveal=false');
+    const pub=keys.find(k=>k.type==='publishable'&&/^sb_publishable_[\w-]{12,150}$/.test(k.api_key)&&!k.api_key.includes('...'));
+    const key=pub||(!keys.some(k=>k.type==='publishable'&&k.name==='Work Dashboard')&&await mg(base+'/api-keys','POST',{name:'Work Dashboard',type:'publishable'}));
+    const server=serverPolicy({project:rec.ref,schoolId:rec.sid,key:key?.api_key});
+    const auth={external_google_enabled:true,external_google_client_id:web.id,
+      external_google_additional_client_ids:installed.id,external_google_secret:web.secret,
+      external_google_skip_nonce_check:false,external_email_enabled:false,external_anonymous_users_enabled:false};
+    if(!rec.configured){
+      await mg(base+'/config/auth','PATCH',auth);
+      rec.configured=true;store.write(rec);
+    }
+    const settings=await mg(base+'/config/auth');
+    must(settings.external_google_enabled&&settings.external_google_client_id===web.id&&
+      settings.external_google_additional_client_ids===installed.id&&!settings.external_google_skip_nonce_check,'provider');
+    const url='https://'+rec.ref+'.supabase.co';
+    let login;
+    for(let i=0;i<4;i++){
+      try{login=await api(url+'/auth/v1/token?grant_type=id_token','POST',
+        {provider:'google',id_token:proof.token,nonce:proof.nonce},{apikey:server.key});break}
+      catch(err){if(i===3)throw err;await sleep(2500,undefined,{signal})}
+    }
+    step('member','5 / 5　최초 관리자와 공동 업무 연결 확인 중');
+    const u=login?.user;
+    must(uuid(u?.id)&&!u.is_anonymous&&u.email?.toLowerCase()===admin&&u.app_metadata?.provider==='google'&&
+      u.identities?.some(i=>i.provider==='google'&&i.identity_data?.sub===proof.subject)&&login.access_token,'member');
+    if(!rec.verified)await sql(adminSQL,[u.id,rec.sid,admin,proof.subject]);
+    const rows=await api(url+'/rest/v1/wd_members?select=school_id,staff_role&user_id=eq.'+u.id,'GET',undefined,
+      {apikey:server.key,Authorization:'Bearer '+login.access_token});
+    must(rows.length===1&&rows[0].school_id===rec.sid&&rows[0].staff_role==='admin','member');
+    rec.verified=true;store.write(rec);
+    step('local','5 / 5　이 PC에 학교 설정 적용 중');
+    doc.server=server;
+    const data=schoolFile(JSON.stringify(doc)).data;
+    check();
+    const result=await io.install(data,installed,proof);
+    must(result==='installed','local');
+    return {ok:true,drive:!!doc.sheets};
+  }catch(err){
+    const code=signal.aborted?'cancel':err instanceof Stop?err.message:stage;
+    return {ok:false,code,message:stages[code]};
+  }
+}
+module.exports={provision,registrations,schemaSQL,inspectSQL,adminSQL};
