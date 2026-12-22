@@ -77,8 +77,8 @@ async function run(){
  const live=await windowFor('school',reader);
  if(await js(live,'document.getElementById("intro").open'))await click(live,'introOK');
  await js(live,'location.hash="sched-cal";true');await wait(280);
- const fill='document.getElementById("memoin").value="작성 메모";document.getElementById("nt").value="작성 일정";document.getElementById("drop").value="작성 쪽지";document.getElementById("ckt").value="준비물";document.getElementById("cki").value="자료 준비";document.getElementById("pt").value="참여 여부";true';
- const forms='["ckt","cki","pt"].map(id=>document.getElementById(id).value)';
+ const fill='document.getElementById("memoin").value="작성 메모";document.getElementById("nt").value="작성 일정";document.getElementById("drop").value="작성 쪽지";document.getElementById("ckt").value="준비물";document.getElementById("cki").value="자료 준비";document.getElementById("pt").value="참여 여부";document.getElementById("trnewbtn").click();document.getElementById("trn").value="가상 연수";true';
+ const forms='["ckt","cki","pt","trn"].map(id=>document.getElementById(id).value)';
  const check='["memoin","nt","drop"].map(id=>document.getElementById(id).value)';
  await js(live,fill);await click(live,'newbtn');
  await js(live,'document.getElementById("mft").value="준비 회의";document.getElementById("mfp").value="도서관";true');
@@ -99,7 +99,7 @@ async function run(){
  offline=false;period=7800;await click(locked,'lgbtn');
  const back=await windowFor('school',locked);
  await until(()=>js(back,'document.getElementById("ckt")?.value==="준비물"'),'체크리스트 복구');
- assert.deepEqual(await js(back,forms),['준비물','자료 준비','참여 여부']);
+ assert.deepEqual(await js(back,forms),['준비물','자료 준비','참여 여부','가상 연수']);
  assert.deepEqual(await js(back,check),['작성 메모','작성 일정','작성 쪽지']);
  assert.deepEqual(await js(back,'["mft","mfp"].map(id=>document.getElementById(id)?.value)'),['준비 회의','도서관']);
  assert.equal(await js(back,'window.dashApp.resumeInputs()'),null);
@@ -108,7 +108,7 @@ async function run(){
  const again=await windowFor('gate',back);who=1;period=62000;offline=false;
  await click(again,'lgbtn');
  const other=await windowFor('school',again);await until(()=>js(other,'!!document.getElementById("ckt")'),'다른 계정');
- assert.deepEqual(await js(other,forms),['','','']);
+ assert.deepEqual(await js(other,forms),['','','','']);
  assert.deepEqual(await js(other,check),['','','']);
  assert.equal(await js(other,'!!document.querySelector("#mft")'),false);
  denied=true;

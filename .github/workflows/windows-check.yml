@@ -38,6 +38,7 @@ jobs:
           npx --no-install electron tests/electron-recovery.cjs
           npx --no-install electron tests/electron-team.cjs
           npx --no-install electron tests/electron-usability.cjs
+          npx --no-install electron tests/electron-learning.cjs
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh

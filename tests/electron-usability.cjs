@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {exercise}=require('./electron-teacher.cjs');
-exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today})=>{
+exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today,c,data})=>{
  const state=()=>js('JSON.parse(localStorage.getItem("work-dash-v2"))');
  const visible=q=>js('!!document.querySelector('+JSON.stringify(q)+')?.offsetWidth');
  const log=msg=>console.log('PASS',width,msg);
@@ -9,7 +9,7 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
  await load();await until('document.getElementById("intro").open');await click('#introOK');await wait(220);
  const task={cal:'me',date:today,kind:'마감',done:false,time:'14:00',id:'target',title:'보고서 작성'};
  const seed={events:[task,...Array.from({length:17},(_,i)=>({...task,kind:'일정',date:date(i-15),id:'case'+i,title:'교육과정 협의 '+i}))],
-  sheets:[{id:'ownTest',own:true,owner:'나',name:'내 표',live:false,rows:[['제목','장소'],['','']]}],ui:{emptyStart:1,design:'P'}};
+  sheets:[{id:'ownTest',own:true,owner:'나',name:'내 표',live:false,rows:[['제목','장소'],['','']]},{id:'staff',name:'업무분장표',own:true,rows:[['이름','직위','부서','업무'],['예시담당','교사','교원','도서']]}],ui:{emptyStart:1,design:'P'}};
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(seed))+');true');await load();await wait(350);
  const mobile=width<700;
  await click(mobile?'[data-mnew]':'#newbtn');
@@ -25,6 +25,7 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
  await goto('home');await until('!!document.querySelector("#homeX [data-done=target]")');
  await click('#homeX [data-eid=target].taskOpen');
  assert.ok(await visible('#edgo'));assert.equal((await state()).events[0].done,false);
+ assert.ok(await js('Array.from(document.getElementById("edowner").list.options).some(x=>x.value==="예시담당")'));
  await value('#edend','15:30');await value('#edplace','도서실');await value('#edowner','담당');await click('#edgo');
  const changed=(await state()).events[0];
  assert.deepEqual([changed.ttxt,changed.owner,changed.place],['14:00~15:30','담당','도서실']);
@@ -55,16 +56,46 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
  await js('Storage.prototype.setItem=window.previousWriter;true');
  await goto('data-sheet');await until('!!document.querySelector("#ownbox [data-or]")');
  const rows=async()=>(await state()).sheets.find(x=>x.id==='ownTest').rows;
- await js('('+function(){
+ const paste=()=>js('('+function(){
   const dt=new DataTransfer();dt.setData('text/plain','사업\t회의실\n협의\t도서실');
   const field=document.querySelector('#ownbox input[data-or="1"][data-oc="0"]');
   field.focus();field.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));return true
  }.toString()+')()');
+ await paste();
  assert.equal((await rows())[2][1],'도서실');
  await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"z",ctrlKey:true,bubbles:true,cancelable:true}));true');
  assert.deepEqual(await rows(),seed.sheets[0].rows);
+ await click('#sheetZoom');await paste();await click('#sheetWide .undo-paste');
+ assert.deepEqual(await rows(),seed.sheets[0].rows);
+ await click('#sheetZoom');
  await click('[data-owndr="1"]');await click('[data-owndr="1"]');assert.equal((await rows()).length,1);
  await click('[data-ownundo]');assert.deepEqual(await rows(),seed.sheets[0].rows);
  assert.doesNotMatch(JSON.stringify(await state()),/저장 실패 (반복|연수)/);
  log('붙여넣기와 줄 삭제 실행 취소, 저장 실패 격리');
+ if(width===1366){
+  c.getOwnerBrowserWindow().setContentSize(1366,768);
+  const busy={events:Array.from({length:18},(_,i)=>({...task,time:'',id:'task'+i,title:'실습 준비 '+i})),ui:{emptyStart:1,design:'P'}};
+  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(busy))+');true');
+  const other=data.people.find(x=>x.id!==data.actor).id;
+  data.requests=[1,2].map(i=>({id:'req'+i,author_id:other,title:'연수 참석 '+i,kind:'poll',revision:1,due:today}));
+  data.answers=data.requests.map(r=>({request_id:r.id,respondent_id:data.actor,revision:1,answer:null}));
+  await load();await goto('home');
+  await until('document.querySelectorAll(".taskScroll [data-teamrow]").length===2');
+  const top=()=>js('document.querySelector(".taskScroll").scrollTop');
+  await until('!!document.querySelector(".taskBelow")?.offsetWidth');
+  assert.match(await js('document.querySelector(".taskBelow").textContent'),/아래 \d+건 더/);
+  assert.ok(!await visible('.teamhome'));
+  await shot('tasks','#homeX .taskScroll');
+  const overlap=await js('document.querySelector(".taskScroll").getBoundingClientRect().bottom-document.querySelector(".taskBelow").getBoundingClientRect().top');
+  assert.ok(overlap<=1);
+  assert.ok(await js('!document.querySelector(".plan-events [data-eid^=deadline-]")'));
+  await click('.taskBelow');assert.ok(await top()>50);
+  await click('#homeX [data-done=task7]');await wait(200);assert.ok(await top()>50);
+  data.requests[0].revision++;data.requests[0].title='[취소] 연수 참석 1';
+  await click('#teamRefresh');await until('document.querySelectorAll(".taskScroll [data-teamrow]").length===1');
+  assert.ok(await top()>50);
+  await click('#bell');await until('!!document.querySelector("[data-nkey^=cancel]")');
+  assert.equal(await js('document.querySelectorAll("[data-nkey^=cancel]").length'),1);
+  log('할 일 18건과 공동 요청 2건, 아래 건수·완료와 동기화 뒤 위치·취소 알림');
+ }
 });

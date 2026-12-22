@@ -8,13 +8,15 @@ function section(a,b){
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
 const fixtures=[];
-const {parseSpend,parseText,choose}=vm.runInNewContext([
+const {parseSpend,parseText,choose,mParse,dateFeatures,dateEstimate,dateFit}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
  section('const HOL=','const wd='),
  section('//PARSER-START','//PARSER-END'),
  section('function spendWon(','function drawSpConf('),
- '({parseSpend,parseText,choose:chooseReference})'
+ section('function mParse(','function previewQuick('),
+ section('// DATE-MODEL-START','// DATE-MODEL-END'),
+ '({parseSpend,parseText,choose:chooseReference,mParse,dateFeatures,dateEstimate,dateFit})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
@@ -184,6 +186,38 @@ test('명시한 행사 날짜와 그 전 주 금요일 마감을 놓치지 않�
 });
 test('행사명과 자료 제출만 있어도 한 달 안의 일정을 제시한다',()=>{
  fixtures.push({id:'w2',title:'교육과정 워크숍',cal:'school',date:'2027-01-06'});
- try{assert.ok(note('교육과정 워크숍 자료 제출').some(c=>c.week?.options.some(o=>o.id==='w2')))}
+ try{assert.ok(note('교육과정 워크숍 자료 제출').some(c=>c.week?.options.some(o=>o.id==='w2')));assert.ok(note('교육과정 워크숍 자료를 제출해 주세요').some(c=>c.week?.options.some(o=>o.id==='w2')))}
  finally{fixtures.pop()}
+});
+test('학년, 기념일, 안내문 제목과 실제 날짜를 구분한다',()=>{
+ for(const s of ['1/2학년 현장체험 협의','3.1절 행사 준비','설문 마감 안내문 작성','1/2학기 행사']){
+  const r=mParse(s);assert.equal(r.date,'');assert.equal(r.kind,'일정');assert.equal(r.title,s);
+ }
+ assert.equal(mParse('1/2학년 목요일 협의').title,'1/2학년 협의');
+ assert.equal(mParse('1/2학년 12월 24일 연수').date,'2026-12-24');
+ const next=mParse('다음 달 5일 연수');
+ assert.equal(next.date,'2027-01-05');assert.equal(next.title,'연수');
+});
+test('자료의 성격에 따라 행사 전후의 기한을 구분하고 애매하면 확인한다',()=>{
+ const [,report]=note('12월 29일(화) 연수입니다. 연수 결과 보고서는 목요일까지');
+ assert.equal(report.date,'2026-12-31');assert.equal(report.choice.flexible,false);
+ const [,pre]=note('12월 29일 연수, 사전 사진은 목요일까지 제출');
+ assert.equal(pre.date,'2026-12-24');assert.equal(pre.choice.flexible,false);
+ const [,past]=note('오늘 3시 회의입니다. 자료는 목요일까지');
+ assert.equal(past.date,'2026-12-24');assert.equal(past.on,false);
+ const [,second]=note('12월 29일 연수, 수요일 교내 회의');
+ assert.equal(second.date,'2026-12-30');assert.equal(second.on,false);
+});
+test('한두 번의 수정은 추천을 바꾸지 않으며 상충하는 수정은 확신을 낮춘다',()=>{
+ const m={enabled:true,count:0,weights:{},samples:{}};
+ const feature=dateFeatures('독서 연수','현장 사진 제출');
+ const other=dateFeatures('협의회','명단 회신');
+ for(let i=0;i<3;i++)dateFit(m,other,true);
+ for(let i=0;i<2;i++)dateFit(m,feature,true);
+ assert.equal(dateEstimate(m,feature),'');
+ dateFit(m,feature,true);
+ assert.equal(dateEstimate(m,dateFeatures('음악 연수','활동 기록 제출')),'after');
+ assert.equal(dateEstimate(m,dateFeatures('음악 연수','영수증 제출')),'');
+ dateFit(m,feature,false);assert.equal(dateEstimate(m,feature),'');
+ m.enabled=false;assert.equal(dateEstimate(m,other),'');
 });
