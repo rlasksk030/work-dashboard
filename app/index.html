@@ -3757,7 +3757,7 @@ const DRX=[
  [/(\d{1,2})\s*월\s*(말|초|중순)/,m=>{const g=guessYear(+m[1],1);return m[2]==='말'?new Date(g.getFullYear(),+m[1],0):new Date(g.getFullYear(),+m[1]-1,m[2]==='초'?5:15)}],
  [/(?<![\d:.])(\d{1,2})\s*[./]\s*(\d{1,2})(?![\d:])\.?/,m=>(+m[1]>=1&&+m[1]<=12&&+m[2]>=1&&+m[2]<=31)?guessYear(+m[1],+m[2]):null],
  [/오늘|금일/,()=>new Date(TODAY)],
- [/내일|명일/,()=>addD(TODAY,1)],
+ [/내일|명일|익일/,()=>addD(TODAY,1)],
  [/모레/,()=>addD(TODAY,2)],
  [/(이번\s*주|금주|다다음\s*주|다음\s*주|차주)\s*([월화수목금토일])요일/,m=>{const w=WK.indexOf(m[2]);const off=/다다음/.test(m[1])?14:/다음|차주/.test(m[1])?7:0;const r=addD(monday(),off+(w+6)%7);return off===0&&r<TODAY?addD(r,7):r}],
  [/(?<![\d.])(\d{1,2})\s*일(?=\s*(?:\([월화수목금토일]\))?\s*(?:까지|에|오전|오후|\d|[,.]|\s|$))/,m=>(+m[1]>=1&&+m[1]<=31)?dayOnly(+m[1]):null],
@@ -3783,11 +3783,12 @@ function cleanTitle(s,dm,tm){let t=s;const ann=/있습니다|예정|열립니다
  if(dm)t=t.replace(dm,' ');if(tm)t=t.replace(tm,' ');
  t=t.replace(/\(\s*[월화수목금토일]\s*\)/g,' ').replace(/\s*까지\s*/,' ').replace(/\[[^\]]*\]/g,' ');
  for(let i=0;i<3;i++)t=t.replace(/^[\s,.:~\-·>]*(선생님들?께?|모든\s*선생님|담임\s*선생님들?|각\s*학년|그리고|또한|아울러|및|에|에서|부터|안내|알림|공지)(?=[\s,]|$)[\s,]*/,'');
- t=t.replace(/[\s.!~^,:：]+$/,'')
+ t=t.replace(/[\s.!~^,:：→⇒]+$/,'')
   .replace(/(^|\s)모(?:여\s*주(?:세요|시기\s*바랍니다|십시오)|일게요|이겠습니다|입니다|입시다|여요|이세요|이시기\s*바랍니다)$/,'$1모임').replace(/(?:이|가)?\s*예정되어\s*있습니다$/,'').replace(/(출장|방문)\s*(?:갑니다|다녀옵니다|있습니다)$/,'$1').replace(/(로|에)\s+와\s*주(?:세요|시기\s*바랍니다|십시오)$/,'$1 오기')
+  .replace(/\s*(?:을|를)?\s*(?:안내\s*드립니다|안내\s*드려요|안내\s*합니다|알려\s*드립니다)$/,'')
   .replace(/\s*(부탁\s*드립니다|부탁\s*드려요|부탁해요|부탁합니다)$/,'')
   .replace(/\s*주(세요|시기\s*바랍니다|십시오|시면\s*됩니다|시길\s*바랍니다|실\s*수\s*있을까요|시겠어요|시겠습니까)\??$/,'')
-  .replace(/\s*(하시기\s*바랍니다|오시기\s*바랍니다|바랍니다|있습니다|예정입니다|열립니다|실시합니다|진행합니다|입니다|합니다|됩니다)$/,'')
+  .replace(/\s*(하시기\s*바랍니다|오시기\s*바랍니다|바랍니다|있습니다|예정입니다|열립니다|엽니다|실시합니다|진행합니다|입니다|합니다|됩니다)$/,'').replace(/\s*예정대로$/,'')
   .replace(/\s+/g,' ').trim();
  t=t.replace(/^\d\s*학년\s*선생님[,\s]*/,'').replace(/\s*잠깐\s*/,' ').replace(/\s+/g,' ').trim().replace(/들러$/,'들르기').replace(/해$/,'하기').replace(/올려$/,'올리기').replace(/보내$/,'보내기').replace(/마쳐$/,'마치기').replace(/(?<!안)내$/,'내기');
  if(ann)t=t.replace(/([가-힣]{2,})(이|가|은|는)$/,'$1');
@@ -3798,7 +3799,14 @@ const slotLabel=t=>t.replace(/\s*교시\s*(?:~|∼|～|-|부터)\s*(?=[1-9]\s*�
 const SENTRX=/(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})\.?\s*(?:\([^)]*\))?\s*(오전|오후)?\s*(\d{1,2}):(\d{2})/;
 function findSent(text){const m=text.match(SENTRX);if(!m)return'';let h=+m[5];if(m[4]==='오후'&&h<12)h+=12;if(m[4]==='오전'&&h===12)h=0;return`${m[1]}-${pad(m[2])}-${pad(m[3])} ${pad(h)}:${m[6]}`}
 // ‘1교시부터 2교시까지’처럼 교시로 적은 구간은 한 덩어리로 읽는다. 시작·끝 시각은 만들지 않는다.
-const SLOT=/[1-9]\s*교시\s*(?:~|∼|～|-|부터)\s*[1-9]\s*교시(?:\s*까지(?=\s|$))?|(?:[1-9]\s*(?:~|∼|～|-)\s*)?[1-9]\s*교시(?:\s*(?:직후|후|마치고|끝나고|전(?!\s*(?:학년|직원|교직원|교사|교생|체)))(?=\s|에|까지|$))?|점심\s*시간|아침\s*시간|방과\s*후(?!\s*(?:수강|프로그램|강사|강좌|교실|학교|돌봄))|퇴근\s*전/;
+const SLOT=/[1-9]\s*교시\s*(?:~|∼|～|-|부터)\s*[1-9]\s*교시(?:\s*까지(?=\s|$))?|(?:[1-9]\s*(?:~|∼|～|-)\s*)?[1-9]\s*교시(?:\s*(?:직후|후|마치고|끝나고|전(?!\s*(?:학년|직원|교직원|교사|교생|체)))(?=\s|에|까지|$))?|점심\s*시간|아침\s*시간|방과\s*후(?!\s*(?:수강|프로그램|강사|강좌|교실|학교|돌봄|수요|조사|활동|운영|자유수강|특기|강의|부서))|퇴근\s*전/;
+// 내는 일의 이름에 든 ‘점심시간 급식 지도 계획’ ‘아침시간 독서 계획’은 시간으로 떼지 않는다. ‘점심시간에’ ‘방과후까지’처럼 때를 나타낼 때만 뗀다.
+function noteSlot(rest,s){
+ const m=rest.match(SLOT);if(!m)return '';
+ if(!/^(?:점심|아침|방과)/.test(m[0]))return m[0];
+ const after=rest.slice(m.index+m[0].length);
+ return /^\s*(?:까지|에(?:는|도)?(?=[\s,]|$)|부터|이후|전(?=\s*까지))/.test(after)||!/제출|회신|입력|업로드|신청|보고|응답|마감|까지/.test(s)?m[0]:''
+}
 // 전달 기록과 화면 상단 시각은 일정이 아니다. 상대 날짜는 현재 쪽지의 발송일을 기준으로 한다.
 function noteHead(s){
  const lines=s.split(/\r?\n/).filter(l=>!/^\s*[>＞]/.test(l));
@@ -3913,7 +3921,7 @@ function weekdayDue(anchor,token,text,base){
 // 배율·비율·기념일·걸리는 날수처럼 날짜와 모양이 같은 숫자는 같은 길이의 공백으로 가린다.
 function dateText(s){
  const blank=t=>' '.repeat(t.length);
- return s.replace(/\d{1,2}(?:\s*[./·-]\s*\d{1,2})+\s*(?=학년|반|절|학기|교시)/g,blank)
+ return s.replace(/\d{1,2}(?:\s*[./·-]\s*\d{1,2})+\s*(?=학년|반|절|학기|교시|교실)/g,blank)
   .replace(/(?<![\d./])\d{1,3}[./]\d{1,2}(?=\s*(?:배(?:로|의|속|율|(?![가-힣]))|%|퍼센트|(?:이상|이하|미만|초과)(?=[\s,.은는을의인이]|$)(?!\s*(?:유무|여부|없|징후))))/g,blank)
   .replace(/(?<![\d./])\d{1,3}\.\d{1,2}(?=(?:시간|학점|km|cm|mm|kg|g|m|L)(?![a-z])|만\s*원|억\s*원)/gi,blank)
   .replace(/(?<![\d./])(?:3[.·]1|4[.·]19|5[.·]18|6[.·]10|6[.·]25|8[.·]15)(?!\d)(?=\s*(?:운동(?!장|회)|혁명|민주|전쟁|참전|기념|계기|항쟁|정신|광복))/g,blank)
@@ -3955,18 +3963,28 @@ function noteDate(s,sent){
   const d=new Date(base.getFullYear(),month,n);
   return {d,m:partial[0],shortDay:n,relative:true,reviewMonth:n+3<base.getDate()&&base.getDate()<25,invalid:n<1||d.getDate()!==n}
  }
+ // ‘이번 달 말까지’ ‘월말까지’는 그 달 마지막 날로 읽는다.
+ const monthEnd=s.match(/(이번\s*달|이달|금월|당월|다음\s*달|내달|익월)\s*(?:말일|말)(?=\s|까지|에|[,.]|$)|(?<![가-힣\d])(?:월말|말일)(?=\s*(?:까지|에(?=\s)|이전|전(?=\s|까지)))/);
+ if(monthEnd)return {d:new Date(base.getFullYear(),base.getMonth()+1+(/다음|내달|익월/.test(monthEnd[1]||'')?1:0),0),m:monthEnd[0],relative:true};
+ // 날짜 없이 ‘이번 주까지’ ‘이번 주 안으로’라고 적으면 그 주 금요일(쉬는 날이면 그 앞 근무일)로, ‘다음 주 초’는 월요일로 읽고 확인을 받는다.
+ const wk=s.match(/(이번\s*주|금주|다다음\s*주|다음\s*주|차주)\s*(?:(초)(?=\s|에|까지|$)|(?:중(?:으로|에)?(?=\s|[,.]|$)|안(?:으로|에)|내(?:로|에)|말\s*(?=까지)|(?=까지)))(?!\s*[월화수목금토일](?:요일|욜))/);
+ if(wk){
+  const mon=noteWeek(sent,wk[1]);let d=addD(mon,wk[2]?0:4);
+  if(!wk[2])while(offDay(d)&&d>mon)d=addD(d,-1);
+  return {d,m:wk[0],relative:true,weekGuess:wk[2]?'start':'end'}
+ }
  const day=s.match(/(?:(이번\s*주|금주|다다음\s*주|다음\s*주|차주)\s*)?([월화수목금토일])(?:요일|욜)/);
  // ‘오늘부터 금요일까지’처럼 상대 날짜로 시작하는 기간은 앞의 날을 시작일로 읽는다.
- const from=day&&s.slice(0,day.index).match(/(오늘|금일|내일|명일|모레)\s*(?:부터|[~～∼–-])\s*$/);
- if(from)return {d:addD(base,from[1]==='모레'?2:/내일|명일/.test(from[1])?1:0),m:from[1],relative:true};
+ const from=day&&s.slice(0,day.index).match(/(오늘|금일|내일|명일|익일|모레)\s*(?:부터|[~～∼–-])\s*$/);
+ if(from)return {d:addD(base,from[1]==='모레'?2:/내일|명일|익일/.test(from[1])?1:0),m:from[1],relative:true};
  if(day){
   const w=WK.indexOf(day[2]);
   const d=day[1]?addD(noteWeek(sent,day[1]),(w+6)%7):addD(base,(w-base.getDay()+7)%7);
   return {d,m:day[0],relative:true}
  }
  const fd=findDate(s);
- if(fd&&/^(오늘|금일|내일|명일|모레)$/.test(fd.m)){
-  fd.d=addD(base,fd.m==='모레'?2:/내일|명일/.test(fd.m)?1:0);fd.relative=true
+ if(fd&&/^(오늘|금일|내일|명일|익일|모레)$/.test(fd.m)){
+  fd.d=addD(base,fd.m==='모레'?2:/내일|명일|익일/.test(fd.m)?1:0);fd.relative=true
  }
  return fd
 }
@@ -3978,7 +3996,9 @@ function notePeriod(body,first,sent){
  const second=noteDate(tail,sent);
  if(!second)return;
  const i=tail.indexOf(second.m),between=tail.slice(0,i).trim(),end=tail.slice(i+second.m.length);
- const range=/^(?:부터|[~～∼–—-])$/.test(between);
+ // ‘16일 09:00 ~ 17일 12:00’처럼 시작 시각이 끼어 있어도 기간으로 읽는다.
+ const startTime=between.match(new RegExp('^(?:'+TRX.source+')\\s*(?=부터|[~～∼–—-])','i'))?.[0]||'';
+ const range=/^(?:부터|[~～∼–—-])$/.test(between.slice(startTime.length).trim());
  if(!range&&second.d.getTime()===first.d.getTime()&&!second.invalid)return;
  if(range&&second.shortDay){
   const y=first.d.getFullYear(),m=first.d.getMonth()+(second.shortDay<first.d.getDate()?1:0);
@@ -4002,7 +4022,12 @@ function notePeriod(body,first,sent){
  }
  const dueLast=until(end)&&action.test(between+end)||range&&/(?:신청|접수|제출|회신)(?:\s*(?:기한|기간|마감))/.test(body);
  const dueFirst=!until(end)&&until(between)&&action.test(between+end);
- if(range&&!dueLast)return {selected:first,rest:body.slice(0,offset-first.m.length)+' '+end.replace(/^\s*까지/,''),warn:'여러 날에 걸친 일정이에요. 시작일만 담으려면 선택하세요.',review:true};
+ if(range&&!dueLast){
+  let e=end.replace(/^\s*까지/,'');
+  // 끝나는 날의 시각은 시작 시각과 헷갈리지 않게 뺀다.
+  if(startTime)e=e.replace(new RegExp('^(\\s*(?:\\(\\s*[월화수목금토일]\\s*\\))?\\s*)(?:'+TRX.source+')','i'),'$1');
+  return {selected:first,rest:body.slice(0,offset-first.m.length)+' '+startTime+' '+e,warn:'여러 날에 걸친 일정이에요. 시작일만 담으려면 선택하세요.',review:true}
+ }
  if(!range&&(!dueLast&&!dueFirst||until(between)&&until(end)||TRX.test(between)&&!dueFirst))
   return {selected:first,warn:'날짜가 두 개예요. 날짜와 업무를 나누어 확인해 주세요.',review:true};
  const selected=dueFirst?first:second,other=dueFirst?second:first;
@@ -4021,7 +4046,7 @@ function noteVenue(s){
 // ‘오늘 중으로’와 ‘오전 중’은 부탁이면 기한이고, 예정을 알리는 글이면 일정이다.
 function withinDay(s){
  const due=/부탁|주세요|주시|바랍|바람|제출|회신|입력|보내|확인|완료|마감/.test(s)&&!/있(?:습니다|어요|으니|을)|예정|진행|실시/.test(s);
- return s.replace(/((?:오늘|금일|내일|명일|모레|[월화수목금토일]요일|\d\s*일|\d\.?(?=\s*중으로))(?:\s*\(\s*[월화수목금토일]\s*\))?(?:\s*오[전후])?)\s*중(?:으로|에)?(?:\s*까지)?(?=[\s,.]|$)/g,(_,day)=>day+(due?' 까지':' '))
+ return s.replace(/((?:오늘|금일|내일|명일|익일|모레|[월화수목금토일]요일|\d\s*일|\d\.?(?=\s*중으로))(?:\s*\(\s*[월화수목금토일]\s*\))?(?:\s*오[전후])?)\s*중(?:으로|에)?(?:\s*까지)?(?=[\s,.]|$)/g,(_,day)=>day+(due?' 까지':' '))
 }
 // 날짜와 장소를 빼고 남은 조각이 제목이 되면 교사가 확인한 다음 등록한다.
 function roughTitle(t){
@@ -4059,6 +4084,23 @@ function noteTimes(text){
  const ttxt=range&&!invalid?first.time+'~'+last.time:'';
  return {tokens,range,invalid,ttxt}
 }
+// ‘4.21 과학실 / 4.22 시청각실 중 택1 연수 참석’처럼 하나만 고르는 안내는 모두 담지 않고 고르게 한다. 장소만 남은 제목은 장소 칸으로 옮기고 업무명은 함께 쓴다.
+const PICKONE=/(?<![가-힣])택\s*[1일](?![가-힣])|중\s*(?:하나|한\s*(?:번|곳|날|회)|1\s*회)/;
+function pickOne(list){
+ const only=new RegExp('^'+PLACE+'$');let common='';
+ for(const c of list){
+  const m=c.title.match(/^(.*?)\s*중\s*(?:택\s*[1일]|하나|한\s*(?:번|곳|날|회)|1\s*회)(?:만|를|에)?\s*(?:선택(?:하여|해서)?|골라)?\s*(.*)$/);
+  if(m){
+   if(only.test(m[1].trim())){if(!c.place)c.place=m[1].trim();c.title=m[2].trim()}
+   else c.title=(m[1]+' '+m[2]).replace(/\s+/g,' ').trim();
+   common=m[2].trim()
+  }else if(!c.place&&only.test(c.title)){c.place=c.title;c.title=''}
+ }
+ for(const c of list){
+  if(!c.title||c.title==='(제목 없음)')c.title=common||'(제목 없음)';
+  c.on=false;c.warn=(list.length===2?'둘':'여럿')+' 중 하나를 고르는 안내예요. 참석할 날만 선택하세요.'+(c.title==='(제목 없음)'?' 업무명을 입력해 주세요.':'')
+ }
+}
 function noteStatus(s){
  const t=s.replace(/\s/g,'');
  if(/취소|열리지않|(?:개최|진행|실시|참석|제출|방문|신청|회신|모이)하지(?:않|마)|하지마세요|없던일|행사없음|미실시|미개최/.test(t))return 'cancel';
@@ -4073,7 +4115,7 @@ function markReview(c,status){
 // 번호가 붙은 일시·장소와 본문에 반복된 일정은 같은 일시인 경우에만 연결한다.
 function noticeText(text){
  return noteWords(text)
-  .replace(/^\s*(?:(?:\d{1,2}|[가나다라마바사])\s*[.)·]\s*)?(일\s*시|장\s*소|대\s*상|내\s*용|안\s*건|기\s*한|담\s*당|준\s*비\s*물|(?:제출|신청|회신|접수)\s*(?:기한|마감|기간))\s*[:：]/gm,(_,key)=>key.replace(/\s/g,'')+':')
+  .replace(/^\s*(?:(?:\d{1,2}|[가나다라마바사])\s*[.)·]\s*|[-–—*·ㆍ▪]\s*)?(일\s*시|장\s*소|대\s*상|내\s*용|안\s*건|주\s*제|기\s*한|담\s*당|준\s*비\s*물|(?:제출|신청|회신|접수)\s*(?:기한|마감|기간))\s*[:：]/gm,(_,key)=>key.replace(/\s/g,'')+':')
   .replace(/전\s*교\s*직\s*원|교\s*직\s*원|영\s*수\s*증|이\s*수\s*증|증\s*빙\s*자\s*료|제\s*출\s*완\s*료|이\s*수\s*완\s*료|연\s*수\s*비|교\s*원|직\s*무|밀\s*키\s*트|워\s*크\s*[숍샵]|교\s*육|담\s*당\s*자/g,m=>m.replace(/\s/g,''))
   .replace(/([가-힣])\s*\n+\s*(연수|회의|협의회|교육)\s*([을를이가])\s*(실시|진행|개최)/g,'$1 $2$3 $4')
 }
@@ -4141,7 +4183,7 @@ function parseText(text,defCal){
  const missing=c=>{c.date='';c.on=false;c.warn='보낸 날을 확인해 주세요.';c.needsStamp=true};
  const lines=text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
  for(let i=0;i<lines.length;i++){
-  let line=lines[i];
+  let line=lines[i];const lineStart=out.length;
   // 목록 번호는 제목에서 빼고, 번호가 다른 업무의 날짜는 앞 행사에 묶지 않는다.
   const bullet=line.match(/^(?:[①-⑳○●■□▶▷◆◇•◦※]|\(?\d{1,2}[.)](?=\s*(?:[^\s\d.)]|\d{1,2}\s*월))|[가나다라마바사아자차카타파하][.)](?=\s))\s*/);
   if(bullet)line=line.slice(bullet[0].length);
@@ -4151,12 +4193,12 @@ function parseText(text,defCal){
   let ls=sender||dept;
   line=line.replace(/^\s*\[(오전|오후)\s*\d{1,2}:\d{2}\]\s*/,'');
   const cm=line.match(/^\s*\[?([가-힣]{2,4})\]?\s*(선생님|쌤)?\s*[:：]\s*/);
-  if(cm&&!bullet&&!/장소|안건|첨부|일시|시간|대상|담당|기한|마감|내용|일정|날짜|제목|준비물|기간|(?:훈련|점검|회의|협의|연수|행사|교육|제출|조사|신청|회신|출장|모임|작성|(?:졸업|입학|개학|방학|종업|수료|시상)식)$/.test(cm[1])){ls=cm[1];line=line.slice(cm[0].length)}
-  const field=line.match(/^(장소|안건|첨부|대상|담당|내용|준비물|제목|행사명|연수명|회의명)\s*[:：]\s*(.+)/);
+  if(cm&&!bullet&&!/장소|안건|주제|첨부|일시|시간|대상|담당|기한|마감|내용|일정|날짜|제목|준비물|기간|(?:훈련|점검|회의|협의|연수|행사|교육|제출|조사|신청|회신|출장|모임|작성|(?:졸업|입학|개학|방학|종업|수료|시상)식)$/.test(cm[1])){ls=cm[1];line=line.slice(cm[0].length)}
+  const field=line.match(/^(장소|안건|주제|첨부|대상|담당|내용|준비물|제목|행사명|연수명|회의명)\s*[:：]\s*(.+)/);
   if(field){
    const names=/^(?:제목|행사명|연수명|회의명)$/.test(field[1]);
    // ‘일시·장소·내용’으로 적은 안내는 내용을 업무명으로 쓴다.
-   const named=current?.title==='(제목 없음)'&&(names||/^(?:내용|안건)$/.test(field[1]))&&cleanTitle(field[2],null,null);
+   const named=current?.title==='(제목 없음)'&&(names||/^(?:내용|안건|주제)$/.test(field[1]))&&cleanTitle(field[2],null,null);
    if(named&&named!=='(제목 없음)'){
     current.title=named;current.warn=(current.warn||'').replace(/\s*업무명을 입력해 주세요\.$/,'');
     if(/(?:니다|세요|바람|[음함됨])[.!]?\s*$|오니|므로|하여\s/.test(field[2]))current.warn=(current.warn?current.warn+' ':'')+'‘'+field[1]+'’에서 업무명을 골랐어요. 확인해 주세요.';
@@ -4179,7 +4221,9 @@ function parseText(text,defCal){
   // 품의의 보충 기한은 바로 이어진 문장까지만 연결한다.
   if(/품의/.test(line)&&/^(?:급한.*)?[월화수목금토일](?:요일|욜)\s*(?:전\s*)?까지/.test(lines[i+1]||''))line+=' '+lines[++i];
   if(/까지\s*$/.test(line)&&/회신|제출|신청|입력|보고/.test(lines[i+1]||'')&&!noteDate(lines[i+1],sent))line+=' '+lines[++i];
-  const parts=line.split(/\s+\/\s+(?=(?:오늘|내일|모레|(?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}))|(?<=[가-힣)）][.!?~])\s+|(?<=니다)\s+(?=[가-힣])|(?<!\d(?=,\d{3}(?!\d)))[,，;]\s*(?=(?:\d|오[전후]|(?:오늘|내일|모레|(?:이번\s*주|다음\s*주)?\s*[월화수목금토일]요일)\s*[^,，;]{1,28}(?:회의|행사|연수|협의|교육|점검)|[^,]{1,18}출장|[^,，;]{0,35}(?:요일|욜|내일|모레|전날|\d\s*일|\d[./]\s*\d)[^,，;]{0,18}(?:까지|제출|신청|회신|마감)))|[,，]\s*(?=[가-힣A-Za-z ]{1,14}(?:은|는)\s*(?:\d{1,2}\s*월\s*)?\d{1,2}\s*일)/);
+  // ‘23일, 24일 이틀간’은 이어진 기간으로 읽는다.
+  line=line.replace(/(\d{1,2}\s*일(?:\s*\(\s*[월화수목금토일]\s*\))?)\s*[,，·]\s*(?=\d{1,2}\s*일(?:\s*\(\s*[월화수목금토일]\s*\))?\s*(?:이틀|양일|2\s*일\s*간))/,'$1~');
+  const parts=line.split(/\s+\/\s+(?=(?:오늘|내일|모레|(?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}))|(?<=[가-힣)）][.!?~])(?<!\d\s*[시분]~)\s+|(?<=니다)\s+(?=[가-힣])|(?<!\d(?=,\d{3}(?!\d)))[,，;]\s*(?=(?:\d|오[전후]|(?:오늘|내일|모레|(?:이번\s*주|다음\s*주)?\s*[월화수목금토일]요일)\s*[^,，;]{1,28}(?:회의|행사|연수|협의|교육|점검)|[^,]{1,18}출장|[^,，;]{0,35}(?:요일|욜|내일|모레|전날|\d\s*일|\d[./]\s*\d)[^,，;]{0,18}(?:까지|제출|신청|회신|마감)))|[,，]\s*(?=[가-힣A-Za-z ]{1,14}(?:은|는)\s*(?:\d{1,2}\s*월\s*)?\d{1,2}\s*일)/);
   made=0;
   for(let j=0;j<parts.length;j++){
    let s=parts[j].trim();if(!s)continue;
@@ -4211,7 +4255,7 @@ function parseText(text,defCal){
      dueReview=choice.review;
     }
     if(!fd&&/전날\s*까지/.test(body))fd={d:addD(pd(current.date),-1),m:'전날',relative:true};
-    const nextDay=!fd&&body.match(/(?:그\s*)?(?:다음\s*날|이튿날|익일)(?=\s*까지)/);
+    const nextDay=(!fd||fd.m==='익일')&&body.match(/(?:그\s*)?(?:다음\s*날|이튿날|익일)(?=\s*까지)/);
     if(nextDay)fd={d:addD(pd(current.date),1),m:nextDay[0],relative:true,nextDay:true};
     if(!choice&&fd&&!fd.invalid){
      if(fd.nextDay)dueReview=offDay(fd.d)?'행사 다음 날이 주말이나 공휴일이에요.':'행사 다음 날로 읽었어요.';
@@ -4239,6 +4283,14 @@ function parseText(text,defCal){
     carry=null;
     if(status&&current&&(!/해당\s*없|경우/.test(s))){if(!current.status)markReview(current,status);current.src+='\n'+s;continue}
     const heading=body.match(/^[\[<〈【]([^\n\]>〉】]{2,55})[\]>〉】]\s*$/)?.[1];
+    // 일시·장소만 먼저 적고 아래 줄에 무슨 일인지 적은 안내는 그 줄에서 업무명을 고르고 확인을 받는다.
+    if(current?.title==='(제목 없음)'&&/^일시:/.test(current.src)&&!status&&/회의|협의|연수|행사|교육|설명회|워크숍|훈련|점검|모임/.test(body)){
+     const named=cleanTitle(body,null,null);
+     if(named!=='(제목 없음)'&&!roughTitle(named)){
+      current.title=named;current.warn=((current.warn||'').replace(/\s*업무명을 입력해 주세요\.$/,'')+' 아래 줄에서 업무명을 골랐어요. 확인해 주세요.').trim();
+      current.src+='\n'+s;continue
+     }
+    }
     if(!week&&!/감사|안녕/.test(s))prev=cleanTitle(heading||body,null,null).replace(/\s*(링크|명단|안내|공유|자료)$/,'').trim();
     continue
    }
@@ -4246,12 +4298,15 @@ function parseText(text,defCal){
    const joint=fd?body.slice(body.indexOf(fd.m)+fd.m.length).match(/^(?:은|는|자|로(?=\s*예정))(?=\s)|^\s*전(?=\s*까지)/)?.[0]||'':'';
    // 날짜 뒤에 다시 적은 요일과 날짜 앞 낱말에 붙은 ‘은·는’은 제목에 남기지 않는다.
    const at=fd?body.indexOf(fd.m):-1,after=fd?body.slice(at+fd.m.length+joint.length):'';
-   const wword=after.match(/^\s*[월화수목금토일]요일(?=\s|$|[,.]|에|까지)/)?.[0]||'';
+   const wword=after.match(/^\s*[월화수목금토일]요일(?=\s|$|[,.]|에|까지)/)?.[0]||(fd&&/\d/.test(fd.m)&&after.match(/^\s*[월화수목금토일](?=\s+(?:\d|오[전후]))/)?.[0])||'';
    let rest=fd?body.slice(0,at).replace(/([가-힣A-Za-z0-9)]{2,})(?:은|는)\s*$/,'$1 ')+' '+after.slice(wword.length):body;
-   const next=change&&fd?noteDate(rest,sent):null;
+   let next=change&&fd?noteDate(rest,sent):null,old=null;
    if(next)rest=rest.replace(next.m,' ');
+   // ‘5월 초 예정이던 체육대회가 5월 14일로 변경’처럼 옛 날짜가 앞에 있고 뒤 날짜에 ‘로’가 붙으면 뒤의 날짜가 새 날짜다.
+   if(next&&body.indexOf(next.m)>=0&&body.indexOf(next.m)<at&&/^\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:으?로|까지)/.test(after)){old=next;next=null}
    const period=!status&&notePeriod(body,fd,sent);
    if(period?.rest)rest=period.rest;
+   if(period?.review)rest=rest.replace(/^\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:이틀|양일|[2-9]\s*일)\s*간(?=\s)/,' ');
    const chosen=next||period?.selected||fd,tm=noteTimes(rest),[first,last]=tm.tokens;
    const chosenTime=change&&last&&!tm.range?last:first;
    let date=chosen?ymd(chosen.d):day;
@@ -4264,15 +4319,19 @@ function parseText(text,defCal){
    if(chosen?.inferred){warn='앞 행사부터 가장 가까운 요일이에요. 날짜를 확인해 주세요.';on=false}
    if(chosen?.reviewMonth){warn='월이 없어 다음 달로 예상했어요. 날짜를 확인해 주세요.';on=false}
    if(wm&&WK[chosen.d.getDay()]!==(wm[1]||wm[2])){warn='쪽지에 적힌 요일과 날짜가 달라요. 날짜를 확인해 주세요.';on=false}
+   if(chosen?.weekGuess)warn=(chosen.weekGuess==='end'?'날짜 없이 주만 적혀 있어 그 주 마지막 근무일로 읽었어요.':'‘주 초’라고만 적혀 있어 월요일로 읽었어요.')+' 날짜를 확인해 주세요.';
    if(chosen?.weekRow){warn='달력 줄로 세면 '+md(chosen.weekRow)+'이에요. 날짜를 확인해 주세요.';on=false}
    if(chosen?.invalid){date='';warn='달력에 없는 날짜예요. 날짜를 확인해 주세요.';on=false}
    if(tm.invalid){warn='시각을 다시 확인해 주세요.';on=false}
    else if(last&&!tm.range&&!change){warn='시각이 여러 개예요. '+tm.tokens.map(t=>t.time).join(' · ')+' 중 시작 시각을 확인하세요.';on=false}
    const every=!status&&s.match(/(?<![가-힣])(매주|격주|매월|매달|매일)(?=\s)/)?.[1];
    if(every)warn=(warn?warn+' ':'')+'‘'+every+'’ 되풀이되는 일이에요. 가장 가까운 하루만 담아요. 계속 쓰려면 설정 → 반복 업무에 넣어 주세요.';
-   const slot=rest.match(SLOT)?.[0]||'';
+   const slot=noteSlot(rest,s);
    let titleText=rest;
    for(const t of tm.tokens)titleText=titleText.replace(t.raw,' ');
+   // ‘15:00~ 출장’ ‘13시 이후 출장’처럼 끝이 열린 시각은 물결표와 ‘이후’를 제목에 남기지 않고 시간 칸에 ‘15:00~’로 적는다.
+   const open=first&&!last&&rest.slice(first.end).match(/^\s*(?:[~～∼]|이후)(?=\s|$)(?!\s*\d)/);
+   if(open)titleText=rest.slice(0,first.index)+' '+rest.slice(first.end+open[0].length);
    // 시각 없이 적은 ‘오전까지’와 ‘오후에’는 시간 칸으로 옮긴다.
    const half=!tm.tokens.length&&!slot&&titleText.match(/(?<![가-힣])(오[전후])(?:\s*까지|에)(?=\s|$)/);
    if(half)titleText=titleText.replace(half[0],' ');
@@ -4286,7 +4345,7 @@ function parseText(text,defCal){
     titleText=cells.join(' ')
    }
    titleText=titleText.replace(/\(\s*[~～∼]?\s*\)/g,' ').replace(/(?<=[\s)])(?:이며|이고)(?=\s)/,' ');
-   if(change)titleText=titleText.replace(/\s*(?:이|가|은|는|을|를)?\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:(?:까지|으로|로)\s*)+(?:연장|앞당|미[루뤄뤘룹룰]|늦[추춰췄출]).*$/,'').replace(/(기한|기간|마감)(?:이|가|을|를)?\s*연장.*$/,'$1').replace(/^기존\s*일정\s*대신\s*/,'').replace(/(?:이|가|은|는)?\s*(?:에서)?\s*(?:으로|로)?\s*(?:일정\s*)?(?:변경|연기|정정).*$/,'');
+   if(change)titleText=titleText.replace(/\s*(?:이|가|은|는|을|를)?\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:(?:까지|으로|로)\s*)+(?:연장|앞당|미[루뤄뤘룹룰]|늦[추춰췄출]).*$/,'').replace(/(기한|기간|마감)(?:이|가|을|를)?\s*연장.*$/,'$1').replace(/^기존\s*일정\s*대신\s*/,'').replace(/(?:이|가|은|는)?\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:에서)?\s*(?:으로|로)?\s*(?:일정\s*)?(?:변경|연기|정정).*$/,'');
    if(status==='cancel')titleText=titleText.replace(/(?:이|가|은|는)?\s*(?:취소|열리지|진행하지|개최하지|실시하지).*$/,'');
    if(last&&!tm.range&&/출장/.test(titleText))titleText=titleText.replace(/\s*(?:은|는)?\s*부터.*$/,'');
    const again=current?.status==='cancel'&&/(?:다시|대신).*?(?:모|진행|개최)/.test(titleText);
@@ -4295,6 +4354,8 @@ function parseText(text,defCal){
    titleText=titleText.replace(/\(\s*[월화수목금토일]\s*\)/g,' ').replace(/^\s*오늘(?=\s|$)/,'')
     .replace(/^\s*[월화수목금토일]요일\s*(?=까지)/,'').replace(/^[,\s]*전교직원\s*대\s*상\s*/,'')
     .replace(/(연수|회의|협의회|교육)\s*[을를이가]\s*(실시|진행|개최)\s*합니다[.!]?$/,'$1');
+   // 취소·변경 안내의 ‘예정이던’ ‘예정된’은 업무명이 아니다.
+   if(status)titleText=titleText.replace(/^\s*(?:원래\s*)?예정(?:이던|된|이었던|되어\s*있던)\s*/,'');
    if(/전교직원/.test(s)&&/연수/.test(text)&&!/(?:연수|회의|협의|행사|교육|제출)/.test(titleText)&&/연수\s*안\s*내/.test(text))titleText+=' 연수';
    const venue=!place&&noteVenue(titleText);
    if(venue)titleText=venue.title;
@@ -4311,10 +4372,10 @@ function parseText(text,defCal){
     if(made<2||dueLabel)title=current.title.replace(/\s*안내$/,'')+' '+title;
     else{on=false;warn=(warn?warn+' ':'')+'무엇을 내는지 적어 주세요.'}
    }
-   const kind=period?.deadline||dueLabel||dueToday||change&&/연장/.test(s)&&/기한|기간|마감/.test(s)||/마감(?:일|[.!?。]*$)|제출|회신|입력|업로드|이수|신청|보고|응답/.test(s)||!period&&!tm.range&&/까지/.test(slot?s.replace(slot,' '):s)?'마감':'일정';
+   const kind=period?.deadline||dueLabel||dueToday||chosen?.weekGuess==='end'||change&&/연장/.test(s)&&/기한|기간|마감/.test(s)||/마감(?:일|[.!?。]*$)|제출|회신|입력|업로드|이수|신청|보고|응답/.test(s)||!period&&!tm.range&&/까지/.test(slot?s.replace(slot,' '):s)?'마감':'일정';
    if(title==='(제목 없음)'){on=false;warn=(warn?warn+' ':'')+'업무명을 입력해 주세요.'}
    const cal=defCal==='auto'?(kind==='마감'||/출장|참석\s*바랍|담당자\s*협의|들러|들르/.test(s)?'me':'school'):defCal;
-   const c={id:uid(),on,date,time:tm.invalid?'':chosenTime?.time||'',ttxt:tm.ttxt||slotLabel(slot)||half?.[1]||'',title,kind,cal,from:ls,dept,sent,place:place||cell||venue?.place||'',warn,src:s};
+   const c={id:uid(),on,date,time:tm.invalid?'':chosenTime?.time||'',ttxt:tm.ttxt||(open?first.time+'~':'')||slotLabel(slot)||half?.[1]||'',title,kind,cal,from:ls,dept,sent,place:place||cell||venue?.place||'',warn,src:s};
    if(kind==='마감'&&!status&&/까지/.test(body))c.title=c.title.replace(/^((?:[가-힣A-Za-z0-9]+\s+){0,3}[가-힣]*(?:자료|명단|보고서|신청서|동의서|계획서|서류))[은는을를]?$/,'$1 제출');
    if(choice&&kind==='마감'&&!period&&!status){
     c.choice=choice;c.anchorTitle=current.title;
@@ -4330,7 +4391,7 @@ function parseText(text,defCal){
    carry=null;
    if(again){c.before={date:current.date,time:current.time};markReview(c,'change')}
    const onlyNew=change&&fd&&!next&&/^\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?(?:까지|으?로)/.test(body.slice(body.indexOf(fd.m)+fd.m.length));
-   if(change)c.before=onlyNew?{date:'',time:''}:{date:fd&&!fd.invalid?ymd(fd.d):'',time:first?.time||''};
+   if(change)c.before=onlyNew?{date:old&&!old.invalid&&!/월\s*(?:말|초|중순)/.test(old.m)?ymd(old.d):'',time:''}:{date:fd&&!fd.invalid?ymd(fd.d):'',time:first?.time||''};
    if(status)markReview(c,status);
    if(needsStamp&&chosen?.relative)missing(c);
    if(/해당\s*없|희망.*경우/.test(s))c.warn+=' 해당하는 경우에만 등록하세요.';
@@ -4338,6 +4399,7 @@ function parseText(text,defCal){
    if(c.kind==='일정')made++;
    out.push(c);current=c;prev=''
   }
+  if(out.length-lineStart>1&&PICKONE.test(line))pickOne(out.slice(lineStart))
  }
  noteRequests(text,out,task);
  if(week){
@@ -10075,24 +10137,33 @@ document.addEventListener('change',e=>{const f=e.target.closest&&e.target.closes
  previewQuick(f);rememberQuick(f);
 });
 function mParse(t){
- const text=withinDay(hangulHour(t.trim()).replace(/오\s+([전후])/g,'오$1'));
+ // ‘금 2시 회의’처럼 맨 앞에 요일을 한 글자로 적고 시각을 붙이면 가장 가까운 그 요일로 읽는다.
+ const text=withinDay(hangulHour(t.trim()).replace(/오\s+([전후])/g,'오$1')).replace(/^([월화수목금토일])\s+(?=(?:오[전후]\s*)?\d{1,2}\s*(?:시|:\d))/,'$1요일 ');
  const fd=noteDate(text,'');
  const weekday=text.match(/\(\s*([월화수목금토일])(?:요일)?\s*\)/)?.[1];
- let title=fd?text.replace(fd.m,' ').replace(/\(\s*[월화수목금토일](?:요일)?\s*\)/,' ').replace(/^\s*까지\s*/,''):text;
+ // ‘4/21 수 5교시’처럼 날짜 뒤에 요일을 한 글자로 적은 것은 업무명에 남기지 않는다.
+ const one=fd&&/\d/.test(fd.m)&&text.slice(text.indexOf(fd.m)+fd.m.length).match(/^\s*[월화수목금토일](?=\s+(?:\d|오[전후]))/)?.[0]||'';
+ let title=fd?text.replace(fd.m+one,' ').replace(/\(\s*[월화수목금토일](?:요일)?\s*\)/,' ').replace(/^\s*까지\s*/,''):text;
  const tm=noteTimes(title),[start,end]=tm.tokens;
  const error=fd?.invalid?'날짜가 맞지 않아요.':fd&&weekday&&WK[fd.d.getDay()]!==weekday?'날짜와 요일이 달라요.':/^\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?[~～∼–-]\s*\d/.test(fd?dateText(text).slice(dateText(text).indexOf(fd.m)+fd.m.length):'')?'여러 날이에요. 쪽지로 넣어 주세요.':noteDate(title,'')?'날짜가 두 개예요. 쪽지로 넣어 주세요.':
   tm.invalid||tm.tokens.length>1&&!tm.range?'시작과 종료 시각을 확인해 주세요.':'';
- if(start)title=title.slice(0,start.index)+' '+title.slice(tm.range?end.end:start.end);
- const slot=!start&&title.match(SLOT)?.[0]||'';
+ const open=start&&!end&&title.slice(start.end).match(/^\s*(?:[~～∼]|이후)(?=\s|$)(?!\s*\d)/);
+ if(start)title=title.slice(0,start.index)+' '+title.slice(tm.range?end.end:start.end+(open?open[0].length:0));
+ const slot=!start&&noteSlot(title,text)||'';
  if(slot)title=title.replace(slot,' ');
+ // 시각 없이 적은 ‘오전까지’는 시간 칸으로 옮긴다.
+ const half=!start&&!slot&&title.match(/(?<![가-힣])(오[전후])(?:\s*까지|에)(?=\s|$)/);
+ if(half)title=title.replace(half[0],' ');
  // 날짜와 시각을 빼고 앞에 남은 조사는 지우고, ‘도서실에서’처럼 분명한 장소는 장소 칸으로 옮긴다.
  title=title.replace(/\s+/g,' ').trim().replace(/^(?:에는|에|부터|까지)\s+/,'');
  const venue=noteVenue(title);
  if(venue?.title.trim())title=venue.title.replace(/\s+/g,' ').trim();
- const deadline=/마감[.!?。]*$/.test(title)||!tm.range&&/까지/.test(slot?text.replace(slot,' '):text);
+ const deadline=/마감[.!?。]*$/.test(title)||!tm.range&&/까지/.test(slot?text.replace(slot,' '):text)||fd?.weekGuess==='end';
+ // 쪽지 문장을 그대로 넣으면 ‘~해 주세요’ ‘바랍니다’ 같은 끝말은 쪽지와 같은 방식으로 다듬는다.
+ if(/(?:니다|세요|어요|에요|예요|해요|십시오|드려요)[.!~]*$/.test(title)){const neat=cleanTitle(title,null,null);if(neat!=='(제목 없음)')title=neat}
  // ‘취소되었습니다’처럼 알리는 글은 새 일정으로 넣지 않는다. 쪽지로 넣으면 기존 일정과 견주어 확인한다. ‘취소 안내문 작성’ 같은 내 할 일은 그대로 넣는다.
- const notice=/(?:취소|연기|변경|정정)\s*(?:되었|됐|됩니다|되어|됨|합니다|하였|했|입니다|예요|이에요)|열리지\s*않|(?:진행|개최|실시)하지\s*않|미실시|미개최/.test(text)?'취소·변경 안내예요. 쪽지로 넣어 기존 일정을 확인해 주세요.':'';
- return {title,time:start?.time||'',ttxt:tm.ttxt||start?.time||slotLabel(slot),date:fd&&!fd.invalid?ymd(fd.d):'',kind:deadline?'마감':'일정',place:venue?.title.trim()?venue.place:'',error:error||notice||(!title&&text?'업무명도 적어 주세요.':'')}
+ const notice=/(?:취소|연기|변경|정정)\s*(?:되었|됐|됩니다|되어|됨|합니다|하였|했|입니다|예요|이에요)|열리지\s*않|(?:진행|개최|실시)하지\s*않|(?:제출|참석|신청|회신)하지\s*않아도|미실시|미개최/.test(text)?'취소·변경 안내예요. 쪽지로 넣어 기존 일정을 확인해 주세요.':'';
+ return {title,time:start?.time||'',ttxt:tm.ttxt||(open?start.time+'~':start?.time)||slotLabel(slot)||half?.[1]||'',date:fd&&!fd.invalid?ymd(fd.d):'',kind:deadline?'마감':'일정',place:venue?.title.trim()?venue.place:'',error:error||notice||(!title&&text?'업무명도 적어 주세요.':'')}
 }
 function previewQuick(f){
  const parsed=mParse(f.querySelector('#mft').value),picker=f.querySelector('#mfdate');
