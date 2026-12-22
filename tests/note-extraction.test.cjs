@@ -351,3 +351,44 @@ test('한두 번의 수정은 추천을 바꾸지 않으며 상충하는 수정�
  dateFit(m,feature,false);assert.equal(dateEstimate(m,feature),'');
  m.enabled=false;assert.equal(dateEstimate(m,other),'');
 });
+test('빼는 날짜와 실제 날짜가 함께 있으면 실제 날짜를 고르고 뺀 날짜는 제목에 남긴다',()=>{
+ const [a]=note('참가비 1,200,000원 집행, 1월 17일(일) 제외하고 1월 18일 제출');
+ assert.equal(a.date,'2027-01-18');assert.equal(a.kind,'마감');
+ assert.equal(a.title,'참가비 1,200,000원 집행 1월 17일 제외하고 제출');assert.match(a.warn,/1월 17일.*빼는 날짜/);
+ const [b]=note('1월 18일까지 제출(1월 17일 제외)');
+ assert.equal(b.date,'2027-01-18');assert.equal(b.title,'제출(1월 17일 제외)');
+ assert.equal(note('1월 17일 제외하고 18일까지 명단 제출')[0].date,'2027-01-18');
+ assert.equal(note('1월 30일 말고 2일에 협의회를 합니다.')[0].date,'2027-02-02');
+ // 날짜가 셋이면 확인을 받고, 빼는 날짜만 있으면 예전처럼 그날로 둔다.
+ assert.equal(note('1월 17일 제외하고 1월 18일부터 1월 22일까지 접수')[0].on,false);
+ assert.equal(note('급식은 1월 17일 제외하고 운영합니다.')[0].date,'2027-01-17');
+});
+test('다음 날까지는 앞 행사의 다음 날로 읽고 확인을 받는다',()=>{
+ const r=note('12월 24일 오전 9:30 교무실에서 회의. 회의록은 다음 날까지 제출');
+ assert.equal(r.length,2);assert.equal(r[0].on,true);
+ assert.deepEqual([r[1].date,r[1].kind,r[1].title,r[1].on],['2026-12-25','마감','회의록 제출',false]);assert.match(r[1].warn,/공휴일/);
+ const q=note('12월 28일 오후 2시 협의회. 결과는 이튿날까지 보고');
+ assert.deepEqual([q[1].date,q[1].on],['2026-12-29',false]);assert.match(q[1].warn,/다음 날/);
+ assert.equal(note('다음 날까지 제출').length,0);
+});
+test('교시로 적은 구간은 일정으로 두고 시간 칸에 남긴다',()=>{
+ for(const s of ['12월 30일(수) 1교시부터 2교시까지 교직원 연수','12월 30일(수) 1교시~2교시 교직원 연수','12월 30일(수) 1~2교시 교직원 연수']){
+  const [a]=note(s);assert.deepEqual([a.date,a.kind,a.title,a.ttxt,a.time,a.on],['2026-12-30','일정','교직원 연수','1~2교시','',true],s);
+ }
+ const [b]=note('12월 30일 2교시까지 자료 제출');assert.deepEqual([b.kind,b.title,b.ttxt],['마감','자료 제출','2교시']);
+ const q=mParse('12월 30일 1교시부터 2교시까지 교직원 연수');assert.deepEqual([q.kind,q.title,q.ttxt,q.time,q.error],['일정','교직원 연수','1~2교시','','']);
+});
+test('상대 날짜로 시작하는 기간은 시작일을 고르고 확인을 받는다',()=>{
+ for(const [s,day] of [['오늘부터 금요일까지 출장','2026-12-21'],['내일~금요일 출장','2026-12-22']]){
+  const [a]=note(s);assert.deepEqual([a.date,a.kind,a.title,a.on],[day,'일정','출장',false],s);assert.match(a.warn,/여러 날/);
+ }
+ const [b]=note('오늘 안내드린 자료는 금요일까지 제출');assert.deepEqual([b.date,b.kind,b.on],['2026-12-25','마감',true]);
+ assert.match(mParse('오늘부터 금요일까지 출장').error,/날짜가 두 개/);
+});
+test('빠른 입력은 취소 안내를 새 일정으로 넣지 않고, 남은 조사와 장소를 정리한다',()=>{
+ for(const s of ['내일 교무회의는 취소되었습니다.','내일 협의회 시간이 3시로 변경됐어요','내일 운동회는 열리지 않습니다'])assert.match(mParse(s).error,/취소·변경 안내/,s);
+ for(const s of ['내일 회의 취소 안내문 작성','금요일까지 기한 연장 요청'])assert.equal(mParse(s).error,'',s);
+ const q=mParse('내일 3시에 도서실에서 회의');assert.deepEqual([q.title,q.place,q.time,q.kind],['회의','도서실','15:00','일정']);
+ assert.equal(mParse('내일 9시에 출장').title,'출장');assert.equal(mParse('내일 3시 교무실').title,'교무실');
+ assert.equal(note('내일 3시에 도서실에서 회의')[0].place,'도서실');
+});
