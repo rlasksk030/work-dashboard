@@ -26,7 +26,11 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='linkedTabs'&&external&&!picked)return {error:'pickerRequired'};
  if(op==='pickSheet'){
   assert.ok(external);assert.deepEqual(x,{id,confirmed:true,managerMode:true});picked++;
-  return {book:{...book,externalOnly:true}};
+  return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t),externalOnly:true}};
+ }
+ if(op==='weekly'){
+  assert.deepEqual(x,{id,year:2027,month:2,tab:8,managerMode:true,confirmed:true});
+  reads.push(x.tab);return {rows:[['구분','1'],['교육활동','교내 회의 / 2시 반 / 강당']]};
  }
  if(op==='original'){opened.push(x);return {opened:true}}
  if(op==='tabs'||op==='linkedTabs')return {book};
@@ -118,7 +122,18 @@ async function check(width,online=true,linksOnly=false){
   await value('#bookFind','행사 준비물');
   await click('[data-original]');await until('!document.querySelector("[aria-busy=true][data-original]")');
   assert.equal(opened[1].tab,62);
-  assert.deepEqual(reads,[]);w.destroy();return;
+  assert.deepEqual(reads,[]);
+  if(width>=701)await run('location.hash="sched-week";true');
+  else {await click('[data-mtab="all"]');await click('[data-mgo="sched-week"]')}
+  await until("document.querySelector('#wksnow')?.offsetWidth>0");
+  await click('#wksnow');await value('#wiMonth','2027-02');
+  assert.ok(await run('document.querySelector("#wiRead").offsetWidth>0'));
+  await run('window.confirm=()=>false;true');await click('#wiRead');assert.deepEqual(reads,[]);
+  await run('window.confirm=()=>true;true');await click('#wiRead');
+  await until("document.querySelector('#wiRows input')?.checked");assert.deepEqual(reads,[8]);
+  await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  assert.ok(await run('JSON.parse(localStorage.getItem("work-dash-v2")).events.some(e=>e.date==="2027-02-01"&&e.time==="14:30")'));
+  w.destroy();return;
  }
  await until(layout+'.querySelectorAll("[data-open^=g]").length===120');
  assert.deepEqual(reads,[]);

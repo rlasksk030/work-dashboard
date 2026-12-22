@@ -3,7 +3,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const p=fs.mkdtempSync(path.join(os.tmpdir(),'wd-audit-'));
 app.setPath('userData',p);app.setPath('sessionData',p);
 app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
-ipcMain.on('school:state',e=>e.returnValue={mode:'local'});
+ipcMain.on('school:state',e=>e.returnValue={mode:'preview'});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:app.getVersion()}));
 const out=process.env.WD_SHOTS||path.join(p,'shots');fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));

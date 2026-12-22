@@ -133,7 +133,11 @@ async function check(width,local=false){
  await click('#ownnew');
  await value('#sheetForm [name=title]','공동 연수 일정');
  assert.equal(await run("document.querySelector('input[name=share]:checked').value"),'private');
- await click('[name=share][value=some]');await click('[name=person]');await click('[name=safe]');
+ if(local){
+  assert.equal(await run("document.querySelectorAll('[name=person]').length"),0);
+  assert.ok(await run("document.querySelector('[name=share][value=some]').disabled"));
+ }else{await click('[name=share][value=some]');await click('[name=person]')}
+ await click('[name=safe]');
  await shot(local?'local-create':'create');
  await click('#sheetAccept');
  if(!local){

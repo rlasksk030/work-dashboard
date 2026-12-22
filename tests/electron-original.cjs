@@ -52,6 +52,15 @@ async function check(width){
  assert.ok(requests.every(u=>u.origin==='https://docs.google.com'&&u.pathname==='/spreadsheets/d/'+id+'/edit'));
  assert.equal(await run('document.getElementById("direct").href.endsWith("#gid=13")'),true);
  assert.equal(await run(sidebar+'.hidden'),width<900);
+ const count=requests.length;
+ await run("document.getElementById('zoom').click();true");
+ assert.ok(await run("document.getElementById('nav').hidden&&document.getElementById('zoom').innerText==='축소'"));
+ assert.ok(await run("document.querySelector('iframe').offsetWidth===innerWidth&&document.querySelector('iframe').offsetHeight===innerHeight"));
+ assert.equal(await run("document.getElementById('find').value"),'기획 회의');
+ await run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));true");
+ assert.equal(await run(sidebar+'.hidden'),width<900);
+ assert.equal(requests.length,count);
+ assert.equal(await run("document.getElementById('zoom').innerText"),'확대');
  await run("field.value='';field.dispatchEvent(new Event('input'));true");
  assert.equal(await run('document.querySelector("details").open'),false);
  assert.ok((await run('document.getElementById("picked").textContent')).includes('다음 학년도'));

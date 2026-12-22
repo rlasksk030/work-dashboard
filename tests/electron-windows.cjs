@@ -10,7 +10,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let calls,checks;
-ipcMain.on('school:state',e=>{e.returnValue={mode:'local',windows:true}});
+ipcMain.on('school:state',e=>{e.returnValue={mode:'preview',windows:true}});
 ipcMain.handle('school:notify',(_,count)=>{calls.push(count);return true});
 ipcMain.handle('update:state',()=>({phase:'error',currentVersion:'0.1.15',
  message:'새 버전을 받지 못했어요. 인터넷 연결과 저장 공간을 확인한 뒤 다시 시도해 주세요.'}));

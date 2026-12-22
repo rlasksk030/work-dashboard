@@ -59,11 +59,16 @@ button:hover,details a:hover{background:#eef4f9}
 #picked{font-size:13px;color:#48627d;padding:0 0 6px;overflow-wrap:anywhere;max-height:15vh;overflow:auto}footer{border-top:1px solid #e1e7ed;margin-top:10px;padding-top:9px;font-size:13px;color:#50637a;word-break:keep-all}
 iframe{display:block;border:0;flex:1;min-width:0;height:100%;width:100%}
 [hidden]{display:none!important}
+#zoom{white-space:nowrap}
+body.expanded header{position:fixed;top:6px;right:8px;z-index:1;padding:0;border:0}
+body.expanded header>:not(#zoom){display:none}
+body.expanded #zoom{box-shadow:0 1px 4px #20374930}
+@media(max-width:480px){header span{display:none}header #direct{margin-left:auto}}
 @media(max-width:899px){header{gap:8px;padding:4px 8px}header strong{display:none}header a,button,input,summary,details a{min-height:44px;display:flex;align-items:center}summary{display:list-item;padding:11px 4px}
 nav{position:absolute;inset:0 auto 0 0;width:min(88vw,330px);box-shadow:5px 0 15px #20374920}}
 </style></head><body>
 <header><button id="toggle" aria-controls="nav" aria-expanded="false">탭 목록</button><strong>업무 대시보드</strong>
-<span>${escapeHtml(book.name)}</span><a id="direct" href="${start}" target="_blank" rel="noopener noreferrer" title="원본이 보이지 않으면 구글에서 직접 여세요">선택한 탭 열기 ↗</a></header>
+<span>${escapeHtml(book.name)}</span><button type="button" id="zoom" aria-pressed="false" title="창 전체로 보기">확대</button><a id="direct" href="${start}" target="_blank" rel="noopener noreferrer" title="원본이 보이지 않으면 구글에서 직접 여세요">선택한 탭 열기 ↗</a></header>
 <main><nav id="nav" hidden aria-label="업무 시트"><input type="search" id="find" placeholder="담당자·폴더·탭 찾기" aria-label="담당자·폴더·탭 찾기">
 <div id="picked" role="status"></div><div id="list">${links}<p hidden id="empty" role="status">일치하는 탭이 없어요.</p></div>
 <footer>시트 아래에서 바꾼 탭은 목록에 반영되지 않아요. 새로고침은 10분 안에 가능해요. 편집하면 원본에 저장돼요. 공용 PC에서는 이 창을 닫고 구글에서도 로그아웃하세요.</footer></nav>
@@ -76,8 +81,23 @@ function show(yes){
 }
 show(!narrow.matches);
 toggle.onclick=()=>{show(nav.hidden);if(!nav.hidden)find.focus()};
-narrow.onchange=()=>show(!narrow.matches);
-document.onkeydown=e=>{if(e.key==='Escape'&&!nav.hidden){show(false);toggle.focus()}};
+const zoom=el('zoom');
+let priorOpen=false,priorNarrow=false;
+function expand(yes){
+ if(yes){priorOpen=!nav.hidden;priorNarrow=narrow.matches}
+ document.body.classList.toggle('expanded',yes);
+ show(!yes&&(priorNarrow===narrow.matches?priorOpen:!narrow.matches));
+ zoom.setAttribute('aria-pressed',String(yes));zoom.textContent=yes?'축소':'확대';
+ zoom.title=yes?'원래 크기로 돌아가기':'창 전체로 보기';
+ zoom.focus({preventScroll:true});
+}
+zoom.onclick=()=>expand(!document.body.classList.contains('expanded'));
+narrow.onchange=()=>show(!narrow.matches&&!document.body.classList.contains('expanded'));
+document.onkeydown=e=>{
+ if(e.key!=='Escape')return;
+ if(document.body.classList.contains('expanded'))expand(false);
+ else if(!nav.hidden){show(false);toggle.focus()}
+};
 let before;
 const groups=[...nav.querySelectorAll('details')],links=[...nav.querySelectorAll('a')];
 function picked(a){
