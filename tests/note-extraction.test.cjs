@@ -8,12 +8,12 @@ function section(a,b){
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
 const fixtures=[];
-const {parseSpend,parseText}=vm.runInNewContext([
+const {parseSpend,parseText,choose}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
  section('//PARSER-START','//PARSER-END'),
  section('function spendWon(','function drawSpConf('),
- '({parseSpend,parseText})'
+ '({parseSpend,parseText,choose:chooseReference})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
@@ -130,4 +130,45 @@ test('품의명과 품의제목, 최대 500행 주간업무를 처리한다',()=
  for(const name of ['품의명','품 의 제 목','건명'])assert.equal(parseSpend(name+' : 도서 구입\n품의금액 : 12만 원').title,'도서 구입');
  assert.equal(weekClipboard('구분\t업무\n'.repeat(500)).length,500);
  assert.throws(()=>weekClipboard('구분\t업무\n'.repeat(501)),/500/);
+});
+
+test('인용과 이전 답장은 제외하고 오래된 본문은 확인 전까지 선택하지 않는다',()=>{
+ const raw='보낸 시간: 2026.12.21 09:00\n내일 2시 회의\n> 12월 11일 3시까지 회신 요청\n-----Original Message-----\n12월 28일 연수';
+ const a=note(raw);assert.equal(a.length,1);assert.equal(a[0].date,'2026-12-22');
+ assert.equal(note(' > 12월 11일 3시까지 회신 요청').length,0);
+ assert.equal(note('2026.12.11 3시 회의')[0].on,false);
+});
+test('월요일부터 일요일까지 같은 주의 발송일이면 다음 주 회의와 제출 기한이 일치한다',()=>{
+ for(let day=21;day<=27;day++){
+  for(const sep of [', ','. ','\n']){
+   const [a,b]=note('보낸 시각: 2026.12.'+day+' 09:11\n다음 주 수요일 오후 2시 회의입니다'+sep+'자료는 화요일까지 제출해 주세요.');
+   assert.equal(a.date,'2026-12-30');assert.equal(a.time,'14:00');assert.equal(b.date,'2026-12-29');
+  }
+ }
+});
+test('워크숍 전날까지 보내 달라는 부탁은 후보마다 실제 전날을 사용한다',()=>{
+ fixtures.push(...['2026-12-28','2027-01-08'].map((date,i)=>({cal:'school',id:'w'+i,date,title:'워크숍'})));
+ try{
+  const rows=note('워크숍 전날까지 자료 보내 주세요');
+  assert.equal(rows.length,1);const a=rows[0];assert.equal(a.week?.options.length,2);assert.equal(a.on,false);
+  choose(a,'w0');assert.equal(a.date,'2026-12-27');choose(a,'w1');assert.equal(a.date,'2027-01-07');
+ }finally{fixtures.length=0}
+});
+test('학년·날짜가 들어간 제목과 구분용 빗금을 구별한다',()=>{
+ const r=importWeekly([['','월','화','수','목','금'],['구분','21','22','23','24','25'],['교육활동','1/2학년 현장체험학습 / 09:00 / 박물관','6/7 담당자 연수','협의/14:30/강당']],2026,12).out;
+ assert.equal(r[0].title,'1/2학년 현장체험학습');assert.equal(r[0].time,'09:00');assert.equal(r[0].place,'박물관');
+ assert.equal(r[1].title,'6/7 담당자 연수');assert.equal(r[2].time,'14:30');
+});
+const parsePlan=vm.runInNewContext([
+ section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),
+ section('function gradeOwner(','const PLANEX='),'parsePlan'
+].join('\n'),{TODAY:new Date(2026,11,21),staff:()=>[]});
+test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 일에 똑같이 반영한다',()=>{
+ const plan=parsePlan([['연수 계획'],['일시','내용','담당'],['2. 30.(화)','회의','나'],['4.12~4.13','실습','나'],['4월 15일','안전 점검 취소','나']]);
+ assert.equal(plan.events.some(e=>e.date==='2027-03-02'),false);
+ assert.equal(plan.events.filter(e=>e.on&&e.title==='안전 점검 취소').length,0);
+ assert.equal(plan.items.some(e=>e.on&&e.text!=='실습'),false);
+ assert.equal(plan.events.filter(e=>e.title==='실습').map(e=>e.date).join(),'2027-04-12,2027-04-13');
+ const bad=parsePlan([['행사 계획'],['일시: 2027. 2. 29.']]);
+ assert.equal(bad.events.some(x=>x.on||x.date),false);
 });

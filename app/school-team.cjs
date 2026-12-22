@@ -77,7 +77,10 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  signal?.addEventListener('abort',close,{once:true});
  async function authenticate(proof){
   const {data,error}=await api.auth.signInWithIdToken({provider:'google',token:proof.token,...(proof.nonce?{nonce:proof.nonce}:{})});
-  if(error)throw Error('serverAuth');
+  if(error){
+   if(error.name==='AuthRetryableFetchError'||error.status===429||error.status>=500)throw Error('offline');
+   throw Error('serverAuth');
+  }
   const u=data?.user;
   check(uuid(u?.id)&&u.email?.toLowerCase()===user.email&&!u.is_anonymous&&
     u.app_metadata?.provider==='google'&&(!actor||actor===u.id),'denied');

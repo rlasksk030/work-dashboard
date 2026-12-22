@@ -12,7 +12,8 @@ module.exports = function setupUpdates(getMain, getScope) {
     w.setProgressBar?.(status.phase==='downloading'?(status.percent==null?2:status.percent/100):['backing-up','installing'].includes(status.phase)?2:-1);
   } };
   const allowed = e => e.sender === getMain()?.webContents;
-  ipcMain.handle('update:state', e => { if (!allowed(e)) throw Error('허용되지 않은 요청'); return status; });
+  // 재로그인 직전 닫힌 창에서 온 늦은 조회에는 현재 창의 정보를 주지 않습니다.
+  ipcMain.handle('update:state', e => allowed(e) ? status : {phase:'inactive'});
 
   if (!app.isPackaged) { emit({ phase: 'dev' }); ipcMain.handle('update:check', () => status); return; }
 
