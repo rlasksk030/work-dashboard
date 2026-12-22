@@ -33,10 +33,12 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  await click('[data-wkgo="0"]');await wait(100);
  assert.ok(await visible('#wkedit .weekend [data-eid=sat]'));
  await shot('saturday','#wkedit .weekend');
- await click('[data-wkview=m]');await wait(100);
- if(saturday.slice(0,7)===await js('document.querySelector("#wkedit [data-wkday]").dataset.wkday.slice(0,7)')||await visible('#wkedit .weekend [data-eid=sat]'))
-   assert.ok(await visible('#wkedit .weekend [data-eid=sat]'));
- assert.ok(await js('document.querySelector("#wkedit .wmd").offsetHeight>=32'));
+ await click('[data-wkmonth]');await until('location.hash==="#sched-cal"');await wait(100);
+ assert.equal(await js('document.querySelector("[data-calscope=week]").getAttribute("aria-pressed")'),'true');
+ assert.ok(await js('!!document.querySelector("#g-one .owe [data-eid=sat]")'));
+ assert.ok(await js('document.querySelector("#g-one .omd").offsetHeight>=32'));
+ await click('#g-one .omd');await until('location.hash==="#sched-week"');
+ assert.ok(await js('!!document.querySelector("#wkedit .wktab")'));
  log('주간업무 주말과 월간 날짜 터치 영역 확인');
  await goto('data-plan');
  await value('#plantext','교원 연수 계획\n일시\t업무 내용\t담당\n2028. 2. 30.\t점검\t나\n2028. 4. 12.~4. 13.\t실습\t나\n2028. 4. 15.\t운영 취소\t나');

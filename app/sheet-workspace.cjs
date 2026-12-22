@@ -178,7 +178,7 @@ function launchWorkspace(data,{signal,active,openExternal,timeout=45000,refreshF
    if(done||signal.aborted||++attempts>10)return cancel();
    server.listen(randomInt(49152,65536),'127.0.0.1');
   }
-  server.on('error',err=>{if(!host&&err.code==='EADDRINUSE')listen();else cancel()});
+  server.on('error',err=>{if(!host&&['EADDRINUSE','EACCES'].includes(err.code))listen();else cancel()});
   server.on('listening',async()=>{
    if(done){server.close();return}
    if(signal.aborted||!active())return cancel();

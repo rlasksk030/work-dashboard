@@ -176,6 +176,15 @@ test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 �
  assert.equal(bad.events.some(x=>x.on||x.date),false);
 });
 
+test('담당 표에 적은 기한을 행사 날짜로 바꾸지 않는다',()=>{
+ const plan=parsePlan([['졸업식 운영 계획'],['일시: 2027. 1. 5.(화) 10:00'],['담당자','담당 업무','기한'],
+  ['나','순서지 만들기','12월 28일(월)'],['나','음향 점검','1월 4일(월)'],['나','의자 준비',''],['나','현수막 신청','추후 안내']]);
+ const [a,b,c,d]=plan.items;
+ assert.equal(a.due,'2026-12-28');assert.equal(b.due,'2027-01-04');
+ assert.equal(c.due,'2027-01-05');
+ assert.equal(d.due,'');assert.match(d.warn,/기한을 확인/);
+});
+
 test('명시한 행사 날짜와 그 전 주 금요일 마감을 놓치지 않는다',()=>{
  const [,a]=note('12월 30일(수) 협의회, 자료는 화요일까지');
  assert.equal(a.date,'2026-12-29');assert.equal(a.on,true);
