@@ -58,6 +58,11 @@ async function run(width){
  assert.ok(await js(el('Template')+'.textContent.includes("신청서")'));
  await click('Next');assert.ok(await on('Auth'));
  assert.equal(await js('document.activeElement.id'),'sfReady');
+ assert.ok(await js(el('ReadyText')+'.textContent.includes("학교 구글 관리자 계정")'));
+ await click('Ready');await click('Prev');await click('Received');
+ assert.ok(await js(el('Contact')+'.hidden && !'+el('Ready')+'.checked'));
+ assert.ok(await js(el('Lead')+'.textContent.includes("다시 신청할 필요가 없어요")'));
+ await shot('received');await click('Prev');await click('New');
  await click('Ready');await click('Next');await shot('people');
  const id=await js(el('Id')+'.value');assert.ok(id);
  await value('Name','연습 학교');await value('Admin','admin@school.example');await value('Client','test.apps.googleusercontent.com');

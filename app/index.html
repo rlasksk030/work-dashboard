@@ -3582,12 +3582,15 @@ body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88
   </section>
   <section id="sfAuth" hidden>
    <ol class="sfInstructions">
-    <li><b>교육청에 2단계 인증을 요청하세요.</b><br>학교 담당자를 통해 사용하려는 학교 교육용 Google 계정(AIEP)의 신청 절차를 확인하세요.</li>
-    <li><b>교육청에서 처리한 뒤 직접 로그인해 보세요.</b><br>평소 쓰는 브라우저에서 2단계 인증까지 마쳐야 해요. 공용 드라이브를 관리한다면 학교 공용 계정도 따로 확인하세요.</li>
+    <li id="sfAdminPrep"><b>학교 구글 관리자 계정</b><br>전북 AIEP는 학교 담당자가 교육청에 2단계 인증을 요청해요. 처리 후 브라우저에서 인증과 로그인을 확인하세요. 다른 지역은 관할 교육청 절차를 따르세요.</li>
+    <li><b>대시보드 로그인</b><br>관리자와 교직원 모두 본인의 학교 AIEP를 사용해요. 학교 구글 관리자 계정은 로그인 명단에 넣지 마세요.</li>
    </ol>
-   <details id="sfContact"><summary>교육청에 문의할 문구 보기</summary><p>관할 교육청의 신청서 주소를 모르면 아래 문구로 문의하세요.</p><p id="sfTemplate">학교 업무용 Google 계정(AIEP)에 2단계 인증을 설정하려고 합니다. 학교 공용 계정과 교직원 계정의 신청 방법, 신청서 위치와 처리 완료 확인 방법을 안내해 주세요.</p><button id="sfCopy" type="button">문구 복사</button></details>
-   <label class="tick"><input id="sfReady" type="checkbox">학교 계정으로 2단계 인증을 마치고 로그인해 봤어요.</label>
-   <p class="sfNote">로그인 여부는 직접 확인해 주세요. 이곳에 비밀번호나 인증번호를 입력하지 마세요.</p>
+   <details id="sfContact"><summary>교육청에 문의할 문구 보기</summary>
+    <p id="sfTemplate">AIEP 연계 학교 구글 관리자 계정의 2단계 인증을 신청하려고 합니다. 신청서 주소와 신청 절차, 처리 완료 확인 방법을 안내해 주세요.</p>
+    <button id="sfCopy" type="button">문구 복사</button>
+   </details>
+   <label class="tick"><input id="sfReady" type="checkbox"><span id="sfReadyText">학교 구글 관리자 계정의 2단계 인증과 로그인을 확인했어요.</span></label>
+   <p class="sfNote">담당자가 직접 확인하는 단계예요. 비밀번호와 인증번호는 입력하지 마세요.</p>
   </section>
   <section id="sfPeople" hidden>
    <div id="sfExisting" hidden><button type="button" id="sfLoad">현재 설정 불러오기</button><p role="status" id="sfLoadNote">비밀번호와 인증값은 불러오지 않아요.</p></div>
@@ -4752,8 +4755,8 @@ const setupWizard=(()=>{
  const fieldIDs=['sfName','sfId','sfAdmin','sfDomain','sfStaff','sfClient','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
  const menu={sfSheets:'sfDriveFields',sfServer:'sfServerFields',sfNeis:'sfNeisFields'};
  const stages={
-  Welcome:['학교에서 처음 쓰시나요?','학교 계정은 교육청에 2단계 인증을 신청하고 로그인까지 확인해 주세요.',''],
-  Auth:['먼저 2단계 인증을 확인하세요','교육청의 인증 준비가 끝난 뒤 학교 로그인을 설정해요.','다음'],
+  Welcome:['학교에서 처음 쓰시나요?','처음 설정하는 학교는 구글 관리자 계정의 2단계 인증부터 확인하세요.',''],
+  Auth:['먼저 2단계 인증을 확인하세요','학교 구글 관리자 계정과 선생님 본인의 AIEP는 용도가 달라요.','다음'],
   People:['학교와 로그인 명단','최초 관리자 한 명으로 먼저 시작할 수 있어요.','다음'],
   Options:['필요한 기능만 선택하세요','모두 꺼 두면 학교 로그인만 설정해요. 나중에 추가할 수 있어요.','입력 내용 확인'],
   Review:['저장할 설정을 확인하세요','입력 형식만 확인했어요. 실제 로그인과 파일 권한은 설치 후 확인해요.','설정 파일 저장'],
@@ -4795,8 +4798,13 @@ const setupWizard=(()=>{
   for(const k of Object.keys(stages))$('sf'+k).hidden=k!==name;
   const done=name==='Done',welcome=name==='Welcome',apply=name==='Apply';
   const [title,lead,action]=stages[name];
+  if(name==='Auth'){
+   $('sfAdminPrep').hidden=$('sfContact').hidden=importing;
+   $('sfReadyText').textContent=importing?'학교 담당자에게 관리자 계정의 2단계 인증이 끝났는지 확인했어요.':'학교 구글 관리자 계정의 2단계 인증과 로그인을 확인했어요.';
+  }
   $('sfTitle').textContent=done&&installed?'이 PC에 학교 설정을 적용했어요':title;
-  $('sfLead').textContent=done&&installed?'앱을 완전히 닫고 다시 열면 학교 로그인 화면이 나와요.':lead;
+  $('sfLead').textContent=done&&installed?'앱을 완전히 닫고 다시 열면 학교 로그인 화면이 나와요.':
+   name==='Auth'&&importing?'학교가 이미 신청했다면 다시 신청할 필요가 없어요. 준비 여부는 담당자에게 확인하세요.':lead;
   $('sfNextHelp').textContent=installed?'본인의 학교 AIEP로 로그인하세요. 기존 개인 자료는 자동으로 옮겨지지 않아요.':'Windows 관리자가 준비한 %ProgramData%\\WorkDashboard 폴더에 school-login.json 이름으로 설치하세요. 운영 중인 PC는 기존 파일을 안전하게 보관한 뒤 담당자가 교체해 주세요. 학교 공용 계정은 설치 후 관리자 설정에서 연결해요.';
   $('sfAfterSave').textContent=saved?'설정 파일을 저장했어요. 방금 저장한 파일을 선택하면 돼요.':'';
   $('sfExisting').hidden=!isAdmin();
@@ -4831,6 +4839,7 @@ const setupWizard=(()=>{
   if(installable()&&window===window.top&&firstSetup)open();
  }
  function begin(useFile){
+  if(importing!==useFile)$('sfReady').checked=false;
   importing=useFile;show('Auth');
  }
  $('sfNew').onclick=()=>begin(false);
@@ -4984,7 +4993,7 @@ const setupWizard=(()=>{
   if(step==='Done')return close();
   if(step==='Welcome')return;
   if(!$('sfReady').checked){
-   show('Auth');return invalid('sfReady','교육청에 신청하고 2단계 인증까지 마친 후 계속해 주세요.');
+   show('Auth');return invalid('sfReady','학교 구글 관리자 계정의 2단계 인증이 끝났는지 먼저 확인하세요.');
   }
   if(step==='Auth'){
    if(importing)return show('Apply');
