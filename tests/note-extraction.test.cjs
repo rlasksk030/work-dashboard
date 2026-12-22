@@ -8,7 +8,7 @@ function section(a,b){
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
 const fixtures=[];
-const {parseSpend,parseText,choose,mParse,dateFeatures,dateEstimate,dateFit}=vm.runInNewContext([
+const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
  section('const HOL=','const wd='),
@@ -16,7 +16,7 @@ const {parseSpend,parseText,choose,mParse,dateFeatures,dateEstimate,dateFit}=vm.
  section('function spendWon(','function drawSpConf('),
  section('function mParse(','function previewQuick('),
  section('// DATE-MODEL-START','// DATE-MODEL-END'),
- '({parseSpend,parseText,choose:chooseReference,mParse,dateFeatures,dateEstimate,dateFit})'
+ '({parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
@@ -207,6 +207,84 @@ test('자료의 성격에 따라 행사 전후의 기한을 구분하고 애매�
  assert.equal(past.date,'2026-12-24');assert.equal(past.on,false);
  const [,second]=note('12월 29일 연수, 수요일 교내 회의');
  assert.equal(second.date,'2026-12-30');assert.equal(second.on,false);
+});
+test('배율·비율·기념일·걸리는 날수는 날짜로 읽지 않는다',()=>{
+ for(const s of ['1.5배 확대 복사','2/3 이상 출석 확인','3.5% 인상분 정산','1.5시간 연수','4.19 기념 계기교육','6.25 계기교육','2~3일 안에 회신','5일 이내 정산']){
+  const r=mParse(s);assert.equal(r.date,'',s);assert.equal(r.title,s);
+ }
+ for(const [s,date] of [['12/24 배부','2026-12-24'],['12.24 점검','2026-12-24'],['12/28 이상 유무 확인','2026-12-28'],['6.25 운동장 정비','2027-06-25'],['12월 24일 전까지 제출','2026-12-24'],['30일 전 교직원 연수','2026-12-30']])
+  assert.equal(mParse(s).date,date,s);
+ assert.ok(note('연수 3일 전까지 신청해 주세요.').every(c=>!c.on&&!c.date));
+ const rows=note('학습지는 1.5배 확대 복사해서 12월 23일까지 주세요.');
+ assert.equal(rows.length,1);assert.equal(rows[0].date,'2026-12-23');assert.equal(rows[0].kind,'마감');
+});
+test('월을 생략한 기간은 마지막 날 하루로 줄이지 않는다',()=>{
+ for(const s of ['24~26일 겨울방학 캠프','24일~26일 겨울방학 캠프']){
+  assert.match(mParse(s).error,/여러 날/,s);
+  const [c]=note(s+' 운영합니다.');
+  assert.equal(c.date,'2026-12-24');assert.equal(c.on,false);assert.equal(c.title,'겨울방학 캠프 운영');
+ }
+ assert.equal(mParse('내년 3월 4일 회의').title,'회의');assert.equal(mParse('내년 3월 4일 회의').date,'2027-03-04');
+ assert.equal(mParse('내년 12월 24일 회의').date,'2027-12-24');
+});
+test('연장과 앞당김은 새 일정이 아니라 변경 안내로 확인한다',()=>{
+ for(const [s,title,date,kind] of [
+  ['성적 처리 마감이 12월 30일로 연장되었습니다.','성적 처리 마감','2026-12-30','마감'],
+  ['설문 응답 기한을 12월 30일(수)까지 연장합니다.','설문 응답 기한','2026-12-30','마감'],
+  ['연수 신청 기간이 1월 8일까지로 연장되었으니 참고 바랍니다.','연수 신청 기간','2027-01-08','마감'],
+  ['교직원 회의가 12월 23일로 앞당겨졌습니다.','교직원 회의','2026-12-23','일정'],
+  ['12월 23일 협의회를 12월 30일로 미루겠습니다.','협의회','2026-12-30','일정']]){
+  const [c,...more]=note(s);assert.equal(more.length,0,s);
+  assert.equal(c.status,'change',s);assert.equal(c.on,false);assert.equal(c.title,title);assert.equal(c.date,date);assert.equal(c.kind,kind);
+ }
+ const [c]=note('연장 돌봄 신청서를 12월 24일까지 제출해 주세요.');
+ assert.equal(c.status,undefined);assert.equal(c.on,true);assert.equal(c.title,'연장 돌봄 신청서 제출하기');
+});
+test('오늘 중·오전까지는 마감으로 읽고 제목에 남기지 않는다',()=>{
+ for(const [s,title,date,slot] of [
+  ['금일 중으로 급식 인원 확인 부탁드립니다.','급식 인원 확인','2026-12-21',''],
+  ['12월 24일 중으로 시간표 입력 바랍니다.','시간표 입력','2026-12-24',''],
+  ['내일(화) 중으로 비품 목록 보내 주세요.','비품 목록 보내기','2026-12-22',''],
+  ['12월 24일 오전까지 예산 요구서 메신저로 보내 주시기 바랍니다.','예산 요구서 메신저로 보내기','2026-12-24','오전'],
+  ['내일 오전 중으로 명단 보내 주세요.','명단 보내기','2026-12-22','오전']]){
+  const [c]=note(s);assert.equal(c.title,title,s);assert.equal(c.date,date);assert.equal(c.ttxt,slot);assert.equal(c.kind,'마감',s);
+ }
+ const [e]=note('내일 오후에 소방 점검이 있습니다.');
+ assert.equal(e.title,'소방 점검');assert.equal(e.ttxt,'오후');assert.equal(e.kind,'일정');
+ assert.equal(note('내일 중에 전기 점검이 있습니다.')[0].kind,'일정');
+ const q=mParse('금일 중으로 급식 인원 확인');assert.equal(q.title,'급식 인원 확인');assert.equal(q.kind,'마감');
+});
+test('교시 전후와 모이는 장소, 목록 번호를 제목에서 분리한다',()=>{
+ const [a]=note('내일 1교시 후 학년 대표 선생님들 교무실로 모여 주세요.');
+ assert.equal(a.ttxt,'1교시 후');assert.equal(a.place,'교무실');assert.equal(a.title,'학년 대표 선생님들 모임');
+ const [b]=note('이번 주 수요일 방과후에 교무실에서 잠깐 모일게요. 안건은 졸업식 준비입니다.');
+ assert.equal(b.date,'2026-12-23');assert.equal(b.place,'교무실');assert.equal(b.title,'졸업식 준비 모임');
+ const [c,d]=note('1. 소방훈련: 12.29.(화) 10:30, 운동장\n2. 안전점검 결과 제출: 12.31.(목)까지, 행정실');
+ assert.equal(c.title,'소방훈련');assert.equal(c.place,'운동장');assert.equal(c.time,'10:30');
+ assert.equal(d.title,'안전점검 결과 제출');assert.equal(d.date,'2026-12-31');assert.equal(d.place,'행정실');assert.equal(d.on,true);
+ const [e]=note('① 방학 중 근무표 작성: 12/24까지');
+ assert.equal(e.title,'방학 중 근무표 작성');
+ assert.equal(note('소방훈련: 12월 29일 10:30 운동장에서')[0].title,'소방훈련');
+ assert.equal(note('오도담: 12월 29일까지 명단 회신')[0].from,'오도담');
+ const list=note('다음 주 화요일 3시 협의회, 명단은 월요일까지');
+ assert.equal(list[1].title,'명단 제출');
+});
+test('날짜에 붙은 조사와 여러 날짜를 확인한다',()=>{
+ for(const [s,title] of [['12월 24일은 휴업일입니다.','휴업일'],['12월 24일로 예정된 연수에 참석해 주세요.','예정된 연수에 참석하기'],['1월 4일자 인사 발령 안내','인사 발령 안내'],
+  ['연장 근무 신청은 12월 24일까지입니다.','연장 근무 신청'],['3. 12월 24일 14:00 협의회','협의회'],['졸업식: 1월 7일 10시, 강당','졸업식']]){
+  const [c,...more]=note(s);assert.equal(more.length,0,s);assert.equal(c.title,title,s);assert.equal(c.on,true,s);
+ }
+ const [five]=note('24일 전까지 신청서를 제출해 주세요.');
+ assert.equal(five.date,'2026-12-24');assert.equal(five.title,'신청서 제출하기');assert.match(five.warn,/하루 전/);
+ assert.equal(note('5일 전까지 신청서를 제출해 주세요.')[0].on,false);
+ assert.equal(note('1교시 전 학년 방송 조회가 내일 있습니다.')[0].title.includes('전 학년'),true);
+ const [a]=note('12월 28일 전까지 비품을 반납해 주세요.');
+ assert.equal(a.title,'비품 반납하기');assert.match(a.warn,/하루 전/);
+ assert.equal(note('12.28.~12.30. 방과후 캠프 신청을 12.24.까지 받습니다.')[0].on,false);
+});
+test('문장 조각이 남은 제목은 바로 등록하지 않는다',()=>{
+ for(const t of ['중으로 인원 확인','로 연장되었습니다','후 대표 모임','명단은','점검: ','2~ 안에 회신','자료를 보내 주세요','전 비품 반납하기','확인: 연구실'])assert.equal(roughTitle(t),true,t);
+ for(const t of ['교직원 회의','급식 인원 확인','후관 점검','에너지 교육','이수증 제출','로봇 교육','은행 방문','가정통신문 발송','중간 보고서 제출','전 직원 회식','전교직원 연수','이상 징후 점검'])assert.equal(roughTitle(t),false,t);
 });
 test('한두 번의 수정은 추천을 바꾸지 않으며 상충하는 수정은 확신을 낮춘다',()=>{
  const m={enabled:true,count:0,weights:{},samples:{}};
