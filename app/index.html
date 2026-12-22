@@ -2751,7 +2751,16 @@ body button.sheetText:focus-visible{outline:2px solid #43648c!important}
 @media(max-width:700px){#bookNav .sheetFilters summary{padding-block:12px}}
 #cands .sheetFeedback{color:#775021;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:700px){body button.sheetText,#bookNav button.sheetText,.nextSteps label{min-height:44px}}
-
+/* 큰 글씨에서는 시간의 마지막 숫자와 시계 아이콘 사이에 공간을 둡니다. */
+#evdb .ev-fields{container-type:inline-size}
+@container (max-width:17.5rem){
+ #evdb .ev-fields label{grid-column:1/-1}
+}
+@media(min-width:701px) and (max-width:899px){
+ header .hbar .brand{flex:none;min-width:max-content}
+ header .hbar .hright{flex:1 1 0;min-width:0}
+ header .hbar #gsearch{flex:1 1 0;min-width:0}
+}
 </style>
 </head>
 <body class="booting">

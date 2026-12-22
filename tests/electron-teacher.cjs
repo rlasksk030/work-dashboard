@@ -79,7 +79,7 @@ async function run(width,tag,scenario){
  await scenario({width,js,c,load,wait,until,value,click,goto,shot,data,seen,today,actor,getLogout:()=>logout});
  assert.deepEqual(errors,[]);w.destroy();
 }
-exports.exercise=(tag,scenario)=>app.whenReady().then(async()=>{
- for(const width of [1366,390,320])await run(width,tag,scenario);
+exports.exercise=(tag,scenario,widths=[1366,390,320])=>app.whenReady().then(async()=>{
+ for(const width of widths)await run(width,tag,scenario);
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});
