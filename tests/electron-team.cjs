@@ -71,12 +71,19 @@ async function check(width){
    if(!root||root.offsetWidth===0)return ['영역 안 보임'];
    if(document.documentElement.scrollWidth>vw+1||root.scrollWidth>root.clientWidth+2)bad.push('가로 넘침');
    const controls=[...root.querySelectorAll('button,select,textarea,input,summary,a')].filter(x=>x.offsetWidth);
+   // 내부 스크롤 밖에 가려지는 영역은 푸터와 동시에 노출되지 않는다.
+   const visible=el=>{
+    const r=el.getBoundingClientRect(),body=el.closest('#sfBody');
+    if(!body)return r;
+    const b=body.getBoundingClientRect();
+    return {left:r.left,right:r.right,top:Math.max(b.top,r.top),bottom:Math.min(b.bottom,r.bottom)};
+   };
    for(const [i,el] of controls.entries()){
-    const r=el.getBoundingClientRect(),name=el.id||el.innerText;
+    const r=visible(el),name=el.id||el.innerText;
     if(r.left<-1||r.right>vw+1)bad.push('화면 밖 '+name);
     if(el.tagName==='BUTTON'&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2))bad.push('글자 잘림 '+name);
     for(const other of controls.slice(i+1)){
-     const z=other.getBoundingClientRect();
+     const z=visible(other);
      if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+name);
     }
    }
@@ -175,23 +182,25 @@ async function check(width){
  await shot('admin','#adminRoster');await click('[data-op=approve]');await shot('approval','#roleDialog');await click('#roleConfirm');
  await until('!document.querySelector("[data-op=approve]")');
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
- await click('#schoolSetup summary');
- await js('document.getElementById("schoolSetup").scrollIntoView();true');
- await shot('school','#schoolSetup');
+ await click('#sfStart');await click('#sfReady');await click('#sfNext');
+ assert.ok(await js("document.getElementById('sfClose').offsetWidth>0"));
+ await shot('school','#sfWizard');
+ await js('document.getElementById("sfBody").scrollTop=2000;true');
+ await shot('school-bottom','#sfWizard');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
- await click('#sfSheets');await value('sfDriveManager','drive@school.example');
- await click('#schoolForm button');
+ await click('#sfNext');await click('#sfSheets');await value('sfDriveManager','drive@school.example');
+ await click('#sfNext');
  assert.ok(await js('document.activeElement.id==="sfFolder"&&document.getElementById("sfStatus").textContent.includes("업무 폴더")'));
  await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');
  await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
- await click('#schoolForm button');
+ await click('#sfNext');
  assert.ok(await js('document.activeElement.id==="sfSchool"'));
- await click('#sfServer');
- existing=true;await click('#schoolForm button');
+ await click('#sfServer');await click('#sfNext');
+ existing=true;await click('#sfNext');
  await until('document.getElementById("sfStatus").innerText.includes("보호했어요")');
  assert.equal(exported,null);assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
  existing=false;
- await click('#schoolForm button');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
+ await click('#sfNext');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);

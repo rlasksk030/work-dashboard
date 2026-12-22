@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('dashApp', {
   isDesktop: true,
   account: ipcRenderer.sendSync('school:state'),
   login: restore => ipcRenderer.invoke('school:login', restore === true),
+  installSchool: action => ipcRenderer.invoke('school:install',action),
   setupFields: () => ipcRenderer.invoke('school:setup-fields'),
   desktopSettings: () => ipcRenderer.invoke('school:desktop-settings'),
   onSession: cb => ipcRenderer.on('school:session',(_,status)=>cb(status)),

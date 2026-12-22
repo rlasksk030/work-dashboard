@@ -50,6 +50,7 @@ jobs:
           npx --no-install electron tests/electron-team.cjs
           npx --no-install electron tests/electron-usability.cjs
           npx --no-install electron tests/electron-learning.cjs
+          npx --no-install electron tests/electron-setup.cjs
       - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
         if: steps.ver.outputs.skip == 'false'
         shell: bash

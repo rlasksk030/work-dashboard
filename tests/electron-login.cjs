@@ -112,10 +112,13 @@ async function test() {
    assert.equal(await run(admin,'window.dashApp.saveFile("school-login.json","{}")'),'exists');
    assert.equal(fs.readFileSync(file,'utf8'),initialConfig);
   }finally{dialog.showSaveDialog=saveDialog}
+  assert.equal(await run(admin,'window.dashApp.installSchool("install")'),'blocked');
+  await click(admin,'sfStart');await click(admin,'sfReady');await click(admin,'sfNext');
   await click(admin,'sfLoad');
   await waitFor(()=>run(admin,'document.getElementById("sfId").value==="test"'),'설치 설정 불러오기');
   assert.equal(await run(admin,'document.getElementById("sfAdmin").value'),members[2].email);
   assert.equal(await run(admin,'document.getElementById("sfStaff").value'),members.slice(0,2).map(m=>m.email).join('\n'));
+  await click(admin,'sfClose');
   const other=members[0].email;
   await roleClick(admin,'grant',other,false);
   assert.equal(await run(admin,'document.querySelector("#roleSummary").textContent'),'관리자 1명 · 전체 3명');

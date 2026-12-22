@@ -3115,6 +3115,62 @@ body #calScope#calScope button{border:0!important;box-shadow:none!important}
 body #mapp#mapp [data-blocks] .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
+/* 학교 설치 마법사 */
+#sfWizard{width:min(610px,calc(100% - 24px));max-width:none;max-height:min(92dvh,790px);position:fixed;inset:0;margin:auto;padding:0;background:white;color:#273746;line-height:1.6;font-size:15px;border:1px solid #c6d0dc;border-radius:8px;overflow:hidden}
+#sfWizard::backdrop{background:rgba(28,44,65,.42)}
+#sfWizard[open],#schoolForm{display:flex;flex-direction:column;min-height:0}
+#sfWizard .sfHeader{border-bottom:1px solid #d7e0e9}
+#sfWizard .sfHeader,#sfWizard footer{flex:none;padding:12px 24px}
+#sfTop,#sfWizard footer{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#sfTop{color:#51677b;font-size:14px}
+#sfWizard button{border-radius:4px!important;min-height:42px;height:auto;white-space:normal;font-size:14px;line-height:1.4}
+#sfWizard #sfClose,#sfWizard #sfPrev,#sfWizard #sfCopy,#sfWizard #sfOpenFolder{border:none;background:transparent;color:#345778;text-decoration:underline;text-underline-offset:4px}
+#sfWizard #sfClose{padding:4px 8px}
+#sfSteps{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;font-size:14px}
+#sfSteps li{padding:7px 0;text-align:center;color:#516477;background:#f5f7f9}
+#sfSteps li[aria-current]{font-weight:750;background:#e2ecf4;color:#24496b}
+#sfSteps.short{grid-template-columns:1fr 1fr}
+#sfBody{overflow:auto;overscroll-behavior:contain;min-height:0;padding:10px 24px 20px}
+#sfWizard h2{margin:0 0 6px;font-size:1.42em!important;font-weight:720!important;line-height:1.36;color:#253c54;outline:0}
+#sfWizard #sfLead{margin:0 0 18px}
+#sfWizard #sfWelcome button{display:block;text-align:left;width:100%;padding:15px 10px;border:0;border-top:1px solid #d5dfe8;background:#fff;color:#304f70;border-radius:0!important}
+#sfWizard #sfWelcome button:hover,#sfWizard #sfWelcome button:focus-visible{background:#eff4f9}
+#sfWelcome b,#sfWelcome span{display:block}
+#sfWizard #sfWelcome button+button{margin-top:6px}
+#sfWelcome b{font-size:17px}
+#sfWelcome b::after{content:'›';float:right;padding-right:4px}
+#sfWelcome span{color:#4a6176;margin-top:5px;font-weight:400;line-height:1.55}
+#sfWizard .sfInstructions{padding-inline-start:1.4em}
+#sfWizard .sfInstructions li{padding-left:4px;margin:0 0 12px}
+#sfWizard .sfInstructions li::marker{font-weight:bold;color:#425f7d}
+#sfWizard .tick{font-size:15px;padding:13px 2px;border-top:1px solid #d7e0e9;cursor:pointer}
+#sfWizard details,#sfWizard p.sfNote,#sfExisting{background:#f1f5f8;padding:2px 14px;margin:10px 0}
+#sfWizard .sfGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;padding:0 0 10px}
+#sfWizard input:not([type=checkbox]),#sfWizard textarea{font-size:15px;line-height:1.5;font-weight:400;padding:8px 10px;border:1px solid #b6c4d1;border-radius:4px;color:#20394c}
+#sfWizard [aria-invalid=true]{outline:2px solid #825527;outline-offset:1px}
+#sfWizard .sfGrid p,#sfWizard .sfNote,#sfExisting p,#sfIdentifiers p,#sfWelcome p{font-size:14px;line-height:1.55}
+#sfWizard .sfGrid p{margin:-6px 0 4px}
+#sfWizard p.sfNote,#sfExisting{padding:12px 14px}
+#sfWizard #sfStatus{margin:0;color:#63451e;background:#fff7e9;padding:9px 24px;font-weight:600;overflow:auto;max-height:19dvh}
+#sfWizard #sfStatus:empty,#sfWizard footer:has(#sfNext[hidden]){display:none}
+#sfWizard footer{border-top:1px solid #cfd9e2}
+#sfWizard #sfNext{min-width:126px;margin-left:auto}
+#sfSummary{margin:0;display:grid;grid-template-columns:7em minmax(0,1fr)}
+#sfSummary dt,#sfSummary dd{border-bottom:1px solid #dae2e9;margin:0;padding:9px 3px;color:#48617a}
+#sfSummary dd{color:#23394e;font-weight:600}
+#sfWizard code{white-space:normal;overflow-wrap:anywhere}
+#sfWizard a{color:#2e5579;text-decoration:underline}
+#sfStart{margin:12px 0;border-radius:4px!important}
+@media(max-width:520px){
+ #sfWizard .sfHeader,#sfWizard footer,#sfBody,#sfWizard #sfStatus{padding:10px 14px}
+ #sfWizard .sfGrid{grid-template-columns:minmax(0,1fr)}
+ #sfSteps{font-size:12px;letter-spacing:-.03em}
+ #sfWizard,#sfWizard #sfWelcome span{font-size:14px}
+ #sfWizard button{min-height:44px}
+ #sfSummary{grid-template-columns:minmax(0,1fr)}
+ #sfSummary dt{border:0;padding-bottom:0;font-size:13px}
+ #sfSummary dd{padding-top:1px}
+}
 </style>
 </head>
 <body class="booting">
@@ -3416,38 +3472,7 @@ body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88
  <p class="small">2월 15일부터 다음 학년도를 준비하고 3월 1일에 기본 학년도가 바뀌어요. 원본은 남아요. 내 미완료 할 일은 제목만, 이 PC에서 만든 표는 첫 줄만 복사해요. 첫 줄에 개인정보가 없는지 확인해 주세요.</p>
  <p id="yearSource" class="small"></p><div id="yearTasks"></div>
  <button type="button" id="yearCopy" hidden>선택한 항목 미리 확인</button><p class="small" id="yearResult" role="status"></p></details>
-<p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span> <button type="button" id="taskPrefs" class="sheetText">내 담당 설정</button></p><details class="wdteam" id="schoolSetup">
- <summary>학교 담당자용 초기 설정</summary>
- <div id="sfExisting" hidden><button type="button" id="sfLoad">현재 설정 불러오기</button><p role="status" id="sfLoadNote">이 PC의 설정 파일에서 학교 정보와 명단을 채워요. 비밀번호와 인증값은 불러오지 않아요.</p></div>
- <p>업무용 PC에 설치할 설정 파일을 만들어요. 기존 파일은 자동으로 바뀌지 않아요. 서버 연결은 선택 사항이에요. 실제 학교 설정 파일은 학교 안에서만 관리하고 공개 저장소에 올리지 마세요.</p>
- <form id="schoolForm" class="wdform" autocomplete="off">
-  <label>학교 이름<input id="sfName" required maxlength="60"></label>
-  <label>학교 식별자<input id="sfId" pattern="[A-Za-z0-9_]{1,64}" required placeholder="고정 영문·숫자"></label>
-  <label>학교 계정 도메인<input id="sfDomain" required placeholder="school.example"></label>
-  <label>Google 데스크톱 클라이언트 ID<input id="sfClient" required placeholder="데스크톱 앱 ID"></label>
-  <label class="wide">최초 관리자 이메일<input id="sfAdmin" type="email" required></label>
-  <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3"></textarea></label>
-  <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
-  <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
-  <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
-  <label class="wide">공유 드라이브 관리자 · 학교 공용 AIEP 이메일 <input id="sfDriveManager" type="email" aria-describedby="sfDriveHint" placeholder="선택"></label>
-  <p class="wide small" id="sfDriveHint">공용 계정을 지정하면 최초 관리자는 파일 연결 때만 학교 공용 AIEP를 선택해요. 교직원은 각자 AIEP로 같은 공유 폴더를 사용해요. 공용 계정은 로그인 명단에 넣지 마세요. 나만 보는 표는 이 PC에 남아요.</p>
-  <label class="tick wide"><input type="checkbox" id="sfServer" aria-controls="sfServerFields">학교 서버 연결 · 선택</label>
-  <p class="wide small">학교 드라이브·시트만 쓸 때는 체크하지 않아도 저장돼요. 공동 일정과 요청을 서버로 공유할 때만 켜세요.</p>
-  <div id="sfServerFields" class="wide wdform" hidden>
-  <label class="wide">Supabase 프로젝트 주소<input type="url" id="sfUrl" placeholder="https://…"></label>
-  <label>서버 학교 번호(UUID)<input id="sfSchool" aria-describedby="sfServerHelp" placeholder="학교 공통 UUID"></label>
-  <label>공개 키만 입력<input id="sfPublic" placeholder="sb_publishable_…"></label>
-  <p id="sfServerHelp" class="wide small">세 칸을 모두 채워 주세요. 기존 학교는 ‘현재 설정 불러오기’로 같은 번호를 유지해요. 최초 설정은 담당자가 정한 학교 공통 번호(wd_members의 school_id)를 써요. 계정 번호나 나이스 학교 코드와 달라요.</p>
-  </div>
-  <h4 class="wide">나이스 학사일정 · 선택</h4>
-  <label>시도교육청 코드<input id="sfOffice" maxlength="3"></label>
-  <label>표준학교코드<input id="sfCode" maxlength="7" inputmode="numeric"></label>
-  <p class="wide">비밀번호·비밀 키·나이스 인증키는 이 화면에 넣지 마세요. 최초 서버 관리자는 서버 담당자가 직접 지정해요.</p>
-  <div class="wide"><button class="pri">설정 파일 저장</button></div>
- </form>
- <p id="sfStatus" role="status"></p>
-</details><div class="row" style="justify-content:flex-end"><span id="googleLogout" class="small" hidden>원본 창을 닫고 브라우저에서도 구글 로그아웃을 해 주세요.</span><button type="button" id="logout">로그아웃</button><button type="button" id="wipeme">이 PC의 내 업무 자료 지우기</button></div><p class="small" id="wipemsg" style="margin:0"></p></div></div>
+<p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span> <button type="button" id="taskPrefs" class="sheetText">내 담당 설정</button></p><div class="wdteam" id="schoolSetup" hidden><button type="button" id="sfStart">학교 설치 마법사</button></div><div class="row" style="justify-content:flex-end"><span id="googleLogout" class="small" hidden>원본 창을 닫고 브라우저에서도 구글 로그아웃을 해 주세요.</span><button type="button" id="logout">로그아웃</button><button type="button" id="wipeme">이 PC의 내 업무 자료 지우기</button></div><p class="small" id="wipemsg" style="margin:0"></p></div></div>
 <div data-v="info-handover" class="panel full" data-p="handover" data-name="인수인계">
     <div class="ph"><h3>인수인계 묶음</h3><span class="row"><select id="howork" aria-label="업무 고르기"></select><button type="button" class="sm pri" id="hodl">묶음 내려받기</button></span></div>
     <p class="muted small" style="margin:0">고른 업무의 한 해 일정·체크리스트·계획서·파일·시트·업무 안내를 한곳에 모아요. 잠금 정보와 메모, 쪽지 원문은 넣지 않아요.</p>
@@ -3508,7 +3533,7 @@ body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88
      <summary>관리자 설정 안내서</summary>
      <ol>
       <li><b>로그인 계정 확인</b>　관리자는 본인의 교직원 AIEP로 로그인해요. 개인 구글 계정은 개발용이에요. 학교 공용 AIEP는 교직원 명단에서 빼 주세요.</li>
-      <li><b>처음 설치할 때</b>　아래 ‘학교 담당자용 초기 설정’에서 도메인, 데스크톱 앱 ID, 최초 관리자와 승인할 교직원 이메일을 입력해요. 이미 설정한 PC에서는 ‘현재 설정 불러오기’를 눌러 바꿀 칸만 고치세요.</li>
+      <li><b>처음 설치할 때</b>　아래 ‘학교 설치 마법사’에서 2단계 인증 준비를 확인한 뒤 학교 계정과 선택 기능을 설정해요. 이미 설정한 PC에서는 ‘현재 설정 불러오기’를 눌러 바꿀 칸만 고치세요.</li>
       <li><b>공유 위치 지정</b>　업무 시트 사용을 켜고 학교 공유 드라이브의 폴더 ID와 학교 공용 AIEP 이메일을 함께 넣어요. 해당 폴더에서 사용할 계정의 편집 권한을 확인해요.</li>
       <li><b>새 설정 적용</b>　설정이 바뀐 경우에만 파일을 저장해요. 각 PC에서 기존 설정을 안전하게 보관한 뒤 <code>ProgramData\WorkDashboard\school-login.json</code>에 적용하고 앱을 다시 열어요. 설정 파일은 학교 안에서만 관리하세요.</li>
       <li><b>파일 사용 승인</b>　지정된 최초 관리자는 ‘학교 공용 AIEP 연결’을 눌러 브라우저에서 학교 공용 계정을 선택해요. 앱으로 돌아와 폴더 편집 권한 확인 문구를 보세요. 다시 승인을 요청하면 같은 계정을 선택해요.</li>
@@ -3541,6 +3566,87 @@ body:not(.tb) button.pri:not(:disabled),body:not(.tb) #newbtn{background:#3a5f88
 </div></main></div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
 <div id="pipmini" hidden><div class="pmh"><b id="pipmt"></b><span class="muted small">미리보기에서는 이 페이지 안에 떠요</span><button type="button" class="sm" id="pipx">닫기</button></div><div id="pipmb"></div></div>
+<dialog id="sfWizard" class="wdteam" aria-labelledby="sfTitle" aria-describedby="sfLead">
+ <div class="sfHeader">
+  <div id="sfTop"><strong>업무 대시보드　/　학교 설치</strong><button type="button" id="sfClose">닫기</button></div>
+  <ol id="sfSteps" aria-label="설치 순서" hidden><li>인증 준비</li><li>학교 계정</li><li>연결 선택</li><li>최종 확인</li></ol>
+ </div>
+ <form id="schoolForm" autocomplete="off" novalidate>
+ <div id="sfBody">
+  <h2 id="sfTitle" tabindex="-1"></h2><p id="sfLead"></p>
+  <section id="sfWelcome">
+   <button type="button" id="sfNew"><b>새 학교 설정하기</b><span>학교 담당자가 처음 한 번만 설정 파일을 만들어요.</span></button>
+   <button type="button" id="sfReceived"><b>학교에서 받은 파일 적용하기</b><span>다른 PC에서는 다시 입력할 필요가 없어요.</span></button>
+   <button type="button" id="sfSolo"><b>이 PC에서 혼자 쓰기</b><span>학교 로그인과 공동 업무 없이 바로 시작해요.</span></button>
+   <p>나중에 설정 → 화면 설정 → 학교 설치 마법사에서 다시 열 수 있어요.</p>
+  </section>
+  <section id="sfAuth" hidden>
+   <ol class="sfInstructions">
+    <li><b>교육청에 2단계 인증을 요청하세요.</b><br>학교 담당자를 통해 사용하려는 학교 교육용 Google 계정(AIEP)의 신청 절차를 확인하세요.</li>
+    <li><b>교육청에서 처리한 뒤 직접 로그인해 보세요.</b><br>평소 쓰는 브라우저에서 2단계 인증까지 마쳐야 해요. 공용 드라이브를 관리한다면 학교 공용 계정도 따로 확인하세요.</li>
+   </ol>
+   <details id="sfContact"><summary>교육청에 문의할 문구 보기</summary><p>관할 교육청의 신청서 주소를 모르면 아래 문구로 문의하세요.</p><p id="sfTemplate">학교 업무용 Google 계정(AIEP)에 2단계 인증을 설정하려고 합니다. 학교 공용 계정과 교직원 계정의 신청 방법, 신청서 위치와 처리 완료 확인 방법을 안내해 주세요.</p><button id="sfCopy" type="button">문구 복사</button></details>
+   <label class="tick"><input id="sfReady" type="checkbox">학교 계정으로 2단계 인증을 마치고 로그인해 봤어요.</label>
+   <p class="sfNote">로그인 여부는 직접 확인해 주세요. 이곳에 비밀번호나 인증번호를 입력하지 마세요.</p>
+  </section>
+  <section id="sfPeople" hidden>
+   <div id="sfExisting" hidden><button type="button" id="sfLoad">현재 설정 불러오기</button><p role="status" id="sfLoadNote">비밀번호와 인증값은 불러오지 않아요.</p></div>
+   <div class="sfGrid">
+    <label class="wide">학교 이름<input id="sfName" required maxlength="60" placeholder="학교 이름 입력"></label>
+    <label class="wide">최초 관리자 · 선생님 본인의 AIEP 이메일<input id="sfAdmin" type="email" required maxlength="254" placeholder="teacher@school.example" aria-describedby="sfAdminHint"></label>
+    <p class="wide" id="sfAdminHint">학교 공용 계정은 다음 단계에서 따로 지정해요.</p>
+    <label class="wide">교직원 AIEP 이메일 · 선택<textarea id="sfStaff" rows="3" placeholder="최초 관리자를 제외하고 한 줄에 한 명씩 붙여넣으세요."></textarea></label>
+    <label class="wide">Google 데스크톱 앱 클라이언트 ID<input id="sfClient" required maxlength="255" placeholder="…apps.googleusercontent.com" aria-describedby="sfClientHint" spellcheck="false"></label>
+    <p class="wide" id="sfClientHint">학교에서 승인한 데스크톱 앱의 공개 ID만 입력해요. Google 앱 등록 담당자에게 요청하세요. JSON 파일 내용이나 비밀 키는 붙여넣지 마세요.</p>
+   </div>
+   <details id="sfIdentifiers"><summary>학교 식별자와 계정 도메인</summary><p>새 학교의 식별자는 한 번만 만들어요. 다른 PC에는 같은 파일을 사용하세요. 운영 중인 학교는 이 두 값을 바꾸면 기존 자료가 안 보일 수 있어요.</p>
+    <div class="sfGrid"><label>학교 식별자<input id="sfId" maxlength="64" required></label><label>학교 계정 도메인<input id="sfDomain" maxlength="253" required placeholder="이메일에서 자동 입력"></label></div>
+   </details>
+  </section>
+  <section id="sfOptions" hidden>
+   <label class="tick"><input type="checkbox" id="sfSheets" aria-controls="sfDriveFields">학교 Google 드라이브와 시트</label>
+   <div id="sfDriveFields" class="sfGrid" hidden>
+    <label class="wide">공유 드라이브의 업무 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
+    <p class="wide" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 폴더의 주소를 복사하세요. 공용 계정 사용 시 필수예요. ‘내 드라이브’ 폴더는 사용할 수 없어요.</p>
+    <label class="wide">공유 드라이브 관리자 · 학교 공용 AIEP 이메일<input id="sfDriveManager" type="email" maxlength="254" placeholder="선택" aria-describedby="sfDriveHint"></label>
+    <p class="wide" id="sfDriveHint">로그인 명단에 없는 공용 계정만 지정해요. 연결은 설치 후 최초 관리자가 진행해요. 교직원은 본인 AIEP로 파일 사용을 승인해요.</p>
+   </div>
+   <label class="tick"><input type="checkbox" id="sfServer" aria-controls="sfServerFields">학교 서버로 공동 일정과 요청 공유</label>
+   <div id="sfServerFields" class="sfGrid" hidden>
+    <p class="wide">학교 서버가 준비되고 최초 관리자 등록을 마쳤을 때만 선택하세요. 승인 전에는 로그인이 막힐 수 있어요.</p>
+    <label class="wide">Supabase 프로젝트 주소<input type="url" id="sfUrl" placeholder="Project URL"></label>
+    <label class="wide">서버 학교 번호(UUID)<input id="sfSchool" aria-describedby="sfServerHelp" placeholder="학교 서버 담당자에게 받은 번호"></label>
+    <p id="sfServerHelp" class="wide">학교 공통 번호(wd_members의 school_id)예요. 학교 식별자, 사용자 번호, 나이스 코드와 달라요.</p>
+    <label class="wide">공개 키만 입력<input id="sfPublic" type="password" autocomplete="off" placeholder="sb_publishable_…"></label>
+   </div>
+   <label class="tick"><input type="checkbox" id="sfNeis" aria-controls="sfNeisFields">나이스 학사일정 불러오기</label>
+   <div id="sfNeisFields" class="sfGrid" hidden>
+    <label>시도교육청 코드<input id="sfOffice" maxlength="3" placeholder="영문 1자와 숫자 2자리"></label>
+    <label>표준학교코드<input id="sfCode" maxlength="7" inputmode="numeric" placeholder="숫자 7자리"></label>
+    <p class="wide">나이스 인증키는 이 파일에 넣지 않아요. 담당자가 별도로 준비해 주세요.</p>
+   </div>
+   <p class="sfNote">선택하지 않은 기능은 이번 설정 파일에서 빠져요. 여기서 서버나 유료 계정을 만들지 않아요.</p>
+  </section>
+  <section id="sfReview" hidden>
+   <dl id="sfSummary"></dl>
+   <p id="sfChange" class="sfNote" hidden></p>
+   <p class="sfNote">교직원 이메일이 포함돼요. 학교에서 승인한 비공개 폴더에만 보관하세요. 학생 개인정보와 비공개 업무 자료를 입력하지 마세요.</p>
+  </section>
+  <section id="sfApply" hidden>
+   <p id="sfAfterSave"></p>
+   <ol class="sfInstructions">
+    <li>학교 담당자가 전달한 <b>school-login.json</b>을 준비하세요. Google 앱 등록 파일과 달라요.</li>
+    <li>Windows 관리자가 <code>%ProgramData%\WorkDashboard</code> 폴더를 준비하고 허용된 사용자에게만 읽기 권한을 줘야 해요. 파일 변경은 관리자만 가능하도록 설정하세요.</li>
+    <li>파일을 선택한 뒤 학교 이름과 최초 관리자를 확인하세요. 적용 후 앱을 완전히 닫고 다시 여세요.</li>
+   </ol>
+   <button id="sfOpenFolder" type="button">설치 위치 열기</button>
+  </section>
+  <section id="sfDone" hidden><p id="sfNextHelp"></p></section>
+ </div>
+ <p id="sfStatus" role="alert" aria-atomic="true"></p>
+ <footer><button type="button" id="sfPrev">이전</button><button type="submit" id="sfNext" class="pri">다음</button></footer>
+ </form>
+</dialog>
 <dialog id="intro" aria-labelledby="introTitle">
  <header><h2 id="introTitle" tabindex="-1" autofocus>업무 대시보드 사용법</h2></header>
  <section tabindex="0" aria-label="메뉴별 사용법">
@@ -4342,6 +4448,7 @@ function initialState(){
    sheet('duty','업무분장표',['이름','직위','부서','담당 업무','장소'])]
  };
 }
+const firstSetup=(()=>{try{return ![BASE_KEY,LIVE_KEY,SPACE_KEY,'work-dash-setup-seen-v1'].some(k=>localStorage.getItem(k)!==null)}catch{return false}})();
 let S=Store.load();if(!S||!S.events)S=initialState();fill(S);
 function stripPreviewState(state){
  delete state.ui.login;
@@ -4627,39 +4734,6 @@ function startTeam(){
  window.dashApp.onTeamChange(queueTeam);window.addEventListener('online',queueTeam);
  window.addEventListener('focus',queueTeam);setInterval(()=>teamSync(),60000);teamSync();
 }
-$('schoolSetup').hidden=schoolMode&&!isAdmin();
-const setupInputs=()=>[...$('schoolForm').querySelectorAll('input:not(#sfServer),textarea')];
-function serverFields(on){
- $('sfServer').checked=on;
- $('sfServerFields').hidden=!on;
- for(const id of ['sfUrl','sfSchool','sfPublic'])$(id).disabled=!on;
-}
-$('sfServer').onchange=e=>serverFields(e.target.checked);
-$('schoolForm').addEventListener('reset',()=>serverFields(false));
-serverFields(false);
-$('sfLoad').onclick=async()=>{
- if(!isAdmin())return;
- const b=$('sfLoad'),out=$('sfLoadNote');
- b.disabled=true;out.textContent='현재 설정을 확인하고 있어요.';
- try{
-  const fields=await window.dashApp.setupFields();
-  if(!isAdmin())return;
-  if(!fields)throw Error();
-  if(fields.custom){
-   out.textContent='이 PC에는 양식만으로 옮길 수 없는 별도 설정이 있어요. 기존 설정 파일을 유지해 주세요.';return
-  }
-  const list=setupInputs();
-  if(list.some(el=>!Object.hasOwn(fields,el.id)))throw Error();
-  if(list.some(el=>el.type==='checkbox'?el.checked:el.value)&&!confirm('입력 중인 칸을 이 PC에 설치된 설정으로 바꿀까요? 기존 파일은 그대로예요.')){
-   out.textContent='입력 중인 내용을 유지했어요.';return
-  }
-  for(const el of list)if(el.type==='checkbox')el.checked=fields[el.id];else el.value=fields[el.id];
-  serverFields(!!fields.sfUrl);
-  out.textContent='이 PC에 설치된 파일을 불러왔어요. 최초 관리자와 명단은 설치 파일 기준이에요. 바꿀 칸만 고쳐 주세요.';
-  $('sfStatus').textContent='';
- }catch{out.textContent='현재 설정을 불러오지 못했어요. 관리자 로그인과 설치 파일을 확인해 주세요.'}
- finally{b.disabled=false}
-};
 function normalizeFolder(){
  const field=$('sfFolder'),v=field.value.trim();
  const match=v.match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,180})\/?(?:[?#].*)?$/i);
@@ -4667,50 +4741,266 @@ function normalizeFolder(){
  return field.value.trim();
 }
 $('sfFolder').onchange=normalizeFolder;
-$('schoolForm').onsubmit=async e=>{
- if(schoolMode&&!isAdmin())return;
- e.preventDefault();
- const val=id=>$(id).value.trim(),status=$('sfStatus');
- const msg=t=>{status.textContent=t};
- const point=(id,t)=>{
-  msg(t);const el=$(id);el.focus();el.setCustomValidity(t);el.reportValidity();el.setCustomValidity('');
+// 이전 학교의 승인 명단·로그인·개인 업무를 건드리지 않는 첫 설치 흐름
+const setupWizard=(()=>{
+ const dlg=$('sfWizard'),form=$('schoolForm'),status=$('sfStatus'),next=$('sfNext'),back=$('sfPrev');
+ const desktop=window.dashApp;
+ const local=()=>!!desktop?.isDesktop && loginContext.mode==='local';
+ const installable=()=>local() && loginContext.setup===true && !!desktop.installSchool;
+ const allowed=()=>local()||!!(desktop?.isDesktop&&isAdmin());
+ const value=id=>$(id).value.trim();
+ const fieldIDs=['sfName','sfId','sfAdmin','sfDomain','sfStaff','sfClient','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
+ const menu={sfSheets:'sfDriveFields',sfServer:'sfServerFields',sfNeis:'sfNeisFields'};
+ const stages={
+  Welcome:['학교에서 처음 쓰시나요?','학교 계정은 교육청에 2단계 인증을 신청하고 로그인까지 확인해 주세요.',''],
+  Auth:['먼저 2단계 인증을 확인하세요','교육청의 인증 준비가 끝난 뒤 학교 로그인을 설정해요.','다음'],
+  People:['학교와 로그인 명단','최초 관리자 한 명으로 먼저 시작할 수 있어요.','다음'],
+  Options:['필요한 기능만 선택하세요','모두 꺼 두면 학교 로그인만 설정해요. 나중에 추가할 수 있어요.','입력 내용 확인'],
+  Review:['저장할 설정을 확인하세요','입력 형식만 확인했어요. 실제 로그인과 파일 권한은 설치 후 확인해요.','설정 파일 저장'],
+  Apply:['학교 설정 파일 적용','학교 담당자만 진행하세요. 이 PC에 기존 설정이 있으면 바꿀 수 없어요.','설정 파일 선택'],
+  Done:['학교 설정 파일을 저장했어요','파일을 저장해도 현재 로그인과 설정은 바뀌지 않아요.','마치기']
  };
- const schoolId=val('sfId'),domain=val('sfDomain').toLowerCase(),clientId=val('sfClient');
- const users=[val('sfAdmin'),...val('sfStaff').split(/\s+/)].filter(Boolean).map(s=>s.toLowerCase());
- if(!val('sfName')||!/^[a-z0-9.-]+\.[a-z]+$/.test(domain)||!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId))
-  return msg('학교 이름, 도메인과 Google 클라이언트 ID를 확인해 주세요.');
- if(new Set(users).size!==users.length||users.some(mail=>!/^[^\s*@]+@[^\s*@]+$/.test(mail)||mail.split('@')[1]!==domain))
-  return msg('교직원 명단에 중복되거나 학교 도메인과 다른 주소가 있어요.');
- const cfg={name:val('sfName'),schoolId,domain,clientId,members:users.map((email,i)=>({email,role:i?'teacher':'admin'}))};
- const folder=normalizeFolder();
- if(folder&&(!/^[A-Za-z0-9_-]{10,180}$/.test(folder)||!$('sfSheets').checked))return msg('학교 드라이브 사용 여부와 공유 폴더 ID를 확인해 주세요.');
- const manager=val('sfDriveManager').toLowerCase();
- if(manager&&!folder)return point('sfFolder','학교 공용 AIEP를 쓰려면 공유 드라이브의 업무 폴더를 열고 주소를 여기에 붙여넣으세요.');
- if(manager&&(users.includes(manager)||manager.split('@')[1]!==domain||manager.includes('*')))
-  return point('sfDriveManager','앱 관리자·교직원 명단과 다른 학교 공용 AIEP 이메일을 입력해 주세요.');
- if($('sfSheets').checked)cfg.sheets={enabled:true,...(folder?{sharedFolderId:folder}:{}),...(manager?{sharedDriveManager:manager}:{})};
- const url=val('sfUrl'),sid=val('sfSchool').toLowerCase(),key=val('sfPublic');
- const serverOn=$('sfServer').checked;
- if(serverOn){
-  const match=/^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url);
-  if(!match)return point('sfUrl','Supabase의 Project URL을 붙여넣으세요. 드라이브만 쓰려면 학교 서버 연결을 꺼 주세요.');
-  if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sid))return point('sfSchool','학교 공통 UUID를 확인해 주세요. 준비 전이라면 학교 서버 연결을 꺼도 저장돼요.');
-  if(!/^sb_publishable_[\w-]{12,150}$/.test(key))return point('sfPublic','Publishable key에서 sb_publishable_ 로 시작하는 공개 키만 복사해 주세요.');
-  cfg.server={project:match[1],schoolId:sid,key};
+ let step='',importing=false,loaded=null,busy=false,saved=false,installed=false,dirty=false;
+ const say=t=>{status.textContent=t};
+ function toggle(id){
+  const on=$(id).checked,box=$(menu[id]);
+  box.hidden=!on;
+  for(const input of box.querySelectorAll('input'))input.disabled=!on;
  }
- const office=val('sfOffice').toUpperCase(),code=val('sfCode');
- if(office||code){
-  if(!/^[A-Z]\d{2}$/.test(office)||!/^\d{7}$/.test(code))return msg('교육청 코드 세 자리와 표준학교코드 일곱 자리를 확인해 주세요.');
-  cfg.neis={office,code};
+ function clearErrors(){
+  say('');form.querySelectorAll('[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
  }
- if(!confirm((!serverOn&&(url||sid||key)?'이번 파일에는 입력한 서버 설정이 빠집니다. 기존 파일은 따로 보관하세요.\n':'')+'관리자와 교직원 '+users.length+'명의 업무용 이메일'+(manager?'과 학교 공용 이메일':'')+'이 담긴 설정 파일을 저장할까요? '+(serverOn?'서버 연결을 켜면 승인 전에는 로그인이 중단될 수 있어요. 기존 파일을 별도로 보관하세요.':'학교에서 허용한 위치에만 보관해 주세요.')))return;
- try{
-  const ok=await saveText('school-login.json',JSON.stringify(cfg,null,2),'application/json');
-  if(ok==='exists')return msg('기존 설정 파일을 보호했어요. 다른 이름이나 빈 폴더에 새로 저장하세요. 입력한 내용은 그대로예요.');
-  if(ok==='ok'){$('schoolForm').reset();msg('저장했어요. 기존 설치 파일을 따로 보관하세요. '+(cfg.server?'서버의 Google 로그인 준비와 최초 관리자 등록 절차를 확인한 뒤 설치하세요.':'담당자가 WorkDashboard 폴더에 school-login.json 이름으로 설치한 뒤 앱을 다시 열어 주세요.'))}
-  else msg('저장을 취소했어요.');
- }catch{msg('저장할 수 없어요. 파일 위치를 확인해 주세요.')}
-};
+ function invalid(id,t){
+  const el=$(id);
+  if(el.closest('details'))el.closest('details').open=true;
+  el.setAttribute('aria-invalid','true');el.setAttribute('aria-errormessage','sfStatus');
+  say(t);el.focus();return null;
+ }
+ function lock(on){
+  busy=on;
+  for(const id of ['sfClose','sfNext','sfPrev','sfLoad','sfOpenFolder'])$(id).disabled=on;
+  $('sfBody').inert=on;
+ }
+ function reset(){
+  form.reset();loaded=null;saved=false;dirty=false;importing=false;
+  $('sfSummary').replaceChildren();
+  $('sfLoadNote').textContent='불러온 명단은 설치 파일 기준이에요. 비밀번호와 인증값은 불러오지 않아요.';
+  $('sfIdentifiers').open=$('sfContact').open=false;
+  $('sfDomain').readOnly=$('sfId').readOnly=false;
+  form.querySelectorAll('[data-auto]').forEach(e=>delete e.dataset.auto);
+  Object.keys(menu).forEach(toggle);clearErrors();
+ }
+ function show(name){
+  step=name;clearErrors();
+  for(const k of Object.keys(stages))$('sf'+k).hidden=k!==name;
+  const done=name==='Done',welcome=name==='Welcome',apply=name==='Apply';
+  const [title,lead,action]=stages[name];
+  $('sfTitle').textContent=done&&installed?'이 PC에 학교 설정을 적용했어요':title;
+  $('sfLead').textContent=done&&installed?'앱을 완전히 닫고 다시 열면 학교 로그인 화면이 나와요.':lead;
+  $('sfNextHelp').textContent=installed?'본인의 학교 AIEP로 로그인하세요. 기존 개인 자료는 자동으로 옮겨지지 않아요.':'Windows 관리자가 준비한 %ProgramData%\\WorkDashboard 폴더에 school-login.json 이름으로 설치하세요. 운영 중인 PC는 기존 파일을 안전하게 보관한 뒤 담당자가 교체해 주세요. 학교 공용 계정은 설치 후 관리자 설정에서 연결해요.';
+  $('sfAfterSave').textContent=saved?'설정 파일을 저장했어요. 방금 저장한 파일을 선택하면 돼요.':'';
+  $('sfExisting').hidden=!isAdmin();
+  $('sfSteps').hidden=done||welcome;
+  const short=importing||apply;
+  $('sfSteps').classList.toggle('short',short);
+  const path=short?['Auth','Apply']:['Auth','People','Options','Review'];
+  [...$('sfSteps').children].forEach((el,i)=>{
+   el.hidden=i>=path.length;
+   el.textContent=(short?['인증 준비','파일 적용']:['인증 준비','학교 계정','연결 선택','최종 확인'])[i]||'';
+   if(i===path.indexOf(name))el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');
+  });
+  back.hidden=welcome||done||(name==='Auth'&&schoolMode)||(apply&&saved);
+  next.hidden=welcome;next.textContent=action;
+  $('sfBody').scrollTop=0;
+  $('sfTitle').focus({preventScroll:true});
+ }
+ function open(){
+  if(!allowed()||dlg.open||busy)return;
+  reset();$('sfReceived').hidden=!installable();
+  dlg.showModal();
+  show(installed?'Done':schoolMode?'Auth':'Welcome');
+ }
+ function close(force=false){
+  if(busy&&!force)return;
+  if(!force&&dirty&&!saved&&!confirm('아직 저장하지 않은 입력을 지우고 마법사를 닫을까요?'))return;
+  if(dlg.open)dlg.close();
+  reset();
+  if(local())try{localStorage.setItem('work-dash-setup-seen-v1','1')}catch{}
+ }
+ function first(){
+  if(installable()&&window===window.top&&firstSetup)open();
+ }
+ function begin(useFile){
+  importing=useFile;show('Auth');
+ }
+ $('sfNew').onclick=()=>begin(false);
+ $('sfReceived').onclick=()=>begin(true);
+ $('sfSolo').onclick=$('sfClose').onclick=()=>close();
+ $('sfStart').onclick=open;
+ dlg.addEventListener('cancel',e=>{e.preventDefault();close()});
+ for(const type of ['keydown','paste','drop'])dlg.addEventListener(type,e=>e.stopPropagation());
+ $('sfCopy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('sfTemplate').textContent);say('문의 문구를 복사했어요.')}
+  catch{say('위 문구를 직접 선택해서 복사해 주세요.')}
+ };
+ for(const id of Object.keys(menu))$(id).onchange=()=>{toggle(id);dirty=true;clearErrors()};
+ form.oninput=e=>{
+  clearErrors();
+  if(e.target.id!=='sfReady')dirty=true;
+  if(e.target.id==='sfDomain')delete $('sfDomain').dataset.auto;
+  if(e.target.id==='sfAdmin')fillDomain();
+ };
+ function fillDomain(){
+  const domain=$('sfDomain');
+  if(domain.readOnly||(!domain.dataset.auto&&domain.value))return;
+  domain.value=(value('sfAdmin').split('@')[1]||'').toLowerCase();domain.dataset.auto='1';
+ }
+ $('sfLoad').onclick=async()=>{
+  if(!isAdmin()||busy||step!=='People')return;
+  if(dirty&&!confirm('지금 입력한 내용을 이 PC의 설정으로 바꿀까요? 기존 파일은 그대로예요.'))return;
+  lock(true);
+  try{
+   const data=await desktop.setupFields();
+   if(!dlg.open||!isAdmin())return;
+   if(data?.custom){say('이 파일에 별도 인증값이나 권한이 있어요. 기존 파일을 유지하고 담당자에게 문의하세요.');return}
+   if(!data||!fieldIDs.every(id=>typeof data[id]==='string'))throw Error();
+   for(const id of fieldIDs)$(id).value=data[id];
+   loaded=data;dirty=false;
+   $('sfDomain').readOnly=$('sfId').readOnly=true;
+   $('sfServer').checked=!!data.sfUrl;$('sfSheets').checked=!!data.sfSheets;$('sfNeis').checked=!!data.sfOffice;
+   Object.keys(menu).forEach(toggle);
+   $('sfLoadNote').textContent='설치된 설정을 불러왔어요. 학교 식별자와 도메인은 유지돼요.';
+   clearErrors()
+  }catch{say('설정을 읽을 수 없어요. 현재 관리자 권한과 이 PC의 설정 파일을 확인하세요.')}
+  finally{lock(false);if(dlg.open)$('sfLoad').focus()}
+ };
+ function people(){
+  fillDomain();
+  const name=value('sfName'),schoolId=value('sfId'),domain=value('sfDomain').toLowerCase(),clientId=value('sfClient');
+  if(!name||name.length>60||/[\p{C}<>]/u.test(name))return invalid('sfName','학교 이름을 확인해 주세요.');
+  if(!/^[\w-]{1,64}$/.test(schoolId))return invalid('sfId','학교 식별자는 영문·숫자·밑줄·붙임표로 64자까지 쓸 수 있어요.');
+  const admin=value('sfAdmin').toLowerCase();
+  if(!/^[a-z0-9._%+\-]+@[^@\s]+$/i.test(admin)||admin.length>254)return invalid('sfAdmin','최초 관리자의 학교 이메일을 주소 전체로 입력하세요.');
+  if(!/^[a-z0-9.-]+\.[a-z]+$/i.test(domain)||domain.length>253||!domain.split('.').every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(s)))return invalid('sfDomain','학교 계정 도메인을 확인하세요. @ 뒤의 주소만 입력해요.');
+  if(/^(?:gmail|googlemail)\.com$/.test(domain))return invalid('sfAdmin','개인 Gmail 대신 학교에서 받은 AIEP 이메일을 넣어 주세요.');
+  if(admin.split('@')[1]!==domain)return invalid('sfAdmin','최초 관리자의 이메일과 학교 계정 도메인이 달라요.');
+  const users=new Set([admin]);
+  for(const [n,line] of value('sfStaff').split('\n').entries()){
+   for(const email of line.toLowerCase().split(/[\s;,]+/).filter(Boolean)){
+    if(!validMail(email,domain))return invalid('sfStaff',(n+1)+'번째 줄의 이메일 형식이나 학교 도메인을 확인해 주세요.');
+    if(users.has(email))return invalid('sfStaff',(n+1)+'번째 줄에 '+(email===admin?'최초 관리자':'중복된 이메일')+'가 있어요. 한 번만 넣어 주세요.');
+    users.add(email);
+   }
+  }
+  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)||clientId.length>255)return invalid('sfClient','Google 데스크톱 앱의 ID만 넣으세요. 끝이 .apps.googleusercontent.com이에요.');
+  return {name,schoolId,domain,clientId,members:[...users].map((email,i)=>({email,role:i?'teacher':'admin'}))};
+ }
+ function validMail(email,domain){
+  return email.length<=254&&/^[a-z0-9._%+\-]+@[^@\s]+$/i.test(email)&&email.split('@')[1]===domain;
+ }
+ function options(cfg){
+  if($('sfSheets').checked){
+   const folder=normalizeFolder(),manager=value('sfDriveManager').toLowerCase();
+   if(manager&&!folder)return invalid('sfFolder','학교 공용 AIEP를 쓰려면 공유 드라이브의 업무 폴더 주소를 붙여넣으세요.');
+   if(folder&&!/^[\w-]{10,180}$/.test(folder))return invalid('sfFolder','공유 드라이브에서 업무 폴더를 연 뒤 주소를 붙여넣으세요.');
+   if(manager&&(!validMail(manager,cfg.domain)||cfg.members.some(m=>m.email===manager)))return invalid('sfDriveManager','로그인 명단과 다른 학교 공용 AIEP 이메일을 입력해 주세요.');
+   cfg.sheets={enabled:true,...(folder?{sharedFolderId:folder}:{}),...(manager?{sharedDriveManager:manager}:{})};
+  }
+  if($('sfServer').checked){
+   const url=/^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(value('sfUrl'));
+   const schoolId=value('sfSchool').toLowerCase(),key=value('sfPublic');
+   if(!url)return invalid('sfUrl','Supabase의 Project URL을 입력하세요. 준비 전에는 학교 서버 선택을 해제하세요.');
+   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(schoolId))return invalid('sfSchool','서버 담당자가 알려 준 학교 공통 UUID를 확인하세요.');
+   if(!/^sb_publishable_[\w-]{12,150}$/.test(key))return invalid('sfPublic','sb_publishable_ 로 시작하는 공개 키만 입력하세요.');
+   cfg.server={project:url[1],schoolId,key};
+  }
+  if($('sfNeis').checked){
+   const office=value('sfOffice').toUpperCase(),code=value('sfCode');
+   if(!/^[A-Z]\d{2}$/.test(office))return invalid('sfOffice','교육청 코드는 영문 한 글자와 숫자 두 자리예요.');
+   if(!/^\d{7}$/.test(code))return invalid('sfCode','표준학교코드 일곱 자리를 입력하세요.');
+   cfg.neis={office,code};
+  }
+  return cfg;
+ }
+ function review(cfg){
+  const rows=[['학교',cfg.name],['학교 식별자',cfg.schoolId],['최초 관리자',cfg.members[0].email],['추가 교직원',(cfg.members.length-1)+'명'],
+   ['학교 시트',cfg.sheets?.sharedDriveManager?'공용 AIEP 지정':cfg.sheets?'사용':'나중에'],
+   ['공동 업무',cfg.server?'학교 서버 사용 · 승인 필요':'나중에'],['나이스',cfg.neis?'사용 · 인증키 별도':'나중에']];
+  const list=$('sfSummary');list.replaceChildren();
+  for(const row of rows)row.forEach((s,i)=>{const el=document.createElement(i?'dd':'dt');el.textContent=s;list.append(el)});
+  const skip=[];
+  if(!cfg.server&&(value('sfUrl')||value('sfSchool')||value('sfPublic')||loaded?.sfUrl))skip.push('학교 서버');
+  if(!cfg.sheets&&(value('sfFolder')||value('sfDriveManager')||loaded?.sfSheets))skip.push('드라이브');
+  if(!cfg.neis&&(value('sfOffice')||value('sfCode')||loaded?.sfOffice))skip.push('나이스');
+  const note=$('sfChange');note.hidden=!skip.length;
+  note.textContent=skip.length?'이번 파일에서 제외할 설정 · '+skip.join(', '):'';
+  show('Review');
+ }
+ function applyResult(result){
+  switch(result){
+   case 'installed':installed=true;show('Done');break;
+   case 'missing':say('Windows 관리자에게 ProgramData 안에 WorkDashboard 폴더를 만들고 접근 권한을 설정해 달라고 요청하세요.');break;
+   case 'ready':say('설치 폴더를 열었어요. 학교에서 지정한 사용자만 접근할 수 있는지 확인한 뒤 파일을 선택하세요.');break;
+   case 'exists':say('이미 학교 설정이 있어요. 덮어쓰지 않았어요. 앱을 완전히 닫고 다시 여세요.');break;
+   case 'cancel':say('설치를 취소했어요. 이 PC의 설정은 그대로예요.');break;
+   case 'format':say('학교 설치 마법사로 만든 school-login.json인지 확인하세요. Google 등록 파일이나 비밀 키가 든 파일은 설치할 수 없어요.');break;
+   default:say('설치할 수 없어요. Windows 관리자에게 폴더 위치와 쓰기 권한을 확인해 달라고 요청하세요.');
+  }
+ }
+ async function apply(action){
+  if(!installable()||step!=='Apply'||busy||!$('sfReady').checked)return;
+  lock(true);say('설치 위치를 확인하고 있어요.');
+  try{applyResult(await desktop.installSchool(action))}
+  catch{applyResult('error')}
+  finally{lock(false);if(dlg.open)next.focus()}
+ }
+ $('sfOpenFolder').onclick=()=>apply('folder');
+ back.onclick=()=>{
+  if(busy)return;
+  if(step==='Auth'){show('Welcome');return}
+  show({People:'Auth',Options:'People',Review:'Options',Apply:'Auth'}[step]);
+ };
+ async function saveSetup(cfg){
+  const text=JSON.stringify(cfg,null,2);
+  if(new Blob([text]).size>256*1024)return say('명단이 너무 커요. 256KB 이내로 줄여 주세요.');
+  const warn=cfg.server?'학교 서버 승인 전에는 로그인이 중단될 수 있어요. ':'';
+  if(!confirm(warn+'관리자와 교직원 '+cfg.members.length+'명의 학교 이메일'+(cfg.sheets?.sharedDriveManager?'과 공용 이메일':'')+'을 포함한 파일을 저장할까요? 기존 파일은 바뀌지 않아요.'))return;
+  lock(true);
+  try{
+   const ok=await saveText('school-login.json',text,'application/json');
+   if(!allowed()||!dlg.open)return;
+   if(ok==='exists')return say('기존 설정 파일을 보호했어요. 빈 폴더에 새로 저장하세요. 입력한 내용은 그대로예요.');
+   if(ok!=='ok')return say('저장을 취소했어요. 입력한 내용은 그대로예요.');
+   reset();saved=true;
+   if(installable())$('sfReady').checked=true;
+   show(installable()?'Apply':'Done');say('설정 파일을 저장했어요.');
+  }catch{say('저장하지 못했어요. 다른 위치를 확인하세요. 입력한 내용은 유지했어요.')}
+  finally{lock(false);if(dlg.open)next.focus()}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(!dlg.open||busy||!allowed())return;
+  clearErrors();
+  if(step==='Done')return close();
+  if(step==='Welcome')return;
+  if(!$('sfReady').checked){
+   show('Auth');return invalid('sfReady','교육청에 신청하고 2단계 인증까지 마친 후 계속해 주세요.');
+  }
+  if(step==='Auth'){
+   if(importing)return show('Apply');
+   if(!value('sfId'))$('sfId').value=crypto.randomUUID();
+   show('People');return;
+  }
+  if(step==='Apply')return apply('install');
+  if(step==='People'){if(people())show('Options');return}
+  const cfg=people();
+  if(!cfg){show('People');people();return}
+  if(!options(cfg)){if(step!=='Options'){show('Options');options(cfg)}return}
+  if(step==='Options')review(cfg);
+  else if(step==='Review')await saveSetup(cfg);
+ };
+ return {first,close};
+})();
 async function neisRefresh(force=false){
  if(!schoolMode||!window.dashApp?.neis)return;
  const b=$('neisRefresh'),hint=$('neisHint');
@@ -6276,7 +6566,7 @@ function sheetNotice(){
   $('adminDriveNote').textContent=managed?
    (drive.connected?'학교 공용 AIEP에 연결했어요. 저장 위치와 교직원 권한을 확인해 주세요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
     ' 일반 교사는 각자 AIEP로 같은 학교 공유 폴더를 사용해요.':
-   drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 공유 드라이브 폴더 ID와 학교 공용 AIEP 이메일을 지정해 주세요. 설정 파일을 설치한 뒤 다시 열면 연결할 수 있어요.';
+   drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 학교 설치 마법사에서 업무 시트 사용을 켜고 공유 드라이브 폴더 ID와 학교 공용 AIEP 이메일을 지정해 주세요. 설정 파일을 설치한 뒤 다시 열면 연결할 수 있어요.';
  }
  $('adminPins').hidden=!(admin&&managed&&drive.connected);
  if($('adminPins').hidden)$('batchResult').textContent='';
@@ -9313,12 +9603,12 @@ $('roleConfirm').onclick=async()=>{
 function drawLogin(){
  $('adminDrive').hidden=!isAdmin();
  $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
- $('schoolSetup').hidden=!window.dashApp?.isDesktop||(schoolMode&&!isAdmin());
+ $('schoolSetup').hidden=!window.dashApp?.isDesktop||!(isAdmin()||loginContext.mode==='local');
  $('accountHelp').textContent=schoolChannel?'공동 업무에 등록한 일정·요청·응답만 학교 서버에 저장해요. 개인 자료는 이 PC에 남아요.':schoolMode?'연결한 구글 시트를 제외한 업무 자료는 이 PC에만 저장해요. 로그아웃해도 PC 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
  $('logout').hidden=!schoolMode;$('reset').hidden=!previewMode;
  $('adminGuide').hidden=$('introAdmin').hidden=!isAdmin();
  $('sfExisting').hidden=!isAdmin();
- if(schoolMode&&!isAdmin()){$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent=''}
+ if(schoolMode&&!isAdmin()&&$('sfWizard').open)setupWizard.close(true)
  $('clipsim').closest('.exrow').hidden=!previewMode;
  $('plansample').hidden=!previewMode;
  $('exsel').closest('.exrow').hidden=!previewMode;
@@ -10480,6 +10770,7 @@ if(!location.hash&&S.ui.resumeMenu&&safeStart.includes(S.ui.startView)&&!MOBQ.ma
 renderAll();startExtras();tickMinute();
 if(spaceNotice)toastMsg(spaceNotice);
 if(!refreshGuide()&&schoolMode&&window===window.top)openIntro();
+setupWizard.first();
 sheetStatus().then(()=>{drawSheets();scheduleFiles()});
 
 // 로그인 만료 시 명단, 승인 체크, 첨부와 잠금 정보는 복구하지 않는다.

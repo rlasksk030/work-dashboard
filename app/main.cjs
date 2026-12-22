@@ -73,6 +73,7 @@ ipcMain.handle('school:neis',async(e,refresh)=>{
   return senderOK(e)?result:{enabled:false};
 });
 const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+let configDir;
 let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
@@ -134,7 +135,7 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
 });
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
-    mode:account.mode, role:account.role, email:account.email, message:account.message,
+    mode:account.mode, setup:account.setup===true, role:account.role, email:account.email, message:account.message,
     readUntil:account.mode==='offline'?account.expires:undefined,
     retry:account.retry, team:!!account.team, resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
@@ -220,6 +221,36 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
     try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}
   }
   return sheetSession(op,input);
+});
+// 미설정 Windows 설치판에서만 학교 담당자가 지정한 파일을 설치할 수 있다.
+let setupBusy=false;
+ipcMain.handle('school:install', async (e,action)=>{
+  const owner=account;
+  const active=()=>senderOK(e) && account===owner && owner.mode==='local' && owner.setup===true;
+  if(!active()||setupBusy||!['folder','install'].includes(action))return 'blocked';
+  setupBusy=true;
+  try{
+    const {dialog}=require('electron');
+    const {available,installSchool}=require('./school-setup.cjs');
+    if(action==='folder'){
+      const state=await available(configDir);
+      if(!active()||state==='folder')return 'folder';
+      return await shell.openPath(state==='missing'?path.dirname(configDir):configDir)?'folder':state;
+    }
+    return await installSchool(configDir,async()=>{
+      if(!active())return null;
+      const r=await dialog.showOpenDialog(win,{title:'학교에서 받은 school-login.json 선택',
+        filters:[{name:'학교 설정 파일',extensions:['json']}],properties:['openFile','dontAddToRecent']});
+      return r.canceled?null:r.filePaths[0];
+    },async review=>{
+      const r=await dialog.showMessageBox(win,{
+        type:'question',title:'학교 설정 확인',message:'이 PC의 모든 Windows 사용자에게 학교 로그인을 적용할까요?',
+        detail:review+'\n\n학교에서 승인한 파일과 위 내용이 일치하고 2단계 인증을 마쳤는지 확인하세요. 기존 업무 자료는 옮기지 않습니다.',
+        buttons:['취소','이 PC에 적용'],cancelId:0,defaultId:0,noLink:true});
+      return r.response===1;
+    },active);
+  }catch{return 'folder'}
+  finally{setupBusy=false}
 });
 ipcMain.handle('school:setup-fields',async e=>{
   try{
@@ -438,14 +469,14 @@ ipcMain.handle('dash:open-ai', async (e, url) => {
 
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
-  const configDir = process.platform === 'win32' && app.isPackaged
+  configDir = process.platform === 'win32' && app.isPackaged
     ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'WorkDashboard') : userData;
   login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
     storage:safeStorage, openExternal:url => shell.openExternal(url) });
   neis=neisService({dir:configDir,readConfig:login.readConfig,
     cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
   let initial;
-  try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
+  try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local',setup:process.platform==='win32' && app.isPackaged}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }
   createWindow(initial);
   setupUpdates(getMain, () => ['gate','offline'].includes(account.mode) ? null : account.partition?.slice('persist:'.length) || '');
