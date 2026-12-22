@@ -12,6 +12,10 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
   sheets:[{id:'ownTest',own:true,owner:'나',name:'내 표',live:false,rows:[['제목','장소'],['','']]},{id:'staff',name:'업무분장표',own:true,rows:[['이름','직위','부서','업무'],['예시담당','교사','교원','도서']]}],ui:{emptyStart:1,design:'P'}};
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(seed))+');true');await load();await wait(350);
  const mobile=width<700;
+ if(mobile){
+  const [ink,paper]=await js('(()=>{const s=getComputedStyle(document.querySelector("[data-mnew]"));return [s.color,s.backgroundColor]})()');
+  assert.ok(paper==='rgba(0, 0, 0, 0)'||paper==='rgb(255, 255, 255)','새로 만들기 바탕 '+paper);assert.notEqual(ink,'rgb(255, 255, 255)');
+ }
  await click(mobile?'[data-mnew]':'#newbtn');
  await value('#mft','2월 30일 3시 회의');
  assert.equal(await js('document.querySelector("#mgo").disabled'),true);
