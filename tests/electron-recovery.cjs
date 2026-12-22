@@ -96,8 +96,9 @@ async function run(){
  assert.equal(auth.offline(),null);
  assert.equal(await js(locked,'window.dashApp.localAgenda()'),false);
  assert.equal(await js(locked,'window.dashApp.resumeInputs()'),null);
- offline=false;period=3900;await click(locked,'lgbtn');
- const back=await windowFor('school',locked);await wait(500);
+ offline=false;period=7800;await click(locked,'lgbtn');
+ const back=await windowFor('school',locked);
+ await until(()=>js(back,'document.getElementById("ckt")?.value==="준비물"'),'체크리스트 복구');
  assert.deepEqual(await js(back,forms),['준비물','자료 준비','참여 여부']);
  assert.deepEqual(await js(back,check),['작성 메모','작성 일정','작성 쪽지']);
  assert.deepEqual(await js(back,'["mft","mfp"].map(id=>document.getElementById(id)?.value)'),['준비 회의','도서관']);
@@ -106,7 +107,7 @@ async function run(){
  offline=true;
  const again=await windowFor('gate',back);who=1;period=62000;offline=false;
  await click(again,'lgbtn');
- const other=await windowFor('school',again);await wait(300);
+ const other=await windowFor('school',again);await until(()=>js(other,'!!document.getElementById("ckt")'),'다른 계정');
  assert.deepEqual(await js(other,forms),['','','']);
  assert.deepEqual(await js(other,check),['','','']);
  assert.equal(await js(other,'!!document.querySelector("#mft")'),false);
