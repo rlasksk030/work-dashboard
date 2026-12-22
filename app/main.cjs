@@ -9,7 +9,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 let win = null;
 const getMain = () => win;
 
-const { createLogin, privateFile, explain } = require('./school-login.cjs');
+const { createLogin, privateFile, explain, temporary } = require('./school-login.cjs');
 const { access } = require('./school-locks.cjs');
 const { schoolSheets } = require('./school-sheets.cjs');
 const {schoolTeam}=require('./school-team.cjs');
@@ -25,11 +25,16 @@ async function schoolAccount(user,signal) {
   const team=await schoolTeam({cfg,user,signal,store:privateFile(file,safeStorage),
     createClient:require('@supabase/supabase-js').createClient});
   delete user.proof;
-  return Object.assign(user,{mode:'school',team,role:team.role});
+  return Object.assign(user,{mode:'school',team,role:team.role,serverKey:cfg.server.project+'-'+cfg.server.schoolId});
+}
+function forgetApproval(){
+  try{login.forget()}catch{try{login.logout()}catch{}}
 }
 function blocked(user){
-  if(account===user&&win&&!win.isDestroyed())
-    createWindow({mode:'gate',retry:false,message:'학교 사용 승인을 다시 확인해 주세요.'});
+  if(account!==user||!win||win.isDestroyed())return;
+  forgetApproval();
+  draft=null;
+  createWindow({mode:'gate',retry:false,message:'학교 사용 승인을 다시 확인해 주세요.'});
 }
 ipcMain.handle('school:team',async(e,op,input)=>{
   const who=account;
@@ -40,7 +45,9 @@ ipcMain.handle('school:team',async(e,op,input)=>{
     if(out.data)who.role=out.data.role;
     return out;
   }catch(err){
-    if(err.message==='denied')blocked(who);
+    if(err.message==='denied'&&!who.locking){
+      if(who.expires<=Date.now())expire(who);else blocked(who);
+    }
     return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'};
   }
 });
@@ -71,7 +78,41 @@ function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
-const canUse = e => senderOK(e) && account.mode !== 'gate';
+const canUse = e => senderOK(e) && (account.mode==='local' ||
+  account.mode==='school' && !account.locking && account.expires>Date.now());
+let expiresTimer, draft;
+const draftScope=user=>[user.partition,user.role,user.school,user.clientId,user.id,user.serverKey].join('|');
+function validDraft(user){
+  return draft&&draft.until>Date.now()&&draft.owner===draftScope(user);
+}
+// 만료 시 작성 중이던 입력칸만 10분간 메모리에 둡니다. 명단·인증·잠금 정보는 받지 않습니다.
+ipcMain.on('school:draft',(e,fields)=>{
+  if(!senderOK(e)||!account.takeDraft||account.mode!=='school')return;
+  const values={};
+  for(const key of ['memoin','nt','ntm','nc','nk','day','drop','space','title','place','target','date','kind','cal']){
+    const val=fields?.[key];
+    if(typeof val==='string'&&val.length<=60000)values[key]=val;
+  }
+  if(values.nt||values.memoin||values.drop||values.title||values.place||values.target){
+    const saved=draft={owner:draftScope(account),values,until:Date.now()+600000};
+    setTimeout(()=>{if(draft===saved)draft=null},600000).unref();
+  }
+  account.takeDraft();
+});
+ipcMain.handle('school:resume',e=>{
+  if(!canUse(e)||account.mode!=='school'||!validDraft(account))return null;
+  const values=draft.values;draft=null;return values;
+});
+ipcMain.handle('school:local-agenda',e=>{
+  if(!senderOK(e)||attempt)return false;
+  if(account.mode==='offline'){createWindow({mode:'gate',retry:true});return true}
+  if(account.mode!=='gate'||!account.offerOffline)return false;
+  try{
+    const next=login.offline();
+    if(next){createWindow(next);return true}
+  }catch{}
+  return false;
+});
 // 바로가기는 Windows 캡처 도구만 연다. 경로·명령을 화면에서 받거나 클립보드를 읽지 않는다.
 ipcMain.handle('dash:snip',async e=>{
   if(process.platform!=='win32'||!canUse(e)||!win?.isFocused())return false;
@@ -94,7 +135,7 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
-    retry:account.retry, team:!!account.team, windows:process.platform==='win32'
+    retry:account.retry, team:!!account.team, resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });
 ipcMain.handle('school:desktop-settings',async e=>{
@@ -119,6 +160,7 @@ ipcMain.handle('school:desktop-settings',async e=>{
 });
 ipcMain.handle('school:login', async (e, restore) => {
   if (!senderOK(e) || account.mode !== 'gate' || attempt) return {};
+  account.offerOffline=false;
   const request = attempt = new AbortController();
   let fallback='internal';
   try {
@@ -128,10 +170,20 @@ ipcMain.handle('school:login', async (e, restore) => {
       const next=await schoolAccount(user,request.signal);
       fallback='internal';
       if(request.signal.aborted||!senderOK(e)){next.team?.close();return {}}
+      try{login.remember(next)}catch(e){next.team?.close();throw e}
+      if(!validDraft(next))draft=null;
       createWindow(next);
     }
     return {};
-  } catch (error) { return { message:explain(error,fallback) }; }
+  } catch (error) {
+    if(request.signal.aborted||!senderOK(e))return {};
+    const retryable=temporary(error);
+    if(!retryable&&restore)forgetApproval();
+    if(restore&&retryable){
+      try{account.offerOffline=!!login.offline()}catch{}
+    }
+    return {message:explain(error,fallback),retryable:!!restore&&retryable,offline:!!account.offerOffline};
+  }
   finally { if (attempt === request) attempt = null; }
 });
 ipcMain.on('school:cancel', e => {
@@ -140,7 +192,7 @@ ipcMain.on('school:cancel', e => {
 ipcMain.handle('school:logout', e => {
   if (!canUse(e) || account.mode !== 'school') return false;
   attempt?.abort();
-  try { login.logout(); } catch { return false; }
+  try { login.logout();draft=null; } catch { return false; }
   createWindow({mode:'gate', retry:false});
   return true;
 });
@@ -189,37 +241,80 @@ ipcMain.handle('school:roles', async (e, op, target, expected) => {
   }
 });
 
-function scheduleRenewal(user) {
-  clearTimeout(renewal);
-  if (user.mode !== 'school') return;
-  renewal = setTimeout(async () => {
-    const request = attempt = new AbortController();
-    try {
-      const next = await login.signIn(true, request.signal);
-      if (user !== account || request.signal.aborted) return;
-      if (!next || next.partition !== user.partition) throw Error();
+// 학교 승인이 취소된 경우와 짧은 통신 장애를 구분합니다.
+async function expire(user){
+  if(user!==account||user.locking||!win||win.isDestroyed())return;
+  user.locking=true;
+  attempt?.abort();clearTimeout(renewal);
+  const previous=win;
+  previous.hide();
+  if(user.mode==='school'){
+    await new Promise(resolve=>{
+      const timer=setTimeout(resolve,900);
+      user.takeDraft=()=>{clearTimeout(timer);resolve()};
+      previous.webContents.send('school:session','expired');
+    });
+    delete user.takeDraft;
+  }
+  if(account!==user||previous.isDestroyed())return;
+  createWindow({mode:'gate',retry:false,message:validDraft(user)?
+    '로그인 시간이 끝났어요. 10분 안에 같은 계정으로 다시 로그인하면 작성하던 내용을 불러와요.':
+    '로그인 시간이 끝났어요. 학교 계정으로 다시 로그인해 주세요.'});
+}
+function scheduleRenewal(user,delay){
+  clearTimeout(renewal);clearTimeout(expiresTimer);
+  if(!['school','offline'].includes(user.mode))return;
+  const remaining=user.expires-Date.now();
+  expiresTimer=setTimeout(()=>expire(user),Math.max(1,remaining)).unref();
+  if(user.mode==='offline'||remaining<1200)return;
+  renewal=setTimeout(async()=>{
+    if(account!==user||user.locking||!win)return;
+    if(user.expires<=Date.now())return expire(user);
+    const request=attempt=new AbortController();
+    const current=()=>user===account&&!request.signal.aborted&&!user.locking&&win&&!win.isDestroyed();
+    try{
+      const next=await login.signIn(true,request.signal);
+      if(!current())return;
+      if(user.expires<=Date.now())return expire(user);
+      if(!next||next.partition!==user.partition||next.email!==user.email||next.id!==user.id||
+         !!user.team!==!!next.proof)throw Error('denied');
       if(user.team){
         const role=await user.team.renew(next.proof);
-        if(user!==account||request.signal.aborted)return;
-        user.role=role;user.expires=next.expires;
-        win.webContents.send('school:changed');
-        return scheduleRenewal(user);
+        if(!current())return;
+        if(user.expires<=Date.now())return expire(user);
+        user.role=role;
+      }else{
+        const role=rights(next).role;
+        if(role!==user.role){
+          const changed={...next,role,mode:'school'};
+          login.remember(changed);
+          return createWindow(changed);
+        }
       }
-      if(next.proof)throw Error();
-      const refreshed = await schoolAccount(next,request.signal);
-      if (refreshed.role !== account.role) return createWindow(refreshed);
-      user.expires = refreshed.expires;
-      account = user;
-      scheduleRenewal(account);
-    } catch (e) {
-      if (user === account && !request.signal.aborted) createWindow({ mode:'gate', message:explain(e), retry:false });
-    } finally { if (attempt === request) attempt = null; }
-  }, Math.max(1000, user.expires - Date.now() - 60000)).unref();
+      login.remember({...user,expires:next.expires});
+      user.expires=next.expires;
+      if(delay)win.webContents.send('school:session','ready');
+      if(user.team)win.webContents.send('school:changed');
+      scheduleRenewal(user);
+    }catch(error){
+      if(!current())return;
+      if(temporary(error)){
+        if(user.expires<=Date.now())return expire(user);
+        if(!delay)win.webContents.send('school:session','retry');
+        scheduleRenewal(user,Math.min(15000,(delay||1500)*2));
+      }else{
+        forgetApproval();draft=null;
+        createWindow({mode:'gate',message:explain(error),retry:false});
+      }
+    }finally{if(attempt===request)attempt=null}
+  },delay||Math.max(1000,remaining-60000)).unref();
 }
 
 // 로그인 창은 임시 공간, 기존 혼자 쓰기는 기본 공간, 학교 계정은 개별 공간을 씁니다.
 function createWindow(next) {
   const previous = win;
+  if(account?.mode!=='gate')attempt?.abort();
+  attempt=null;
   sheetAbort?.abort();
   sheetAbort = new AbortController();
   account?.team?.close();
@@ -266,7 +361,7 @@ function createWindow(next) {
   win.on('closed', () => {
     if (current !== win) return;
     attempt?.abort();
-    clearTimeout(renewal);
+    clearTimeout(renewal);clearTimeout(expiresTimer);draft=null;
     sheetAbort?.abort();
     account?.team?.close();
     win = null;
@@ -274,7 +369,7 @@ function createWindow(next) {
   });
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { if (win&&!account.locking) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 // 바로가기의 '내 컴퓨터 폴더'를 탐색기로 엽니다. 폴더만 열고 프로그램은 실행하지 않습니다.
 ipcMain.handle('dash:open-folder', async (e, p) => {
@@ -351,6 +446,6 @@ app.whenReady().then(() => {
   try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }
   createWindow(initial);
-  setupUpdates(getMain, () => account.mode === 'gate' ? null : account.partition?.slice('persist:'.length) || '');
+  setupUpdates(getMain, () => ['gate','offline'].includes(account.mode) ? null : account.partition?.slice('persist:'.length) || '');
 });
 app.on('window-all-closed', () => app.quit());

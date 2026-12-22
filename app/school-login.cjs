@@ -40,8 +40,11 @@ const messages = {
   internal: 'P06 · 앱에서 로그인 처리를 마치지 못했어요. 대시보드를 다시 열어 주세요.'
 };
 function fail(key) { throw new Error(messages[key]); }
+function temporary(e) {
+  return e?.message===messages.network || e?.message===messages.keys || e?.message==='offline';
+}
 // 원문에는 이메일, 로그인 코드 등이 섞일 수 있어 고정된 안내만 화면에 전달한다.
-const explain = (e, fallback='internal') => e?.message==='serverAuth' ? messages.serverAuth :
+const explain = (e, fallback='internal') => e?.message==='offline' ? messages.school : e?.message==='serverAuth' ? messages.serverAuth :
   e?.message==='denied' ? messages.approval :
   Object.values(messages).includes(e?.message) ? e.message : messages[fallback] || messages.internal;
 function googleError(error) {
@@ -343,7 +346,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       const refresh = tokens.refresh_token || saved?.refresh;
       if (!refresh || typeof refresh !== 'string') fail('refresh');
       if (signal.aborted) fail('cancel');
-      session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh, ...(saved?.files ? {files:saved.files} : {}) });
+      session.write({ school:cfg.school, clientId:cfg.clientId, id:user.id, refresh, ...(saved?.files ? {files:saved.files} : {}), ...(saved?.verified ? {verified:saved.verified} : {}) });
       return { ...user, ...(latest.server?{proof:{ token:tokens.id_token, nonce:flow?.rawNonce }}:{}), school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
@@ -411,6 +414,37 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     // 로그인 토큰을 교체하거나 저장하지 않고 일회성 파일 권한만 계정 대조에 사용합니다.
     return {key:tokens.access_token,account};
   }
-  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, logout: session.clear };
+  // 마지막으로 명단까지 확인한 세션 안에서만 이 PC의 일정 읽기를 허용합니다.
+  // Google 갱신 성공만으로는 이 시간이나 권한을 늘리지 않습니다.
+  function context(cfg,email){
+    return hash(JSON.stringify([cfg.school,cfg.domain,cfg.clientId,cfg.server?.project,
+      cfg.server?.schoolId,cfg.members.get(email)]));
+  }
+  function remember(user){
+    const cfg=readConfig(),saved=session.read();
+    if(!cfg||!saved||saved.id!==user.id||saved.clientId!==cfg.clientId||saved.school!==cfg.school||
+       user.clientId!==cfg.clientId||user.school!==cfg.school||!cfg.members.has(user.email)||
+       !!cfg.server!==!!user.team||(cfg.server&&user.serverKey!==cfg.server.project+'-'+cfg.server.schoolId)||
+       !Number.isFinite(user.expires)||user.expires<=Date.now())fail('denied');
+    const member=cfg.members.get(user.email);
+    if(user.partition!=='persist:school-'+user.id+'-'+member.role||
+       (member.subject&&member.subject!==user.subject))fail('denied');
+    session.write({...saved,verified:{email:user.email,scope:context(cfg,user.email),
+      at:Date.now(),until:user.expires}});
+  }
+  function forget(){
+    const saved=session.read();
+    if(saved?.verified){delete saved.verified;session.write(saved)}
+  }
+  function offline(){
+    const cfg=readConfig(),saved=session.read(),last=saved?.verified;
+    if(!cfg||!last||!saved.refresh||!saved.id||!cfg.members.has(last.email)||
+       saved.school!==cfg.school||saved.clientId!==cfg.clientId||last.scope!==context(cfg,last.email)||
+       !Number.isFinite(last.at)||!Number.isFinite(last.until)||last.at>Date.now())return null;
+    const expires=Math.min(last.until,last.at+3600000);
+    if(Date.now()>=expires)return null;
+    return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
+  }
+  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
 }
-module.exports = { createLogin, privateFile, explain, policy, authorize, verify, receiveCode };
+module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };
