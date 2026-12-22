@@ -64,3 +64,39 @@ test('제출 완료 안내가 있으면 증빙서류와 기한만 제안한다',
  assert.equal(c.date,'2027-04-09');assert.equal(c.title,'업무지원비 증빙자료 제출');
  assert.equal(c.on,false);assert.match(c.etc,/영수증.*이수증/);
 });
+
+const april=s=>note('보낸 시각: 2027.04.05 08:51\n'+s)[0];
+test('회의 날짜보다 명시한 제출 기한을 우선하고 날짜 생략은 발송일과 대조한다',()=>{
+ const c=april('4월 8일 회의 자료를 4월 6일까지 제출해 주세요.');
+ assert.equal(c.date,'2027-04-06');assert.match(c.title,/회의 자료/);
+ const d=april('6일(화) 2시까지 신청서 제출');
+ assert.equal(d.date,'2027-04-06');assert.equal(d.time,'14:00');
+ assert.equal(april('6일(금) 2시까지 신청서 제출').on,false);
+});
+test('장소와 교시를 제목에서 분리하고 정오는 낮 12시로 표시한다',()=>{
+ const e=april('4월 8일 2시 반 강당에서 연수');
+ assert.equal(e.place,'강당');assert.equal(e.title,'연수');assert.equal(e.time,'14:30');
+ assert.equal(april('4월 7일 정오까지 신청서 제출').time,'12:00');
+ assert.equal(april('4월 7일 1~2교시 교육활동').ttxt,'1~2교시');
+});
+test('여러 날과 서로 다른 두 시각은 자동 등록하지 않는다',()=>{
+ const e=april('4월 6일~8일 교직원 연수');
+ assert.equal(e.on,false);assert.equal(e.title,'교직원 연수');
+ assert.equal(april('4월 7일 2시 기획 회의 3시 전체 회의').on,false);
+});
+const {importWeekly,weekClipboard}=vm.runInNewContext([
+ section('const WK=','const TODAY='),
+ section('//PARSER-START','//PARSER-END'),
+ section('function okSecHead','function weekCandidates'),
+ section('function wkTime(','let wkEditId='),
+ '({importWeekly,weekClipboard})'
+].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture'});
+test('12월과 새해가 만나는 주를 한 번씩 읽고 빈 열과 셀 안 줄바꿈을 유지한다',()=>{
+ const rows=weekClipboard('\t월\t화\t수\t목\t금\r\n구분\t28\t29\t30\t31\t1\r\n"교육\n활동"\t\t\t\t"1.협의 / 2시 반\n연수"\t기념일');
+ const a=importWeekly(rows,2026,12).out,b=importWeekly(rows,2027,1).out;
+ assert.equal(a.length,2);assert.equal(a[0].date,'2026-12-31');assert.equal(a[0].time,'14:30');
+ assert.equal(a[0].title,'협의');assert.equal(b.length,1);assert.equal(b[0].date,'2027-01-01');
+ assert.throws(()=>importWeekly(rows,2026,11));
+ assert.throws(()=>importWeekly(rows.slice(1),2026,12));
+ assert.throws(()=>weekClipboard('구분\t"끊긴 표'));
+});

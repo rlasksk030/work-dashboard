@@ -82,6 +82,7 @@ function mock(options={}){
    if(body)Object.assign(file,body);return ok(file);
   }
   if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:options.tabs||[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
+  if(path.endsWith('/values:batchGetByDataFilter'))return ok({valueRanges:[{valueRange:{range:"'내년(1월)'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
@@ -418,5 +419,27 @@ test('새로고침은 유효한 로그인에서만 잠시 허용하며 로그아
     openExternal:async u=>{url=u;await fetch(u)}});
   if(abort)ctrl.abort();else await new Promise(r=>setTimeout(r,150));
   await assert.rejects(fetch(url));
+ }
+});
+
+test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월의 표시값을 읽는다',async()=>{
+ const file={name:'2026학년도 예시 주간업무계획'};
+ const tabs=[{properties:{sheetId:7,title:'내년(1월)',sheetType:'GRID'}}];
+ const x={...choose,tab:7,month:1,year:2027};
+ const {run,calls}=assigned({file,tabs});
+ await run('connect',{managerMode:true});
+ for(const change of [{confirmed:false},{id:'notAssigned001'},{year:2026},{tab:8},{month:3},{managerMode:false}]){
+  assert.ok((await run('weekly',{...x,...change})).error)
+ }
+ assert.ok(!calls.some(c=>c.path.includes('batchGetByDataFilter')));
+ const got=await run('weekly',x);
+ assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
+ const reads=calls.filter(c=>c.path.endsWith('/values:batchGetByDataFilter'));
+ assert.equal(reads.length,1);
+ assert.deepEqual(reads[0].body,{dataFilters:[{gridRange:{sheetId:7,startRowIndex:0,endRowIndex:160,startColumnIndex:0,endColumnIndex:8}}],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ for(const m of [assigned({file:{name:'2026학년도 예산'},tabs}),assigned({file,tabs:[{properties:{...tabs[0].properties,hidden:true}}]}),mock({file,tabs})]){
+  await m.run('connect',{managerMode:true});
+  assert.ok((await m.run('weekly',x)).error);
+  assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  }
 });

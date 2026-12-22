@@ -298,6 +298,32 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     if(!cfg.sheets)fail('disabled');
     if(op==='linkedTabs')return linkedTabs(x.id);
+    // 관리자에게 지정된 학년도 주간업무에서 선택한 달의 표시값만 한 번 읽습니다.
+    if(op==='weekly'){
+      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
+      if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
+      const {year,month,tab,id}=x;
+      if(!Number.isInteger(year)||year<2000||year>2100||!Number.isInteger(month)||month<1||month>12||!Number.isInteger(tab))fail('tab');
+      const {book}=await linkedTabs(id);
+      const years=book.name.match(/20\d{2}(?=\s*학년도)/g)||[];
+      if(!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3))fail('permission');
+      const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
+      const matches=book.tabs.filter(t=>titles.includes(t.name.replace(/\s+/g,'')));
+      if(matches.length!==1||matches[0].tab!==tab)fail('tab');
+      const title=matches[0].name;
+      // 탭 번호로 요청해 이름 변경·동명 탭 교체 중에도 다른 시트를 읽지 않습니다.
+      const result=await api(SHEETS+id+'/values:batchGetByDataFilter',{},'POST',{
+        dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,endRowIndex:160,startColumnIndex:0,endColumnIndex:8}}],
+        majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'
+      });
+      await requireAssignment(id);
+      const range=result.valueRanges?.[0]?.valueRange;
+      if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
+      const rows=range.values||[];
+      if(!Array.isArray(rows)||rows.length>160||rows.some(r=>!Array.isArray(r)||r.length>8)||
+          JSON.stringify(rows).length>250000)fail('size');
+      return {rows};
+    }
     if(op==='original'){
       if(!Number.isInteger(x.tab)||!openExternal)fail('tab');
       const {book}=await linkedTabs(x.id);

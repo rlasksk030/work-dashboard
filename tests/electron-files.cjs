@@ -71,7 +71,7 @@ async function check(width,local=false){
  };
  await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'req-ck'});
  await run("document.getElementById('introOK').click();true");
- if(!local){
+ { // 빈 설치판과 학교 계정 모두에 똑같은 가상 요청을 준비합니다.
   await run(`(()=>{
    const key='work-dash-v2',s=JSON.parse(localStorage.getItem(key))||{events:[]};
    s.checklists=[{id:'ck1',title:'공동 업무 자료 제출',owner:'담당',due:'2031-04-07',needFile:true,
