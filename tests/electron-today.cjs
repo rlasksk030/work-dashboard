@@ -66,7 +66,7 @@ async function exercise(width){
  await js('document.getElementById("mft").value="합성 일정 확인";document.getElementById("mform").requestSubmit();true');
  await wait(150);
  assert.equal(await date(),selected);
- const added=await js('(()=>{const e=[...document.querySelectorAll("'+root+'.event-lines[data-personal] .event-name")].find(n=>n.textContent==="합성 일정 확인"&&n.offsetWidth);return e&&getComputedStyle(e).color})()');
+ const added=await js('(()=>{const e=[...document.querySelectorAll("'+root+'.event-lines[data-personal] .event-name")].find(n=>n.textContent==="합성 일정 확인"&&n.offsetWidth);if(!e)return null;const at=e.parentElement.querySelector(".evT");return getComputedStyle(at||e).color})()');
  assert.equal(added,'rgb(52, 86, 121)');
  await plan('[data-planstep="0"]');
  assert.equal(await date(),today);
@@ -136,7 +136,8 @@ async function exercise(width){
   const orig=await order();
   if(!phone){
    assert.equal(await js('document.querySelectorAll("#homeX .hdate,#homeX .hsub").length'),0);
-   assert.match(await js('document.getElementById("deskCount").textContent'),/오늘 챙길 일/);
+   const count=await js('document.getElementById("deskCount").textContent');
+   if(mode==='P')assert.equal(count,'');else assert.match(count,/오늘 챙길 일/);
   }
   assert.ok(orig.includes(from)&&orig.includes(to));
   assert.equal(new Set(orig).size,orig.length);
@@ -163,7 +164,8 @@ async function exercise(width){
    for(const [type,dx,dy] of [['mouseMove',x,y],['mouseDown',x,y],['mouseMove',x+8,y],['mouseMove',u,v],['mouseUp',u,v]]){
     w.webContents.sendInputEvent({type,button:'left',x:dx,y:dy,clickCount:1,modifiers:type==='mouseMove'&&dx!==x?['leftButtonDown']:[]});await wait(60);
    }
-   assert.deepEqual((await order()).slice(0,2),['day','cal'],JSON.stringify({width,x,y,u,v,order:await order()}));
+   const dragged=orig.map(k=>k==='cal'?'day':k==='day'?'cal':k);
+   assert.deepEqual(await order(),dragged,JSON.stringify({width,x,y,u,v,order:await order()}));
    await swap('day','cal');
    await js('window.scrollTo(0,0);true');
    await js('document.querySelector("'+root+'[data-hgrip=cal]").dispatchEvent(new KeyboardEvent("keydown",{key:"'+(width===1920?'ArrowRight':'ArrowDown')+'",bubbles:true}));true');

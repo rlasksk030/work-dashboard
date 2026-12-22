@@ -74,6 +74,22 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
  log('붙여넣기와 줄 삭제 실행 취소, 저장 실패 격리');
  if(width===1366){
   c.getOwnerBrowserWindow().setContentSize(1366,768);
+  const mine={events:[
+   {...task,id:'late1',title:'지난 제출',time:'',date:'2020-01-02'},
+   {...task,id:'meet1',title:'내 협의',kind:'일정',time:'23:58'},
+   {...task,id:'due1',title:'오늘 제출',time:''}
+  ],ui:{emptyStart:1,design:'P'}};
+  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(mine))+');true');
+  await load();await goto('home');
+  await until('!!document.querySelector(".evRow [data-done=meet1]")');
+  assert.equal(await js('document.querySelectorAll("#homeX [data-done=meet1]").length'),1);
+  assert.equal(await js('document.querySelector(".taskScroll [data-done]").dataset.done'),'late1');
+  await click('.evRow [data-done=meet1]');
+  assert.equal((await state()).events.find(e=>e.id==='meet1').done,true);
+  await click('[data-eod]');assert.ok(await visible('#eod'));
+  assert.equal(await js('document.querySelectorAll("#eod [data-done]").length'),2);
+  await click('#eod [data-eodx]');assert.equal(await visible('#eod'),false);
+  log('밀린 마감 먼저, 내 일정은 한 번만, 퇴근 전 확인');
   const busy={events:Array.from({length:18},(_,i)=>({...task,time:'',id:'task'+i,title:'실습 준비 '+i})),ui:{emptyStart:1,design:'P'}};
   await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(busy))+');true');
   const other=data.people.find(x=>x.id!==data.actor).id;
