@@ -169,8 +169,9 @@ async function exercise(width){
    await swap('day','cal');
    await js('window.scrollTo(0,0);true');
    await js('document.querySelector("'+root+'[data-hgrip=cal]").dispatchEvent(new KeyboardEvent("keydown",{key:"'+(width===1920?'ArrowRight':'ArrowDown')+'",bubbles:true}));true');
-   assert.notDeepEqual(await order(),orig);
-   await swap('day','cal');
+   const moved=await order();assert.notDeepEqual(moved,orig);
+   // 폰은 달력 다음이 챙길 일이다(v0.1.38). 자리를 바꾼 칸과 되돌린다.
+   await swap(orig[moved.indexOf('cal')],'cal');
    assert.deepEqual(await order(),orig);
   }
  }
@@ -214,7 +215,8 @@ async function exercise(width){
     const line=host.querySelector('.plan-agenda .event-lines,.mev .event-lines');
     const tag=preview.querySelector('.preview-tag'),own=line.querySelector('.personal-note');
     const css=n=>getComputedStyle(n);
-    return {c:css(line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
+    // PC 오늘 화면은 구분색을 시간 글자에 두고 이름은 먹색이다(v0.1.38).
+    return {c:css(line.querySelector('.evT')||line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
      pc:css(preview).color,tag:tag.textContent,mark:css(tag).backgroundImage.includes('gradient'),
      row:css(preview).backgroundImage,filter:host.querySelector('[data-htog=hm]')&&css(host.querySelector('[data-htog=hm]')).color};
    }.toString()+')()');

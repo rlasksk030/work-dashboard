@@ -2856,6 +2856,10 @@ body #homeX .planner[data-blocks] [data-hk].grip-edge{padding-left:0!important;p
 .planner #capslot{display:flex;flex-direction:column}
 .planner #capslot .cap{order:0}.planner #capslot #candbtns{order:1;margin:8px 0 0!important;justify-content:flex-start;gap:8px}.planner #capslot #cands{order:2}.planner #capslot details{order:3}
 .planner #capslot:has(.cand) #drop{height:46px!important;min-height:46px!important}
+/* 알림 띠의 ‘등록 취소·되돌리기’는 어두운 바탕 위의 밑줄 글자다. 흰 바탕에 흰 글자가 되지 않게 한다. */
+body #mini-toast#mini-toast button{background:transparent!important;color:#fff!important;text-decoration:underline!important;text-underline-offset:3px;border-radius:4px!important;font-weight:600!important}
+/* 글자를 키워도 안내 문구 한 줄이 칸 안에 들어간다. */
+.planner #capslot #drop:placeholder-shown:not(:focus){height:max(44px,calc(1lh + 19px))}
 .planner #capslot:has(.cand) #extract{background:#fff!important;color:#345679!important;border:1px solid #b9c7d5!important}
 .planner #capslot:has(.cand) .cap .row :is(button,label){min-height:32px!important}
 /* 다음 일정과 지난 일정 */
@@ -3053,7 +3057,6 @@ body header #newbtn small{display:none}
  body #homeX#homeX .planner .moveDue .dd.hot,body #homeX#homeX .planner .late .dd{color:#a3323f!important;font-weight:700!important}
  body #homeX#homeX .planner .memo{padding-left:5px!important}body #homeX#homeX .planner .memo .tt{margin-left:4px;color:#283e54}
  body #homeX#homeX .planner .memo input[type=checkbox]{width:18px!important;height:18px!important}
- body #homeX#homeX .planner .plan-memo{padding-right:0!important}
 }
 @container home (min-width:82rem){.planner{grid-template-areas:"paste left day right tasks" "cal left day right tasks" "cal left day right memo";grid-template-rows:auto auto 1fr}}
 @container home (min-width:42rem){
