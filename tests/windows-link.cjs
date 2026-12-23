@@ -2,6 +2,8 @@
 // GitHub의 일회용 Windows에서만 이전 공개 정식판 → 최신 정식판을 설치한다.
 const assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
+process.on('uncaughtException',e=>{console.error('Windows link error',e.name,e.code||'',e.stack?.split('\n')[1]);process.exit(1)});
+const {inspect}=require('../wizard/installed.cjs');
 const {ensure,compare}=require('../wizard/release.cjs');
 const {profile}=require('../wizard/school-setup.cjs');
 const {createLogin}=require('../app/school-login.cjs');
@@ -18,14 +20,20 @@ const doc={name:'연습 학교',schoolId:'fixture',domain:'school.example',clien
 function current(){
  const dir=path.join(process.env.LOCALAPPDATA,'Programs');
  for(const folder of fs.readdirSync(dir)){
-  const archive=path.join(dir,folder,'resources','app.asar');
-  if(!fs.existsSync(path.join(archive,'package.json')))continue;
-  const info=JSON.parse(fs.readFileSync(path.join(archive,'package.json')));
-  if(info.name==='work-dashboard')return {v:info.version,file:archive};
+  for(const name of ['업무 대시보드.exe','work-dashboard.exe']){
+   const file=path.join(dir,folder,name);
+   if(fs.existsSync(file)){
+    const target=inspect(file);
+    assert.ok(target.compatible);
+    return target;
+   }
+  }
  }
 }
 async function test(){
  const stage=process.argv[2];
+ assert.ok(['prepare','update'].includes(stage));
+ console.log('Windows link stage',stage);
  if(stage==='prepare'){
   assert.equal(current().v,'0.1.47');
   assert.equal(device.state(),'empty');
@@ -36,7 +44,7 @@ async function test(){
   const bytes=fs.readFileSync(session),before=fs.readFileSync(reg);
   const gh=process.env.GITHUB_TOKEN;delete process.env.GITHUB_TOKEN;
   const target=await ensure({current,temp:os.tmpdir(),signal:new AbortController().signal,
-   confirm:async()=>true,progress(){},
+   confirm:async()=>true,progress(label,pct){if(pct===100)console.log(label)},
    send:(url,opts)=>fetch(url,url==='https://api.github.com/repos/rlasksk030/work-dashboard/releases/latest'&&gh?
     {...opts,headers:{...opts.headers,Authorization:'Bearer '+gh}}:opts)});
   assert.ok(compare(target.v,'0.1.47')>0);

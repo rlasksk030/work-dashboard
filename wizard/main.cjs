@@ -6,7 +6,8 @@ const {pathToFileURL}=require('node:url');
 const {randomUUID}=require('node:crypto');
 const {privateFile}=require('../app/school-login.cjs');
 const {profile,schoolFile,desktop,read,present}=require('./school-setup.cjs');
-const {ensure,compare}=require('./release.cjs');
+const {ensure}=require('./release.cjs');
+const {inspect}=require('./installed.cjs');
 const {provision}=require('./school-cloud.cjs');
 const {readToken}=require('./school-token.cjs');
 const product='업무 대시보드';
@@ -50,20 +51,14 @@ function current(){
  for(const p of candidates){
   if(!present(p))continue;
   const file=require('original-fs').realpathSync.native(p);
-  const dir=path.join(path.dirname(file),'resources','app.asar');
   check(/^[a-z]:\\/i.test(file)&&fs.lstatSync(file).isFile(),'installer');
-  const info=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
-  check(info.name==='work-dashboard'&&info.productName===product&&!info.schoolWizard,'installer');
-  compare(info.version,info.version);
-  found.set(file.toLowerCase(),{file,v:info.version,dir});
+  found.set(file.toLowerCase(),inspect(file));
  }
  check(found.size<=1&&(!present(shortcut)||found.size===1),'installer');
  return [...found.values()][0];
 }
 function checkFormat(target){
- const code=fs.readFileSync(path.join(target.dir,'app','school-login.cjs'),'utf8');
- check(compare(target.v,'0.1.47')>=0&&code.includes('school-setup.bin')&&code.includes('desktop-registration.bin')&&
-  present(path.join(target.dir,'app','school-apply.cjs')),'schema');
+ check(target.compatible,'schema');
 }
 function wizard(){
  const home=app.getPath('userData');
@@ -135,8 +130,9 @@ function wizard(){
    if(!writing)return {ok:true,version:target.v,state};
    checkFormat(target);
    function install(data,reg){
-    check(active()&&current()?.v===target.v&&config.state()===state,'changed');
-    checkFormat(target);
+    const now=current();
+    check(active()&&now?.v===target.v&&now.file===target.file&&config.state()===state,'changed');
+    checkFormat(now);
     return config.install(data,reg,previous);
    }
    if(ready)install(ready.data,client);

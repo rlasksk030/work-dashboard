@@ -32,23 +32,28 @@ if(!$proc.WaitForExit(30000)){throw '설치 마법사 종료 지연'}
 if($proc.ExitCode -ne 0){throw "설치 마법사 종료 코드 $($proc.ExitCode)"}
 
 }
+function Test-Link([string]$stage){
+  Write-Output "PROFILE start $stage"
+  $run=Start-Process -FilePath '.\node_modules\electron\dist\electron.exe' -ArgumentList 'tests/windows-link.cjs',$stage -NoNewWindow -PassThru
+  if(!$run.WaitForExit(150000)){throw "PROFILE timeout $stage"}
+  if($run.ExitCode -ne 0){throw "PROFILE failed $stage $($run.ExitCode)"}
+  Write-Output "PROFILE end $stage"
+}
 Check-SchoolStart $exe 'new'
 $old=Join-Path $env:RUNNER_TEMP 'work-dashboard-setup-0.1.47.exe'
 Invoke-WebRequest 'https://github.com/rlasksk030/work-dashboard/releases/download/v0.1.47/work-dashboard-setup-0.1.47.exe' -OutFile $old
 if((Get-FileHash $old -Algorithm SHA256).Hash -ne '15959c7de8b6bc455ff53c2671a09967d97ba667b71a61919073e8c33cbd807d'){throw '기존 정식판 해시 불일치'}
-if((Start-Process $old -ArgumentList '/S' -Wait -PassThru).ExitCode -ne 0){throw '이전 버전 설치 실패'}
+$setup=Start-Process $old -ArgumentList '/S' -PassThru
+if(!$setup.WaitForExit(120000) -or $setup.ExitCode -ne 0){throw '이전 버전 설치 실패'}
 function Get-OfficialExe {
  $paths=@(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -File -Filter '*.exe' |
    Where-Object { $_.Name -in @('업무 대시보드.exe','work-dashboard.exe') -and (Test-Path -LiteralPath (Join-Path $_.DirectoryName 'resources\app.asar')) })
  if($paths.Count -ne 1){throw '정식판 경로 확인 실패'}
  return $paths[0].FullName
 }
-& .\node_modules\.bin\electron.cmd tests/windows-link.cjs prepare
-if($LASTEXITCODE -ne 0){throw '기존 학교 설정 준비 실패'}
+Test-Link 'prepare'
 Check-SchoolStart (Get-OfficialExe) 'official'
 $env:GITHUB_TOKEN=$token
-& .\node_modules\.bin\electron.cmd tests/windows-link.cjs update
-$env:GITHUB_TOKEN=$null
-if($LASTEXITCODE -ne 0){throw '정식판 업그레이드 실패'}
+try{Test-Link 'update'}finally{$env:GITHUB_TOKEN=$null}
 Check-SchoolStart (Get-OfficialExe) 'official'
 Check-SchoolStart $exe 'existing'
