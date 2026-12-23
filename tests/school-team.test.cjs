@@ -41,7 +41,13 @@ function fixture(){
   }},rpc:(name,body)=>{
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
-   if(name==='wd_manage_staff'){state.commands.push(body);return ok(null)}
+   if(name==='wd_manage_staff'){
+    state.commands.push(body);
+    // 아직 한 번도 로그인하지 않은 선생님은 서버에 계정이 없다.
+    if(state.absent?.includes(body.target_mail))return {error:{code:'P0002',message:'query returned no rows'},status:400};
+    if(state.stale)return {error:{code:'P0001',message:'stale'},status:400};
+    return ok(null);
+   }
    throw Error(name);
   },from(name){
    let fields,patch,remove=false,filters={};
@@ -163,4 +169,22 @@ test('작성자만 공동 요청을 고치고 확인한 최신 일정과 요청�
  await t.dispatch('deleteRequest',{id,revision:2,confirm:true});assert.equal(state.requests.length,0);
  state.events[0].author_id=a;await t.dispatch('deleteEvent',{id:event,revision:1,confirm:true});
  assert.equal(state.events.length,0);t.close();
+});
+
+test('아직 로그인하지 않은 선생님의 사용 승인은 거절로 끝내지 않고 ‘아직’이라고 알린다',async()=>{
+ const {state,open}=fixture();
+ const t=await open();
+ state.absent=[other];
+ const waiting=await t.manage('approve',other,'pending');
+ assert.equal(waiting.notYet,other);assert.ok(Array.isArray(waiting.members));
+ // 다른 작업(권한 주기)은 같은 까닭으로 넘어가지 않는다.
+ await assert.rejects(t.manage('grant',other,'teacher'));
+ // 로그인한 뒤에는 그대로 승인된다.
+ state.absent=[];
+ const done=await t.manage('approve',other,'pending');
+ assert.equal(done.notYet,undefined);assert.ok(done.members.some(m=>m.email===other));
+ // 그사이 다른 관리자가 이미 바꾼 경우에는 지금 명단을 다시 읽어 돌려준다.
+ state.stale=true;
+ assert.ok(Array.isArray((await t.manage('approve',other,'pending')).members));
+ t.close();
 });

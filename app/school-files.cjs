@@ -62,7 +62,7 @@ async function sendPart(request,state,meta,x,guard){
   state.offset=next;state.pending=null;
   return {next};
 }
-function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
+function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,base}){
   const attempts=new Map();
   return async function files(op,x){
     const {school,sharedFolder:root}=check();
@@ -72,7 +72,7 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
     const folder=path.at(-1)||root;
     if(x?.folder!==folder)fail('folder');
     const guard=()=>{if(check().sharedFolder!==root)fail('folder')};
-    const child=(f,parent,driveId)=>valid(f?.id)&&!f.trashed&&f.driveId===driveId&&
+    const child=(f,parent,driveId)=>valid(f?.id)&&!f.trashed&&(f.driveId||'')===driveId&&
       f.parents?.length===1&&f.parents[0]===parent&&f.mimeType===DIR&&typeof f.name==='string'&&
       f.appProperties?.wdSchool===school&&f.appProperties.wdKind==='folder';
     // 화면에서 건넨 경로를 신뢰하지 않고 매번 승인된 루트와 실제 상속 관계를 대조한다.
@@ -104,12 +104,12 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
       const list=[],folders=[];let pageToken,pages=0;
       do{
         guard();
-        const r=await api(base,{...params,corpora:'drive',driveId,includeItemsFromAllDrives:true,
+        const r=await api(base,{...params,...within(driveId),
           q:"'"+folder+"' in parents and trashed = false and (appProperties has { key='wdKind' and value='submission' } or appProperties has { key='wdKind' and value='folder' })",
           orderBy:'modifiedTime desc',fields:'nextPageToken,incompleteSearch,files('+fields+')',
           pageSize:100,...(pageToken?{pageToken}:{})});
         if(r.incompleteSearch||!Array.isArray(r.files))fail('network');
-        list.push(...r.files.filter(f=>visible(f)&&f.driveId===driveId).map(entry));
+        list.push(...r.files.filter(f=>visible(f)&&(f.driveId||'')===driveId).map(entry));
         folders.push(...r.files.filter(f=>child(f,folder,driveId)));
         pageToken=r.nextPageToken;
         if(pageToken&&++pages>=20)fail('tooMany');
@@ -135,7 +135,7 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
       const driveId=await destination();
       const item=await api(base+'/'+x.id,{...params,fields:fields+',capabilities(canRename,canTrash,canUntrash)'})
         .catch(e=>{if(e?.code==='permission')fail('missing');throw e});
-      const ours=f=>f?.id===x.id&&f.driveId===driveId&&f.parents?.length===1&&f.parents[0]===folder&&
+      const ours=f=>f?.id===x.id&&(f.driveId||'')===driveId&&f.parents?.length===1&&f.parents[0]===folder&&
         typeof f.name==='string'&&f.appProperties?.wdSchool===school&&
         f.appProperties.wdKind===(dir?'folder':'submission')&&(f.mimeType===DIR)===dir;
       if(!ours(item)||!!item.trashed!==back)fail('missing');
@@ -144,7 +144,7 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
         if(item.name===name)return describe(item);
         if(!item.capabilities?.canRename)fail('noEdit');
         if(dir){
-          const same=await api(base,{...params,corpora:'drive',driveId,includeItemsFromAllDrives:true,pageSize:10,
+          const same=await api(base,{...params,...within(driveId),pageSize:10,
             q:"'"+folder+"' in parents and trashed = false and name = '"+name.replace(/[\\']/g,'\\$&')+"' and appProperties has { key='wdKind' and value='folder' }",
             fields:'incompleteSearch,files('+fields+')'});
           if(same.incompleteSearch||!Array.isArray(same.files))fail('network');
@@ -205,7 +205,7 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
       }catch(e){if(e.code!=='duplicate')throw e}
     }
     const saved=await api(base+'/'+id,{...params,fields});
-    if(!visible(saved)||saved.id!==id||saved.driveId!==driveId||saved.name!==x.name||
+    if(!visible(saved)||saved.id!==id||(saved.driveId||'')!==driveId||saved.name!==x.name||
       saved.appProperties.wdKey!==x.key||Number(saved.size)!==size||saved.sha256Checksum!==state.digest)fail('unverified');
     await teamAccess(id);
     guard();

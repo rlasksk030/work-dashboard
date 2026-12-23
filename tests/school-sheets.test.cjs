@@ -588,7 +588,7 @@ test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월�
  }
 });
 
-test('관리자가 설정에서 연결한 주간업무 시트는 학교 공유 폴더 안의 시트만 받고, 이름에 학년도가 없어도 그 달을 읽는다',async()=>{
+test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 시트도 받고, 이름에 학년도가 없어도 그 달을 읽는다',async()=>{
  const folder='sharedFolder10',manager='drive@school.example';
  const tabs=[{properties:{sheetId:7,title:'내년(1월)',sheetType:'GRID'}}];
  // 서버에서 지정하지 않은 시트: 지정 목록은 비어 있고, 파일은 학교 공유 폴더 안에 있다.
@@ -612,15 +612,46 @@ test('관리자가 설정에서 연결한 주간업무 시트는 학교 공유 �
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});
  assert.equal((await dated.run('weekly',{...x,chosen:true})).error,'permission');
- // 학교 공유 폴더 밖의 시트와 설문 시트는 연결하지 않는다.
- for(const file of [{name:'주간 계획'},{...inFolder,parents:['otherFolder001']},{...inFolder,appProperties:{wdKind:'survey'}}]){
+ // 원래 쓰던 시트처럼 학교 공유 폴더 밖에 있어도, 앱이 읽을 수 있게 골라 준 구글 시트면 연결한다.
+ for(const file of [{name:'주간 계획'},{...inFolder,parents:['otherFolder001']}]){
   const out=make(file);
   await out.run('connect',{managerMode:true});
-  assert.ok((await out.run('weeklyLink',choose)).error);
-  assert.ok((await out.run('weekly',{...x,chosen:true})).error);
+  assert.deepEqual((await out.run('weeklyLink',choose)).book,{id,name:'주간 계획',tabs:[{tab:7,name:'내년(1월)'}],externalOnly:true});
+  assert.deepEqual((await out.run('weekly',{...x,chosen:true})).rows,[['구분','4'],['교육활동','시작']]);
+ }
+ // 설문 응답 시트, 지운 시트, 구글 시트가 아닌 파일은 연결하지 않는다.
+ for(const file of [{...inFolder,appProperties:{wdKind:'survey'}},{name:'주간 계획',trashed:true},{name:'주간 계획',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}]){
+  const out=make(file);
+  await out.run('connect',{managerMode:true});
+  assert.equal((await out.run('weeklyLink',choose)).error,'weeklyKind');
+  assert.equal((await out.run('weekly',{...x,chosen:true})).error,'weeklyKind');
   assert.ok(!out.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  }
+ // 구글이 아직 보여 주지 않는 시트는 ‘골라 주세요’로 답하고, 구글 화면에서 그 시트를 고른 뒤에 연결한다.
+ let opened=0;
+ const o={folder,manager,tabs,missing:true,about:manager,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:{name:'주간 계획'}};
+ o.pickFile=async(_,signal,selected,dir)=>{assert.equal(selected,id);assert.equal(dir,false);opened++;o.missing=false;return {account:manager,key:'temporary'}};
+ const hidden=mock(o);
+ await hidden.run('connect',{managerMode:true});
+ assert.equal((await hidden.run('weeklyLink',choose)).error,'weeklyPick');
+ assert.equal((await hidden.run('weekly',{...x,chosen:true})).error,'weeklyPick');
+ assert.equal((await hidden.run('weeklyPick',{id,managerMode:true})).error,'confirm');
+ assert.equal(opened,0);
+ assert.deepEqual((await hidden.run('weeklyPick',choose)).book,{id,name:'주간 계획',tabs:[{tab:7,name:'내년(1월)'}],externalOnly:true});
+ assert.equal(opened,1);
+ assert.deepEqual((await hidden.run('weeklyLink',choose)).book.id,id);
+ // 다른 계정으로 골랐으면 연결하지 않는다.
+ const p={...o,missing:true,pickFile:async()=>({account:'other@school.example',key:'temporary'})};
+ const wrong=mock(p);
+ await wrong.run('connect',{managerMode:true});
+ assert.equal((await wrong.run('weeklyPick',choose)).error,'account');
+ // 골랐는데도 보이지 않으면 같은 안내를 되풀이하지 않는다.
+ const q={...o,missing:true,pickFile:async()=>({account:manager,key:'temporary'})};
+ const still=mock(q);
+ await still.run('connect',{managerMode:true});
+ assert.equal((await still.run('weeklyPick',choose)).error,'picker');
  // 교사 계정은 연결하지 못한다.
  const teacher=mock({folder,manager,tabs,file:inFolder});
  assert.ok((await teacher.run('weeklyLink',choose)).error);
+ assert.ok((await teacher.run('weeklyPick',choose)).error);
 });

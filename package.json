@@ -1,7 +1,7 @@
 {
   "name": "work-dashboard",
   "productName": "업무 대시보드",
-  "version": "0.1.49",
+  "version": "0.1.50",
   "private": true,
   "description": "교사용 학교 업무 대시보드",
   "author": "rlasksk030",
@@ -17,6 +17,7 @@
     "@tesseract.js-data/kor": "1.0.0",
     "electron-updater": "6.8.11",
     "jose": "6.3.1",
+    "pdfjs-dist": "6.5.438",
     "tesseract.js-core": "6.1.2"
   },
   "devDependencies": {

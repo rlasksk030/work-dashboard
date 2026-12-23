@@ -159,6 +159,14 @@ ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{
   if(!table||!canUse(e)||account!==owner)return null;
   return table.slice(0,400).map(row=>row.slice(0,30).map(cell=>String(cell).slice(0,600)));
 });
+// PDF에 든 표(업무배정표, 연락망, 계정 안내, 계획서)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
+// PDF는 화면에 붙이지 않는 격리된 창에서만 엽니다(app/pdf-table.cjs).
+ipcMain.handle('dash:read-pdf',async(e,bytes)=>{
+  if(!canUse(e)||!(bytes instanceof Uint8Array)||bytes.length>10*1024*1024)return null;
+  const owner=account;
+  const rows=await require('./pdf-table.cjs').readPdf(bytes,{View:require('electron').WebContentsView,ocr:require('./read-capture.cjs').readGrid});
+  return rows&&canUse(e)&&account===owner?rows:null;
+});
 // 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
 let carry,carrying;
 function readSpace(partition){

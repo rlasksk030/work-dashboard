@@ -109,14 +109,20 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  }
  async function manage(op,email,expected){
   check(await verify()==='admin','denied');
+  let notYet='';
   if(op!=='list'){
    check(cfg.members.has(email)&&email!==user.email&&['approve','suspend','grant','revoke','transfer'].includes(op));
-   await result(api.rpc('wd_manage_staff',{operation:op,target_mail:email,expected}));
-   if(op==='transfer'){role='teacher';return {transferred:true}}
+   const sent=await api.rpc('wd_manage_staff',{operation:op,target_mail:email,expected});
+   // 사용 승인: 그 선생님이 학교 구글 계정으로 아직 한 번도 로그인하지 않았으면 서버에 계정이 없어 넣을 수 없습니다(P0002).
+   // 거절로 끝내지 않고 '아직'이라고 알려, 화면이 승인을 예약해 두었다가 첫 로그인 뒤에 다시 보내게 합니다.
+   if(op==='approve'&&sent?.error?.code==='P0002')notYet=email;
+   // 그사이 다른 관리자가 이미 바꾼 경우(stale)는 지금 명단을 다시 읽어 보여 줍니다.
+   else if(!(sent?.error?.code==='P0001'&&/stale/.test(sent.error.message||'')))await result(sent);
+   if(op==='transfer'&&!sent?.error){role='teacher';return {transferred:true}}
   }
   await directory();
   const roles=new Map([...members.values()].map(x=>[x.email,x.role]));
-  return {members:[...cfg.members.keys()].map(email=>({email,role:roles.get(email)||'pending'}))};
+  return {members:[...cfg.members.keys()].map(email=>({email,role:roles.get(email)||'pending'})),...(notYet?{notYet}:{})};
  }
  const table=k=>api.from('wd_'+k);
  async function list(k,columns,order){
