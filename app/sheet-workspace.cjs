@@ -188,4 +188,156 @@ function launchWorkspace(data,{signal,active,openExternal,timeout=45000,refreshF
   signal.addEventListener('abort',cancel,{once:true});listen();
  });
 }
-module.exports={workspacePage,launchWorkspace};
+
+// ---------------------------------------------------------------------------
+// 대시보드 창 안의 구글 시트 (나나 결정 2026-12-23)
+// 구글 시트 편집 화면을 대시보드 창의 본문 자리에 WebContentsView로 겹쳐 놓습니다.
+// - 로그인과 쿠키는 계정별로 나눈 저장 공간(partition)에만 남고, 대시보드 화면과 섞이지 않습니다.
+// - 구글 주소 밖으로 가는 이동은 막고 기본 브라우저로 엽니다.
+// - 브라우저 이름(User-Agent)이나 보안 헤더는 건드리지 않습니다. 구글이 이 창의 로그인을 받지 않으면
+//   그대로 알리고, 화면이 브라우저로 여는 길을 보여 줍니다.
+const ZOOMS=[0.5,0.67,0.75,0.8,0.9,1,1.1,1.25,1.5,1.75,2];
+function googleUrl(value){
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
+    // 구글 시트·드라이브·로그인이 거치는 구글 주소만 받습니다(나라별 로그인 주소 포함).
+    return /^(?:[a-z0-9-]+\.)*google\.com$/.test(u.hostname)||/^accounts\.google\.(?:[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(u.hostname)||
+      u.hostname==='accounts.youtube.com';
+  }catch{return false}
+}
+// 구글이 '안전하지 않은 브라우저 또는 앱'이라며 로그인을 받지 않을 때 가는 주소입니다.
+const refusedUrl=value=>{
+  try{const u=new URL(value);return /^accounts\./.test(u.hostname)&&/\/signin\/(?:v\d+\/)?rejected|\/v\d+\/signin\/rejected|disallowed_useragent/.test(u.pathname+u.search)}
+  catch{return false}
+};
+function sheetUrl(id,tab){
+  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{10,180}$/.test(id)||!Number.isInteger(tab)||tab<0||tab>2147483647)throw Error('invalid');
+  return 'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+tab;
+}
+function embedSheets({window,partition,openExternal,notify,View,trusted=googleUrl,urlFor=sheetUrl}){
+  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0;
+  const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
+  const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
+    signin:alive()&&/^accounts\./.test(hostOf(view.webContents.getURL()))});
+  const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
+  const tell=()=>{try{notify?.(snapshot())}catch{}};
+  function hide(){
+    if(!alive())return;
+    if(shown){shown=false;view.setVisible(false);try{owner.webContents.focus()}catch{}}
+  }
+  function close(){
+    const v=view,w=owner;
+    view=null;owner=null;doc=null;fail='';loading=false;shown=false;
+    if(!v)return;
+    try{if(w&&!w.isDestroyed())w.contentView.removeChildView(v)}catch{}
+    try{if(!v.webContents.isDestroyed())v.webContents.close()}catch{}
+  }
+  function outside(url){
+    // 밖으로 가는 주소는 이 창에서 열지 않고 기본 브라우저에 맡깁니다.
+    if(/^https:\/\//i.test(url))Promise.resolve().then(()=>openExternal(url)).catch(()=>{});
+  }
+  function make(win,name){
+    close();
+    view=new View({webPreferences:{partition:name,contextIsolation:true,nodeIntegration:false,sandbox:true,
+      webSecurity:true,spellcheck:false,devTools:false}});
+    owner=win;space=name;zoom=1;created++;
+    const wc=view.webContents,mine=view;
+    const current=()=>view===mine;
+    // 붙여넣기에 필요한 클립보드만 구글 화면에 허용하고 위치·알림·카메라 같은 요청은 받지 않습니다.
+    wc.session.setPermissionRequestHandler((source,permission,done,details)=>
+      done(['clipboard-read','clipboard-sanitized-write'].includes(permission)&&trusted(details?.requestingUrl||source?.getURL()||'')));
+    wc.setWindowOpenHandler(({url})=>{outside(url);return {action:'deny'}});
+    const guard=redirect=>(event,url)=>{
+      if(trusted(url))return;
+      event.preventDefault();outside(url);
+      // 로그인 도중 구글 밖(학교 통합 로그인 등)으로 넘어가면 이 창에서는 이어 갈 수 없습니다.
+      if(current()&&redirect&&/^accounts\./.test(hostOf(wc.getURL())||'accounts.')&&!doc?.entered){fail='outside';loading=false;hide();tell()}
+    };
+    wc.on('will-navigate',guard(false));
+    wc.on('will-redirect',guard(true));
+    wc.on('did-start-loading',()=>{if(current()){loading=true;tell()}});
+    wc.on('did-stop-loading',()=>{if(current()){loading=false;tell()}});
+    wc.on('did-navigate',(_,url)=>{
+      if(!current())return;
+      // 주소가 바뀌어도 보던 확대 비율을 그대로 둡니다.
+      try{wc.setZoomFactor(zoom)}catch{}
+      if(refusedUrl(url)){fail='blocked';hide()}
+      else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
+      tell();
+    });
+    wc.on('did-navigate-in-page',(_,url,main)=>{
+      if(!current()||!main||!doc)return;
+      // 구글 화면 안에서 다른 탭으로 옮기면 그 탭 번호를 기억합니다.
+      const gid=/[#&?]gid=(\d{1,10})/.exec(url)?.[1];
+      if(gid!==undefined&&+gid<=2147483647&&+gid!==doc.tab){doc.tab=+gid;tell()}
+    });
+    wc.on('did-fail-load',(_,code,__,___,main)=>{
+      // -3은 다른 주소로 넘어가며 앞의 읽기를 그만둔 것이라 실패가 아닙니다.
+      if(!current()||!main||code===-3||fail)return;
+      fail='network';loading=false;hide();tell();
+    });
+    wc.on('render-process-gone',()=>{if(current()){fail='crashed';loading=false;hide();tell()}});
+    try{view.setBackgroundColor('#ffffff')}catch{}
+    view.setVisible(false);
+    win.contentView.addChildView(view);
+    win.once('closed',()=>{if(owner===win)close()});
+  }
+  async function handle(op,x={}){
+    const win=window();
+    if(!win||win.isDestroyed())return {error:'window'};
+    if(owner&&owner!==win)close();
+    if(op==='state')return snapshot();
+    if(op==='open'){
+      let url;
+      try{url=urlFor(x.id,x.tab)}catch{return {error:'invalid'}}
+      const name=partition();
+      if(typeof name!=='string'||!name)return {error:'account'};
+      if(!alive()||space!==name)make(win,name);
+      const same=doc?.id===x.id&&!fail;
+      if(!same||doc.tab!==x.tab){
+        // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
+        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail=''}
+        else doc.tab=x.tab;
+        view.webContents.loadURL(url).catch(()=>{});
+      }
+      return snapshot();
+    }
+    if(!alive())return {error:'closed'};
+    const wc=view.webContents;
+    if(op==='bounds'){
+      const n=['x','y','width','height'].map(k=>x[k]);
+      if(!n.every(v=>Number.isFinite(v)&&v>=0&&v<=20000))return {error:'invalid'};
+      // 화면이 보낸 자리를 창 안쪽 크기를 넘지 않게 맞춥니다.
+      const scale=win.webContents.getZoomFactor(),[cw,ch]=win.getContentSize();
+      const left=Math.min(cw,Math.round(n[0]*scale)),top=Math.min(ch,Math.round(n[1]*scale));
+      const box={x:left,y:top,width:Math.max(0,Math.min(cw-left,Math.round(n[2]*scale))),height:Math.max(0,Math.min(ch-top,Math.round(n[3]*scale)))};
+      const want=x.visible===true&&!fail&&box.width>=80&&box.height>=80;
+      if(want){view.setBounds(box);if(!shown){shown=true;view.setVisible(true)}}
+      else hide();
+      return {visible:shown,bounds:box};
+    }
+    if(op==='zoom'){
+      const at=ZOOMS.reduce((best,v,i)=>Math.abs(v-zoom)<Math.abs(ZOOMS[best]-zoom)?i:best,0);
+      zoom=x.dir==='in'?ZOOMS[Math.min(ZOOMS.length-1,at+1)]:x.dir==='out'?ZOOMS[Math.max(0,at-1)]:1;
+      wc.setZoomFactor(zoom);
+      return snapshot();
+    }
+    if(op==='reload'){
+      if(!doc)return {error:'closed'};
+      if(fail||!trusted(wc.getURL())){fail='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
+      else wc.reload();
+      return snapshot();
+    }
+    if(op==='external'){
+      if(!doc)return {error:'closed'};
+      // 지금 보던 탭을 기본 브라우저에서 엽니다.
+      try{await openExternal(urlFor(doc.id,doc.tab))}catch{return {error:'browser'}}
+      return {opened:true};
+    }
+    if(op==='close'){close();return snapshot()}
+    return {error:'invalid'};
+  }
+  return {handle,close,snapshot,view:()=>view};
+}
+module.exports={workspacePage,launchWorkspace,embedSheets,googleUrl,refusedUrl,sheetUrl};

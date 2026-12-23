@@ -185,3 +185,36 @@ test('올린 파일의 이름을 바꾸고 휴지통으로 옮긴 뒤 되돌린�
  assert.equal(x.saved.trashed,false);
  assert.equal(x.writes,1);
 });
+
+test('지우기는 확인을 거친 휴지통 이동만 하고, 학교 공유 폴더 자체나 다른 곳의 파일·권한 없는 파일은 지우지 못한다',async()=>{
+ const x=fixture(),d=data();
+ await x.upload(d);
+ const at={folder,id,kind:'file',confirmed:true};
+ const run=x.run;
+ // 확인 없이, 또는 종류를 틀리게 보내면 받지 않는다.
+ assert.equal((await run('trashItem',{...at,confirmed:false})).error,'confirm');
+ assert.equal((await run('trashItem',{...at,kind:'drive'})).error,'confirm');
+ // 학교 공유 폴더 자체는 지울 대상이 될 수 없다(화면에 단추가 없고, 본체도 받지 않는다).
+ assert.ok((await run('trashItem',{folder,id:folder,kind:'folder',confirmed:true})).error);
+ // 화면이 다른 폴더를 건네면 받지 않는다.
+ assert.equal((await run('trashItem',{...at,folder:'someOtherFolder01'})).error,'folder');
+ assert.ok((await run('trashItem',{...at,path:['notInsideRoot0001'],folder:'notInsideRoot0001'})).error);
+ assert.equal(x.saved.trashed,undefined);
+ // 다른 폴더에 있거나 이 앱이 만들지 않은 파일, 구글이 지우기를 허락하지 않는 파일은 그대로 둔다.
+ const real=x.saved.parents;x.saved.parents=['elsewhere'];
+ assert.equal((await run('trashItem',at)).error,'missing');
+ x.saved.parents=real;
+ const props=x.saved.appProperties;x.saved.appProperties={};
+ assert.equal((await run('trashItem',at)).error,'missing');
+ x.saved.appProperties=props;
+ x.saved.capabilities.canTrash=false;
+ assert.equal((await run('trashItem',at)).error,'noTrash');
+ assert.ok(!x.saved.trashed);
+ x.saved.capabilities.canTrash=true;
+ // 지우기는 trashed 표시만 바꾼다. 영구 삭제 요청은 보내지 않는다.
+ assert.deepEqual(await run('trashItem',at),{trashed:true});
+ assert.equal(x.saved.trashed,true);
+ assert.equal((await run('trashItem',at)).error,'missing');
+ assert.equal((await run('restoreItem',at)).file.driveId,id);
+ assert.equal(x.saved.trashed,false);
+});

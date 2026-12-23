@@ -10,7 +10,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',errors=[];
-let history,stored,offline,mode,received,parts,stopAtSecond,forgot;
+let history,stored,offline,mode,received,parts,stopAtSecond,forgot,trashed;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
@@ -19,6 +19,11 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
  if(op==='folderFiles')return {files:[...stored.values()]};
  if(op==='forgetUpload'){forgot.push(x.key);return {}}
+ if(op==='trashItem'){
+  // 지우기는 확인을 거친 휴지통 이동만 받는다.
+  if(x.confirmed!==true||x.kind!=='file'||x.folder!==folderId||!stored.has(x.id)){errors.push('잘못된 휴지통 요청');return {error:'confirm'}}
+  trashed.push(x.id);stored.delete(x.id);return {trashed:true};
+ }
  if(op!=='uploadFile'){errors.push('unknown '+op);throw Error('unknown')}
  history.push(x.key);
  if(x.name==='둘째.hwpx'&&stopAtSecond){stopAtSecond=false;return {error:'network'}}
@@ -39,7 +44,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  return {file:stored.get(x.key)};
 });
 async function check(width,local=false){
- mode=local?'local':'school';received=parts=0;stopAtSecond=true;forgot=[];offline=true;history=[];stored=new Map();
+ mode=local?'local':'school';received=parts=0;stopAtSecond=true;forgot=[];trashed=[];offline=true;history=[];stored=new Map();
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'file-test-'+width+mode}});
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
@@ -178,6 +183,34 @@ async function check(width,local=false){
  await until('document.querySelector("#sheetAccept").textContent==="이어 올리기"');
  await click('#sheetCancel');await wait(150);
  assert.deepEqual(forgot,[history.at(-1)]);assert.equal(stored.size,6);
+ // 같은 이름의 파일을 또 올리면 조용히 두 개로 만들지 않고 고르게 한다. 기본은 새 이름이다.
+ const names=()=>[...stored.values()].map(f=>f.name);
+ const first=names().find(n=>n.startsWith('추가 업무 자료')),firstId=[...stored.values()].find(f=>f.name===first).driveId;
+ const second=first.replace(/(\.[^.]+)?$/,' (2)$1');
+ await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
+ await until('!!document.querySelector("#sameName")');
+ assert.equal(await run('document.querySelector("#sameName input:checked").value'),'new');
+ assert.ok(await run('document.querySelector("#sameName").textContent.includes('+JSON.stringify(second)+')'));
+ assert.ok(await run('document.querySelector("#sheetForm").textContent.includes("학생 개인정보나 비공개 자료")'));
+ await shot('same-name');
+ await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+ assert.equal(stored.size,7);assert.ok(names().includes(first)&&names().includes(second),names().join());
+ assert.deepEqual(trashed,[]);
+ // 기존 파일 바꾸기를 고르면 새 파일을 올린 뒤에만 예전 파일을 휴지통으로 옮기고, 되돌리기를 보여 준다.
+ await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
+ await until('!!document.querySelector("#sameName")');
+ await click('#sameName input[value=replace]');
+ assert.ok(await run('document.querySelector("#sameName").textContent.includes("30일 동안 되돌릴 수 있어요")'));
+ const before=history.length;
+ await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+ assert.equal(history.length,before+1);assert.deepEqual(trashed,[firstId]);
+ assert.equal(stored.size,7);assert.equal(names().filter(n=>n===first).length,1);
+ await until('!document.getElementById("folderUndo").hidden');
+ assert.ok(await run('document.getElementById("folderNote").textContent.includes("휴지통으로 옮겼어요")'));
+ assert.equal(await run('[...document.querySelectorAll("#files .file .tt")].filter(n=>n.textContent.startsWith('+JSON.stringify(first)+')).length'),1);
+ // 폴더 이름을 비운 채 만들려 하면 까닭을 알려 준다.
+ await click('#fnewbtn');await run('document.getElementById("fnewf").requestSubmit();true');
+ await until('document.getElementById("mini-toast").textContent.includes("폴더 이름을 적어")');
  w.destroy();
 }
 app.on('window-all-closed',()=>{});

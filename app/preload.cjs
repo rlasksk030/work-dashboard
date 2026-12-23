@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('dashApp', {
   team: (op,input) => ipcRenderer.invoke('school:team',op,input),
   onTeamChange: cb => ipcRenderer.on('school:changed',()=>cb()),
   sheets: (op, input) => ipcRenderer.invoke('school:sheets', op, input),
+  // 창 안의 구글 시트: 자리·보이기·확대만 알리고, 구글 화면의 내용은 대시보드 화면으로 오지 않습니다.
+  embed: (op, input) => ipcRenderer.invoke('sheet:embed', op, input),
+  onEmbed: cb => ipcRenderer.on('sheet:embed-state',(_,state)=>cb(state)),
   roles: (op, target, expected) => ipcRenderer.invoke('school:roles', op, target, expected),
   lock: (op, row) => ipcRenderer.invoke('school:lock', op, row),
   version: () => ipcRenderer.invoke('update:state').then(s => s.currentVersion),
