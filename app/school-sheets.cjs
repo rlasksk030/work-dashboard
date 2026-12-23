@@ -71,13 +71,30 @@ function plan(base, local, remote, deletes=[]) {
   if (mine.length>height) requests.push({appendDimension:{sheetId,dimension:'ROWS',length:mine.length-height}});
   if (mine[0].length>width) requests.push({appendDimension:{sheetId,dimension:'COLUMNS',length:mine[0].length-width}});
   const merged=grid(other);
+  // 칸은 자리(몇째 줄, 몇째 칸)로 견준다. 그 사이 구글에서 줄이나 칸의 차례가 바뀌었으면(정렬, 끼워 넣기) 같은 자리가 다른 사람의 줄이다.
+  // 내가 고친 칸이 있는 줄·칸이 옮겨졌거나 그 줄의 이름(첫 칸)·칸의 머리글(첫 줄)이 달라졌으면 쓰지 않고 보류한다.
+  const line=(arr,r)=>JSON.stringify(arr[r]||[]), column=(arr,c)=>JSON.stringify(arr.map(row=>row[c]??''));
+  const moved=(at,size,read)=>{
+    const was=read(before,at), now=read(other,at);
+    if (was===now) return false;
+    for (let k=0;k<size;k++) if (k!==at && read(before,k)!==read(other,k) && (read(other,k)===was || read(before,k)===now)) return true;
+    return false;
+  };
+  const rowsSafe=new Map(), colsSafe=new Map();
+  const safe=(r,c)=>{
+    if (!changedElsewhere) return true;
+    if (!rowsSafe.has(r)) rowsSafe.set(r,(before[r]?.[0]??'')===(other[r]?.[0]??'') && !moved(r,Math.max(before.length,other.length),line));
+    if (!colsSafe.has(c)) colsSafe.set(c,(before[0]?.[c]??'')===(other[0]?.[c]??'') && !moved(c,Math.max(before[0].length,other[0].length),column));
+    // 첫 칸이나 첫 줄 자체를 고치는 것은 그 칸끼리의 견줌(아래)으로 충분하다.
+    return (c===0||rowsSafe.get(r)) && (r===0||colsSafe.get(c));
+  };
   for (let r=0;r<mine.length;r++) {
     if (!merged[r]) merged[r]=[];
     let span;
     for (let c=0;c<mine[r].length;c++) {
       const a=before[r]?.[c]??'', b=mine[r][c], g=other[r]?.[c]??'';
       if (a===b || b===g) { span=null; continue; }
-      if (g!==a) return {conflict:true};
+      if (g!==a || !safe(r,c)) return {conflict:true};
       if (!span) {
         span=[];
         requests.push({updateCells:{start:{sheetId,rowIndex:r,columnIndex:c},rows:[{values:span}],fields:'userEnteredValue'}});

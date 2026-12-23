@@ -147,7 +147,8 @@ async function check(shots){
  await until('/주소를 넣었어요|찾지 못했어요|읽지 못했어요/.test(document.getElementById("sfRosterNote").textContent)','명단 읽기');
  assert.match(await run('document.getElementById("sfRosterNote").textContent'),/8명의 주소를 넣었어요/);
  assert.deepEqual(await run('document.getElementById("sfStaff").value.split(/\\s+/).filter(Boolean)'),STAFF.map(([,id])=>id+'@school.example'));
- assert.deepEqual(await run('[...document.querySelectorAll("#sfRosterList li")].map(li=>li.textContent)'),STAFF.map(([n,id])=>n+' · '+id+'@school.example'));
+ // 글자 읽기가 주소 앞부분의 점을 빈칸으로 읽어 이어 붙인 줄에는 ‘이어 만든 주소(확인)’ 표시가 붙는다. 이름과 주소는 그대로여야 한다.
+ assert.deepEqual(await run('[...document.querySelectorAll("#sfRosterList li")].map(li=>li.textContent.replace(" · 이어 만든 주소(확인)",""))'),STAFF.map(([n,id])=>n+' · '+id+'@school.example'));
  console.log('PASS 교직원 명단 캡처 → 이름과 주소 8명');
  w.destroy();
 

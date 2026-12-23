@@ -500,3 +500,47 @@ test('교직원 명단에서 이름과 주소를 뽑고, 가려진 주소는 표
  // 주소 앞의 안내 낱말(ID, 이메일)은 주소에 붙이지 않는다.
  assert.deepEqual(Array.from(rosterRows('ID one@school.example\nemail two@school.example','').rows,x=>x.email),['one@school.example','two@school.example']);
 });
+
+// 바깥 검토(세 번째)에서 나온 쪽지·계획서·명단 사례. 가상 값만 쓴다.
+test('‘회의 없음’, ‘회의 불참’은 취소 안내로 보고 저절로 등록하지 않는다', () => {
+ for(const t of ['2029년 6월 19일 14:00 회의 없음','2029년 6월 20일 14:00 회의 불참','2029년 6월 20일 14:00 협의회 참석이 어렵습니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ // 일정이 없다는 말이 아닌 ‘없음’은 그대로 등록 후보로 둔다.
+ for(const t of ['2029년 6월 19일 14:00 회의, 준비물 없음','2029년 6월 19일 14:00 연수, 변동 없음','2029년 6월 19일 14:00 회의입니다. 간식은 없습니다.']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
+ }
+});
+test('교시를 여럿 적은 줄의 제목에 교시 숫자가 남지 않는다', () => {
+ for(const t of ['2029년 6월 21일 1,2교시 연수','2029년 6월 21일 1, 2, 3교시 연수','2029년 6월 21일 1~2교시 연수']){
+  const [c]=note(t);assert.equal(c.title,'연수',t);assert.equal(c.date,'2029-06-21',t);
+ }
+});
+test('달과 날이 줄바꿈으로 갈려도 같은 날짜로 읽고, ‘(수요일)’도 요일로 견준다', () => {
+ assert.equal(note('2027년 3월\n12일 15:00 회의')[0].date,'2027-03-12');
+ // 2029년 6월 18일은 월요일이다. ‘(수요일)’이라고 적혀 있으면 ‘(수)’와 똑같이 알린다.
+ const long=note('2029. 6. 18. (수요일) 14:00 자료 준비')[0],short=note('2029. 6. 18. (수) 14:00 자료 준비')[0];
+ assert.match(short.warn||'',/요일/);assert.equal(long.warn,short.warn);assert.equal(long.on,short.on);
+});
+test('계획서: 요일이 맞지 않거나 시간이 거꾸로 된 줄은 저절로 등록하지 않는다', () => {
+ const day=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 18.(수요일) 14:00','자료 준비','가상가']]).events[0];
+ assert.equal(day.on,false);assert.ok(day.warn);
+ const time=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 19. 14:00~13:00','기획 회의','가상가']]).events[0];
+ assert.equal(time.on,false);assert.match(time.warn,/시각/);
+});
+test('계획서: ‘1차 점검’과 ‘2차 점검’을 따로 두고, 날짜 칸이 빈 줄도 빠뜨리지 않는다', () => {
+ const round=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 20.','1차 점검','가상가'],['2029. 6. 27.','2차 점검','가상가']]);
+ assert.deepEqual(Array.from(round.events,x=>x.title),['1차 점검','2차 점검']);
+ const blank=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 20.','체험 준비','가상가'],['','체험 안내','가상나']]);
+ const left=[...blank.events,...blank.items].find(x=>/체험 안내/.test(x.title||x.text||''));
+ assert.ok(left,'날짜 칸이 빈 줄이 남는다');
+ assert.match(JSON.stringify(blank),/윗줄 날짜/);
+});
+test('교직원 명단: 업무명을 이름으로 넣지 않고, 겹친 가림 주소와 이어 만든 주소를 알린다', () => {
+ assert.equal(rosterRows('가상가 | 연구기획 | first@school.example','school.example').rows[0].name,'가상가');
+ const hidden=rosterRows('가상가 a***@school.example\n가상나 a***@school.example','school.example');
+ assert.equal(hidden.rows.length,1);assert.equal(hidden.same,1);
+ const tied=rosterRows('가상가  staff alpha@school.example','school.example').rows[0];
+ assert.equal(tied.email,'staff.alpha@school.example');assert.equal(tied.joined,true);
+ assert.equal(rosterRows('가상가 first@school.example','school.example').rows[0].joined,undefined);
+});

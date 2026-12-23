@@ -6,7 +6,7 @@ const {app,BrowserWindow,WebContentsView,ipcMain}=require('electron');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {crc32,deflateRawSync}=require('node:zlib');
-const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs'),{readPdf}=require('../app/pdf-table.cjs');
+const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs'),{readPdfInfo}=require('../app/pdf-table.cjs');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'school-docfile-'));
 app.setPath('userData',profile);app.setPath('sessionData',profile);
 app.on('session-created',s=>{if(s!==require('electron').session.fromPartition('pdf-read'))s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true}))});
@@ -28,7 +28,9 @@ ipcMain.handle('school:sheets',(_,op)=>op==='status'?{enabled:false,connected:fa
 ipcMain.handle('school:lock',(_,op,input)=>{try{return access(cell('locks'),who(),op,input)}catch{return {error:'잠금 정보를 저장할 수 없어요.'}}});
 ipcMain.handle('school:docs',(_,op,input)=>{try{return docs(stores,who(),op,input||{})}catch(err){return {error:['size','kind','name'].includes(err?.message)?err.message:'failed'}}});
 ipcMain.handle('dash:read-table',()=>null);
-ipcMain.handle('dash:read-pdf',(_,bytes)=>readPdf(bytes,{View:WebContentsView}));
+// 설치판과 같은 꼴({rows, cut})로 돌려준다. cutNext에 값을 두면 다음 한 번은 일부만 읽은 것으로 돌려준다.
+let cutNext=null;
+ipcMain.handle('dash:read-pdf',async(_,bytes)=>{const got=await readPdfInfo(bytes,{View:WebContentsView});if(got&&cutNext){got.cut=cutNext;cutNext=null}return got});
 
 // ── 가상 파일 만들기 ──
 function zip(files){
@@ -187,6 +189,13 @@ async function check(width,pdf){
  rows=await duty();
  assert.deepEqual(rows.slice(1).map(r=>[r[0],r[1],r[2]]),[['김가람','부장','교무부'],['이나래','교사','교무부'],['정마루','주무관','행정실']]);
  assert.match(rows[1][3].replace(/\s/g,''),/교육과정편성·운영.*학사일정관리/);
+ await closeView();
+
+ // 4-1. 일부만 읽은 PDF(쪽이 많거나 스캔한 쪽이 많은 것): 무엇이 빠졌는지 알리고, 업무분장표에 저절로 넣지 않는다.
+ cutNext={total:40,read:15,scans:0,lines:false};
+ await put('duty','긴업무분장.pdf',pdf);
+ assert.match(await note(),/40쪽 가운데 앞의 15쪽만 읽었어요/);assert.match(await note(),/저절로 옮기지 않았어요/);
+ assert.doesNotMatch(await note(),/업무분장표에 바로 넣었어요/);
  await closeView();
 
  // 4-2. 머리줄이 없는 표: 이름이 든 칸과 글이 가장 긴 칸을 내용으로 알아본다. 부서나 직위를 사람으로 넣지 않는다.

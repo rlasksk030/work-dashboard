@@ -12,6 +12,9 @@ function amountOf(t){
   // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
   if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(all)||/^[(（][\d.,]+[)）]$/.test(all))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
+  // 빈칸으로 갈려 읽힌 숫자는 뒤 묶음이 세 자리(천 단위)일 때만 한 금액으로 봅니다. ‘1 2’를 12원으로 잇지 않습니다.
+  const parts=String(t).trim().replace(/^[^\d]+|[^\d]+$/g,'').split(/\s+/);
+  if(parts.slice(1).some(p=>!/^[.,]?\d{3}(?:[.,]|$)/.test(p)))return null;
   // 쉼표 하나가 빠져 읽힌 것(1864,600)은 받되, 뒤쪽 묶음이 세 자리가 아니면 버립니다.
   if(!/^\d+([.,]\d{3})*$/.test(s))return null;
   const v=Number(s.replace(/[.,]/g,''));

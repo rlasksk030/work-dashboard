@@ -1,7 +1,7 @@
 // PDF로 넣은 표를 이 PC 안에서 읽는지 확인합니다. 모두 가상 자료입니다.
 const {app,BrowserWindow,WebContentsView}=require('electron');
 const assert=require('node:assert/strict'),path=require('node:path');
-const {readPdf}=require('../app/pdf-table.cjs');
+const {readPdf,readPdfInfo}=require('../app/pdf-table.cjs');
 app.disableHardwareAcceleration();
 const {plainPdf,plainRows}=require('./fixture-pdf.cjs');
 app.whenReady().then(async()=>{
@@ -38,6 +38,15 @@ app.whenReady().then(async()=>{
     {...use,scanned:1,ocr:async(px,pw,ph)=>{seen.push([px.length,pw,ph]);return [['읽은','표']]}});
   assert.deepEqual(scan,[['읽은','표']]);
   assert.equal(seen.length,1);assert.equal(seen[0][0],seen[0][1]*seen[0][2]);assert.ok(seen[0][1]<=4200&&seen[0][2]<=4200&&seen[0][0]<=8000000);
+  // 4-1) 일부만 읽었으면 그 사실을 함께 돌려준다: 쪽 수 한도에 걸린 것, 글자 인식을 하지 않고 넘긴 스캔 쪽. 다 읽었으면 표시가 없다.
+  const two=await print('<p>첫 쪽의 가상 글자입니다</p><p style="page-break-before:always">둘째 쪽의 가상 글자입니다</p>');
+  const part=await readPdfInfo(two,{...use,pages:1});
+  assert.deepEqual(part.cut,{total:2,read:1,scans:0,lines:false});assert.ok(part.rows.some(r=>/첫 쪽/.test(r.join(' ')))&&!part.rows.some(r=>/둘째 쪽/.test(r.join(' '))));
+  const whole=await readPdfInfo(two,use);
+  assert.equal(whole.cut,undefined);assert.ok(whole.rows.some(r=>/둘째 쪽/.test(r.join(' '))));
+  const skipped=await readPdfInfo(await print('<div style="width:300px;height:200px;border:2px solid #000"></div><div style="page-break-before:always;width:300px;height:200px;border:2px solid #000"></div>'),
+    {...use,scanned:1,ocr:async()=>[['읽은','표']]});
+  assert.deepEqual(skipped.cut,{total:2,read:2,scans:1,lines:false});
   // 5) PDF가 아니거나 깨진 파일, 너무 큰 파일은 읽지 않는다
   assert.equal(await readPdf(new Uint8Array(Buffer.from('PK\x03\x04 not a pdf')),use),null);
   assert.equal(await readPdf(new Uint8Array(Buffer.from('%PDF-1.4\nbroken')),use),null);

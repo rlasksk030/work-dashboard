@@ -161,7 +161,10 @@ function alike(a,b){
 
 // 손글씨 인식기는 한글은 잘 읽지만 가는 획의 숫자(특히 1)를 자주 빠뜨린다. 인쇄 글자 인식기는 반대로 숫자를 더 잘 본다.
 // 같은 줄을 두 인식기가 읽은 글을 글자끼리 맞춰 보고, ‘월·일·시·분·교시’ 바로 앞의 숫자만 인쇄 글자 인식기 것으로 채운다.
-const UNIT={월:[1,12],일:[1,31],시:[0,24],분:[0,59],교:[1,9]};
+// 시는 23까지만 채운다(‘24시 30분’ 같은 없는 시각을 만들지 않는다).
+const UNIT={월:[1,12],일:[1,31],시:[0,23],분:[0,59],교:[1,9]};
+// 달마다 있을 수 있는 가장 큰 날(2월은 윤년까지 봐서 29).
+const LAST=[0,31,29,31,30,31,30,31,31,30,31,30,31];
 function mendLine(hand,print){
   const strip=text=>{const c=[],at=[];[...text].forEach((ch,i)=>{if(!/\s/.test(ch)){c.push(ch);at.push(i)}});return {c,at}};
   const src=[...hand],P=strip(hand),T=strip(print),n=P.c.length,m=T.c.length;
@@ -206,6 +209,9 @@ function mendLine(hand,print){
     if(stray){
       const before={일:'월',분:'시'}[P.c[i]];
       if(!before||!/^[가-힣A-Za-z]$/.test(stray)||mine[0]!==before||i0<0||!/\d/.test(P.c[i0]))return;
+      // 앞 숫자도 통째로 같아야 한다. ‘3월’과 ‘13훨’, ‘1시’와 ‘11서’는 끝자리만 같은 다른 수다.
+      const run=(c,k)=>{let b=k;while(b>0&&/\d/.test(c[b-1]))b--;return c.slice(b,k+1).join('')};
+      if(run(P.c,i0)!==run(T.c,j0))return;
       // 인쇄 쪽이 다른 단위로 또렷이 읽은 글자(‘3년 25일’, ‘2반 5일’)는 ‘월’을 잘못 읽은 것으로 보지 않는다.
       if('년반층호번명개차회주'.includes(stray))return;
       // 틀리게 읽힌 글자와 숫자가 붙어 있으면(‘1얼15일’) 글자 하나가 둘로 갈라져 숫자가 생겼을 수 있다. 띄어 읽힌 때만 믿는다.
@@ -213,6 +219,12 @@ function mendLine(hand,print){
       from++;mine=mine.slice(1);
     }
     if(mine===digits||digits.length>2||+digits<range[0]||+digits>range[1])return;
+    // 괄호나 세로줄 같은 부스러기가 숫자 앞에 붙어 있을 때: 손글씨 쪽이 숫자를 읽었으면 그쪽을 믿고(‘5일’과 ‘(15일’),
+    // 부스러기에 붙은 ‘1’은 세로줄을 숫자로 읽은 것일 수 있어 믿지 않는다.
+    if(gap&&!stray&&(/\d/.test(mine)||digits[0]==='1'&&T.at[a]-T.at[a-1]<2))return;
+    // 손글씨 쪽이 읽은 숫자가 인쇄 쪽 숫자에 들어 있지 않으면 한 자리를 빠뜨린 것이 아니라 다르게 읽은 것이다(‘5일’과 ‘17일’). 어느 쪽이 맞는지 모른다.
+    const kept=mine.replace(/\D/g,'');
+    if(kept&&!digits.includes(kept))return;
     // 손글씨 쪽이 이미 같은 길이의 숫자를 읽었으면 그쪽을 믿는다. 숫자를 빠뜨렸거나 한 글자로 잘못 읽은 때만 채운다.
     if(/^\d+$/.test(mine)&&mine.length>=digits.length)return;
     // 한글 한 글자를 숫자로 바꾸는 것은 두 자리 숫자가 숫자처럼 생긴 한 글자로 뭉쳐 읽힌 때(‘21’→‘리’)뿐이다.
@@ -223,6 +235,12 @@ function mendLine(hand,print){
     if(odd&&(from<1||P.c[from-1]!=={일:'월',분:'시'}[P.c[i]]))return;
     // 바로 앞 글자가 숫자면 채운 숫자가 거기에 붙어 다른 수가 된다(‘5’+‘13’).
     if(from>0&&/\d/.test(P.c[from-1]))return;
+    // 달력에 없는 날은 만들지 않는다(‘4월 31일’, ‘2월 30일’). 손글씨 쪽이 읽은 달을 본다.
+    if(P.c[i]==='일'&&from>0&&P.c[from-1]==='월'){
+      let b=from-1;while(b>0&&/\d/.test(P.c[b-1]))b--;
+      const month=+P.c.slice(b,from-1).join('');
+      if(month>=1&&month<=12&&+digits>LAST[month])return;
+    }
     edits.push({from,to:i,digits});
   });
   // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.

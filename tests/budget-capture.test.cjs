@@ -208,3 +208,12 @@ test('한 칸을 읽은 글에서 선의 끄트머리와 빈 읽기는 덜어 �
   assert.equal(cellText(word(1,10,10,'ㅣ')).t,'');
   assert.equal(cellText(word(1,10,10,'books-0412',88)).c,88);
 });
+
+test('빈칸으로 갈린 숫자는 천 단위 묶음일 때만 한 금액으로 본다',()=>{
+  const {amountOf}=require('../app/budget-capture.cjs');
+  assert.equal(amountOf('1 2'),null);
+  assert.equal(amountOf('1 2 3'),null);
+  assert.equal(amountOf('12 000'),12000);
+  assert.equal(amountOf('1 864,600'),1864600);
+  assert.equal(amountOf('135, 400'),135400);
+});

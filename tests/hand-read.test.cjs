@@ -176,6 +176,36 @@ test('바깥 검토에서 나온 틀린 날짜: 다른 단위, 기간 표시, �
   // 띄어 읽힌 때의 봐주기는 그대로다
   assert.equal(mendLine('3월 2일금까지','3훨 12일(금)아지'),'3월 12일금까지');
 });
+test('둘째 바깥 검토의 틀린 날짜: 끝자리만 같은 다른 수, 다르게 읽은 숫자, 부스러기 옆의 1, 달력에 없는 날과 시각',()=>{
+  // 앞 숫자가 통째로 같을 때만 뒤 숫자를 옮긴다
+  assert.equal(mendLine('3월 일 연수','13훨 12일 연수'),'3월 일 연수');
+  assert.equal(mendLine('1시 분','11서 52분'),'1시 분');
+  // 손글씨 쪽이 읽은 숫자가 인쇄 쪽 숫자에 들어 있지 않으면 빠뜨린 것이 아니라 다르게 읽은 것이다
+  assert.equal(mendLine('3월 5일 연수','3월 17일 연수'),'3월 5일 연수');
+  assert.equal(mendLine('3월 2일','3월 12일'),'3월 12일');
+  // 괄호·세로줄 옆의 숫자: 손글씨 쪽이 읽었으면 그쪽을 믿고, 붙어 있는 1은 세로줄일 수 있다
+  assert.equal(mendLine('3월 5일','3월 (15일'),'3월 5일');
+  assert.equal(mendLine('3월 5일','3월 |15일'),'3월 5일');
+  assert.equal(mendLine('3월 일','3월 |15일'),'3월 일');
+  assert.equal(mendLine('3월 일','3월 (25일'),'3월 25일');
+  // 달력에 없는 날과 시각은 만들지 않는다
+  assert.equal(mendLine('4월 2일 연수','4월 31일 연수'),'4월 2일 연수');
+  assert.equal(mendLine('2월 일','2월 30일'),'2월 일');
+  assert.equal(mendLine('2월 일','2월 29일'),'2월 29일');
+  assert.equal(mendLine('시 30분','24시 30분'),'시 30분');
+  assert.equal(mendLine('만기일','만21일'),'만기일');
+  // 한 인쇄 줄의 날짜는 한 줄에만, 같은 단의 줄과 짝짓는다
+  const b=(text,y,x=0,h=20)=>({text,y,x,w:130,h});
+  assert.deepEqual(mendDigits([b('3월 2일 연수',0),b('3월 5일 연수',30)],[b('3월 12일 연수',0,0,50)]).map(l=>l.text),['3월 12일 연수','3월 5일 연수']);
+  assert.deepEqual(mendDigits([b('3월 2일 연수',20,200)],[b('3월 15일 연수',20),b('3월 12일 연수',20,200)]).map(l=>l.text),['3월 12일 연수']);
+});
+test('두 인식기가 글은 같게 읽고 숫자만 다르게 읽었으면 확인을 받는다',()=>{
+  const {settleNote}=require('../app/read-capture.cjs');
+  const line=text=>[{text,x:0,y:0,w:400,h:30}];
+  const print={text:'2029년 6월 18일 14:00 교육과정 운영 협의회',sure:65,lines:[]};
+  assert.deepEqual(settleNote(print,line('2029년 6월 19일 14:00 교육과정 운영 협의회')),{text:print.text,hand:false,check:true});
+  assert.deepEqual(settleNote(print,line('2029년6월18일14:00교육과정운영협의회')),{text:print.text,hand:false});
+});
 test('줄 짝짓기: 같은 글이 두 줄이거나 좌우로 나눠 쓴 쪽지에서 옆줄의 날짜를 가져오지 않는다',()=>{
   const texts=(hand,print)=>mendDigits(hand,print).map(l=>l.text);
   // 인쇄 쪽 첫 줄의 네모가 두 줄을 다 덮고 있다. 둘째 줄은 더 가까운 둘째 인쇄 줄과 짝짓는다

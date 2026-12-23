@@ -42,6 +42,8 @@ jobs:
           npx --no-install electron tests/electron-learning.cjs
           npx --no-install electron tests/electron-pdfread.cjs
           npx --no-install electron tests/electron-docfile.cjs
+          npx --no-install electron tests/electron-notes.cjs
+          npx --no-install electron tests/electron-repair.cjs
           npx --no-install electron tests/electron-handnote.cjs
           npx --no-install electron tests/electron-files.cjs
       # 예산 캡처 검사는 Windows 글꼴로 그린 명세서에서 사업 이름이 다르게 읽혀 아직 통과하지 못한다(품의 화면과 금액·건명은 읽힌다).

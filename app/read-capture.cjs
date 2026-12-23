@@ -99,7 +99,11 @@ function settleNote(print,hand){
   try{
     const {alike,mendDigits}=require('./hand-read.cjs');
     // 두 인식기가 거의 같게 읽었으면 인쇄 글자다. 띄어쓰기를 더 잘 지키는 지금 인식기 것을 쓴다.
-    if(text&&alike(text,hand.map(l=>l.text).join(''))>=ALIKE)return {text,hand:false};
+    if(text&&alike(text,hand.map(l=>l.text).join(''))>=ALIKE){
+      // 글은 거의 같아도 숫자가 다르면(‘18일’과 ‘19일’) 어느 쪽이 맞는지 원본 없이는 모른다. 알아서 등록하게 두지 않는다.
+      const nums=t=>(String(t).match(/\d+/g)||[]).join(' ');
+      return nums(text)===nums(hand.map(l=>l.text).join(' '))?{text,hand:false}:{text,hand:false,check:true};
+    }
     const lines=mendDigits(hand,(Array.isArray(print?.lines)?print.lines:[]).map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})));
     return {text:lines.map(l=>l.text).join('\n').slice(0,12000),hand:true};
   }catch{

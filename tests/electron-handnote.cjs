@@ -21,7 +21,9 @@ ipcMain.handle('school:sheets',()=>({enabled:false}));
 ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,latin===true));
 // fake에 값을 두면 다음 한 번은 읽지 않고 그 값을 돌려준다(읽기 실패·대기처럼 일부러 만들기 어려운 결과를 화면에 넣어 본다).
 let fake=null;
-ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const note=fake||await readNote(pixels,w,h);fake=null;notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true}});
+// fake가 묶음이면 넣은 차례대로 하나씩 돌려주고, wait가 있으면 그만큼 늦게 돌려준다(읽는 사이 다음 사진이 들어오는 경우).
+ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const queued=Array.isArray(fake)?fake.shift():fake;if(!Array.isArray(fake)||!fake.length)fake=null;
+ const note=queued||await readNote(pixels,w,h);if(note.wait)await new Promise(r=>setTimeout(r,note.wait));notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fixture=fs.readFileSync(path.join(__dirname,'fixture-hand.png')).toString('base64');
 async function test(width,view){
@@ -146,6 +148,20 @@ async function test(width,view){
  fake={text:'',hand:false,busy:true};
  await pastePrint();await wait(150);await until(done);
  assert.ok(await js('document.getElementById("cands").textContent.includes("다른 그림을 읽고 있어서")'),await js('document.getElementById("cands").textContent'));
+ await click('#clear');
+ // 사진을 잇달아 넣어도 앞 사진의 결과를 버리지 않고 넣은 차례대로 읽는다.
+ fake=[{text:'3월 12일 운영 회의',hand:true,wait:600},{text:'3월 19일 학년 협의',hand:true}];
+ await pastePrint();await wait(80);await pastePrint();
+ await wait(300);await until(done);await until("document.getElementById('drop').value.includes('학년 협의')");
+ assert.deepEqual(await js("document.getElementById('drop').value.split('\\n').map(l=>l.trim()).filter(Boolean)"),['3월 12일 운영 회의','3월 19일 학년 협의']);
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length')+await js('document.querySelector("#handimg")?1:0')>=1,true);
+ // 달과 날이 줄바꿈으로 갈린 것도 빠진 날짜로 알린다. 날이 적혀 있으면 알리지 않는다.
+ assert.deepEqual(await js(`[handDoubt('3월 12일 회의\\n4월\\n일 결과'),handDoubt('3월 12일 회의\\n4월\\n15일 결과'),handDoubt('3월\\n결과 보고')]`),[['4월 일 결과'],[],[]]);
+ // 그림을 펼치기 전에 파일 머리에서 크기를 읽는다(작은 파일에 아주 큰 그림을 담은 것을 펼치지 않으려는 것).
+ assert.deepEqual(await js(`(()=>{const u=new Uint8Array(33);u.set([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A]);const d=new DataView(u.buffer);d.setUint32(16,30000);d.setUint32(20,20000);
+  const j=new Uint8Array(30);j.set([0xFF,0xD8,0xFF,0xE1,0,4,0,0,0xFF,0xC2,0,17,8]);new DataView(j.buffer).setUint16(13,6120);new DataView(j.buffer).setUint16(15,8160);
+  return [imageSize(u),imageSize(j),imageSize(new Uint8Array(40))]})()`),[{w:30000,h:20000},{w:8160,h:6120},null]);
+ await click('#clear');
  // 아주 큰 사진의 원본은 줄여서 보여 준다(그대로 띄우면 그림 하나에 수백 MB가 든다).
  fake={text:'3월 12일 회의',hand:true};
  await js(`(async()=>{

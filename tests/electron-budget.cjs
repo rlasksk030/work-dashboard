@@ -7,7 +7,12 @@ const {BrowserWindow,ipcMain}=require('electron');
 const {exercise}=require('./electron-teacher.cjs');
 const {readTable}=require('../app/read-capture.cjs');
 const {budgetFromTable}=require('../app/budget-capture.cjs');
-ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{const table=await readTable(pixels,w,h);return table&&budgetFromTable(table)});
+ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
+ const table=await readTable(pixels,w,h),out=table&&budgetFromTable(table);
+ // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
+ if(out?.fields?.kind==='명세서'&&!out.fields.bizNames.length)console.log('ROWS',JSON.stringify((table.rows||[]).map(r=>r.map(c=>[c.t,Math.round(c.x),Math.round(c.y)]))),
+  'DIGITS',JSON.stringify((table.digits||[]).flat().map(c=>[c.t,Math.round(c.x),Math.round(c.y)])));
+ return out});
 const css=`body{margin:0;background:#fff;font:13px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#222}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #c8c8c8;padding:5px 8px;height:18px}
 .lab{background:#eef3e6;text-align:right;width:90px}.dark th{background:#555;color:#fff;font-weight:600}.num{text-align:right}
