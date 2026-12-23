@@ -47,7 +47,10 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  await focus('#bookTree [data-star]');await click('#bookTree [data-star]');
  assert.equal(await js('document.activeElement.dataset.scope'),'stars');
  await click('#bookNew');await value('#bookDest','자료정리/연수');await click('#sheetAccept');await wait(240);
- assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수');
+ // 느린 검사용 PC(Windows)에서는 새 폴더로 초점이 옮겨 가는 데 더 걸린다. 옮겨 갈 때까지 기다린 뒤 본다.
+ await until('document.activeElement.closest("[data-folder]")?.dataset.folder==="자료정리/연수"').catch(()=>{});
+ assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수',
+  await js('JSON.stringify([document.activeElement.tagName,document.activeElement.id,document.activeElement.className,[...document.querySelectorAll("[data-folder]")].map(e=>e.dataset.folder).slice(0,8),innerWidth])'));
  if(width===1366)data.extraFiles=Array.from({length:12},(_,i)=>({id:'unavailableFile'+i,name:'테스트 파일 '+i,team:true}));
  await click('[data-scope=team]');await until('!!document.querySelector("[data-common-doc]")');
  await value('#bookFind','공유 양식');
