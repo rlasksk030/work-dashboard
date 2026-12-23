@@ -232,6 +232,19 @@ ipcMain.handle('school:lock', async (e, op, input) => {
   } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
 });
 
+// 학교 기본 자료: 잠금 정보와 같은 조건으로만 열고, 파일마다 따로 암호화해 둡니다.
+ipcMain.handle('school:docs', async (e, op, input) => {
+  try {
+    if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
+    const who=account;
+    const current=who.team?await who.team.verify():rights(who).role;
+    if (who!==account||!senderOK(e)||current!==who.role) throw Error();
+    const base = path.join(app.getPath('userData'), 'school-docs-' + account.school);
+    return require('./school-docs.cjs').docs({index:privateFile(base+'.bin', safeStorage),
+      file:(slot,gen)=>privateFile(base+'-'+slot+'-'+gen+'.bin', safeStorage)}, account, String(op), input&&typeof input==='object'?input:{});
+  } catch (err) { return { error:['size','kind','name'].includes(err?.message)?err.message:'failed' }; }
+});
+
 ipcMain.handle('school:sheets', async (e,op,input) => {
   if(!canUse(e) || account.mode!=='school' || !sheetSession || account.expires<=Date.now())
     return {error:'account'};
