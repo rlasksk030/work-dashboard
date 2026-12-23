@@ -8,7 +8,7 @@ function screen(name){
   s.hidden=s.id!==page;
   for(const ctrl of s.querySelectorAll('input,textarea'))ctrl.disabled=s.hidden||!!ctrl.closest('[hidden]');
  }
- foot.hidden=name==='welcome';
+ foot.hidden=name==='welcome';show('retryOpen',false);
  show('back',name!=='complete');show('notice',false);
  $('next').textContent=name==='complete'?'정식판 열기':name==='connect'?mode==='auto'?'정식판 설치와 서버 연결':'설치와 연결':name==='confirm'?mode==='update'?'최신판 확인':'계속':'다음';
  document.querySelector('#'+page+' h1').focus();
@@ -75,18 +75,18 @@ function lock(on){
 }
 async function go(action,cfg){
  if(busy)return;
- lock(true);show('notice',false);report({label:'준비 중'});
+ foot.hidden=false;show('retryOpen',false);lock(true);show('notice',false);report({label:'준비 중'});
  try{
   const r=await bridge.run(action,cfg);
   if(r.tokens)show('revoke',true);
-  if(!r.ok)return warn(r.error||'설치 정보를 확인하지 못했어요.');
+  if(!r.ok){show('retryOpen',!!base.version&&action==='update');return warn(r.error||'설치 정보를 확인하지 못했어요.')}
   if(action==='open')return;
   $('finished').textContent='업무 대시보드 v'+r.version+' 준비 완료';
   $('after').textContent=r.connected?'본인의 AIEP로 로그인하세요. 첫 서버 사용은 관리자 승인이 필요할 수 있어요. 드라이브는 정식판에서 사용에 동의하세요.':
    r.state==='empty'?'학교 설정은 아직 없어요. 정식판에서 설정하거나 마법사를 다시 열어 학교를 연결하세요.':r.state==='previous'?'프로그램만 확인했어요. 이전 설정은 마법사에서 이어받을 수 있어요.':'이 PC에 있는 설정을 그대로 두었어요.';
   screen('complete');
  }catch{warn('설치를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.')}
- finally{lock(false)}
+ finally{lock(false);if(page==='welcome')foot.hidden=true}
 }
 for(const btn of document.querySelectorAll('[data-link]'))btn.onclick=()=>bridge.link(btn.dataset.link);
 for(const n of ['sfAuto','teacher','manual','update','legacy'])$(n).onclick=()=>start(n==='sfAuto'?'auto':n);
@@ -103,16 +103,18 @@ $('steps').onsubmit=e=>{
 };
 $('back').onclick=()=>{if(!busy)screen(page==='connect'?'people':page==='people'?'sfAuth':'welcome')};
 $('stop').onclick=()=>bridge.cancel();
+$('launch').onclick=$('retryOpen').onclick=()=>go('open');
 async function begin(){
  if(!bridge){$('status').textContent='Windows에서 설치 마법사 EXE를 열어 주세요.';return}
  bridge.onProgress(report);
  base=await bridge.run('status');
- if(base.error)return warn(base.error);
+ if(base.error){$('status').textContent='설치된 프로그램을 확인할 수 없어요.';return warn(base.error)}
  const empty=base.state==='empty';
  const intro={empty:'학교 설정을 처음 준비하는 PC예요.',existing:'이미 학교 설정이 있어요. 정식판만 확인할게요.',previous:'이전 마법사의 학교 설정을 찾았어요.',partial:'기존 로그인 기록을 보호하기 위해 정식판에서 학교 설정을 확인해 주세요.'};
  $('status').textContent=(base.version?'설치된 정식판 v'+base.version+' · ':'')+intro[base.state];
  for(const k of ['sfAuto','teacher','manual'])show(k,empty);
  show('legacy',base.state==='previous');show('choices',true);
+ show('launch',!!base.version&&base.state==='existing');
  if(base.version)$('updateLabel').textContent='정식판 업데이트 확인';
  screen('welcome');
 }

@@ -65,7 +65,7 @@ async function run(width){
  await load('empty');await click('teacher');await shot('teacher');await click('next');assert.equal(captured.mode,'teacher');
  await load('empty');await click('manual');await click('sfReady');await click('next');await shot('manual');
  await load('previous');await shot('legacy');await click('legacy');await click('next');assert.equal(captured.mode,'legacy');
- await load('existing');await shot('existing');
+ await load('existing');await shot('existing');await click('launch');assert.equal(captured.mode,'open');
  assert.ok(await js("['sfAuto','teacher','manual','legacy'].every(id=>!document.getElementById(id).offsetWidth)"));
  await click('update');await shot('update');await click('next');assert.equal(captured.mode,'update');
  assert.equal(await js('localStorage.length'),0);

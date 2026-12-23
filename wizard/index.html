@@ -10,6 +10,7 @@
 <section id="welcome">
 <h1 tabindex="-1">이 PC에서 어떻게 시작할까요?</h1>
 <p id="status" class="sub" role="status">설치 정보를 확인하고 있어요.</p>
+<button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
 <div id="choices" hidden>
 <button type="button" class="row" id="sfAuto"><strong>학교 자동 설치</strong><span>새 학교의 담당자용 · 최초 관리자와 무료 서버를 준비해요.</span></button>
 <button type="button" class="row" id="teacher"><strong>교직원 PC 준비</strong><span>담당자가 학교 설정과 Google 앱 등록 파일을 적용해요.</span></button>
@@ -72,6 +73,7 @@
 <p class="note">다음부터는 시작 메뉴에서 <b>업무 대시보드</b>를 여세요. 마법사를 다시 실행하지 않아도 정식판에서 업데이트를 확인해요.</p>
 </section>
 <div id="notice" hidden role="alert"></div>
+<button type="button" class="link" id="retryOpen" hidden>기존 정식판 열기</button>
 <button type="button" class="link" id="revoke" data-link="tokens" hidden>사용한 임시 토큰 폐기하기 ↗</button>
 <div id="progress" hidden role="status"><span id="label"></span><progress id="bar" max="100"></progress></div>
 <footer hidden><button id="back" type="button">이전</button><button type="button" id="stop" hidden>중단</button><button class="primary" id="next" type="submit">다음</button></footer>

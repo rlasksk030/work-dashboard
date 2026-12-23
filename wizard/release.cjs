@@ -84,7 +84,7 @@ async function ensure({current,temp,signal,confirm,progress,send,execute=run}){
   const prior=current();
   check(prior?.file===before?.file&&prior?.v===before?.v,'changed');
   // 빈 새 폴더의 지정한 EXE만 실행한다. 차단·실패 시 다른 실행 방법으로 우회하지 않는다.
-  progress('파일 확인 완료 · 정식판 설치 중',100);
+  progress('파일 확인 완료 · 정식판 설치 중',100,true);
   await execute(file);
   const now=current();
   check(now&&compare(now.v,asset.v)>=0,'installer');

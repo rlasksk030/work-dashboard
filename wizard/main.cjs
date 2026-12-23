@@ -103,7 +103,7 @@ function wizard(){
     const target=current();check(target,'installer');
     app.releaseSingleInstanceLock();
     const msg=await shell.openPath(target.file);
-    if(msg){app.requestSingleInstanceLock();throw Error('installer')}
+    if(msg){if(!app.requestSingleInstanceLock())app.quit();throw Error('installer')}
     setTimeout(()=>app.quit(),200);return {ok:true};
    }
    check(['update','auto','teacher','legacy','manual'].includes(mode),'format');
@@ -129,7 +129,7 @@ function wizard(){
     confirm:async(a,b)=>ask('업무 대시보드 v'+a.v+'을 설치할까요?',
      (b?'설치된 버전 v'+b.v+' → v'+a.v:'이 Windows 사용자에게 설치해요.')+
      '\nGitHub 공개 설치 파일 · '+Math.ceil(a.size/1048576)+' MB\n학교 자료는 보내지 않아요. 서명되지 않은 파일일 수 있으니 학교의 실행 정책을 따라 주세요.','정식판 설치'),
-    progress:(label,pct)=>{installing=label.includes('설치 중');progress(label,pct)}});
+    progress:(label,pct,running)=>{installing=!!running;progress(label,pct)}});
    installing=false;
    check(active(),'cancel');
    if(!writing)return {ok:true,version:target.v,state};
@@ -160,6 +160,7 @@ function wizard(){
    return {ok:true,version:target.v,connected:true,tokens:mode==='auto'};
   }catch(err){
    const reason=signal.aborted?'cancel':err.message;
+   if(err.name==='TimeoutError'||err instanceof TypeError&&err.message==='fetch failed')return {error:problems.network};
    return {error:problems[reason]||(['teacher','manual','legacy'].includes(mode)?problems.file:problems.network)};
   }finally{job=null;installing=false}
  });
