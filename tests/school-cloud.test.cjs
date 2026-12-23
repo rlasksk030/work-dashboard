@@ -3,9 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto');
-const {provision,adminSQL,inspectSQL}=require('../app/school-cloud.cjs');
-const {createLogin}=require('../app/school-login.cjs');
-const {installData}=require('../app/school-setup.cjs');
+const {provision,adminSQL,inspectSQL}=require('../wizard/school-cloud.cjs');
 
 function lesson(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wd-cloud-'));
@@ -30,7 +28,7 @@ function lesson(t){
   identify:async()=>({token:'fake-proof',nonce:'test',subject:'person1',refresh:'test-only'}),
   progress:s=>db.steps.push(s),sleep:async()=>{},confirm:async()=>true,
   store:{read:()=>structuredClone(db.record),write:r=>db.record=structuredClone(r)},
-  install:async(data,client,proof)=>{db.config=JSON.parse(data);db.client=client;db.proof=proof;return 'installed'},
+  install:async(data,client)=>{db.config=JSON.parse(data);db.client=client;return 'installed'},
   send:async(url,init)=>{
    const body=init.body&&JSON.parse(init.body);
    const reply=val=>({status:200,ok:true,json:async()=>structuredClone(val)});
@@ -118,41 +116,4 @@ test('Google 앱이 서로 다르거나 표·역할·신원 대조 실패, 중�
   const x=lesson(t);setup(x);assert.equal((await x.run()).code,code);
   assert.equal(x.config,undefined);
  }
-});
-test('학교 설정을 직접 설치하고 보호 등록으로 로그인 복구, 재설치 거절',async t=>{
- const x=lesson(t);assert.ok((await x.run()).ok);
- const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
- const login=createLogin({configFile:path.join(x.dir,'school-login.json'),userData:x.dir,storage,
-  request:async cfg=>{assert.equal(cfg.clientSecret,x.client.secret);return {id_token:'test'}},
-  validate:async()=>({sub:'person1',email:x.user.email,hd:x.doc.domain,email_verified:true,exp:Date.now()/1000+3000})});
- const data=JSON.stringify(x.config);
- const undo=login.stageSchool(data,x.client,x.proof);undo();
- login.stageSchool(data,x.client,x.proof);
- assert.equal(await installData(x.dir,data,()=>true),'installed');
- assert.equal((await login.signIn(true,new AbortController().signal)).role,'admin');
- assert.equal(await installData(x.dir,data,()=>true),'exists');
- assert.throws(()=>login.stageSchool(data,x.client,x.proof));
-});
-
-test('담당자가 명단을 추가하고 별도 교직원 PC에 로그인만 준비하며 비밀값과 교사 세션은 복제하지 않음',async t=>{
- const {bindTeacher,appendTeachers}=require('../app/school-setup.cjs');
- const x=lesson(t);assert.ok((await x.run()).ok);
- const file=path.join(x.dir,'school-login.json'),pc=path.join(x.dir,'seat');
- fs.mkdirSync(pc);
- const files=[file,x.files[1]],yes=()=>true;
- assert.equal(await installData(x.dir,JSON.stringify(x.config),yes),'installed');
- const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
- const login=createLogin({configFile:path.join(pc,'school-login.json'),userData:pc,storage});
- assert.equal(await bindTeacher(files,pc,login,yes,yes),'format');
- await assert.rejects(appendTeachers(x.dir,['new@school.example'],()=>false,yes));
- await assert.rejects(appendTeachers(x.dir,['drive@school.example'],yes,yes));
- assert.equal(await appendTeachers(x.dir,['new@school.example'],yes,()=>false),'cancel');
- assert.equal(await appendTeachers(x.dir,['new@school.example'],yes,yes),'added');
- assert.equal(await bindTeacher([file,x.files[0]],pc,login,yes,yes),'format');
- assert.equal(await bindTeacher(files,pc,login,()=>false,yes),'cancel');
- assert.equal(await bindTeacher(files,pc,login,yes,yes),'installed');
- assert.equal(login.readConfig().members.get('new@school.example').role,'teacher');
- assert.doesNotMatch(fs.readFileSync(path.join(pc,'school-login.json'),'utf8'),/unit-registration/);
- assert.ok(!fs.existsSync(path.join(pc,'school-session.bin')));
- assert.ok(fs.existsSync(path.join(pc,'desktop-registration.bin')));
 });

@@ -5,8 +5,8 @@ const {readFileSync,lstatSync}=require('node:fs');
 const path=require('node:path');
 const {setTimeout:wait}=require('node:timers/promises');
 const {schoolFile}=require('./school-setup.cjs');
-const {policy,authorize,verify,receiveCode,exchange}=require('./school-login.cjs');
-const {serverPolicy}=require('./school-team.cjs');
+const {policy,authorize,verify,receiveCode}=require('../app/school-login.cjs');
+const {serverPolicy}=require('../app/school-team.cjs');
 
 const stages={
   files:'같은 Google 프로젝트의 데스크톱 앱과 웹 앱 JSON 원본 두 개를 함께 선택하세요.',
@@ -48,11 +48,15 @@ function registrations(files){
 }
 async function identify(cfg,open,signal){
   const flow=await receiveCode({...cfg,server:true},open,signal);
-  const tokens=await exchange(cfg,{grant_type:'authorization_code',code:flow.code,
-    code_verifier:flow.verifier,redirect_uri:flow.redirect},signal);
+  const body=new URLSearchParams({client_id:cfg.clientId,client_secret:cfg.clientSecret,
+    grant_type:'authorization_code',code:flow.code,code_verifier:flow.verifier,redirect_uri:flow.redirect});
+  const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body,redirect:'error',
+    signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+  must(r.ok,'account');
+  const tokens=await r.json();
   const claims=await verify(cfg,tokens.id_token,flow.nonce);
   must(authorize(cfg,claims).role==='admin'&&claims.exp*1000>Date.now()+120000,'account');
-  return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub,refresh:tokens.refresh_token};
+  return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub};
 }
 const migrationFiles=['20261220153919_school_shared_work.sql','20261220155528_school_member_query_plan.sql',
   '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql'];
@@ -207,7 +211,7 @@ async function provision(input,io){
     doc.server=server;
     const data=schoolFile(JSON.stringify(doc)).data;
     check();
-    const result=await io.install(data,installed,proof);
+    const result=await io.install(data,installed);
     must(result==='installed','local');
     return {ok:true,drive:!!doc.sheets};
   }catch(err){

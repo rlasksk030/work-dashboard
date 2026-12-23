@@ -7,12 +7,13 @@ async function main(){
  assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
  assert.equal(process.env.GITHUB_REPOSITORY,'rlasksk030/work-dashboard');
  assert.equal(process.env.GITHUB_ACTIONS,'true');
+ const mode=process.argv[3];
  const port=Number(process.argv[2]);
  assert.ok(Number.isInteger(port)&&port>1024&&port<65536);
  let target;
  for(let i=0;i<40&&!target;i++){
    try{const r=await fetch('http://127.0.0.1:'+port+'/json/list',{redirect:'error',signal:AbortSignal.timeout(1200)});
-   target=(await r.json()).find(t=>t.type==='page'&&t.url.startsWith('file:')&&t.url.split('#')[0].endsWith('/app/index.html'))}catch{}
+   target=(await r.json()).find(t=>t.type==='page'&&t.url.startsWith('file:')&&t.url.split('#')[0].endsWith(mode==='official'?'/app/index.html':'/wizard/index.html'))}catch{}
    if(!target)await wait(500);
  }
  assert.ok(target,'창을 찾지 못했어요.');
@@ -30,21 +31,25 @@ async function main(){
    ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
  });
  await wait(1200);
- const inspect=()=>run(`(()=>{const a=window.dashApp?.account,b=document.getElementById('sfAuto'),w=document.getElementById('sfWizard');
- return JSON.stringify({ready:document.readyState,desktop:!!window.dashApp,mode:a?.mode,standalone:a?.standalone,setup:a?.setup,
-  title:document.title,open:w?.open,button:!!b&&b.offsetWidth>0&&!b.disabled&&b.checkVisibility(),welcome:!!b&&b.textContent.includes('학교 자동 설치')})})()`);
- let state;
- for(let n=0;n<8;n++){
-   state=JSON.parse(await inspect());
-   if(state.button&&state.open)break;
-   await wait(750);
+ if(mode==='official'){
+  const status=await run("JSON.stringify([window.dashApp?.account.mode, document.querySelector('#lgbtn')?.offsetWidth>0, !!window.dashApp?.account.message])");
+  console.log('WINDOW official',status);
+  assert.deepEqual(JSON.parse(status).slice(0,2),['gate',true]);
+  console.log('PASS official EXE + school login');
+ }else if(mode==='existing'){
+  const status=await run("document.querySelector('#status').textContent");
+  console.log('WINDOW wizard',status);
+  assert.match(status,/설치된 정식판 v.*이미 학교 설정/);
+  assert.equal(await run("document.querySelector('#sfAuto').offsetWidth"),0);
+  console.log('PASS portable EXE existing school protected');
+ }else{
+  console.log('WINDOW wizard',await run("document.querySelector('#status').textContent"));
+  assert.equal(await run("document.querySelector('#sfAuto').offsetWidth>0"),true);
+  await run("document.querySelector('#sfAuto').click();true");
+  await wait(400);
+  assert.equal(await run("document.querySelector('#sfAuth').offsetWidth>0 && !document.querySelector('#sfReady').checked"),true);
+  console.log('PASS portable EXE + school wizard first screen + 2FA');
  }
- console.log('WINDOW',JSON.stringify(state));
- assert.ok(state.standalone&&state.setup&&state.open&&state.button&&state.welcome,'자동 설치 첫 화면 확인 실패');
- await run("document.querySelector('#sfAuto').click();true");
- await wait(400);
- assert.equal(await run("document.querySelector('#sfAuth').offsetWidth>0 && !document.querySelector('#sfReady').checked"),true);
- console.log('PASS portable EXE + school wizard first screen + 2FA');
  ws.close();
 }
 const timer=setTimeout(()=>process.exit(2),44000);

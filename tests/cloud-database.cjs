@@ -2,7 +2,7 @@
 const {PGlite}=require('@electric-sql/pglite');
 const {randomUUID}=require('node:crypto');
 const {strict:assert}=require('node:assert');
-const {schemaSQL,inspectSQL,adminSQL}=require('../app/school-cloud.cjs');
+const {schemaSQL,inspectSQL,adminSQL}=require('../wizard/school-cloud.cjs');
 (async()=>{
  const db=new PGlite(),sid=randomUUID(),id=randomUUID(),email='first@school.example';
  try{
