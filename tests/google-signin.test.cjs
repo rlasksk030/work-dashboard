@@ -94,3 +94,24 @@ test('브라우저에서 권한이 거절되면 조직 정책과 기타 오류�
     },new AbortController().signal,3000),code);
   }
 });
+test('저장된 로그인을 되살릴 때 학교 망의 엉뚱한 응답과 잠깐의 거절은 끊긴 것으로 보고 로그인을 지우지 않는다',async t=>{
+  const {temporary}=require('../app/school-login.cjs');
+  const mock=setup(t);
+  mock.status=200;mock.body={id_token:'x',refresh_token:'fixture-refresh'};
+  await mock.sign();
+  assert.equal(mock.session(),true);
+  // 접속 안내 화면처럼 구글이 아닌 것이 답한 경우: 처음 로그인이면 G05, 되살릴 때는 다시 시도할 일이다.
+  mock.body='<html>fixture portal</html>';
+  await assert.rejects(mock.sign(true),e=>temporary(e));
+  assert.equal(mock.session(),true);
+  await fails(mock.sign(false),'G05');
+  for(const status of [429,500,503]){
+    mock.status=status;mock.body={error:'x'};
+    await assert.rejects(mock.sign(true),e=>temporary(e));
+    assert.equal(mock.session(),true);
+  }
+  // 구글이 승인을 거둔 것은 전처럼 바로 지운다.
+  mock.status=400;mock.body={error:'invalid_grant'};
+  await fails(mock.sign(true),'G04');
+  assert.equal(mock.session(),false);
+});

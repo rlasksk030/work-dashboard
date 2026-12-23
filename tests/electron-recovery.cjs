@@ -17,7 +17,7 @@ fs.writeFileSync(configFile,JSON.stringify(config));
 const lib=require('../app/school-login.cjs'),create=lib.createLogin,store=lib.privateFile;
 const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
 lib.privateFile=f=>store(f,storage);
-let who=0,offline=false,attempts=0,period=3600000,denied=false;
+let who=0,offline=false,attempts=0,period=3600000,denied=false,grace;
 function make(options){
  const auth=create({...options,storage,openExternal:async url=>{
   const q=new URL(url).searchParams;
@@ -28,7 +28,7 @@ function make(options){
   if(offline)throw Error('offline');
   return {id_token:'fixture',refresh_token:'fixture'};
  },validate:async()=>({email:config.members[who].email,sub:'who'+who,hd:config.domain,email_verified:true,exp:Math.floor(Date.now()/1000)+3600})});
- return {...auth,async signIn(...args){
+ return {...auth,get grace(){return grace},async signIn(...args){
   const u=await auth.signIn(...args);
   if(u)u.expires=Date.now()+period;
   return u;
@@ -90,22 +90,42 @@ async function run(){
  await until(()=>attempts>before+1,'retry');await wait(120);
  assert.deepEqual(await js(live,check),['작성 메모','작성 일정','작성 쪽지']);
  console.log('PASS 갱신 한 번 실패 후 같은 창과 입력 유지');
+ // 인터넷이 끊긴 채 확인 시간을 넘겨도 풀지 않는다. 쓰던 창과 입력이 그대로다.
  offline=true;
+ const held=attempts;
+ await wait(6500);
+ assert.ok(attempts>held,'끊긴 동안에도 계속 다시 확인한다');
+ assert.equal(live.isDestroyed(),false);
+ assert.equal(await js(live,'window.dashApp.account.mode'),'school');
+ assert.deepEqual(await js(live,check),['작성 메모','작성 일정','작성 쪽지']);
+ assert.deepEqual(await js(live,'window.dashApp.carry().then(Array.isArray)'),true);
+ offline=false;period=1500;
+ const again0=attempts;
+ await until(()=>attempts>again0,'다시 연결');await wait(150);
+ assert.equal(live.isDestroyed(),false);
+ console.log('PASS 인터넷이 끊겨 확인 시간을 넘겨도 로그인과 입력 유지, 연결되면 조용히 다시 확인');
+ // 마지막 확인 뒤 정해 둔 기간이 지나면 그때는 로그인 화면으로 간다. 저장된 로그인으로 먼저 다시 확인한다.
+ grace=0;offline=true;
  const locked=await windowFor('gate',live);
- await until(()=>js(locked,'!document.getElementById("lgbtn").hidden'),'expiry');
+ await until(()=>js(locked,'!document.getElementById("lgbtn").hidden&&!document.getElementById("lgbtn").disabled'),'expiry');
+ assert.equal(await js(locked,'!document.getElementById("lgretry").hidden'),true,'끊긴 것이면 다시 연결 단추');
+ await wait(1600);
  assert.equal(auth.offline(),null);
  assert.equal(await js(locked,'window.dashApp.localAgenda()'),false);
  assert.equal(await js(locked,'window.dashApp.resumeInputs()'),null);
- offline=false;period=7800;await click(locked,'lgbtn');
+ // 인터넷이 돌아오면 단추를 누르지 않아도 저장된 로그인으로 돌아온다.
+ offline=false;grace=undefined;period=7800;
  const back=await windowFor('school',locked);
  await until(()=>js(back,'document.getElementById("ckt")?.value==="준비물"'),'체크리스트 복구');
  assert.deepEqual(await js(back,forms),['준비물','자료 준비','참여 여부','가상 연수']);
  assert.deepEqual(await js(back,check),['작성 메모','작성 일정','작성 쪽지']);
  assert.deepEqual(await js(back,'["mft","mfp"].map(id=>document.getElementById(id)?.value)'),['준비 회의','도서관']);
  assert.equal(await js(back,'window.dashApp.resumeInputs()'),null);
- console.log('PASS 만료 때 일정 잠금, 같은 계정만 초안 한 번 복구');
- offline=true;
- const again=await windowFor('gate',back);who=1;period=62000;offline=false;
+ console.log('PASS 기간이 지나 잠겨도 연결되면 알아서 돌아오고, 같은 계정만 초안 한 번 복구');
+ grace=0;offline=true;
+ const again=await windowFor('gate',back);
+ await until(()=>js(again,'!document.getElementById("lgbtn").hidden&&!document.getElementById("lgbtn").disabled'),'다시 잠금');
+ who=1;period=62000;offline=false;grace=undefined;
  await click(again,'lgbtn');
  const other=await windowFor('school',again);await until(()=>js(other,'!!document.getElementById("ckt")'),'다른 계정');
  assert.deepEqual(await js(other,forms),['','','','']);

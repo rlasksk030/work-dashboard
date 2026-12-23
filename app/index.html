@@ -244,6 +244,8 @@ mark{background:var(--acc);color:#1b2422;border-radius:3px}
 .file{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .file .tt{flex:1 1 200px}.ficon{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--schbg);color:var(--sch);font-size:0.9375rem;font-weight:700;flex:none}
 #toast{position:fixed;right:16px;bottom:16px;z-index:20;max-width:min(420px,calc(100vw - 32px));background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px;box-shadow:0 8px 28px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px}
+#carryBar{position:fixed;right:16px;bottom:16px;z-index:19;max-width:min(440px,calc(100vw - 32px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r,6px);padding:14px 16px;box-shadow:0 6px 18px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:10px;line-height:1.5}
+#carryBar[hidden]{display:none}#carryBar p{margin:0}#carryBar .backupActions{margin:0}#carryBar button{border-radius:var(--r,6px)}
 #toast[hidden]{display:none}#toast button{background:transparent;color:inherit;border-color:color-mix(in srgb,var(--bg) 40%,transparent)}#toast button.pri{background:var(--acc);color:#1b2422;border-color:var(--acc)}
 #toast .q{font-size:0.9375rem;opacity:.8;white-space:pre-wrap;max-height:4.8em;overflow:hidden}
 .wkbar{padding:8px 10px;border-bottom:1px solid var(--line)}
@@ -533,7 +535,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
  #side a.mn::before{min-width:0;font-size:0.6875rem}
  #side a.mn[aria-current=page]::after{left:50%;top:-1px;margin:0 0 0 -4px;width:8px;height:14px}
  #side a.mn .dot{position:absolute;top:10px;right:22%;margin:0}
- main{padding-bottom:96px}#mini-toast{bottom:calc(76px + env(safe-area-inset-bottom))}}
+ main{padding-bottom:96px}#mini-toast,#carryBar{bottom:calc(76px + env(safe-area-inset-bottom))}}
 .pgrp{margin-bottom:6px}.pgh{margin:4px 0 2px}.pgl{display:flex;flex-wrap:wrap;gap:4px 12px}.pgl label{display:inline-flex;align-items:center;gap:4px}
 .dcont{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 12px;border:1px solid var(--line,#e5e2d8);border-radius:12px;background:#fff}
 [data-dg][aria-pressed="true"]{background:#e4eed6;color:#47602a;border-color:#cddcb8}
@@ -3627,6 +3629,11 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div id="snipLink"></div><div id="ledit"></div><div class="row"><button class="sm" id="laddb">바로가기 추가</button></div>
    </div>
 <div data-v="set-backup" class="panel" data-p="backup" data-name="백업">
+    <div class="backupBlock" id="carryBlock" hidden>
+     <h3>이 PC의 다른 공간에서 가져오기</h3>
+     <p class="small">로그인하기 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 일정·메모·예산을 지금 공간으로 가져와요. 지금 있는 자료는 그대로 두고 없는 것만 더해요. 원래 자료도 그대로 남아요.</p>
+     <div class="backupActions"><button type="button" id="carryFind">가져올 자료 찾기</button></div>
+    </div>
     <div class="backupBlock">
      <h3>백업하기</h3>
      <p class="small">현재 업무 공간을 파일로 보관해요. 잠금 정보는 제외해요. 쪽지와 메모가 들어 있으니 안전한 곳에 보관해 주세요.</p>
@@ -3698,6 +3705,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
  </div>
 </div></main></div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
+<div id="carryBar" hidden role="status" aria-live="polite"></div>
 <div id="pipmini" hidden><div class="pmh"><b id="pipmt"></b><span class="muted small">미리보기에서는 이 페이지 안에 떠요</span><button type="button" class="sm" id="pipx">닫기</button></div><div id="pipmb"></div></div>
 <dialog id="intro" aria-labelledby="introTitle">
  <header><h2 id="introTitle" tabindex="-1" autofocus>업무 대시보드 사용법</h2></header>
@@ -3768,6 +3776,8 @@ if(loginContext.mode==='offline'){
  const setup=document.getElementById('lgsetup'),retry=document.getElementById('lgretry'),read=document.getElementById('lgread');
  retry.onclick=()=>signIn(true);
  addEventListener('online',()=>{if(!retry.hidden)signIn(true)});
+ // 인터넷이 잠깐 끊긴 것이면 단추를 누르지 않아도 알아서 다시 연결한다.
+ let again=0,pause=4000;
  read.onclick=async()=>{
   if(!await window.dashApp.localAgenda()){read.hidden=true;status.textContent='저장된 로그인 시간이 끝났어요. 다시 연결해 주세요.'}
  };
@@ -3784,6 +3794,7 @@ if(loginContext.mode==='offline'){
  box.hidden=false;
  async function signIn(restore){
    if(enter.disabled)return;
+   clearTimeout(again);
    enter.disabled=true;
    enter.hidden=setup.hidden=retry.hidden=read.hidden=true;
    cancel.hidden=false;
@@ -3793,6 +3804,7 @@ if(loginContext.mode==='offline'){
     status.textContent=result.message||'';
     retry.hidden=!result.retryable;read.hidden=!result.offline;
     if(result.offline)status.textContent+=' 저장된 로그인 시간 안에 이 PC 일정만 읽을 수 있어요.';
+    if(result.retryable){again=setTimeout(()=>{if(!retry.hidden)signIn(true)},pause);pause=Math.min(60000,pause*2)}
    }
    catch{status.textContent='P07 · 대시보드가 로그인 결과를 받지 못했어요. 앱을 다시 열어 주세요.'}
    finally{enter.disabled=false;enter.hidden=false;setup.hidden=!status.textContent.startsWith('G02');cancel.hidden=true;(retry.hidden?enter:retry).focus()}
@@ -12004,6 +12016,91 @@ $('spaceSwitch').onclick=$('introClean').onclick=()=>{
 if(!location.hash&&S.ui.resumeMenu&&safeStart.includes(S.ui.startView)&&!MOBQ.matches)history.replaceState(null,'','#'+S.ui.startView);
 renderAll();startExtras();tickMinute();
 if(spaceNotice)toastMsg(spaceNotice);
+// 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 지금 공간으로 가져온다.
+// 없는 것만 더한다. 지금 있는 자료와 원래 공간의 자료는 건드리지 않는다. 잠금 정보는 옮기지 않는다.
+const CARRY_KEY='wd-carry-seen';
+const CARRY_LISTS=['events','checklists','memos','spends','works','trainings','logs','plans','nudges','folders','polls','repeats','links','guides','sheets'];
+const CARRY_NAMES={events:'일정',checklists:'체크리스트',memos:'메모',spends:'예산 쓴 내역',budItems:'예산 사업',works:'업무',trainings:'연수',logs:'기록',plans:'계획',folders:'폴더',sheets:'표',links:'바로가기',polls:'조사',repeats:'반복 일정',guides:'안내',nudges:'알림'};
+const CARRY_FROM={local:'로그인 없이 넣어 둔 자료',role:'역할이 바뀌기 전에 넣어 둔 자료',old:'학교 설정을 바꾸기 전에 넣어 둔 자료'};
+let carryUndo=null;
+function carryParse(text){
+ let v;try{v=parseBackup(text)}catch{return null}
+ // 처음 깔려 있던 예시는 빼고 직접 넣은 것만 가져온다.
+ try{const clean=withoutExamples(v);if(clean)v=clean}catch{}
+ return v
+}
+// 지금 공간에 견주어 없는 것만 더한 결과와 개수를 돌려준다. S는 바꾸지 않는다.
+function carryPlan(found){
+ const next=JSON.parse(JSON.stringify(S)),counts={},from=[],added=[];
+ const fresh=(list,mine)=>{
+  const ids=new Set(mine.map(x=>String(x.id))),same=new Set(mine.map(x=>JSON.stringify(x)));
+  return list.filter(x=>x&&typeof x==='object'&&(x.id!=null?!ids.has(String(x.id)):!same.has(JSON.stringify(x))))
+ };
+ for(const place of Array.isArray(found)?found:[]){
+  let took=0;
+  for(const text of Array.isArray(place?.sets)?place.sets:[]){
+   const v=carryParse(text);if(!v)continue;
+   for(const k of CARRY_LISTS){
+    if(!Array.isArray(v[k]))continue;
+    if(!Array.isArray(next[k]))next[k]=[];
+    const add=fresh(v[k],next[k]);
+    if(add.length){next[k]=next[k].concat(add);added.push(...add);counts[k]=(counts[k]||0)+add.length;took+=add.length}
+   }
+   if(Array.isArray(v.bud?.items)&&Array.isArray(next.bud?.items)){
+    const add=fresh(v.bud.items,next.bud.items);
+    if(add.length){next.bud.items=next.bud.items.concat(add);added.push(...add);counts.budItems=(counts.budItems||0)+add.length;took+=add.length}
+   }
+  }
+  if(took&&CARRY_FROM[place.from]&&!from.includes(CARRY_FROM[place.from]))from.push(CARRY_FROM[place.from]);
+ }
+ const total=Object.values(counts).reduce((a,b)=>a+b,0);
+ const what=Object.keys(CARRY_NAMES).filter(k=>counts[k]).map(k=>CARRY_NAMES[k]+' '+counts[k]+'개').join(' · ');
+ return {next,total,what,from,added,sig:total+':'+Object.keys(counts).sort().map(k=>k+counts[k]).join(',')}
+}
+function carryBar(html){const bar=$('carryBar');bar.innerHTML=html;bar.hidden=!html}
+async function carryCheck(manual){
+ if(!schoolMode||previewMode||!window.dashApp?.carry)return;
+ let found=[];
+ try{found=await window.dashApp.carry()}catch{}
+ const plan=carryPlan(found);
+ if(!plan.total){if(manual)bmsg('가져올 새 자료가 없어요. 이 PC의 다른 공간에 있는 자료는 이미 여기에 있어요.');return}
+ let seen='';try{seen=localStorage.getItem(CARRY_KEY)||''}catch{}
+ if(!manual&&seen===plan.sig)return;
+ if(manual)bmsg('가져올 자료를 찾았어요. 화면 아래 안내에서 정해 주세요.');
+ carryBar('<p><b>이 PC에 '+esc(plan.from.join(', '))+'가 있어요.</b><br>'+esc(plan.what)+'<br>지금 공간으로 가져올까요? 지금 있는 자료는 그대로 두고 없는 것만 더해요.</p>'+
+  '<span class="backupActions"><button type="button" id="carryNo">가져오지 않기</button><button type="button" class="pri" id="carryYes">가져오기</button></span>');
+ $('carryNo').onclick=()=>{try{localStorage.setItem(CARRY_KEY,plan.sig)}catch{}carryBar('');if(manual)bmsg('가져오지 않았어요. 원래 자료는 그대로 있어요.')};
+ $('carryYes').onclick=()=>{
+  const reason=replacementBlock();if(reason){carryBar('<p>'+esc(reason)+'</p><span class="backupActions"><button type="button" id="carryClose">닫기</button></span>');$('carryClose').onclick=()=>carryBar('');return}
+  // 고르는 사이에 바뀐 것이 있을 수 있어 지금 자료를 기준으로 다시 맞춘다.
+  const now=carryPlan(found),old=S;
+  if(!now.total){carryBar('');return}
+  S=now.next;
+  if(!save()){S=old;carryBar('<p>저장하지 못해 가져오지 않았어요. PC 저장 공간을 확인해 주세요.</p><span class="backupActions"><button type="button" id="carryClose">닫기</button></span>');$('carryClose').onclick=()=>carryBar('');return}
+  carryUndo=now.added;
+  renderAll();
+  carryBar('<p><b>가져왔어요.</b><br>'+esc(now.what)+'<br>원래 자료는 그대로 남아 있어요.</p><span class="backupActions"><button type="button" id="carryBack">되돌리기</button><button type="button" id="carryClose">닫기</button></span>');
+  $('carryClose').onclick=()=>{carryUndo=null;carryBar('')};
+  $('carryBack').onclick=()=>{
+   if(!carryUndo)return carryBar('');
+   // 방금 가져온 것만 다시 뺀다. 그 뒤에 넣거나 고친 다른 자료는 그대로 둔다.
+   const took=new Set(carryUndo),ids=new Set(carryUndo.filter(x=>x.id!=null).map(x=>String(x.id)));
+   const keep=x=>!took.has(x)&&!(x&&x.id!=null&&ids.has(String(x.id)));
+   const changes={};
+   for(const k of CARRY_LISTS)if(Array.isArray(S[k])&&S[k].some(x=>!keep(x)))changes[k]=S[k].filter(keep);
+   const items=S.bud?.items,cut=Array.isArray(items)&&items.some(x=>!keep(x));
+   if(cut)S.bud.items=items.filter(keep);
+   if(!saveLists(changes)){if(cut)S.bud.items=items;return}
+   carryUndo=null;renderAll();
+   carryBar('<p>가져오기 전으로 되돌렸어요.</p><span class="backupActions"><button type="button" id="carryClose">닫기</button></span>');$('carryClose').onclick=()=>carryBar('')
+  }
+ }
+}
+if(schoolMode&&!previewMode&&window.dashApp?.carry){
+ $('carryBlock').hidden=false;
+ $('carryFind').onclick=()=>carryCheck(true);
+ setTimeout(()=>carryCheck(false),1500)
+}
 if(!refreshGuide()&&schoolMode&&window===window.top)openIntro();
 sheetStatus().then(()=>{drawSheets();scheduleFiles()});
 

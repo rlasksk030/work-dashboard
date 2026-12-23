@@ -36,6 +36,7 @@ jobs:
           npx --no-install electron tests/electron-display.cjs
           npx --no-install electron tests/electron-login.cjs
           npx --no-install electron tests/electron-recovery.cjs
+          npx --no-install electron tests/electron-carry.cjs
           npx --no-install electron tests/electron-team.cjs
           npx --no-install electron tests/electron-usability.cjs
           npx --no-install electron tests/electron-learning.cjs
