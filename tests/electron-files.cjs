@@ -122,10 +122,11 @@ async function check(width,local=false){
  const centers=await run(`(()=>{
   const n=document.getElementById('mini-toast'),b=n.getBoundingClientRect(),t=document.createRange();
   t.selectNodeContents(n);
-  return {align:getComputedStyle(n).textAlign,box:Math.abs(b.x+b.width/2-innerWidth/2),
+  return {align:getComputedStyle(n).textAlign,box:Math.abs(b.x+b.width/2-document.documentElement.clientWidth/2),
     lines:[...t.getClientRects()].map(r=>Math.abs(r.x+r.width/2-(b.x+b.width/2))),over:n.scrollWidth-n.clientWidth};
  })()`);
- assert.equal(centers.align,'center');assert.ok(centers.box<=1&&centers.over<=1);
+ // 알림은 세로 이동 막대를 뺀 자리의 가운데에 온다(Windows는 이동 막대가 자리를 차지한다).
+ assert.equal(centers.align,'center');assert.ok(centers.box<=1&&centers.over<=1,JSON.stringify(centers));
  assert.ok(centers.lines.length&&centers.lines.every(d=>d<=1),JSON.stringify(centers));
  console.log('CENTER',width,JSON.stringify(centers));
  await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
