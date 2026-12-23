@@ -70,8 +70,10 @@ async function readHand(pixels,width,height){
 const SURE=88,ALIKE=0.93;
 // 쪽지는 한 번에 하나씩 읽는다. 두 장이 겹치면 한쪽 인식기만 돌아, 인쇄 글자가 손글씨로(또는 그 반대로) 잘못 갈린다.
 let noteTail=Promise.resolve(),noteWaiting=0;
+// busy: 읽을 차례가 오지 않아 읽지 못했다는 뜻이다. ‘글자가 없다’와 다르므로 화면이 따로 알린다.
+const BUSY={text:'',hand:false,busy:true};
 function readNote(pixels,width,height){
-  if(noteWaiting>=3)return Promise.resolve({text:'',hand:false});
+  if(noteWaiting>=3)return Promise.resolve({...BUSY});
   noteWaiting++;
   const run=noteTail.then(()=>readNoteNow(pixels,width,height)).catch(()=>({text:'',hand:false})).finally(()=>{noteWaiting--});
   noteTail=run;
@@ -80,15 +82,20 @@ function readNote(pixels,width,height){
 async function readNoteNow(pixels,width,height){
   // 다른 캡처(표·명단)를 읽는 중이면 끝나기를 기다린다. ‘바빠서 못 읽음’을 ‘글자가 없음’으로 알면 손글씨로 잘못 가른다.
   for(let i=0;(busy||handBusy)&&i<400;i++)await new Promise(r=>setTimeout(r,100));
-  if(busy||handBusy)return {text:'',hand:false};
+  if(busy||handBusy)return {...BUSY};
   const raw=await readCapture(pixels,width,height,false,false,true);
   let print=null;
   try{print=raw?JSON.parse(raw):null}catch{}
-  const text=typeof print?.text==='string'?print.text:'';
   // 또렷하게 읽힌 화면 캡처는 그대로 쓴다. 손글씨 인식기를 돌리지 않으므로 느려지지도 않는다.
-  if(text&&print.sure>=SURE)return {text,hand:false};
-  const hand=await readHand(pixels,width,height);
-  if(!hand||!hand.length)return {text,hand:false};
+  if(typeof print?.text==='string'&&print.text&&print.sure>=SURE)return {text:print.text,hand:false};
+  return settleNote(print,await readHand(pixels,width,height));
+}
+// 또렷하지 않게 읽힌 그림에서, 인쇄 글자 인식기의 결과(print)와 손글씨 인식기의 줄(hand) 가운데 무엇을 쓸지 정한다.
+// check가 true면 또렷하지 않은 글을 그대로 돌려준 것이다. 화면은 알아서 등록하지 않고 원본을 보여 주며 확인을 받는다.
+function settleNote(print,hand){
+  const text=typeof print?.text==='string'?print.text:'';
+  // 손글씨 인식기가 실패했거나 아무 줄도 못 찾았다. 또렷하지 않은 글을 믿고 등록하게 두지 않는다.
+  if(!Array.isArray(hand)||!hand.length)return text?{text,hand:false,check:true}:{text:'',hand:false};
   try{
     const {alike,mendDigits}=require('./hand-read.cjs');
     // 두 인식기가 거의 같게 읽었으면 인쇄 글자다. 띄어쓰기를 더 잘 지키는 지금 인식기 것을 쓴다.
@@ -96,8 +103,7 @@ async function readNoteNow(pixels,width,height){
     const lines=mendDigits(hand,(Array.isArray(print?.lines)?print.lines:[]).map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})));
     return {text:lines.map(l=>l.text).join('\n').slice(0,12000),hand:true};
   }catch{
-    // 손글씨 쪽에서 무슨 일이 생겨도 지금까지의 읽기 결과는 돌려준다.
-    return {text,hand:false};
+    return text?{text,hand:false,check:true}:{text:'',hand:false};
   }
 }
-module.exports={readCapture,readTable,readGrid,readHand,readNote};
+module.exports={readCapture,readTable,readGrid,readHand,readNote,settleNote};

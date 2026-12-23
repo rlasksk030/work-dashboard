@@ -46,6 +46,9 @@ async function check(width,height){
  const made=embed.snapshot().created;
  w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-main-'+width}});
+ // 화면이 작아 창을 이 크기로 만들 수 없는 곳(검사용 Windows 등)에서는 이 크기를 건너뛴다. 자리 계산을 창 크기로 견주기 때문이다.
+ const got=w.getContentSize();
+ if(got[0]!==width||got[1]!==height){w.destroy();w=null;console.log('SKIP embed',width,'화면에 맞는 창 크기',got.join('x'));return false}
  w.webContents.setZoomFactor(1);
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
@@ -211,10 +214,12 @@ async function check(width,height){
  assert.equal(await run('document.body.classList.contains("embedOn")||document.body.classList.contains("sideoff")'),false);
  assert.equal(await run('document.getElementById("embedBox").hidden'),true);
  assert.equal(await run('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),true);
- w.destroy();w=null;
+ w.destroy();w=null;return true;
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- for(const [width,height] of [[1366,768],[1920,1080]]){await check(width,height);console.log('PASS embed',width)}
+ let ran=0;
+ for(const [width,height] of [[1366,768],[1920,1080]])if(await check(width,height)){ran++;console.log('PASS embed',width)}
+ assert.ok(ran>0,'어느 크기로도 창을 만들지 못했다');
  assert.deepEqual(errors,[]);app.exit(0);
 }).catch(err=>{console.error(err,errors);app.exit(1)});

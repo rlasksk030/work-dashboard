@@ -5,7 +5,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-ocr-'));
 app.setPath('userData',root);app.setPath('sessionData',root);
 app.whenReady().then(async()=>{
- const source=process.argv[2]||process.cwd();
+ const source=process.argv[2]?path.resolve(process.argv[2]):process.cwd();
  const {readCapture}=require(path.join(source,'app','read-capture.cjs'));
  const w=new BrowserWindow({show:false,webPreferences:{partition:'test-ocr',sandbox:true}});
  w.webContents.session.webRequest.onBeforeRequest({urls:['https://*/*','http://*/*']},(_,cb)=>cb({cancel:true}));
@@ -38,6 +38,10 @@ app.whenReady().then(async()=>{
  const both=await Promise.all([readNote(new Uint8Array(shot.pixels),shot.width,shot.height),readNote(new Uint8Array(result.pixels),result.width,result.height)]);
  assert.equal(both[0].hand,true);assert.equal(both[0].text,read.text);
  assert.equal(both[1].hand,false);assert.match(both[1].text.replace(/\s/g,''),/125,000/);
+ // 한꺼번에 네 장이 들어오면 넷째는 기다리지 않고 ‘바빠서 못 읽음’으로 돌려준다(‘글자 없음’과 다르다).
+ const four=await Promise.all([0,1,2,3].map(()=>readNote(new Uint8Array(result.pixels),result.width,result.height)));
+ assert.deepEqual(four.map(n=>n.busy===true),[false,false,false,true]);
+ for(const n of four.slice(0,3))assert.match(n.text.replace(/\s/g,''),/125,000/);
  console.log('OCR PASS',process.argv[2]?'installed':'source');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

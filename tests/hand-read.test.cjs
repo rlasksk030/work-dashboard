@@ -158,6 +158,54 @@ test('숫자를 채울 때 지키는 선: 같은 길이로 읽은 숫자, 범위
   assert.equal(mendLine('',''),'');
 });
 
+test('바깥 검토에서 나온 틀린 날짜: 다른 단위, 기간 표시, 붙어 읽힌 글자, 보통 낱말은 건드리지 않는다',()=>{
+  // 인쇄 쪽이 다른 단위로 읽었거나(‘3년’), 틀린 글자와 숫자가 붙어 있으면(‘1얼15일’) 그 숫자가 날의 것인지 알 수 없다
+  assert.equal(mendLine('3월 일까지 제출','3년 25일까지 제출'),'3월 일까지 제출');
+  assert.equal(mendLine('2월 일 체험','2반 5일 체험'),'2월 일 체험');
+  assert.equal(mendLine('1월 5일까지 회신','1얼15일까지 회신'),'1월 5일까지 회신');
+  // 물결·줄표·빗금 뒤의 숫자는 기간의 끝이나 날짜의 일부다. 앞쪽을 모르는 채로 옮기지 않는다
+  assert.equal(mendLine('3월 일 제출','3월 ~15일 제출'),'3월 일 제출');
+  assert.equal(mendLine('3월 일 제출','3월 1-15일 제출'),'3월 일 제출');
+  assert.equal(mendLine('일까지 제출','3/15일까지 제출'),'일까지 제출');
+  // 숫자처럼 생긴 한글이라도 낱말 속이나 줄 첫머리의 글자는 숫자가 아니다. 앞 단위 바로 뒤일 때만 바꾼다
+  assert.equal(mendLine('정리 일까지 제출','정21일까지 제출'),'정리 일까지 제출');
+  assert.equal(mendLine('어린이 일 행사 안내','어린15일 행사 안내'),'어린이 일 행사 안내');
+  assert.equal(mendLine('이 일 처리 바람','12일 처리 바람'),'이 일 처리 바람');
+  assert.equal(mendLine('4월 리일 13시','4월 21일 13시'),'4월 21일 13시');
+  assert.equal(mendLine('13시 리분 강당','13시 21분 강당'),'13시 21분 강당');
+  // 띄어 읽힌 때의 봐주기는 그대로다
+  assert.equal(mendLine('3월 2일금까지','3훨 12일(금)아지'),'3월 12일금까지');
+});
+test('줄 짝짓기: 같은 글이 두 줄이거나 좌우로 나눠 쓴 쪽지에서 옆줄의 날짜를 가져오지 않는다',()=>{
+  const texts=(hand,print)=>mendDigits(hand,print).map(l=>l.text);
+  // 인쇄 쪽 첫 줄의 네모가 두 줄을 다 덮고 있다. 둘째 줄은 더 가까운 둘째 인쇄 줄과 짝짓는다
+  assert.deepEqual(texts(
+    [{text:'월 일 회의',x:100,y:100,w:300,h:50},{text:'월 일 회의',x:100,y:160,w:300,h:50}],
+    [{text:'3월 12일 회의',x:100,y:90,w:300,h:130},{text:'4월 20일 회의',x:100,y:155,w:300,h:60}]),['3월 12일 회의','4월 20일 회의']);
+  // 같은 높이에 좌우 두 단
+  assert.deepEqual(texts(
+    [{text:'월 일 출장',x:50,y:100,w:200,h:50},{text:'월 일 출장',x:600,y:100,w:200,h:50}],
+    [{text:'3월 10일 출장',x:50,y:100,w:200,h:50},{text:'4월 20일 출장',x:600,y:100,w:200,h:50}]),['3월 10일 출장','4월 20일 출장']);
+  // 인쇄 쪽 한 줄의 날짜를 두 줄에 넣지 않는다
+  assert.deepEqual(texts(
+    [{text:'월 일 회의',x:100,y:100,w:300,h:50},{text:'월 일 회의',x:100,y:160,w:300,h:50}],
+    [{text:'3월 12일 회의',x:100,y:90,w:300,h:130}]),['3월 12일 회의','월 일 회의']);
+  // 숫자가 다른 두 줄이 똑같이 닮았고 거리도 같으면 어느 쪽인지 알 수 없다
+  assert.deepEqual(texts(
+    [{text:'월 일 회의',x:100,y:100,w:300,h:50}],
+    [{text:'3월 12일 회의',x:100,y:80,w:300,h:50},{text:'4월 20일 회의',x:100,y:120,w:300,h:50}]),['월 일 회의']);
+});
+test('손글씨 읽기가 실패했거나 줄을 못 찾았으면, 또렷하지 않은 글을 확인 없이 쓰게 두지 않는다',()=>{
+  const {settleNote}=require('../app/read-capture.cjs');
+  const print={text:'2027.04.15 회의',sure:45,lines:[]};
+  assert.deepEqual(settleNote(print,null),{text:'2027.04.15 회의',hand:false,check:true});
+  assert.deepEqual(settleNote(print,[]),{text:'2027.04.15 회의',hand:false,check:true});
+  assert.deepEqual(settleNote(null,null),{text:'',hand:false});
+  // 두 인식기가 같게 읽었으면 인쇄 글자다
+  assert.deepEqual(settleNote({text:'운영 회의 안내입니다',sure:60,lines:[]},[{text:'운영 회의 안내입니다',x:0,y:0,w:9,h:9}]),{text:'운영 회의 안내입니다',hand:false});
+  // 다르게 읽었으면 손글씨 읽기의 글을 쓰고, 빠진 숫자는 채운다
+  assert.deepEqual(settleNote({text:'3훨 12일 겨의',sure:40,lines:[{t:'3훨 12일 겨의',x:0,y:0,w:200,h:30}]},[{text:'3월 2일 회의 안내',x:0,y:0,w:200,h:30}]),{text:'3월 12일 회의 안내',hand:true});
+});
 test('줄은 자리로 짝을 짓고, 멀리 떨어진 줄의 숫자는 가져오지 않는다',()=>{
   const hand=[{text:'월 2일까지 제출',x:10,y:100,w:300,h:40},{text:'수요일 5시 협의회',x:10,y:200,w:300,h:40}];
   const print=[{text:'3월 12일까지 제출',x:12,y:104,w:290,h:34},{text:'수요일 15시 협의회',x:12,y:420,w:290,h:34}];

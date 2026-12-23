@@ -12,6 +12,10 @@ test('금액 칸은 자릿수 묶음이 맞을 때만 금액으로 본다',()=>{
   assert.equal(amountOf('1,000.000'),1000000);
   assert.equal(amountOf('7200['),7200);
   assert.equal(amountOf('1864,600'),1864600);
+  // 감액·반납처럼 빼는 금액은 부호를 떼고 쓸 돈으로 넣지 않는다(읽지 못한 칸으로 둔다)
+  for(const minus of ['-120,000','－120,000','△50,000','▲50,000','(30,000)'])assert.equal(amountOf(minus),null,minus);
+  // 칸 테두리가 글자로 읽힌 것은 전처럼 받는다
+  assert.equal(amountOf('|120,000'),120000);assert.equal(amountOf('120,000)'),120000);
   assert.equal(amountOf('318 ,4590'),null);
   assert.equal(amountOf('135,40('),null);
   assert.equal(amountOf('실험 3종 세트'),null);

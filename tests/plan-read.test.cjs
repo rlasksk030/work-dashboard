@@ -1,0 +1,59 @@
+'use strict';
+// 한글·엑셀 파일의 압축을 푸는 부분. 작게 눌러 놓고 풀면 아주 커지는 파일과 깨진 파일이 화면을 멈추지 않는지 본다. 가상 값만 쓴다.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+const html=fs.readFileSync(path.join(__dirname,'..','app','index.html'),'utf8');
+const from=html.indexOf('//PLANREAD-START'),to=html.indexOf('function xmlRows',from);
+assert.ok(from>0&&to>from);
+const {inflateRaw,inflateZ,unzipList,zipText}=new Function(html.slice(from,to)+';return {inflateRaw,inflateZ,unzipList,zipText}')();
+// 가장 단순한 zip: 항목마다 머리말과 눌린 내용, 끝에 목록.
+function zip(entries){
+  const parts=[],central=[];let at=0;
+  for(const [name,data] of entries){
+    const n=Buffer.from(name),packed=zlib.deflateRawSync(data),head=Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50,0);head.writeUInt16LE(8,8);head.writeUInt32LE(packed.length,18);head.writeUInt32LE(data.length,22);head.writeUInt16LE(n.length,26);
+    const dir=Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50,0);dir.writeUInt16LE(8,10);dir.writeUInt32LE(packed.length,20);dir.writeUInt32LE(data.length,24);dir.writeUInt16LE(n.length,28);dir.writeUInt32LE(at,42);
+    parts.push(head,n,packed);central.push(dir,n);at+=30+n.length+packed.length;
+  }
+  const list=Buffer.concat(central),end=Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10);end.writeUInt32LE(list.length,12);end.writeUInt32LE(at,16);
+  const all=Buffer.concat([...parts,list,end]);
+  return all.buffer.slice(all.byteOffset,all.byteOffset+all.length);
+}
+test('보통 파일은 전과 같이 풀린다',async()=>{
+  const z=unzipList(zip([['Contents/section0.xml',Buffer.from('<p>가상 업무분장</p>')],['big.xml',Buffer.alloc(3*1024*1024,65)]]));
+  assert.equal(await zipText(z,'Contents/section0.xml'),'<p>가상 업무분장</p>');
+  assert.equal((await zipText(z,'big.xml')).length,3*1024*1024);
+  assert.equal(await zipText(z,'없는 것'),null);
+  // 한글(hwp) 조각처럼 끝에 덤 바이트가 붙어도 풀린다
+  const piece=Buffer.concat([zlib.deflateRawSync(Buffer.from('가상 본문')),Buffer.alloc(8,1)]);
+  assert.equal(new TextDecoder().decode(await inflateRaw(new Uint8Array(piece))),'가상 본문');
+  assert.equal(new TextDecoder().decode(await inflateZ(new Uint8Array(zlib.deflateSync(Buffer.from('가상 PDF 글'))))),'가상 PDF 글');
+});
+test('풀면 아주 커지는 조각은 한도에서 그만둔다(끝을 잘라 다시 풀어 보지도 않는다)',async()=>{
+  const bomb=new Uint8Array(zlib.deflateRawSync(Buffer.alloc(200*1024*1024)));
+  assert.ok(bomb.length<1024*1024,'눌린 크기는 1MB도 안 된다');
+  const began=Date.now();
+  await assert.rejects(inflateRaw(bomb),e=>e.tooBig===true);
+  await assert.rejects(inflateZ(new Uint8Array(zlib.deflateSync(Buffer.alloc(200*1024*1024)))),e=>e.tooBig===true);
+  assert.ok(Date.now()-began<20000,'한 번에 그만둬야 한다');
+});
+test('조각 하나는 한도 안이어도 파일 하나에서 푼 크기가 모두 합쳐 한도를 넘으면 그만둔다',async()=>{
+  const z=unzipList(zip([0,1,2].map(i=>['Contents/section'+i+'.xml',Buffer.alloc(60*1024*1024,65)])));
+  assert.equal((await zipText(z,'Contents/section0.xml')).length,60*1024*1024);
+  assert.equal((await zipText(z,'Contents/section1.xml')).length,60*1024*1024);
+  await assert.rejects(zipText(z,'Contents/section2.xml'),e=>e.tooBig===true);
+  // 다른 파일을 읽기 시작하면 다시 처음부터 센다
+  const next=unzipList(zip([['a.xml',Buffer.from('새 파일')]]));
+  assert.equal(await zipText(next,'a.xml'),'새 파일');
+});
+test('목록이 파일 밖을 가리키는 깨진 zip은 읽지 않고 오류로 끝난다',()=>{
+  const good=Buffer.from(zip([['a.xml',Buffer.from('가상')]]));
+  const end=good.length-22,dir=good.readUInt32LE(end+16);
+  const far=Buffer.from(good);far.writeUInt32LE(0x7fffffff,dir+42);          // 내용 자리가 파일 밖
+  const long=Buffer.from(good);long.writeUInt32LE(0x00ffffff,dir+20);        // 눌린 크기가 파일보다 큼
+  const lost=Buffer.from(good);lost.writeUInt32LE(0x7ffffff0,end+16);        // 목록 자리가 파일 밖
+  for(const bad of [far,long,lost])assert.throws(()=>unzipList(bad.buffer.slice(bad.byteOffset,bad.byteOffset+bad.length)));
+  assert.throws(()=>unzipList(new ArrayBuffer(10)));
+});

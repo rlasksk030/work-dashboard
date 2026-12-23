@@ -85,6 +85,8 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  // 2. 예산세부항목 명세서. 선생님이 전에 고른 사업 짝을 기억해 다음에는 미리 골라 준다.
  await feed(shots.statement);
  assert.match(await js('document.getElementById("spmsg").textContent'),/예산세부항목 명세서에서 내용을 뽑았어요/);
+ // 글꼴에 따라 사업 이름이 다르게 읽힐 수 있어, 읽힌 이름을 찍어 둔다(Windows에서 어긋났을 때 볼 것).
+ console.log('BIZ',width,await js('JSON.stringify([...document.querySelectorAll("#spconf small,#spconf p.small")].map(n=>n.textContent.trim().slice(0,160)))'));
  assert.equal(tight(await field('title')),'실험재료');
  assert.equal(await field('amt'),'135,400');
  assert.equal(await field('biz'),'work|과학교육운영');
@@ -99,4 +101,4 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  assert.match(tight(await js('document.querySelector("#spconf p.small").textContent')),/수령인\(주\)예시상사/);
  await shot('statement','#spconf');
  console.log('PASS',width,'명세서 캡처 → 내용·수령인·금액, 고친 사업 기억');
-},[1366,390]);
+},[1366,1008,390]);
