@@ -15,3 +15,6 @@ supabase/.branches/
 !*.example
 desktop-oauth.json
 neis-key.txt
+
+# 학교별 교직원 초대 파일은 보관하지 않음
+*.wdjoin

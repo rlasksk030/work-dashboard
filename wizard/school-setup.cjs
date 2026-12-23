@@ -86,17 +86,33 @@ function profile({home,globalFile,legacyHome,storage}){
     credential({id:c.clientId,secret:c.clientSecret}):null;
   return {school,client};
  }
- function install(text,client,legacy=false){
+ function local(){
+  const saved=present(globalFile)?read(globalFile):JSON.stringify(privateFile(settings,storage).read()?.doc);
+  return schoolFile(saved);
+ }
+ function registered(){
+  try{
+   const c=privateFile(registration,storage).read();
+   const cfg=policy(JSON.parse(local().data));
+   if(c?.school===cfg.school&&c.clientId===cfg.clientId)return credential({id:c.clientId,secret:c.clientSecret});
+  }catch{}
+  return null;
+ }
+ function install(text,client,legacy=false,fresh){
   check(state()===(legacy?'previous':'empty'));
   const doc=JSON.parse(schoolFile(text).data),cfg=policy(doc);
   if(legacy)check(oldSchool().school.data===JSON.stringify(doc,null,2));
   credential(client);
   check(cfg.clientId===client.id && storage.isEncryptionAvailable());
   const reg={school:cfg.school,clientId:cfg.clientId,clientSecret:client.secret};
-  const setup={doc,previous:null,used:legacy,at:Date.now()};
+  const setup={doc,previous:null,used:legacy||!!fresh,at:Date.now()};
   const pack=obj=>storage.encryptString(JSON.stringify(obj));
   const bytes=pack(setup),secure=pack(reg);
-  let added=false,applied=false;
+  const session=path.join(home,'school-session.bin');
+  if(fresh)check(!legacy&&fresh.school===cfg.school&&fresh.clientId===cfg.clientId&&
+   typeof fresh.id==='string'&&fresh.id&&typeof fresh.refresh==='string'&&fresh.refresh);
+  const key=fresh?pack({school:cfg.school,clientId:cfg.clientId,id:fresh.id,refresh:fresh.refresh}):null;
+  let added=false,applied=false,signed=false;
   function writeNew(p,b){
    const fd=fs.openSync(p,'wx',0o600);
    try{fs.writeFileSync(fd,b);fs.fsyncSync(fd)}
@@ -113,13 +129,18 @@ function profile({home,globalFile,legacyHome,storage}){
    const current=privateFile(settings,storage).read();
    check(!present(globalFile)&&JSON.stringify(current)===JSON.stringify(setup)&&
     privateFile(registration,storage).read().clientSecret===reg.clientSecret);
+   if(key){
+    writeNew(session,key);signed=true;
+    check(privateFile(session,storage).read().id===fresh.id&&!present(globalFile));
+   }
    return 'installed';
   }catch(e){
+   if(signed&&fs.readFileSync(session).equals(key))fs.unlinkSync(session);
    if(applied&&fs.readFileSync(settings).equals(bytes))fs.unlinkSync(settings);
    if(added&&fs.readFileSync(registration).equals(secure))fs.unlinkSync(registration);
    throw e;
   }
  }
- return {state,install,oldSchool};
+ return {state,install,oldSchool,local,registered};
 }
 module.exports={schoolFile,profile,desktop,read,present};

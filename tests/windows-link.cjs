@@ -38,6 +38,8 @@ async function test(){
   assert.equal(current().v,'0.1.47');
   assert.equal(device.state(),'empty');
   device.install(JSON.stringify(doc),{id:doc.clientId,secret:'test-registration-only'});
+  assert.equal(device.registered().id,doc.clientId);
+  assert.deepEqual(JSON.parse(device.local().data),doc);
   console.log('PASS 0.1.47 fresh profile');
  }else if(stage==='update'){
   const session=path.join(home,'school-setup.bin'),reg=path.join(home,'desktop-registration.bin');

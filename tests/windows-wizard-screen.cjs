@@ -45,6 +45,11 @@ async function main(){
  }else{
   console.log('WINDOW wizard',await run("document.querySelector('#status').textContent"));
   assert.equal(await run("document.querySelector('#sfAuto').offsetWidth>0"),true);
+  assert.deepEqual(await run("[...document.querySelectorAll('#choices button')].filter(b=>b.offsetWidth).map(b=>b.id)"),['sfAuto','teacher']);
+  await run("document.querySelector('#teacher').click();true");
+  assert.ok(await run("document.querySelector('#joinCode').offsetWidth>0"));
+  await run("document.querySelector('#back').click();true");
+  console.log('PASS portable EXE roles and teacher invitation');
   await run("document.querySelector('#sfAuto').click();true");
   await wait(400);
   assert.equal(await run("document.querySelector('#sfAuth').offsetWidth>0 && !document.querySelector('#sfReady').checked"),true);
