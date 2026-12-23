@@ -174,6 +174,8 @@ function mendLine(hand,print){
   const same=[];
   for(let i=n,j=m;i>0&&j>0;){
     if(P.c[i-1]===T.c[j-1]&&d[i][j]===d[i-1][j-1]){same.push([i-1,j-1]);i--;j--}
+    // 길이 같은 맞춤이 여럿이면, 인쇄 쪽에만 있는 숫자는 끼어든 것으로 본다(‘13시 분’과 ‘13서 30분’에서 13의 3을 30의 3과 맞추지 않게).
+    else if(/\d/.test(T.c[j-1])&&d[i][j]===d[i][j-1]+1)j--;
     else if(d[i][j]===d[i-1][j-1]+1){i--;j--}
     else if(d[i][j]===d[i-1][j]+1)i--;
     else j--;
@@ -191,10 +193,18 @@ function mendLine(hand,print){
     let q=k-1;
     while(q>=0&&same[q][1]>=a)q--;
     const i0=q<0?-1:same[q][0],j0=q<0?-1:same[q][1];
-    const digits=T.c.slice(a,j).join(''),mine=P.c.slice(i0+1,i).join('');
+    const digits=T.c.slice(a,j).join('');
+    let from=i0+1,mine=P.c.slice(from,i).join('');
     // 인쇄 쪽에서 숫자 앞에 다른 글자가 남아 있으면(줄이 어긋났으면) 손대지 않는다. 괄호나 세로줄 같은 부스러기는 봐준다.
     // ‘1월 5일’을 인쇄 쪽이 ‘얼15일’로 읽은 것과 ‘3월 12일’을 ‘잘12일’로 읽은 것은 꼴이 같아 가릴 수 없다. 틀린 날짜를 만드느니 비워 둔다.
-    if(/[가-힣A-Za-z0-9]/.test(T.c.slice(j0+1,a).join('')))return;
+    // 하나만 봐준다: 인쇄 쪽이 앞 단위 글자만 틀리게 읽었고(‘3훨 12일’) 그 앞의 숫자는 두 쪽이 같게 읽은 때.
+    // 그러면 인쇄 쪽 숫자는 앞 단위(월)의 것이 아니라 이 단위(일)의 것이다.
+    const stray=T.c.slice(j0+1,a).join('').replace(/[^가-힣A-Za-z0-9]/g,'');
+    if(stray){
+      const before={일:'월',분:'시'}[P.c[i]];
+      if(!before||!/^[가-힣A-Za-z]$/.test(stray)||mine[0]!==before||i0<0||!/\d/.test(P.c[i0]))return;
+      from++;mine=mine.slice(1);
+    }
     if(mine===digits||digits.length>2||+digits<range[0]||+digits>range[1])return;
     // 손글씨 쪽이 이미 같은 길이의 숫자를 읽었으면 그쪽을 믿는다. 숫자를 빠뜨렸거나 한 글자로 잘못 읽은 때만 채운다.
     if(/^\d+$/.test(mine)&&mine.length>=digits.length)return;
@@ -203,8 +213,8 @@ function mendLine(hand,print){
     const odd=mine.replace(/\d/g,'');
     if(odd.length>1||mine.length>digits.length+1||odd&&(digits.length<2||mine.length>1||!'리이기니'.includes(odd)))return;
     // 바로 앞 글자가 숫자면 채운 숫자가 거기에 붙어 다른 수가 된다(‘5’+‘13’).
-    if(i0>=0&&/\d/.test(P.c[i0]))return;
-    edits.push({from:i0+1,to:i,digits});
+    if(from>0&&/\d/.test(P.c[from-1]))return;
+    edits.push({from,to:i,digits});
   });
   // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.
   for(const e of edits.reverse()){
