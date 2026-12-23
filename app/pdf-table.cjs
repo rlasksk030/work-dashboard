@@ -64,9 +64,12 @@ async function readPdf(bytes,{View,ocr,pages=15,scanned=3}={}){
   let view;
   try{
     view=new View({webPreferences:{partition:'pdf-read',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
-    const page=view.webContents,root=pathToFileURL(path.join(__dirname,'..')).href.replace(/\/?$/,'/');
+    const page=view.webContents;
     // 이 창은 앱 폴더 안의 파일만 읽습니다. 인터넷이나 다른 폴더로 나가는 요청, 새 창, 다른 곳으로 옮겨 가기, 권한 요청은 모두 막습니다.
-    page.session.webRequest.onBeforeRequest((d,done)=>done({cancel:!(d.url.startsWith(root)||/^(blob|data):/.test(d.url))}));
+    // 설치 폴더 이름에 한글과 빈칸이 있어도 같게 보도록, 주소를 풀어 쓴 경로로 견줍니다.
+    const where=u=>{try{const x=new URL(u);return x.protocol==='file:'?decodeURIComponent(x.pathname).toLowerCase():''}catch{return ''}};
+    const root=where(pathToFileURL(path.join(__dirname,'..')).href).replace(/\/?$/,'/');
+    page.session.webRequest.onBeforeRequest((d,done)=>done({cancel:!(where(d.url).startsWith(root)||/^(blob|data):/.test(d.url))}));
     page.session.setPermissionRequestHandler((_,__,done)=>done(false));
     page.setWindowOpenHandler(()=>({action:'deny'}));
     page.on('will-navigate',e=>e.preventDefault());

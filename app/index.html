@@ -9241,6 +9241,7 @@ async function docBackfill(){
  try{
   const got=await docCall('open',{slot:'duty'});
   let text=got.text||'';
+  // 읽어 둔 표가 없으면 지금 읽는다. 파일(한글·엑셀·PDF)도, 전에 넣어 둔 캡처도 읽는다(나나 요청 2026-12-23: 캡처도 읽어야 한다).
   if(!docRows(text).some(r=>r.length>1))text=await docText(new File([got.bytes],got.name,{type:got.type}),got.bytes)||text;
   S.ui.dutyDocTried=f.at;
   const people=dutyFromRows(docRows(text));
