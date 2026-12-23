@@ -43,9 +43,15 @@ jobs:
           npx --no-install electron tests/electron-pdfread.cjs
           npx --no-install electron tests/electron-docfile.cjs
           npx --no-install electron tests/electron-handnote.cjs
-          npx --no-install electron tests/electron-embed.cjs
           npx --no-install electron tests/electron-files.cjs
           npx --no-install electron tests/electron-budget.cjs
+      # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
+      - name: 대시보드 안에 여는 구글 시트 화면 검사
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          & .\node_modules\.bin\electron.cmd tests/electron-embed.cjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
