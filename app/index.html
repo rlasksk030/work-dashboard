@@ -2720,6 +2720,7 @@ body:has(#sheetWide[open]){overflow:hidden}
 #sheetDialog .taskOptions input{width:18px;min-height:18px;flex:none}
 #sheetDialog .taskOptions [hidden]{display:none!important}
 .writeLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.weeklyLink{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.weeklyLink>label{font-weight:700;color:var(--ink)}.weeklyLink p{margin:4px 0}.weeklyLink .row{gap:8px;align-items:center;flex-wrap:wrap}.weeklyLink input{flex:1 1 260px;min-width:0}
 body button.sheetText,#bookNav button.sheetText{display:inline-block;text-align:left;background:none!important;box-shadow:none!important;color:#385776!important;font-size:.875rem;border:none!important;border-radius:0!important;padding:5px 2px!important;min-height:34px;max-width:100%;line-height:1.5;white-space:normal!important;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 body button.sheetText:hover{color:#152f48!important}
 body button.sheetText:focus-visible{outline:2px solid #43648c!important}
@@ -3620,6 +3621,13 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <p id="adminDriveNote" class="small"></p>
      <div id="adminDriveTools" class="row"></div>
      <div id="adminPins" hidden><button type="button" id="batchSheets" class="sheetText">이 PC에 시트 주소 여러 개 등록</button><div id="batchResult" class="small" role="status"></div></div>
+     <form id="weeklyLink" class="weeklyLink" hidden>
+      <label for="weeklyAddr">주간업무 시트</label>
+      <p class="small" id="weeklyNow"></p>
+      <div class="row"><input id="weeklyAddr" type="text" inputmode="url" maxlength="400" autocomplete="off" spellcheck="false" placeholder="구글 시트 주소를 붙여넣어요" aria-describedby="weeklyHelp"><button type="submit" id="weeklySave">연결</button><button type="button" id="weeklyClear" class="sheetText" hidden>연결 끊기</button></div>
+      <p class="small muted" id="weeklyHelp">학교 공유 폴더 안의 시트를 연결해요. 탭 이름이 ‘3월’, ‘4월’처럼 달로 되어 있으면 달력의 ‘주간업무 가져오기’에서 그 달을 바로 읽어요. 원본은 바뀌지 않아요.</p>
+      <div id="weeklyResult" class="small" role="status"></div>
+     </form>
     </section>
     <section id="adminRoster" aria-labelledby="roleTitle">
      <div class="role-head"><h3 id="roleTitle">관리자 권한</h3><span id="roleSummary"></span></div>
@@ -6612,17 +6620,21 @@ function showWeekImport(){
   const [year,month]=$('wiMonth').value.split('-').map(Number);
   if(!drive.connected||!drive.managerMode||!isAdmin())return [];
   const result=[];
+  const chosenId=weeklyChosen();
   for(const [id,b] of books){
-   if(!assignedBook(id)||!/주간\s*업무/.test(b.name)||Number(b.name.match(/(20\d{2})\s*학년도/)?.[1])!==year-Number(month<3))continue;
+   const chosen=id===chosenId,years=b.name.match(/20\d{2}(?=\s*학년도)/g)||[],want=year-Number(month<3);
+   // 설정에서 연결한 시트는 이름에 학년도가 없어도 받고, 적혀 있으면 그 학년도만 읽어요.
+   if(chosen?(years.length>1||(years.length===1&&+years[0]!==want)):
+      (!assignedBook(id)||!/주간\s*업무/.test(b.name)||Number(b.name.match(/(20\d{2})\s*학년도/)?.[1])!==want))continue;
    const tabs=b.tabs.filter(t=>[month+'월',...(month<3?['내년('+month+'월)']:[])].includes(t.name.replace(/\s+/g,'')));
-   if(tabs.length===1)result.push({id,year,month,tab:tabs[0].tab,name:b.name+' › '+tabs[0].name});
+   if(tabs.length===1)result.push({id,year,month,tab:tabs[0].tab,chosen,name:b.name+' › '+tabs[0].name});
   }
   return result
  };
  sForm('주간업무 가져오기',
   '<div id="weekImport"><label>가져올 달<input type="month" id="wiMonth" min="2000-01" max="2100-12" value="'+ymd(date).slice(0,7)+'" required></label>'+
   '<p class="small">학생 개인정보·비공개 자료가 없는 표만 사용하세요. 선택한 일정만 이 PC의 주간업무와 달력에 함께 보여요. 원본은 그대로예요.</p>'+
-  '<div id="wiOnline" hidden><label>학교 주간업무<select id="wiDoc"></select></label><button type="button" id="wiRead">이 달 읽기</button></div>'+
+  '<div id="wiOnline" hidden><label>학교 주간업무<select id="wiDoc"></select></label><button type="button" id="wiRead">이 달 읽기</button></div><p class="small" id="wiLinkNote" hidden></p>'+
   '<label id="wiPaste">월별 탭에서 복사한 표<textarea id="wiText" class="workField" rows="3" maxlength="250001" placeholder="첫 열의 구분과 날짜를 포함해 A~H열을 붙여넣으세요." autofocus></textarea></label>'+
   '<div id="wiStatus" role="status" class="small"></div><div id="wiRows"></div></div>','선택한 일정 넣기',()=>{
    check();
@@ -6646,6 +6658,10 @@ function showWeekImport(){
  function refresh(){
   clear();source=null;
   const available=find();$('wiOnline').hidden=!available.length;
+  const linked=weeklyChosen(),m=+$('wiMonth').value.split('-')[1];
+  $('wiLinkNote').hidden=!(linked&&!available.some(x=>x.chosen));
+  if(!$('wiLinkNote').hidden)$('wiLinkNote').textContent=!drive.connected?'설정에서 연결한 주간업무 시트는 학교 드라이브에 연결하면 바로 읽을 수 있어요.':
+   books.has(linked)?'연결한 주간업무 시트에 ‘'+m+'월’ 탭이 하나 있어야 읽을 수 있어요. 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
   doc.innerHTML=available.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join('');
   read.disabled=!!paste.value;
   if(paste.value)parse()
@@ -6678,7 +6694,7 @@ function showWeekImport(){
   $('wiStatus').textContent='이번 달을 읽고 있어요…';
   try{
    check();
-   const {rows}=await sheetCall('weekly',{id:item.id,year:item.year,month:item.month,tab:item.tab,managerMode:true,confirmed:true});
+   const {rows}=await sheetCall('weekly',{id:item.id,year:item.year,month:item.month,tab:item.tab,managerMode:true,confirmed:true,...(item.chosen?{chosen:true}:{})});
    if(!form.isConnected||!sheetDialog.open)return;
    check();source=item;preview(rows)
   }catch(e){if(form.isConnected){$('wiStatus').textContent='';$('sheetError').textContent=e.message}}
@@ -6719,6 +6735,7 @@ const sErrors={
  connect:'학교 드라이브를 다시 연결해 주세요.',account:'학교 계정으로 다시 로그인해 주세요.',
  permission:'학교 계정의 파일 접근 권한이나 앱 접근 허용 여부를 확인해 주세요.',
  disabled:'학교 드라이브 연결 전이에요.',busy:'이 시트를 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',
+ weeklyFolder:'학교 공유 폴더 안에 있는 구글 시트만 연결할 수 있어요. 시트를 학교 공유 폴더로 옮긴 뒤 다시 눌러 주세요.',
  weeklyLimit:'월별 탭의 A~H열은 최대 500행까지 읽어요. 한 달씩 나눠 주세요.',network:'연결이 원활하지 않아요. 잠시 뒤 다시 시도해요.',size:'한 탭은 2,000행, 100열, 2만 칸까지 지원해요. 큰 표는 나눠 주세요.',
  acl:'공유 권한이 바뀌었거나 다른 유형의 권한이 있어요. 대상과 권한을 다시 확인해 주세요.',
  people:'학교 승인 명단과 공유할 선생님을 다시 확인해 주세요.',tab:'원래 탭을 찾지 못했어요. 원본 탭을 확인해 주세요.',
@@ -6759,12 +6776,13 @@ function sheetNotice(){
  if(admin){
   if(!$('adminDrive').contains($('schoolSetup')))$('adminDrive').append($('schoolSetup'));
   $('adminDriveNote').textContent=managed?
-   (drive.connected?'학교 공용 AIEP에 연결했어요. 저장 위치와 교직원 권한을 확인해 주세요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
+   (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 로그아웃할 때까지 다시 연결하지 않아도 돼요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
     ' 일반 교사는 각자 AIEP로 같은 학교 공유 폴더를 사용해요.':
    drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 공유 드라이브 폴더 ID와 학교 공용 AIEP 이메일을 지정해 주세요. 설정 파일을 설치한 뒤 다시 열면 연결할 수 있어요.';
  }
  $('adminPins').hidden=!(admin&&managed&&drive.connected);
  if($('adminPins').hidden)$('batchResult').textContent='';
+ drawWeeklyLink();
  const tools=managed?$('adminDriveTools'):$('sheetTools');
  if(!tools.contains($('sheetConnect'))){
   tools.append($('sheetConnect'),$('sheetCheck'));
@@ -7533,6 +7551,52 @@ function savedSchoolBooks(){
  const pins=S.ui.sheetFolders?.pinnedBooks;
  return drive.managerMode&&isAdmin()&&Array.isArray(pins)?pins.filter(id=>typeof id==='string'&&/^[\w-]{10,180}$/.test(id)).slice(0,30):[];
 }
+// 주간업무 시트 연결: 관리자가 설정에서 주소를 한 번 붙여 두면 달력의 주간업무 가져오기에서 바로 읽어요.
+// 문서 번호만 이 PC의 이 계정 정리함에 두고, 읽을 때마다 본체가 학교 공유 폴더 안의 시트인지 다시 확인해요.
+const weeklyChosen=()=>{const id=S.ui.sheetFolders?.weeklyBook;return typeof id==='string'&&/^[\w-]{10,180}$/.test(id)?id:''};
+let weeklyBusy=false;
+function drawWeeklyLink(){
+ const box=$('weeklyLink'),show=isAdmin()&&!!drive.managerMode;
+ box.hidden=!show;if(!show)return;
+ const id=weeklyChosen(),name=books.get(id)?.name||bookNames[id]?.name;
+ $('weeklyNow').textContent=id?'연결됨 · '+(name||'이름은 학교 드라이브에 연결하면 보여요'):'아직 연결하지 않았어요.';
+ $('weeklyClear').hidden=!id;
+ $('weeklySave').textContent=weeklyBusy?'확인 중…':id?'바꾸기':'연결';
+ $('weeklySave').disabled=$('weeklyAddr').disabled=weeklyBusy;
+}
+$('weeklyLink').onsubmit=async e=>{
+ e.preventDefault();
+ if(weeklyBusy)return;
+ const out=$('weeklyResult'),pick=parseBook($('weeklyAddr').value.trim());
+ if(!pick){out.textContent='구글 시트 주소를 확인해 주세요. 주소창의 주소를 그대로 붙여넣으면 돼요.';$('weeklyAddr').focus();return}
+ if(!drive.managerMode||!isAdmin()){out.textContent='학교 관리자만 연결할 수 있어요.';return}
+ if(!drive.connected){out.textContent='먼저 위의 학교 드라이브 연결을 눌러 주세요. 적어 둔 주소는 그대로 있어요.';return}
+ const rev=bookRevision;
+ weeklyBusy=true;out.textContent='';drawWeeklyLink();
+ try{
+  const {book}=await sheetCall('weeklyLink',{id:pick.id,confirmed:true,managerMode:true});
+  if(book?.id!==pick.id||!Array.isArray(book.tabs))throw Error('시트를 확인하지 못했어요. 다시 눌러 주세요.');
+  if(rev!==bookRevision||!drive.managerMode||!isAdmin())throw Error('연결이 바뀌었어요. 다시 눌러 주세요.');
+  const pins=new Set(savedSchoolBooks());
+  if(!assignedBook(book.id)&&!pins.has(book.id)){
+   if(pins.size>=30)throw Error('이 PC에 등록한 시트가 30개예요. 쓰지 않는 시트를 정리한 뒤 다시 연결해 주세요.');
+   pins.add(book.id);
+  }
+  changeBooks(p=>{p.weeklyBook=book.id;p.pinnedBooks=[...pins]});
+  rememberBook(book);filePicker();
+  const months=book.tabs.filter(t=>/^(?:내년\()?\d{1,2}월\)?$/.test(t.name.replace(/\s+/g,''))).length;
+  out.textContent='연결했어요 · '+book.name+(months?' · 달 이름 탭 '+months+'개':' · ‘3월’처럼 달 이름으로 된 탭이 없어요. 탭 이름을 달로 바꾸면 읽을 수 있어요.');
+  $('weeklyAddr').value='';
+ }catch(err){out.textContent=err.message||'연결하지 못했어요. 다시 눌러 주세요.'}
+ finally{weeklyBusy=false;drawWeeklyLink()}
+};
+$('weeklyClear').onclick=()=>{
+ const id=weeklyChosen();if(!id||weeklyBusy)return;
+ if(!confirm('주간업무 시트 연결을 끊을까요? 원본 시트와 이미 넣은 일정은 그대로예요.'))return;
+ try{changeBooks(p=>{delete p.weeklyBook});$('weeklyResult').textContent='연결을 끊었어요. 다시 연결하려면 주소를 붙여넣어 주세요.'}
+ catch(err){$('weeklyResult').textContent=err.message}
+ drawWeeklyLink();
+};
 $('batchSheets').onclick=()=>{
  if(!drive.managerMode||!isAdmin()||!drive.connected)return;
  sForm('시트 주소 한꺼번에 등록','<p class="small">이 PC의 즐겨찾기에 담아요. 학교 공유 폴더나 이미 승인된 문서만 가능해요. 원본과 공유 권한은 그대로예요.</p>'+
@@ -7644,10 +7708,34 @@ function showTabFromSearch(x){
  const action=row?.querySelector('.bookNode');
  if(action){action.focus();action.click()}
 }
+// 한 번 본 시트와 탭의 이름만 이 PC의 이 계정 저장소에 기억해요. 구글에 연결하기 전에도 제목이 보이게 하려는 것이고,
+// 셀 내용이나 주소는 넣지 않아요. 백업과 AI에는 들어가지 않아요.
+const BOOK_NAMES='wd-book-names';
+let bookNames={};
+try{
+ const raw=JSON.parse(localStorage.getItem(BOOK_NAMES)||'{}');
+ for(const [id,v] of Object.entries(raw&&typeof raw==='object'?raw:{}).slice(0,80)){
+  if(!/^[\w-]{10,180}$/.test(id)||typeof v?.name!=='string')continue;
+  const tabs={};
+  for(const [t,n] of Object.entries(v.tabs&&typeof v.tabs==='object'?v.tabs:{}).slice(0,80))if(/^\d{1,10}$/.test(t)&&typeof n==='string')tabs[t]=n.slice(0,120);
+  bookNames[id]={name:v.name.slice(0,160),tabs};
+ }
+}catch{bookNames={}}
+function keepBookName(doc){
+ if(typeof doc?.id!=='string'||typeof doc.name!=='string')return;
+ const tabs={};
+ for(const t of doc.tabs.slice(0,80))if(Number.isInteger(t?.tab)&&typeof t.name==='string')tabs[t.tab]=t.name.slice(0,120);
+ const next={name:doc.name.slice(0,160),tabs};
+ if(JSON.stringify(bookNames[doc.id])===JSON.stringify(next))return;
+ delete bookNames[doc.id];bookNames[doc.id]=next;
+ const keys=Object.keys(bookNames);
+ for(const old of keys.slice(0,Math.max(0,keys.length-80)))delete bookNames[old];
+ try{localStorage.setItem(BOOK_NAMES,JSON.stringify(bookNames))}catch{}
+}
 function rememberBook(doc){
  if(!Array.isArray(doc.tabs))return false;
  const next={name:doc.name,tabs:doc.tabs,externalOnly:!!doc.externalOnly},previous=books.get(doc.id);
- books.set(doc.id,next);
+ books.set(doc.id,next);keepBookName(doc);
  return JSON.stringify(previous)!==JSON.stringify(next);
 }
 async function getBookList(){
@@ -7949,7 +8037,7 @@ function bookItems(){
   const owner=label||(sh?.owner!=='학교 드라이브'&&sh?.owner)||defaults.get(id)||(sh?.org===2&&!sh.url?'기본 양식':'');
   const common=String(owner&&owner!=='학교 드라이브'?owner:'담당 미정').replaceAll('/','·').trim()||'담당 미정';
   const path=placed[key]||common;
-  items.push({key,path,common:label||'학교 공통',name,sh,id,tab,first,book:id?(books.get(id)?.name||sh?.name||'학교 업무 시트'):''});
+  items.push({key,path,common:label||'학교 공통',name,sh,id,tab,first,book:id?(books.get(id)?.name||sh?.name||bookNames[id]?.name||'학교 업무 시트'):''});
  }
  const keyOf=(id,tab)=>'g:'+id+':'+tab;
  for(const sh of S.sheets){
@@ -7960,7 +8048,8 @@ function bookItems(){
  }
  for(const {id,tab} of starts){
   const b=books.get(id),t=b?.tabs.find(x=>x.tab===tab);
-  if(!b||t)add(keyOf(id,tab),t?.name||'지정 탭 열기 ↗',null,id,tab,true);
+  const kept=bookNames[id]?.tabs?.[tab];
+  if(!b||t)add(keyOf(id,tab),t?.name||(kept?kept+' ↗':'지정 탭 열기 ↗'),null,id,tab,true);
  }
  for(const [id,b] of books){
   if(!starts.some(x=>x.id===id)&&!savedSchoolBooks().includes(id)&&!commonBooks.some(f=>f.id===id)&&!S.sheets.some(s=>s.sid===id||s.gsId===id))continue;
@@ -10064,7 +10153,7 @@ $('wipeme').onclick=()=>{
   setTimeout(()=>{wipeArm=false;$('wipeme').textContent='이 PC의 내 업무 자료 지우기';m.textContent=''},8000);
   return
  }
- try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(dateKey());localStorage.removeItem(BASE_KEY);if(!previewMode){localStorage.removeItem(LIVE_KEY);localStorage.removeItem(SPACE_KEY)}}catch{m.textContent='지우지 못했어요.';return}
+ try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(BOOK_NAMES);bookNames={};localStorage.removeItem(dateKey());localStorage.removeItem(BASE_KEY);if(!previewMode){localStorage.removeItem(LIVE_KEY);localStorage.removeItem(SPACE_KEY)}}catch{m.textContent='지우지 못했어요.';return}
  if(schoolMode){signOut();return}
  location.hash='home';location.reload()
 };

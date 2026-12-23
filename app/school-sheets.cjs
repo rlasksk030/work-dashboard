@@ -121,7 +121,6 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   async function token(connect=false) {
     const cfg=check(),manager=managerMode(cfg);
     if (!cfg.sheets) fail('disabled');
-    if (manager && !connect && !(access?.until>Date.now()))return null;
     if (!connect && access?.until>Date.now()) return access;
     if (!pending) {
       pending=login.fileToken(user,connect,signal,manager).then(t=>{check();access=t;return t;})
@@ -297,6 +296,14 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     check();
     return result;
   }
+  // 주간업무 시트는 서버에서 지정한 문서이거나, 관리자가 설정에서 연결한 학교 공유 폴더 안의 시트만 받습니다.
+  async function weeklyBook(id) {
+    try{return {...await linkedTabs(id),assigned:true}}
+    catch(e){if(e.code!=='permission')throw e}
+    const f=await meta(id);
+    if(f.mimeType!==MIME||f.trashed||!teamFile(f)||f.appProperties?.wdKind==='survey')fail('weeklyFolder');
+    return {...await tabNames(f),assigned:false};
+  }
   // 본인에게 지정된 문서의 한 탭을 원본 모양으로 보여 줄 만큼만 읽습니다. 저장하지 않고 화면에만 보냅니다.
   async function linkedView(f,tab) {
     const sizes=await api(SHEETS+f.id,{fields:'sheets(properties(sheetId,sheetType,hidden,gridProperties(rowCount,columnCount)))'});
@@ -317,15 +324,25 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     if(!cfg.sheets)fail('disabled');
     if(op==='linkedTabs')return linkedTabs(x.id);
-    // 관리자에게 지정된 학년도 주간업무에서 선택한 달의 표시값만 한 번 읽습니다.
+    // 관리자가 설정에서 주간업무 시트를 연결할 때, 받을 수 있는 시트인지 확인하고 이름과 탭 목록만 돌려줍니다.
+    if(op==='weeklyLink'){
+      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
+      if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
+      const {book}=await weeklyBook(x.id);
+      return {book};
+    }
+    // 관리자에게 지정됐거나 관리자가 연결한 주간업무에서 선택한 달의 표시값만 한 번 읽습니다.
     if(op==='weekly'){
       if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
       if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
       const {year,month,tab,id}=x;
       if(!Number.isInteger(year)||year<2000||year>2100||!Number.isInteger(month)||month<1||month>12||!Number.isInteger(tab))fail('tab');
-      const {book}=await linkedTabs(id);
+      const {book,assigned}=await weeklyBook(id);
       const years=book.name.match(/20\d{2}(?=\s*학년도)/g)||[];
-      if(!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3))fail('permission');
+      // 설정에서 직접 연결한 시트는 이름에 학년도가 없어도 받되, 적혀 있으면 그 학년도만 읽습니다.
+      const chosen=x.chosen===true;
+      if(chosen?(years.length>1||(years.length===1&&+years[0]!==year-Number(month<3))):
+         (!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3)))fail('permission');
       const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
       const matches=book.tabs.filter(t=>titles.includes(t.name.replace(/\s+/g,'')));
       if(matches.length!==1||matches[0].tab!==tab)fail('tab');
@@ -335,7 +352,9 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
         dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],
         majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'
       });
-      await requireAssignment(id);
+      // 읽는 사이에 지정이 풀렸거나 공유 폴더 밖으로 옮겨졌으면 내용을 넘기지 않습니다.
+      if(assigned)await requireAssignment(id);
+      else if(!teamFile(await meta(id)))fail('weeklyFolder');
       const range=result.valueRanges?.[0]?.valueRange;
       if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
       const rows=range.values||[];
@@ -492,7 +511,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','name','size','people','tab','acl','folder',
+      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyFolder','name','size','people','tab','acl','folder',
       'pickFolder','folderAccess','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };

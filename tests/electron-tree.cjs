@@ -13,6 +13,9 @@ const actor='00000000-0000-4000-8000-000000000001',people=[{id:actor,email:'teac
 const id='fixtureBookNumber0123456789',baseUrl='https://docs.google.com/spreadsheets/d/'+id+'/edit';
 const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연구] 연수 신청':tab===61?'협의 일정':tab===62?'행사 준비물':tab===80?'3월 업무 인수인계 및 학년별 공통 사항 <예시>':'업무 자료 '+(tab+1)}));
 const book={id,name:'학교 업무 자료',tabs};
+// 관리자가 설정에서 직접 연결하는 가상 주간업무 시트(서버 지정 목록에는 없다).
+const wid='fixtureWeeklyBook0123456789',weeklyBook={id:wid,name:'주간 계획',tabs:[{tab:3,name:'3월'},{tab:4,name:'4월'}]};
+let weeklyLinks=0;
 let connected=true,reads=[],errors=[],external=false,picked=0,opened=[],views=[],edits=[],grid,gridOld=false,refuse=false,added=[];
 // 원본 그대로 보기에 쓰는 가상 탭. 색·병합·숨긴 칸·수식·긴 글이 섞여 있다.
 function freshGrid(){
@@ -42,6 +45,12 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='pickSheet'){
   assert.ok(external);assert.deepEqual(x,{id,confirmed:true,managerMode:true});picked++;
   return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t),externalOnly:true}};
+ }
+ if(op==='weeklyLink'){assert.deepEqual(x,{id:wid,confirmed:true,managerMode:true});weeklyLinks++;return {book:weeklyBook}}
+ if(op==='tabs'&&x.id===wid)return {book:weeklyBook};
+ if(op==='weekly'&&x.id===wid){
+  assert.deepEqual(x,{id:wid,year:2027,month:3,tab:3,managerMode:true,confirmed:true,chosen:true});
+  reads.push('w'+x.tab);return {rows:[['구분','2'],['교육활동','학년 협의 / 3시 / 회의실']]};
  }
  if(op==='weekly'){
   assert.deepEqual(x,{id,year:2027,month:2,tab:8,managerMode:true,confirmed:true});
@@ -242,6 +251,41 @@ async function check(width,online=true,linksOnly=false){
   await until("document.querySelector('#wiRows input')?.checked");assert.deepEqual(reads,[8]);
   await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
   assert.ok(await run('JSON.parse(localStorage.getItem("work-dash-v2")).events.some(e=>e.date==="2027-02-01"&&e.time==="14:30")'));
+  // 설정에서 주간업무 시트를 연결하면, 지정 목록에 없던 시트도 달력의 주간업무 가져오기에서 읽는다.
+  weeklyLinks=0;
+  await run('location.hash="set-accounts";true');
+  await until("document.querySelector('#weeklyLink')?.offsetWidth>0");
+  assert.ok(await run('document.getElementById("weeklyNow").textContent.includes("아직")'));
+  await value('#weeklyAddr','주소 아님');await click('#weeklySave');
+  await until('document.getElementById("weeklyResult").textContent.includes("주소를 확인")');
+  assert.equal(weeklyLinks,0);assert.equal(await run('document.getElementById("weeklyAddr").value'),'주소 아님');
+  await value('#weeklyAddr','https://docs.google.com/spreadsheets/d/'+wid+'/edit#gid=3');await click('#weeklySave');
+  await until('document.getElementById("weeklyNow").textContent==="연결됨 · 주간 계획"');
+  assert.equal(weeklyLinks,1);
+  assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("달 이름 탭 2개")'));
+  assert.equal(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBook'),wid);
+  await shot('weekly-link');
+  if(width>=701)await run('location.hash="sched-week";true');
+  else {await click('[data-mtab="all"]');await click('[data-mgo="sched-week"]')}
+  await until("document.querySelector('#wksnow')?.offsetWidth>0");
+  await click('#wksnow');await value('#wiMonth','2027-03');
+  await until('[...document.querySelectorAll("#wiDoc option")].some(o=>o.textContent==="주간 계획 › 3월")');
+  await run('window.confirm=()=>true;true');await click('#wiRead');
+  await until("document.querySelector('#wiRows input')?.checked");assert.equal(reads.at(-1),'w3');
+  await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  // 다시 열었는데 구글 연결이 아직 안 됐어도, 한 번 본 시트와 탭의 제목은 그대로 보인다.
+  connected=false;
+  // 주소의 # 뒤만 다르면 새로 읽지 않으므로, 화면을 옮긴 뒤 통째로 다시 읽는다.
+  await run('location.hash="data-sheet";true');
+  const loaded=new Promise(r=>w.webContents.once('did-finish-load',r));
+  w.webContents.reload();await loaded;
+  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-sheet"]')}
+  await until(layout+'.querySelector("a")');
+  assert.equal(await run(layout+'.querySelector("a .bookLabel").textContent'),'협의 일정 ↗');
+  assert.ok(await run(layout+'.textContent.includes("2026학년도 주간업무계획")'));
+  assert.ok(!await run(layout+'.textContent.includes("지정 탭 열기")'));
+  assert.equal(await run(layout+'.querySelector("a").href'),baseUrl+'?gid=61#gid=61');
+  await shot('titles-kept');
   w.destroy();return;
  }
  await until(layout+'.querySelectorAll("[data-open^=g]").length===120');

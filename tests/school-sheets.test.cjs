@@ -107,7 +107,8 @@ function mock(options={}){
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
  };
- const login={pickFile:options.pickFile,readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),fileToken:async()=>({key:'test',until:Date.now()+10000})};
+ const login={pickFile:options.pickFile,readConfig:()=>({...cfg,sharedFolder:options.folder,sharedDriveManager:options.manager,sheets:!options.disabled}),// 실제 로그인처럼 공용 계정은 연결한 적이 없으면 묻지 않고는 열쇠를 주지 않습니다.
+  fileToken:async(_,interactive,__,manager)=>manager&&!interactive&&!options.kept?null:{key:'test',until:Date.now()+10000}};
  const run=schoolSheets({login,user:{...user,...options.user},signal:stop.signal,active:()=>true,approved:options.approved,openExternal:options.openExternal,refreshFor:options.refreshFor,send});
  return {run,stop,calls,permissions,file};
 }
@@ -203,21 +204,23 @@ test('응답이 끊긴 뒤 같은 삭제를 다시 보내도 그리드 크기가
  assert.ok(plan(base,base,{...base,height:999},[{axis:'row',index:2}]).conflict);
 });
 
-test('학교 공용 AIEP 동의는 최초 관리자의 파일 세션으로만 사용하고 로그인과 분리',async t=>{
+test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다시 열어도 이어지고, 로그아웃·계정 변경 때 지움',async t=>{
  const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drive-consent-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const configFile=path.join(dir,'school-login.json'),manager='drive@school.example';
  const school={...setup,sheets:{enabled:true,sharedFolderId:'sharedFolder10',sharedDriveManager:manager}};
  fs.writeFileSync(configFile,JSON.stringify(school));
- const signal=new AbortController().signal,flows=[],writes=[];
+ const signal=new AbortController().signal,flows=[],writes=[],grants=[];
  let email=emails[2],verified=true;
+ const linkFile=path.join(dir,'school-drive-link.bin');
  const login=createLogin({configFile,userData:dir,storage:{isEncryptionAvailable:()=>true,encryptString:s=>{writes.push(s);return Buffer.from(s)},decryptString:b=>b.toString()},
   openExternal:async url=>{
    const q=new URL(url).searchParams;flows.push([q.get('scope'),q.get('access_type')]);
    await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test');
   },
-  request:async()=>({id_token:'test',access_token:'fixture',expires_in:3600,refresh_token:email===manager?'not-for-disk':'local',scope:'openid email https://www.googleapis.com/auth/drive.file'}),
+  request:async(_,params)=>{grants.push(params.grant_type+':'+(params.refresh_token||''));
+   return {id_token:'test',access_token:'fixture',expires_in:3600,...(params.grant_type==='authorization_code'?{refresh_token:email===manager?'drive-link':'local'}:{}),scope:'openid email https://www.googleapis.com/auth/drive.file'}},
   validate:async()=>({hd:cfg.domain,email,email_verified:verified,sub:'sub-'+email,exp:Math.floor(Date.now()/1000)+3600})});
  const u=await login.signIn(false,signal);
  assert.equal(u.role,'admin');
@@ -231,9 +234,26 @@ test('학교 공용 AIEP 동의는 최초 관리자의 파일 세션으로만 �
  verified=true;
  assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
  assert.equal((await run('status')).connected,true);
- assert.ok(flows.slice(1).every(([scope,type])=>type==='online'&&scope==='openid email https://www.googleapis.com/auth/drive.file'));
- assert.equal(writes.length,1);assert.ok(!writes.join('').includes('not-for-disk'));
+ assert.ok(flows.slice(1).every(([scope])=>scope==='openid email https://www.googleapis.com/auth/drive.file'));
+ // 로그인 세션 파일에는 공용 계정 연결을 넣지 않고, 따로 둔 파일에만 보관합니다.
+ assert.ok(!fs.readFileSync(path.join(dir,'school-session.bin'),'utf8').includes('drive-link'));
+ const kept=JSON.parse(fs.readFileSync(linkFile,'utf8'));
+ assert.deepEqual([kept.account,kept.owner,kept.sub,kept.refresh,kept.folder],[manager,u.id,'sub-'+manager,'drive-link','sharedFolder10']);
+ // 프로그램을 다시 연 것처럼 새 창에서도 다시 묻지 않고 이어집니다.
+ const again=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const before=flows.length;
+ assert.equal((await again('status')).connected,true);
+ assert.equal(flows.length,before);assert.equal(grants.at(-1),'refresh_token:drive-link');
+ // 보관한 연결로 받은 계정이 공용 계정이 아니면 쓰지 않고 지웁니다.
+ email=emails[1];await assert.rejects(login.fileToken(u,false,signal,true));
+ assert.equal(fs.existsSync(linkFile),false);
  assert.equal(await login.fileToken(u,false,signal,true),null);
+ email=manager;assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
+ assert.equal(fs.existsSync(linkFile),true);
+ // 다른 사람이 남긴 연결이나 학교 설정이 달라진 연결은 쓰지 않습니다.
+ fs.writeFileSync(linkFile,JSON.stringify({...kept,owner:'someone-else'}));
+ assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(fs.existsSync(linkFile),false);
+ assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
  assert.equal((await run('status')).staff.includes(manager),false);
  u.role='teacher';assert.equal((await run('status')).error,'account');
  await assert.rejects(login.fileToken(u,true,signal,true));
@@ -242,7 +262,9 @@ test('학교 공용 AIEP 동의는 최초 관리자의 파일 세션으로만 �
  await assert.rejects(login.fileToken(teacher,true,signal,true));
  await assert.rejects(login.fileToken(teacher,true,signal));
  await assert.rejects(login.signIn(false,signal));
+ assert.equal(fs.existsSync(linkFile),true);
  login.logout();
+ assert.equal(fs.existsSync(linkFile),false);
 });
 test('승인 교사가 한 명이어도 학교 공용 계정과 지정 폴더의 권한을 확인',async()=>{
  const folder='sharedFolder10',manager='drive@school.example';
@@ -543,4 +565,41 @@ test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월�
   assert.ok((await m.run('weekly',x)).error);
   assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  }
+});
+
+test('관리자가 설정에서 연결한 주간업무 시트는 학교 공유 폴더 안의 시트만 받고, 이름에 학년도가 없어도 그 달을 읽는다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const tabs=[{properties:{sheetId:7,title:'내년(1월)',sheetType:'GRID'}}];
+ // 서버에서 지정하지 않은 시트: 지정 목록은 비어 있고, 파일은 학교 공유 폴더 안에 있다.
+ const team={role:'admin',dispatch:async op=>{assert.equal(op,'sheetLinks');return {links:[]}}};
+ const make=file=>{
+  const m=mock({folder,manager,tabs,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file});
+  m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  return m;
+ };
+ const inFolder={name:'주간 계획',driveId:'teamDrive01',ownedByMe:false,parents:[folder]};
+ const m=make(inFolder);
+ await m.run('connect',{managerMode:true});
+ assert.equal((await m.run('weeklyLink',{id,managerMode:true})).error,'confirm');
+ assert.deepEqual((await m.run('weeklyLink',choose)).book,{id,name:'주간 계획',tabs:[{tab:7,name:'내년(1월)'}]});
+ const x={...choose,tab:7,month:1,year:2027};
+ // 설정에서 연결했다는 표시가 없으면 예전 규칙(이름·학년도)대로 거절한다.
+ assert.equal((await m.run('weekly',x)).error,'permission');
+ assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
+ assert.deepEqual((await m.run('weekly',{...x,chosen:true})).rows,[['구분','4'],['교육활동','시작']]);
+ // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
+ const dated=make({...inFolder,name:'2025학년도 주간 계획'});
+ await dated.run('connect',{managerMode:true});
+ assert.equal((await dated.run('weekly',{...x,chosen:true})).error,'permission');
+ // 학교 공유 폴더 밖의 시트와 설문 시트는 연결하지 않는다.
+ for(const file of [{name:'주간 계획'},{...inFolder,parents:['otherFolder001']},{...inFolder,appProperties:{wdKind:'survey'}}]){
+  const out=make(file);
+  await out.run('connect',{managerMode:true});
+  assert.ok((await out.run('weeklyLink',choose)).error);
+  assert.ok((await out.run('weekly',{...x,chosen:true})).error);
+  assert.ok(!out.calls.some(c=>c.path.includes('batchGetByDataFilter')));
+ }
+ // 교사 계정은 연결하지 못한다.
+ const teacher=mock({folder,manager,tabs,file:inFolder});
+ assert.ok((await teacher.run('weeklyLink',choose)).error);
 });
