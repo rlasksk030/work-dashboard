@@ -3525,7 +3525,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
   <label>Google 데스크톱 클라이언트 ID<input id="sfClient" required placeholder="데스크톱 앱 ID"></label>
   <label class="wide">최초 관리자 이메일<input id="sfAdmin" type="email" required></label>
   <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3" aria-describedby="sfRosterNote"></textarea></label>
-  <div class="wide" id="sfRosterBox"><div class="row"><input type="file" id="sfRosterFile" data-helper accept="image/png,image/jpeg,image/webp,image/bmp" hidden><button type="button" class="sm" id="sfRoster">명단 캡처에서 채우기</button><span class="small" id="sfRosterNote" role="status">명단을 복사해 위 칸에 붙여넣으면 더 정확해요.</span></div><ul id="sfRosterList" class="small" hidden></ul></div>
+  <div class="wide" id="sfRosterBox"><div class="row"><input type="file" id="sfRosterFile" data-helper accept="image/png,image/jpeg,image/webp,image/bmp" hidden><button type="button" class="sm" id="sfRoster">명단 캡처에서 채우기</button><button type="button" class="sm" id="sfRosterPaste" hidden>복사한 캡처 붙여넣기</button><span class="small" id="sfRosterNote" role="status">명단을 복사해 위 칸에 붙여넣으면 더 정확해요. 캡처는 복사한 뒤 Ctrl+V로 넣어도 돼요.</span></div><ul id="sfRosterList" class="small" hidden></ul></div>
   <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
   <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
   <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
@@ -4465,7 +4465,7 @@ function noteMatches(c){
   return S.events.filter(o=>o.cal===c.cal&&o.kind!=='학사'&&key(o.title)===key(c.title)&&o.date!==c.date&&o.date>=ymd(TODAY)&&Math.abs(pd(o.date)-pd(c.date))<=60*864e5);
  return S.events.filter(o=>o.cal===c.cal&&o.kind!=='학사'&&key(o.title)===key(c.title)&&o.date===(c.before?.date||c.date)&&(!c.before?.time||o.time===c.before.time))
 }
-// 교직원 명단 캡처나 복사한 표에서 이름과 주소를 뽑는다. *로 가려진 주소는 쓰지 않는다.
+// 교직원 명단 캡처나 복사한 표에서 이름과 주소를 뽑는다. *로 가려진 주소도 적어 두되 가려졌다고 표시한다.
 const ROSTERSKIP=/^(?:이름|성명|아이디|계정|이메일|메일|주소|교사|교감|교장|부장|담임|전담|선생님|주무관|실무사|행정실|교무실|학년|번호)$/;
 function rosterRows(text,domain){
  const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
@@ -4476,17 +4476,18 @@ function rosterRows(text,domain){
   let last=0;
   for(const m of line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)){
    const before=line.slice(last,m.index);last=m.index+m[0].length;
-   if(m[1].includes('*')){masked++;continue}
+   const hidden=m[1].includes('*');
    const email=(m[1].replace(/^[._%+-]+/,'')+'@'+m[2].replace(/[.-]+$/,'')).toLowerCase();
    if(!/^[^@]+@[^@]+\.[a-z]{2,}$/.test(email))continue;
    if(want&&email.split('@')[1]!==want){other++;continue}
    if(seen.has(email))continue;
-   seen.add(email);
+   seen.add(email);if(hidden)masked++;
    // 글자 읽기가 이름 글자 사이를 띄운 경우에는 붙여서 본다.
    const joined=before.replace(/[^가-힣]/g,'');
-   const name=/^[가-힣]{2,4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:
+   // 이름까지 *로 가려진 줄은 이름을 짐작하지 않는다.
+   const name=before.includes('*')?'':/^[가-힣]{2,4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:
     before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t))||'';
-   rows.push({email,name});
+   rows.push({email,name,...(hidden?{masked:true}:{})});
   }
  }
  return {rows,masked,other};
@@ -4999,10 +5000,11 @@ function fillRoster(text){
  const add=rows.filter(r=>r.email!==admin&&!have.has(r.email));
  if(add.length)box.value=[...now,...add.map(r=>r.email)].join('\n');
  const parts=[add.length?add.length+'명의 주소를 넣었어요. 1과 l, 0과 O처럼 닮은 글자는 틀릴 수 있으니 아래 명단을 원래 명단과 맞춰 보세요.':rows.length?'이미 들어 있는 주소예요.':'주소를 찾지 못했어요.'];
- if(masked)parts.push('가운데가 *로 가려진 주소 '+masked+'개는 넣지 않았어요. 가려지지 않은 명단을 넣어 주세요.');
+ const hid=add.filter(r=>r.masked).length;
+ if(hid)parts.push('*로 가려진 주소 '+hid+'개도 그대로 넣었어요. 저장은 되지만, 그 선생님은 가려지지 않은 주소로 고쳐 적어야 로그인할 수 있어요.');
  if(other)parts.push('학교 도메인과 다른 주소 '+other+'개는 뺐어요.');
  note.textContent=parts.join(' ');
- list.hidden=!add.length;list.innerHTML=add.map(r=>'<li>'+esc((r.name?r.name+' · ':'')+r.email)+'</li>').join('');
+ list.hidden=!add.length;list.innerHTML=add.map(r=>'<li>'+esc((r.name?r.name+' · ':'')+r.email+(r.masked?' · 가려진 주소(나중에 고치기)':''))+'</li>').join('');
 }
 async function readRoster(file){
  const b=$('sfRoster');if(b.disabled||(schoolMode&&!isAdmin()))return;
@@ -5016,8 +5018,30 @@ async function readRoster(file){
 $('sfRoster').hidden=!window.dashApp?.readCapture;
 $('sfRoster').onclick=()=>$('sfRosterFile').click();
 $('sfRosterFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)readRoster(f)};
+// 캡처를 복사한 뒤 초기 설정 서식 어디에서든 Ctrl+V를 누르면 명단으로 읽는다. 글 붙여넣기는 각 칸이 그대로 받는다.
+const pastedImage=data=>[...(data?.files||[])].find(f=>/^image\//.test(f.type))||
+ [...(data?.items||[])].filter(i=>i.kind==='file'&&/^image\//.test(i.type)).map(i=>i.getAsFile()).find(Boolean);
+$('schoolForm').addEventListener('paste',e=>{
+ const image=pastedImage(e.clipboardData);
+ if(!image||e.target===$('sfStaff'))return;
+ e.preventDefault();if(window.dashApp?.readCapture)readRoster(image);
+});
+$('sfRosterPaste').hidden=!window.dashApp?.readCapture||!navigator.clipboard?.read;
+$('sfRosterPaste').onclick=async()=>{
+ const note=$('sfRosterNote');
+ try{
+  for(const item of await navigator.clipboard.read()){
+   const type=item.types.find(t=>/^image\//.test(t));
+   if(type){const blob=await item.getType(type);return readRoster(new File([blob],'명단 캡처.png',{type}))}
+  }
+  for(const item of await navigator.clipboard.read()){
+   if(item.types.includes('text/plain')){const text=await (await item.getType('text/plain')).text();if(text.includes('@'))return fillRoster(text)}
+  }
+  note.textContent='복사해 둔 캡처가 없어요. 명단 화면을 캡처(Win+Shift+S)한 뒤 다시 눌러 주세요.';
+ }catch{note.textContent='복사한 캡처를 읽지 못했어요. 교직원 이메일 칸을 누르고 Ctrl+V를 눌러 주세요.'}
+};
 $('sfStaff').addEventListener('paste',e=>{
- const image=[...(e.clipboardData?.files||[])].find(f=>/^image\//.test(f.type));
+ const image=pastedImage(e.clipboardData);
  if(image){e.preventDefault();if(window.dashApp?.readCapture)readRoster(image);return}
  const text=e.clipboardData?.getData('text')||'';
  // 주소만 있는 글은 그대로 붙이고, 이름이나 표 머리글이 섞인 명단만 골라 넣는다.
@@ -5025,7 +5049,7 @@ $('sfStaff').addEventListener('paste',e=>{
 });
 $('schoolForm').addEventListener('reset',()=>{
  foundSchools=[];$('sfFindList').replaceChildren();$('sfFindNote').textContent='';
- $('sfRosterList').hidden=true;$('sfRosterList').replaceChildren();$('sfRosterNote').textContent='명단을 복사해 위 칸에 붙여넣으면 더 정확해요.';
+ $('sfRosterList').hidden=true;$('sfRosterList').replaceChildren();$('sfRosterNote').textContent='명단을 복사해 위 칸에 붙여넣으면 더 정확해요. 캡처는 복사한 뒤 Ctrl+V로 넣어도 돼요.';
 });
 $('sfLoad').onclick=async()=>{
  if(!isAdmin())return;
@@ -5069,7 +5093,9 @@ $('schoolForm').onsubmit=async e=>{
  const users=[val('sfAdmin'),...val('sfStaff').split(/\s+/)].filter(Boolean).map(s=>s.toLowerCase());
  if(!val('sfName')||!/^[a-z0-9.-]+\.[a-z]+$/.test(domain)||!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId))
   return msg('학교 이름, 도메인과 Google 클라이언트 ID를 확인해 주세요.');
- if(new Set(users).size!==users.length||users.some(mail=>!/^[^\s*@]+@[^\s*@]+$/.test(mail)||mail.split('@')[1]!==domain))
+ // *로 가려진 교사 주소는 그대로 저장한다(로그인은 고쳐 적은 뒤부터). 최초 관리자 주소는 가려지면 안 된다.
+ if(users[0]?.includes('*'))return point('sfAdmin','최초 관리자 주소는 *로 가려지지 않은 실제 주소를 적어 주세요.');
+ if(new Set(users).size!==users.length||users.some(mail=>!/^[^\s@]+@[^\s*@]+$/.test(mail)||mail.split('@')[1]!==domain))
   return msg('교직원 명단에 중복되거나 학교 도메인과 다른 주소가 있어요.');
  const cfg={name:val('sfName'),schoolId,domain,clientId,members:users.map((email,i)=>({email,role:i?'teacher':'admin'}))};
  const folder=normalizeFolder();
@@ -6776,7 +6802,7 @@ function sheetNotice(){
  if(admin){
   if(!$('adminDrive').contains($('schoolSetup')))$('adminDrive').append($('schoolSetup'));
   $('adminDriveNote').textContent=managed?
-   (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 로그아웃할 때까지 다시 연결하지 않아도 돼요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
+   (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 프로그램을 다시 열거나 로그아웃해도 연결이 이어져요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
     ' 일반 교사는 각자 AIEP로 같은 학교 공유 폴더를 사용해요.':
    drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 공유 드라이브 폴더 ID와 학교 공용 AIEP 이메일을 지정해 주세요. 설정 파일을 설치한 뒤 다시 열면 연결할 수 있어요.';
  }

@@ -220,13 +220,19 @@ async function check(width){
  assert.deepEqual(await js('["sfOffice","sfCode","sfName"].map(id=>document.getElementById(id).value)'),['Z00','0000001','연습 학교']);
  assert.ok(await js('!document.querySelector("#sfFindList .sfpick")&&document.getElementById("sfFindNote").textContent.includes("채웠어요")'));
  assert.deepEqual(searches.map(x=>x.name),['없는학교','예시']);
- // 복사한 명단을 붙여넣으면 주소만 골라 넣고, 가려진 주소는 넣지 않는다.
+ // 복사한 명단을 붙여넣으면 주소만 골라 넣고, 가려진 주소도 표시해 함께 넣는다.
  await js(`(()=>{const el=document.getElementById('sfStaff'),dt=new DataTransfer();
   dt.setData('text','이름\\t아이디\\n가나다\\tthird.teacher@school.example\\n라*마\\tfo***@school.example\\n바사아\\t'+el.value+'\\n자차카\\tout@other.example');
   el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
- assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email+'\nthird.teacher@school.example');
- assert.ok(await js('(()=>{const t=document.getElementById("sfRosterNote").textContent;return t.includes("1명의 주소")&&t.includes("가려진 주소 1개")&&t.includes("다른 주소 1개")})()'));
- assert.equal(await js('document.getElementById("sfRosterList").innerText.trim()'),'가나다 · third.teacher@school.example');
+ assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email+'\nthird.teacher@school.example\nfo***@school.example');
+ assert.ok(await js('(()=>{const t=document.getElementById("sfRosterNote").textContent;return t.includes("2명의 주소")&&t.includes("가려진 주소 1개도 그대로")&&t.includes("다른 주소 1개")})()'));
+ assert.equal(await js('document.getElementById("sfRosterList").innerText.trim()'),'가나다 · third.teacher@school.example\nfo***@school.example · 가려진 주소(나중에 고치기)');
+ // 캡처를 복사해 서식의 다른 칸에서 붙여넣어도 명단으로 읽는다(주소 칸이 아니어도 된다).
+ assert.ok(await js('document.getElementById("sfRosterPaste").offsetWidth>0'));
+ await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([137,80,78,71])],'capture.png',{type:'image/png'}));
+  const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});
+  document.getElementById('sfName').dispatchEvent(e);window.__rosterPaste=e.defaultPrevented;return true})()`);
+ assert.equal(await js('window.__rosterPaste'),true);
  await shot('roster','#schoolSetup');
  await value('sfStaff',people[1].email);
  await click('#sfSheets');await value('sfDriveManager','drive@school.example');

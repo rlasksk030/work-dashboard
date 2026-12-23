@@ -204,7 +204,7 @@ test('응답이 끊긴 뒤 같은 삭제를 다시 보내도 그리드 크기가
  assert.ok(plan(base,base,{...base,height:999},[{axis:'row',index:2}]).conflict);
 });
 
-test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다시 열어도 이어지고, 로그아웃·계정 변경 때 지움',async t=>{
+test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다시 열거나 로그아웃해도 이어지고, 공용 계정·학교 설정이 다르면 지움',async t=>{
  const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drive-consent-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -238,7 +238,8 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  // 로그인 세션 파일에는 공용 계정 연결을 넣지 않고, 따로 둔 파일에만 보관합니다.
  assert.ok(!fs.readFileSync(path.join(dir,'school-session.bin'),'utf8').includes('drive-link'));
  const kept=JSON.parse(fs.readFileSync(linkFile,'utf8'));
- assert.deepEqual([kept.account,kept.owner,kept.sub,kept.refresh,kept.folder],[manager,u.id,'sub-'+manager,'drive-link','sharedFolder10']);
+ assert.deepEqual([kept.account,kept.sub,kept.refresh,kept.folder],[manager,'sub-'+manager,'drive-link','sharedFolder10']);
+ assert.equal(kept.owner,undefined);
  // 프로그램을 다시 연 것처럼 새 창에서도 다시 묻지 않고 이어집니다.
  const again=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
  const before=flows.length;
@@ -250,8 +251,8 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.equal(await login.fileToken(u,false,signal,true),null);
  email=manager;assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
  assert.equal(fs.existsSync(linkFile),true);
- // 다른 사람이 남긴 연결이나 학교 설정이 달라진 연결은 쓰지 않습니다.
- fs.writeFileSync(linkFile,JSON.stringify({...kept,owner:'someone-else'}));
+ // 공유 폴더나 공용 계정이 달라진 학교 설정에서는 보관한 연결을 쓰지 않습니다.
+ fs.writeFileSync(linkFile,JSON.stringify({...kept,folder:'otherFolder0001'}));
  assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(fs.existsSync(linkFile),false);
  assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
  assert.equal((await run('status')).staff.includes(manager),false);
@@ -262,9 +263,18 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  await assert.rejects(login.fileToken(teacher,true,signal,true));
  await assert.rejects(login.fileToken(teacher,true,signal));
  await assert.rejects(login.signIn(false,signal));
+ // 로그아웃해도 연결은 남고, 관리자가 다시 로그인하면 묻지 않고 이어집니다. 교사 계정에는 쓰이지 않습니다.
+ login.logout();
+ assert.equal(fs.existsSync(linkFile),true);
+ await assert.rejects(login.fileToken(u,false,signal,true));
+ email=emails[2];const back=await login.signIn(false,signal);
+ email=manager;const flowsBefore=flows.length;
+ assert.equal((await login.fileToken(back,false,signal,true)).key,'fixture');
+ assert.equal(flows.length,flowsBefore);
+ email=emails[0];const teacherAgain=await login.signIn(false,signal);
+ email=manager;await assert.rejects(login.fileToken(teacherAgain,false,signal,true));
  assert.equal(fs.existsSync(linkFile),true);
  login.logout();
- assert.equal(fs.existsSync(linkFile),false);
 });
 test('승인 교사가 한 명이어도 학교 공용 계정과 지정 폴더의 권한을 확인',async()=>{
  const folder='sharedFolder10',manager='drive@school.example';

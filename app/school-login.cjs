@@ -77,9 +77,17 @@ function policy(data) {
       || (data.clientSecret !== undefined && typeof data.clientSecret !== 'string')
       || !Array.isArray(data.members) || !data.members.length) fail('config');
   const domain = data.domain.toLowerCase();
-  const members = new Map();
+  const members = new Map(), masked = [];
   for (const m of data.members) {
     const email = typeof m?.email === 'string' ? m.email.toLowerCase() : '';
+    // 명단에서 *로 가려져 온 교사 주소는 설정에 적어만 둡니다(나나 결정 2026-12-23).
+    // 실제 주소가 아니라서 로그인·공유 명단에는 넣지 않고, 관리자가 나중에 고쳐 적으면 그때부터 쓰입니다.
+    if (email.includes('*')) {
+      if (!/^[^\s@]+@[^\s*@]+$/.test(email) || email.split('@')[1] !== domain || m.role !== 'teacher' ||
+          m.subject !== undefined || masked.length >= 500) fail('config');
+      if (!masked.includes(email)) masked.push(email);
+      continue;
+    }
     if (!/^[^\s*@]+@[^\s*@]+$/.test(email) || email.split('@')[1] !== domain ||
         !['teacher', 'admin'].includes(m.role) || members.has(email) ||
         (m.subject !== undefined && (typeof m.subject !== 'string' || !m.subject))) fail('config');
@@ -95,7 +103,8 @@ function policy(data) {
       members.has(manager.toLowerCase()))) fail('config');
   const server=require('./school-team.cjs').serverPolicy(data.server);
   const neis=data.neis?require('./school-extras.cjs').codes(data.neis):null;
-  return { domain, school, members, server, neis, sheets:data.sheets?.enabled === true, sharedFolder, sharedDriveManager:manager?.toLowerCase(),
+  if (!members.size) fail('config');
+  return { domain, school, members, masked, server, neis, sheets:data.sheets?.enabled === true, sharedFolder, sharedDriveManager:manager?.toLowerCase(),
     clientId:data.clientId, clientSecret:data.clientSecret };
 }
 
@@ -285,7 +294,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
        !keys(doc.server,['schoolId','project','key'])||!keys(doc.neis,['office','code']))return {custom:true};
     return {
       sfName:typeof doc.name==='string'?doc.name:'',sfId:doc.schoolId,sfDomain:cfg.domain,sfClient:cfg.clientId,
-      sfAdmin:admins[0][0],sfStaff:members.filter(([,m])=>m.role==='teacher').map(([email])=>email).join('\n'),
+      sfAdmin:admins[0][0],sfStaff:[...members.filter(([,m])=>m.role==='teacher').map(([email])=>email),...cfg.masked].join('\n'),
       sfSheets:cfg.sheets,sfFolder:cfg.sharedFolder||'',sfDriveManager:cfg.sharedDriveManager||'',
       sfUrl:cfg.server?'https://'+cfg.server.project+'.supabase.co':'',sfPublic:cfg.server?.key||'',
       sfSchool:cfg.server?.schoolId||'',sfOffice:cfg.neis?.office||'',sfCode:cfg.neis?.code||''
@@ -357,13 +366,15 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     }
   }
   // 학교 공용 계정 연결은 이 PC의 현재 Windows 사용자만 풀 수 있게 따로 보관합니다(나나 결정 2026-12-23).
-  // 로그인 세션과 섞지 않고, 로그아웃하거나 학교 설정·관리자·공용 계정이 달라지면 지웁니다.
+  // 로그인 세션과 섞지 않습니다. 로그아웃하거나 다른 관리자가 로그인해도 그대로 두고(나나: "누가 로그인 하더라도 유지"),
+  // 학교 설정·공용 계정·공유 폴더가 달라지거나 구글이 연결을 더 받지 않을 때만 지웁니다.
+  // 공용 계정을 쓸 수 있는 사람은 전과 같이 학교 관리자뿐이고, 교사 계정에는 쓰이지 않습니다.
   const managerLink=privateFile(path.join(userData,'school-drive-link.bin'),storage);
   function managerSaved(cfg,user){
     let saved;
     try{saved=managerLink.read()}catch{return null}
     if(!saved)return null;
-    if(saved.owner!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
+    if(saved.school!==cfg.school||saved.clientId!==cfg.clientId||
        saved.account!==cfg.sharedDriveManager||saved.folder!==cfg.sharedFolder||
        typeof saved.sub!=='string'||!saved.sub||typeof saved.refresh!=='string'||!saved.refresh){
       try{managerLink.clear()}catch{}
@@ -415,7 +426,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       const refresh=tokens.refresh_token||kept?.refresh;
       // 보관하지 못해도 이번 연결은 그대로 씁니다. 다음에 다시 연결하면 됩니다.
       if(refresh){
-        try{managerLink.write({owner:user.id,school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
+        try{managerLink.write({school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
           folder:latest.sharedFolder,sub:claims.sub,refresh})}catch{}
       }
       return {key:tokens.access_token,until:Math.min(claims.exp*1000,Date.now()+tokens.expires_in*1000)-60000};
@@ -480,6 +491,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
-  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout(){ try{managerLink.clear()}catch{} session.clear(); } };
+  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };
