@@ -60,7 +60,10 @@ exercise('daily',async({width,js,load,wait,until,value,click,goto,shot,data,seen
   await click('#yearPanel summary');await wait(80);
   assert.deepEqual(await js('Array.from([+document.querySelector("#workYear").value,+document.querySelector("#workYear option").value])'),[selected,last]);
  }
- await js('window.Date=realDate;window.confirm=()=>false;true');await goto('data-sheet');await click('[data-scope=all]');await click('[data-original]');await wait(200);
+ await js('window.Date=realDate;window.confirm=()=>false;true');await goto('data-sheet');await click('[data-scope=all]');await click('[data-original]');
+ // 대시보드 안에서 볼 때는 구글 창이 열리지 않는다. ‘원본으로 가기’로 연 뒤에는 로그아웃 전에 한 번 더 묻는다.
+ await until('!!document.querySelector("#origGrid td[data-r]")');assert.equal(data.opened,undefined);
+ await click('#origOpen');await wait(200);assert.equal(data.opened.length,1);
  await click('#logout');assert.equal(getLogout(),0);
  await js('window.confirm=()=>true;true');await click('#logout');await wait(130);assert.equal(getLogout(),1);
  console.log('PASS daily',width,'교사 첫 로그인·검색·즐겨찾기·공통 폴더·오프라인·제출·이월·로그아웃');

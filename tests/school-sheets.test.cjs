@@ -82,6 +82,26 @@ function mock(options={}){
    if(body)Object.assign(file,body);return ok(file);
   }
   if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:options.tabs||[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
+  // 원본 그대로 보기: 가상 탭 하나를 구글 응답 모양으로 돌려주고, 한 칸 쓰기를 반영한다.
+  if(path.endsWith(':getByDataFilter')){
+    assert.equal(opt.method,'POST');assert.equal(body.includeGridData,true);
+    const g=body.dataFilters[0].gridRange;
+    // 탭 크기(1000줄·26칸)를 넘지 않게 맞춘 범위만 청한다.
+    assert.deepEqual([g.startRowIndex,g.startColumnIndex,g.endRowIndex,g.endColumnIndex],[0,0,400,26]);
+    assert.ok(url.searchParams.get('fields').startsWith('sheets(properties('));
+    return ok({sheets:(options.grid||[]).filter(s=>s.properties.sheetId===g.sheetId)});
+  }
+  if(path.endsWith('/values:batchUpdateByDataFilter')){
+    const {gridRange:g}=body.data[0].dataFilter,v=body.data[0].values[0][0];
+    const row=options.grid.find(s=>s.properties.sheetId===g.sheetId).data[0].rowData[g.startRowIndex]??={values:[]};
+    row.values[g.startColumnIndex]={...row.values[g.startColumnIndex],formattedValue:v,userEnteredValue:v?{stringValue:v}:undefined};
+    return ok({});
+  }
+  if(path.endsWith(':batchUpdate')&&body.requests[0].addSheet){
+    const tabs=options.tabs,sheetId=77;
+    tabs.push({properties:{sheetId,title:body.requests[0].addSheet.properties.title,sheetType:'GRID'}});
+    return ok({replies:[{addSheet:{properties:{sheetId}}}]});
+  }
   if(path.endsWith('/values:batchGetByDataFilter'))return ok({valueRanges:[{valueRange:{range:"'내년(1월)'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
@@ -305,7 +325,7 @@ function assigned(options={}){
   pickFile:async(_,signal,selected)=>{assert.equal(selected,id);return {account:manager,key:'temporary'}},...options});
 }
 const choose={id,confirmed:true,managerMode:true};
-test('서버 지정 문서는 공용 계정 확인 후 이름·탭 번호만 열고 셀과 모든 변경을 차단',async()=>{
+test('서버 지정 문서의 탭 목록은 공용 계정 확인 후 이름·탭 번호만 읽고 표 저장·공유·삭제는 차단',async()=>{
  const {run,calls}=assigned();
  assert.equal((await run('linkedTabs',{id})).error,'connect');
  await run('connect',{managerMode:true});
@@ -318,6 +338,87 @@ test('서버 지정 문서는 공용 계정 확인 후 이름·탭 번호만 열
  }
  assert.ok(calls.every(c=>c.method==='GET'&&!c.path.includes('/values/')&&!c.path.includes('/permissions')));
  assert.ok(calls.filter(c=>c.path.includes('/spreadsheets/')).every(c=>c.params.get('fields')==='sheets(properties(sheetId,title,sheetType,hidden))'));
+});
+function gridTab(){
+ const fmt=(o={})=>({backgroundColor:{red:1,green:1,blue:1},textFormat:{foregroundColor:{},fontSize:10},...o});
+ const cell=(formattedValue,userEnteredValue,effectiveFormat=fmt())=>({formattedValue,userEnteredValue,effectiveFormat});
+ return {properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26,frozenRowCount:1}},
+  merges:[{sheetId:0,startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:2}],
+  data:[{rowMetadata:[{pixelSize:30},{pixelSize:21},{pixelSize:21,hiddenByUser:true},{pixelSize:21}],
+   columnMetadata:[{pixelSize:80},{pixelSize:240},{pixelSize:100,hiddenByUser:true},{pixelSize:100}],
+   rowData:[
+    {values:[cell('3월 주간 계획',{stringValue:'3월 주간 계획'},fmt({backgroundColor:{red:.85,green:.92,blue:.83},horizontalAlignment:'CENTER',textFormat:{bold:true,fontSize:14,foregroundColor:{}},borders:{bottom:{style:'SOLID_MEDIUM'}}}))]},
+    {values:[cell('3. 2.',{numberValue:46083}),cell('입학식',{stringValue:'입학식'}),cell('숨긴 칸',{stringValue:'숨긴 칸'}),cell('3',{formulaValue:'=1+2'})]},
+    {values:[cell('숨긴 줄',{stringValue:'숨긴 줄'})]},
+    {values:[cell('',undefined),cell('가'.repeat(2100),{stringValue:'가'.repeat(2100)})]}]}]};
+}
+test('지정 문서의 한 탭을 원본 모양으로 읽되 숨긴 줄·칸과 수식 글자는 화면에 보내지 않는다',async()=>{
+ const {run,calls}=assigned({grid:[gridTab()]});
+ assert.equal((await run('view',{id,tab:0})).error,'connect');
+ await run('connect',{managerMode:true});
+ const {view}=await run('view',{id,tab:0});
+ assert.equal(view.name,"탭'1");assert.equal(view.editable,true);assert.equal(view.frozen,1);assert.equal(view.more,false);
+ assert.deepEqual(view.widths.slice(0,4),[80,240,100,100]);assert.deepEqual(view.heights.slice(0,2),[30,21]);
+ assert.deepEqual(view.hiddenRows,[2]);assert.deepEqual(view.hiddenCols,[2]);
+ assert.deepEqual(view.merges,[[0,0,1,2]]);
+ assert.deepEqual(view.styles[0],{bg:'#d9ebd4',b:1,fs:14,ha:'C',bb:2});
+ assert.deepEqual(view.cells[0],[['3월 주간 계획',1,'s']]);
+ assert.deepEqual(view.cells[1],[['3. 2.',0,'n','46083'],['입학식',0,'s'],null,['3',0,'f']]);
+ assert.deepEqual(view.cells[2],[]);
+ assert.equal(view.cells[3][1][2],'x');assert.equal(view.cells[3][1][0].length,2001);
+ const text=JSON.stringify(view);
+ assert.ok(!text.includes('숨긴')&&!text.includes('=1+2'));
+ assert.equal((await run('view',{id,tab:5})).error,'tab');
+ assert.equal((await run('view',{id:'notAssigned123',tab:0})).error,'permission');
+ assert.ok(calls.filter(c=>c.method!=='GET').every(c=>c.path.endsWith(':getByDataFilter')));
+});
+test('한 칸 고치기는 편집 권한·확인·지금 값 대조를 거치고 수식·숨긴 칸·병합 안쪽·긴 글은 고치지 않는다',async()=>{
+ const grid=[gridTab()],{run,calls,file}=assigned({grid});
+ await run('connect',{managerMode:true});
+ const edit=(row,col,value,before,more={})=>run('cell',{id,tab:0,row,col,value,before,confirmed:true,...more});
+ const writes=()=>calls.filter(c=>c.path.endsWith('batchUpdateByDataFilter'));
+ assert.equal((await edit(1,1,'개학식','입학식',{confirmed:false})).error,'confirm');
+ assert.equal((await edit(1,3,'9','3')).error,'formula');
+ assert.equal((await edit(3,1,'짧게','가'.repeat(2000))).error,'formula');
+ assert.equal((await edit(1,2,'x','')).error,'tab');
+ assert.equal((await edit(2,0,'x','')).error,'tab');
+ assert.equal((await edit(0,1,'x','')).error,'tab');
+ assert.equal((await edit(900,0,'x','')).error,'tab');
+ assert.equal((await edit(1,1,'가'.repeat(2001),'입학식')).error,'size');
+ // 화면에서 본 뒤 원본이 바뀌었으면 쓰지 않고 지금 모습을 돌려준다.
+ const stale=await edit(1,1,'개학식','시업식');
+ assert.equal(stale.changed,true);assert.equal(stale.view.cells[1][1][0],'입학식');
+ assert.equal(writes().length,0);
+ const saved=await edit(1,1,'개학식','입학식');
+ assert.equal(saved.view.cells[1][1][0],'개학식');
+ assert.deepEqual(writes()[0].body,{valueInputOption:'USER_ENTERED',data:[{dataFilter:{gridRange:{sheetId:0,startRowIndex:1,endRowIndex:2,startColumnIndex:1,endColumnIndex:2}},majorDimension:'ROWS',values:[['개학식']]}]});
+ // 수식처럼 보이는 글자는 실행되지 않게 글자 그대로 넣고, 숫자는 숫자로 넣는다.
+ await edit(1,1,'=IMPORTRANGE("x","A1")','개학식');
+ assert.equal(writes()[1].body.valueInputOption,'RAW');
+ await edit(4,0,'-3','');
+ assert.equal(writes()[2].body.valueInputOption,'USER_ENTERED');
+ // 날짜처럼 보이는 값과 다른 칸은 화면에서 본 값(46083)으로 대조한다.
+ assert.equal((await edit(1,0,'3. 3.','3. 2.')).changed,true);
+ assert.equal((await edit(1,0,'3. 3.','46083')).view.cells[1][0][0],'3. 3.');
+ file.capabilities.canEdit=false;
+ assert.equal((await edit(1,1,'x','y')).error,'readOnly');
+ assert.equal((await run('view',{id,tab:0})).view.editable,false);
+});
+test('지정 문서에 새 탭을 만들 때 같은 이름·쓸 수 없는 글자·읽기 전용은 만들지 않는다',async()=>{
+ const tabs=[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID'}}],{run,calls,file}=assigned({tabs,grid:[gridTab()]});
+ await run('connect',{managerMode:true});
+ const add=(name,confirmed=true)=>run('addTab',{id,name,confirmed});
+ assert.equal((await add('4월',false)).error,'confirm');
+ assert.equal((await add("탭'1")).error,'exists');
+ assert.equal((await add('가/나')).error,'name');
+ assert.equal((await add('   ')).error,'name');
+ assert.equal(calls.filter(c=>c.path.endsWith(':batchUpdate')).length,0);
+ const made=await add(' 4월 ');
+ assert.equal(made.tab,77);assert.deepEqual(made.book.tabs.at(-1),{tab:77,name:'4월'});
+ assert.equal((await add('4월')).error,'exists');
+ file.capabilities.canEdit=false;
+ assert.equal((await add('5월')).error,'readOnly');
+ assert.equal((await run('addTab',{id:'notAssigned123',name:'5월',confirmed:true})).error,'permission');
 });
 test('다른 학교 파일·임의 링크·미확인·철회·다른 계정·설문·휴지통에 파일 연결 불가',async()=>{
  const a=assigned();await a.run('connect',{managerMode:true});

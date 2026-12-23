@@ -2588,6 +2588,23 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 #bookPane{display:grid;scroll-margin-top:72px;gap:10px;grid-template-columns:minmax(0,1fr)}
 #bookPane [hidden],#bookNav [hidden]{display:none!important}
 #bookPane .scroll,#bookPane #ownbox{max-width:100%;min-width:0}
+#bookPane.orig>:not(.sheetTopline):not(#origBox){display:none!important}
+#origBox{display:grid;gap:8px;min-width:0}
+.origBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.origBar #origState{flex:1 1 160px;min-width:0}
+.origEdit{display:flex;gap:6px;align-items:flex-start}.origEdit label{flex:none;min-width:44px;padding:8px 0;font-weight:700;color:var(--ink);text-align:center}
+.origEdit textarea{flex:1;min-width:0;resize:vertical;min-height:38px;max-height:160px;font:inherit;padding:7px 9px}
+#origGrid{overflow:auto;max-height:min(72vh,900px);border:1px solid var(--rule2,#d5dfe8);background:#fff;min-width:0;-webkit-overflow-scrolling:touch}
+#sheetWide #origGrid{max-height:calc(100vh - 190px)}
+#origGrid table.origTbl{display:table;max-width:none;overflow:visible}
+.origTbl{border-collapse:collapse;table-layout:fixed;font:13px/1.35 Arial,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#000;background:#fff}
+.origTbl th{position:sticky;background:#f6f8fa;color:#5f6b7a;font-weight:400;font-size:11px;border:1px solid #d9dde3;text-align:center;padding:0 4px;user-select:none}
+.origTbl thead th{top:0;z-index:3;height:22px}.origTbl tbody th{left:0;z-index:2;min-width:38px}.origTbl thead th:first-child{left:0;z-index:4}
+.origTbl td{border:1px solid #e3e5e8;padding:2px 4px;vertical-align:bottom;white-space:pre;overflow:visible;cursor:cell;word-break:break-all}
+.origTbl td.clip{overflow:hidden}.origTbl td.wrap{white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere}
+.origTbl td.froz{position:sticky;z-index:1}
+.origTbl td[aria-selected=true]{outline:2px solid #2f6fd0;outline-offset:-2px}
+.origTbl td:focus-visible{outline:2px solid #2f6fd0;outline-offset:-2px}
+@media(max-width:899px){.origBar .sm,.origEdit .sm{min-height:44px}#origGrid{max-height:70vh}}
 
 [data-p=backup] .backupBlock{padding:12px 0;border-top:1px solid #dbe2ec}
 [data-p=backup] .backupBlock h3{color:#2c4560;margin:0 0 5px;font-size:1rem}
@@ -3395,6 +3412,12 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     </nav>
     <div id="bookPane">
      <div class="sheetTopline"><div id="bookPath"></div><button type="button" id="sheetZoom" class="sm" aria-pressed="false" title="창 전체로 보기">확대</button></div>
+     <div id="origBox" hidden>
+      <div class="origBar"><span id="origState" class="small" role="status"></span><button type="button" class="sm" id="origUndo" hidden>되돌리기</button><button type="button" class="sm" id="origReload">새로 고침</button><button type="button" class="sm" id="origAdd" hidden>＋ 새 탭</button><button type="button" class="sm" id="origOpen">원본으로 가기 ↗</button></div>
+      <form id="origEdit" class="origEdit" hidden><label for="origInput" id="origCell"></label><textarea id="origInput" rows="1" maxlength="2000" spellcheck="false"></textarea><button class="pri sm" id="origSave">저장</button></form>
+      <p id="origNote" class="small" hidden></p>
+      <div id="origGrid" role="region" aria-label="구글 시트 원본" tabindex="0"></div>
+     </div>
     <div id="smeta" class="sheetmeta"></div>
     <div class="scroll" id="stable"></div>
     <details class="box" id="srowf" style="background:var(--bg)"></details>
@@ -6690,6 +6713,8 @@ const sErrors={
  folderAccess:'구글에서 폴더를 골랐지만 아직 열 수 없어요. 고른 계정이 이 공유 드라이브에 들어 있는지 담당자에게 확인해 주세요.',
  missing:'파일이나 폴더가 바뀌었거나 이 앱으로 올린 것이 아니에요. 다시 불러와 주세요.',
  noEdit:'이 계정에는 이름을 바꿀 권한이 없어요. 공유 드라이브 권한을 담당자에게 확인해 주세요.',
+ readOnly:'이 계정은 이 시트를 볼 수만 있어요. 고치려면 시트 주인에게 편집 권한을 요청해 주세요.',
+ formula:'수식이 든 칸과 아주 긴 글은 ‘원본으로 가기’에서 고쳐 주세요.',
  noTrash:'이 계정은 공유 드라이브에서 휴지통으로 옮기거나 되돌릴 수 없어요. 콘텐츠 관리자 이상 권한이 필요해요.',
  connect:'학교 드라이브를 다시 연결해 주세요.',account:'학교 계정으로 다시 로그인해 주세요.',
  permission:'학교 계정의 파일 접근 권한이나 앱 접근 허용 여부를 확인해 주세요.',
@@ -6704,7 +6729,7 @@ async function sheetCall(op,input){
  if(!sheetApi)throw Error(sErrors.disabled);
  const result=await sheetApi(op,input).catch(()=>({error:'failed'}));
  if(!result || result.error){
-  if(result?.error==='connect'||result?.error==='account'){drive.connected=false;sheetNotice();drawFolders()}
+  if(result?.error==='connect'||result?.error==='account'){drive.connected=false;closeOriginal();sheetNotice();drawFolders()}
   if(['permission','folder','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
   if(result?.error==='pickFolder')offerFolderLink(true);
   const pickError=op==='pickFolder'&&result?.error==='picker'&&'연결을 마치지 못했어요. 브라우저에서 학교 공유 폴더를 골랐는지, 계정이 맞는지 확인해 주세요.';
@@ -7358,11 +7383,6 @@ function taskObject(id){
 async function openTaskTab(key){
  const x=taskTabs().find(t=>t.key===key);
  if(!x)return toastMsg('이 탭을 열 수 없어요. 업무 시트에서 연결을 확인해 주세요.');
- if(books.get(x.id)?.externalOnly){
-  await openOriginal(x);
-  if(bookError)toastMsg(bookError);
-  return;
- }
  showTabFromSearch(x)
 }
 document.addEventListener('click',e=>{
@@ -7661,7 +7681,7 @@ async function getBookList(){
   }
   filePicker();
  }
- }finally{if(rev===bookRevision){checkingBooks=false;filePicker();refreshSheetActions()}}
+ }finally{if(rev===bookRevision){checkingBooks=false;if(orig&&(!drive.connected||!assignedBook(orig.id)))closeOriginal();filePicker();refreshSheetActions()}}
 }
 async function pickBook(id){
  if(pickingId||!needPicker.has(id)||!drive.connected||!assignedBook(id))return;
@@ -7691,13 +7711,211 @@ async function openOriginal(x){
  openingTab=x.key;bookError='';filePicker();
  try{
   await sheetCall('original',{id:x.id,tab:x.tab,folders});
-  if(rev===bookRevision){rememberChoice(x.key);$('googleLogout').hidden=false}
+  if(rev===bookRevision){rememberChoice(x.key);$('googleLogout').hidden=false;if(orig)orig.away=true}
  }catch(e){
   if(rev!==bookRevision)return;
   if(e.kind==='pickerRequired'){needPicker.add(x.id);books.delete(x.id)}
   bookError=e.message||sErrors.workspace;
- }finally{openingTab='';filePicker();refreshSheetActions()}
+ }finally{openingTab='';filePicker();refreshSheetActions();drawOriginal()}
 }
+// 지정 문서의 탭을 대시보드 안에서 원본 모양 그대로 봅니다. 읽은 내용은 화면에만 두고 저장·백업·AI에 넣지 않습니다.
+let orig=null;
+function closeOriginal(){
+ if(!orig)return;
+ orig=null;drawOriginal();
+}
+function showOriginal(x){
+ if(!drive.connected||!assignedBook(x.id))return;
+ if(orig?.key!==x.key)orig={key:x.key,id:x.id,tab:x.tab,name:x.name,book:x.book,view:null,sel:null,undo:null,error:'',note:'',loading:false,saving:false};
+ rememberChoice(x.key);filePicker();drawOriginal();showBookPane();
+ return loadOriginal();
+}
+async function loadOriginal(note){
+ const o=orig;
+ if(!o||o.loading||o.saving)return;
+ o.loading=true;o.error='';drawOriginal();
+ try{
+  const {view}=await sheetCall('view',{id:o.id,tab:o.tab});
+  if(orig!==o)return;
+  o.view=view;o.at=Date.now();o.away=false;o.note=note||'';
+  if(o.sel&&(o.sel[0]>=view.heights.length||o.sel[1]>=view.widths.length))o.sel=null;
+ }catch(e){
+  if(orig!==o)return;
+  if(e.kind==='pickerRequired'){needPicker.add(o.id);books.delete(o.id);orig=null;bookError=e.message;filePicker();drawOriginal();return}
+  o.error=e.message||'원본을 불러오지 못했어요.';
+ }finally{o.loading=false;if(orig===o)drawOriginal()}
+}
+const origCellAt=(v,r,c)=>v.cells[r]?.[c]||null;
+const origValue=cell=>cell?(cell[3]??cell[0]):'';
+const origFixed=cell=>!!cell&&['f','e','x'].includes(cell[2]);
+function origStyle(st,kind){
+ let s='';
+ if(st){
+  // 대시보드 테마의 표 색보다 원본 색이 먼저 보이게 합니다.
+  if(/^#[0-9a-f]{6}$/.test(st.bg))s+='background:'+st.bg+'!important;';
+  if(/^#[0-9a-f]{6}$/.test(st.fg))s+='color:'+st.fg+'!important;';
+  if(st.b)s+='font-weight:700;';
+  if(st.i)s+='font-style:italic;';
+  if(st.u||st.s)s+='text-decoration:'+[st.u&&'underline',st.s&&'line-through'].filter(Boolean).join(' ')+';';
+  if(Number.isInteger(st.fs))s+='font-size:'+Math.round(st.fs*4/3)+'px;';
+  if(st.va==='T')s+='vertical-align:top;';else if(st.va==='M')s+='vertical-align:middle;';
+  for(const [k,side] of [['bt','top'],['bb','bottom'],['bl','left'],['br','right']]){
+   const line={1:'1px solid',2:'2px solid',3:'3px solid',4:'1px dotted',5:'1px dashed',6:'3px double'}[st[k]];
+   if(line)s+='border-'+side+':'+line+' #000!important;';
+  }
+ }
+ const ha=st?.ha||(kind==='n'?'R':kind==='b'||kind==='e'?'C':'');
+ if(ha)s+='text-align:'+({L:'left',C:'center',R:'right'})[ha]+';';
+ return s;
+}
+function origTable(v){
+ const hr=new Set(v.hiddenRows),hc=new Set(v.hiddenCols),sel=orig.sel;
+ const rows=v.heights.map((_,r)=>r).filter(r=>!hr.has(r)),cols=v.widths.map((_,c)=>c).filter(c=>!hc.has(c));
+ const span=new Map(),covered=new Set();
+ for(const [r1,c1,r2,c2] of v.merges){
+  const rs=rows.filter(r=>r>=r1&&r<r2),cs=cols.filter(c=>c>=c1&&c<c2);
+  if(!rs.length||!cs.length)continue;
+  for(const r of rs)for(const c of cs)covered.add(r+':'+c);
+  covered.delete(rs[0]+':'+cs[0]);span.set(rs[0]+':'+cs[0],[rs.length,cs.length,r1,c1]);
+ }
+ let html='<table class="origTbl" style="width:'+(40+cols.reduce((n,c)=>n+v.widths[c],0))+'px"><colgroup><col style="width:40px">'+cols.map(c=>'<col style="width:'+v.widths[c]+'px">').join('')+'</colgroup><thead><tr><th></th>'+cols.map(c=>'<th scope="col">'+col(c)+'</th>').join('')+'</tr></thead><tbody>';
+ for(const r of rows){
+  html+='<tr style="height:'+v.heights[r]+'px"><th scope="row">'+(r+1)+'</th>';
+  for(let i=0;i<cols.length;i++){
+   const c=cols[i];
+   if(covered.has(r+':'+c))continue;
+   const m=span.get(r+':'+c),at=m?[m[2],m[3]]:[r,c],cell=origCellAt(v,at[0],at[1]),st=cell&&cell[1]?v.styles[cell[1]-1]:null;
+   const next=!m&&cols[i+1]!=null&&!covered.has(r+':'+cols[i+1])&&origCellAt(v,r,cols[i+1])?.[0];
+   const cls=[st?.w||m?'wrap':next?'clip':'',r<v.frozen?'froz':''].filter(Boolean).join(' ');
+   const on=sel&&sel[0]===at[0]&&sel[1]===at[1];
+   html+='<td data-r="'+at[0]+'" data-c="'+at[1]+'" tabindex="'+(on||!sel&&r===rows[0]&&i===0?0:-1)+'"'+(on?' aria-selected="true"':'')+(m?(m[0]>1?' rowspan="'+m[0]+'"':'')+(m[1]>1?' colspan="'+m[1]+'"':''):'')+
+    (cls?' class="'+cls+'"':'')+' style="'+origStyle(st,cell?.[2])+(r<v.frozen&&!st?.bg?'background:#fff;':'')+'">'+esc(cell?.[0]||'')+'</td>';
+  }
+  html+='</tr>';
+ }
+ return html+'</tbody></table>';
+}
+function drawOriginal(){
+ const pane=$('bookPane'),box=$('origBox'),o=orig;
+ pane.classList.toggle('orig',!!o);box.hidden=!o;
+ if(!o){$('origGrid').innerHTML='';return}
+ const v=o.view,grid=$('origGrid');
+ $('bookPath').textContent=[o.book,v?.name||o.name].filter(Boolean).join(' › ');
+ $('origState').textContent=o.error||(o.saving?'저장 중…':o.loading?(v?'다시 불러오는 중…':'원본을 불러오는 중…'):o.note||(v?(v.editable?'칸을 누르고 고치면 원본에 저장돼요.':'보기 전용이에요.')+' 이 PC에는 저장하지 않아요.':''));
+ $('origUndo').hidden=!o.undo||o.saving;
+ $('origReload').disabled=o.loading||o.saving;
+ $('origAdd').hidden=!v?.editable;
+ $('origOpen').disabled=!!openingTab;$('origOpen').textContent=openingTab===o.key?'원본 여는 중…':'원본으로 가기 ↗';
+ const note=$('origNote');
+ note.hidden=!v?.more;note.textContent=v?.more?'큰 탭이라 앞의 400줄, 40칸까지만 보여요. 나머지는 ‘원본으로 가기’에서 볼 수 있어요.':'';
+ if(!v){grid.innerHTML='';$('origEdit').hidden=true;return}
+ const x=grid.scrollLeft,y=grid.scrollTop,focused=grid.contains(document.activeElement);
+ grid.innerHTML=origTable(v);
+ // 고정한 머리 줄은 실제 높이에 맞춰 위에 붙입니다.
+ for(const td of grid.querySelectorAll('td.froz'))td.style.top=td.parentNode.offsetTop+'px';
+ grid.scrollLeft=x;grid.scrollTop=y;
+ if(focused)grid.querySelector('td[tabindex="0"]')?.focus({preventScroll:true});
+ drawOrigEdit();
+}
+function drawOrigEdit(keep){
+ const o=orig,form=$('origEdit'),v=o?.view;
+ if(!v||!o.sel){form.hidden=true;return}
+ const cell=origCellAt(v,o.sel[0],o.sel[1]),input=$('origInput'),fixed=origFixed(cell)||!v.editable;
+ form.hidden=false;
+ $('origCell').textContent=col(o.sel[1])+(o.sel[0]+1);
+ if(!keep)input.value=cell?.[0]||'';
+ input.readOnly=fixed||o.saving;$('origSave').hidden=fixed;$('origSave').disabled=o.saving;
+ input.setAttribute('aria-label',col(o.sel[1])+(o.sel[0]+1)+' 칸 내용'+(fixed?' · 보기 전용':''));
+ input.title=!v.editable?sErrors.readOnly:origFixed(cell)?sErrors.formula:'';
+}
+function origSelect(r,c,edit){
+ const o=orig;
+ if(!o?.view||o.saving)return;
+ o.sel=[r,c];
+ const grid=$('origGrid');
+ for(const td of grid.querySelectorAll('td[aria-selected],td[tabindex="0"]')){td.removeAttribute('aria-selected');td.tabIndex=-1}
+ const td=grid.querySelector('td[data-r="'+r+'"][data-c="'+c+'"]');
+ if(td){td.setAttribute('aria-selected','true');td.tabIndex=0;if(!edit)td.focus({preventScroll:true});td.scrollIntoView({block:'nearest',inline:'nearest'})}
+ drawOrigEdit();
+ if(edit&&!$('origInput').readOnly){$('origInput').focus();$('origInput').select()}
+}
+async function origSave(value,undo){
+ const o=orig,v=o?.view;
+ if(!v||!o.sel||o.saving||o.loading)return;
+ const [row,col2]=undo?[undo.row,undo.col]:o.sel,cell=origCellAt(v,row,col2),before=origValue(cell);
+ if(!undo&&value===(cell?.[0]||''))return;
+ if(value.length>2000){o.note='한 칸에는 2,000자까지 적을 수 있어요.';return drawOriginal()}
+ o.saving=true;o.note='';o.error='';drawOriginal();
+ try{
+  const result=await sheetCall('cell',{id:o.id,tab:o.tab,row,col:col2,value,before,confirmed:true,...(undo?.text?{text:true}:{})});
+  if(orig!==o)return;
+  o.view=result.view;o.at=Date.now();
+  if(result.changed){o.undo=null;o.note='그 사이 원본에서 이 칸이 바뀌었어요. 지금 내용을 확인하고 다시 고쳐 주세요.'}
+  else{
+   // 되돌리기: 방금 고치기 전 값으로 한 번 되돌립니다. 글자였던 칸은 글자 그대로 넣습니다.
+   o.undo=undo?null:{row,col:col2,value:before,text:cell?.[2]==='s'};
+   o.note=undo?'되돌렸어요.':'원본에 저장했어요.';
+  }
+ }catch(e){
+  if(orig!==o)return;
+  o.error=e.message||'저장하지 못했어요.';
+ }finally{o.saving=false;if(orig===o){drawOriginal();if(o.error)drawOrigEdit()}}
+}
+$('origGrid').addEventListener('click',e=>{
+ const td=e.target.closest('td[data-r]');
+ if(td)origSelect(+td.dataset.r,+td.dataset.c,e.detail>1||matchMedia('(pointer:coarse)').matches);
+});
+$('origGrid').addEventListener('keydown',e=>{
+ const td=e.target.closest('td[data-r]'),o=orig;
+ if(!td||!o?.view||e.isComposing)return;
+ const step={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+ if(step){
+  e.preventDefault();
+  // 병합된 칸과 숨긴 줄을 건너 화면에 보이는 다음 칸으로 옮깁니다.
+  const cells=[...$('origGrid').querySelectorAll('td[data-r]')],box=td.getBoundingClientRect();
+  const mid=[box.left+Math.min(box.width,40)/2,box.top+Math.min(box.height,16)/2];
+  let best=null,gap=Infinity;
+  for(const other of cells){
+   if(other===td)continue;
+   const b=other.getBoundingClientRect();
+   const main=step[0]?(step[0]>0?b.top-box.bottom:box.top-b.bottom):(step[1]>0?b.left-box.right:box.left-b.right);
+   const cross=step[0]?(mid[0]>=b.left&&mid[0]<b.right):(mid[1]>=b.top&&mid[1]<b.bottom);
+   if(cross&&main>=-1&&main<gap){gap=main;best=other}
+  }
+  if(best)origSelect(+best.dataset.r,+best.dataset.c);
+  return;
+ }
+ if(e.key==='Enter'||e.key==='F2'){e.preventDefault();origSelect(+td.dataset.r,+td.dataset.c,true)}
+});
+$('origGrid').addEventListener('focusin',e=>{
+ const td=e.target.closest('td[data-r]');
+ if(td&&orig?.view&&td.getAttribute('aria-selected')!=='true'&&!orig.saving)origSelect(+td.dataset.r,+td.dataset.c);
+});
+$('origEdit').onsubmit=e=>{e.preventDefault();if(!$('origInput').readOnly)origSave($('origInput').value)};
+$('origInput').addEventListener('keydown',e=>{
+ if(e.isComposing)return;
+ if(e.key==='Enter'&&!e.shiftKey&&!e.altKey){e.preventDefault();$('origEdit').requestSubmit()}
+ if(e.key==='Escape'){e.preventDefault();e.stopPropagation();drawOrigEdit();$('origGrid').querySelector('td[aria-selected=true]')?.focus({preventScroll:true})}
+});
+$('origUndo').onclick=()=>{const u=orig?.undo;if(u)origSave(u.value,u)};
+$('origReload').onclick=()=>loadOriginal();
+$('origOpen').onclick=()=>{const o=orig;if(o)openOriginal({key:o.key,id:o.id,tab:o.tab})};
+$('origAdd').onclick=()=>{
+ const o=orig;
+ if(!o?.view?.editable)return;
+ sForm('새 탭 만들기','<p>‘'+esc(o.book)+'’ 원본에 빈 탭을 하나 더해요.</p><label>탭 이름<br><input name="tabName" maxlength="100" required autofocus style="width:100%" placeholder="예: 4월"></label>','만들기',async form=>{
+  const name=form.elements.tabName.value.trim();
+  const {book,tab}=await sheetCall('addTab',{id:o.id,name,confirmed:true});
+  rememberBook({...book,externalOnly:true});filePicker();
+  const x=bookList.find(t=>t.id===o.id&&t.tab===tab);
+  if(x)showOriginal(x);
+ });
+};
+// 원본 창에서 고치고 돌아오면 대시보드 안의 모습도 다시 맞춥니다.
+window.addEventListener('focus',()=>{
+ const o=orig;
+ if(o?.view&&!o.loading&&!o.saving&&location.hash==='#data-sheet'&&(o.away||Date.now()-o.at>60000)&&document.activeElement!==$('origInput'))loadOriginal();
+});
 function bookItems(){
  const placed=S.ui.sheetFolders?.placed||{};
  const items=[],keys=new Set();
@@ -7787,7 +8005,7 @@ function filePicker(){
    external?'<a href="'+bookUrl(id,tab)+'" target="_blank" rel="noopener noreferrer"'+attrs+'>':'<button type="button" data-open="'+esc(key)+'"'+attrs+'>';
   const starred=prefs.stars?.includes(key)||false;
   const star='<button type="button" class="bookStar" data-star="'+esc(key)+'" data-focus="star'+esc(key)+'" aria-label="'+esc(name)+' 즐겨찾기" aria-pressed="'+starred+'">'+(starred?'★':'☆')+'</button>';
-  return '<div class="bookLine" draggable="'+(!team)+'" data-leaf="'+esc(key)+'"'+(sh&&sh===current?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(openingTab===key?'원본 여는 중…':name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+star+(team?'':more(key,name+' 위치 변경'))+'</div>'+pick;
+  return '<div class="bookLine" draggable="'+(!team)+'" data-leaf="'+esc(key)+'"'+((orig?orig.key===key:sh&&sh===current)?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(openingTab===key?'원본 여는 중…':name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+star+(team?'':more(key,name+' 위치 변경'))+'</div>'+pick;
  }
  function walk(p){
   let html='',listed=false;
@@ -7818,10 +8036,10 @@ function filePicker(){
   missing.map(f=>'<button type="button" class="commonDoc" data-common-doc="'+esc(f.id)+'">'+esc(f.name)+' · 탭 보기 ›</button>').join('');
  tree.scrollTop=scroll;
  if(focusKey)[...tree.querySelectorAll('[data-focus]')].find(el=>el.dataset.focus===focusKey)?.focus({preventScroll:true});
- $('bookPath').textContent=note;
+ $('bookPath').textContent=orig?[orig.book,orig.view?.name||orig.name].filter(Boolean).join(' › '):note;
  const hint=!drive.connected&&starts.length?'구글에서 지정 탭을 열 수 있어요. 전체 탭은 학교 드라이브 연결 후 보여요.':
   needPicker.size?(drive.managerMode?'학교 공용 계정':'내 교육용 계정')+'으로 지정한 시트 한 개를 선택하세요.':
-  [...books.values()].some(b=>b.externalOnly)?'탭을 누르면 브라우저의 업무 대시보드 안에 구글 시트 원본이 열려요. 편집하면 원본에 저장돼요.':'';
+  [...books.values()].some(b=>b.externalOnly)?'탭을 누르면 여기에서 원본 모양 그대로 보여요. 구글 화면은 ‘원본으로 가기’로 열어요.':'';
  $('bookMsg').textContent=pickingId?'브라우저에서 지정 시트를 선택하고 돌아와 주세요.':bookError||
   (team&&query.length&&(tabSearching||commonLoading)?'허용된 학교 폴더에서 탭 이름을 찾고 있어요…':
    team&&query.length&&(tabMore||failedTabs.size)?'찾은 탭 '+hits+'개'+(failedTabs.size?' · 파일 '+failedTabs.size+'개의 탭 이름을 확인하지 못했어요.':''):
@@ -8004,7 +8222,7 @@ $('bookTree').onclick=async e=>{
  if(b.dataset.pick)return pickBook(b.dataset.pick);
  if(b.dataset.original){
   const x=bookList.find(t=>t.key===b.dataset.original);
-  if(x)return openOriginal(x);
+  if(x)return showOriginal(x);
   return;
  }
  const {branch,mod,open}=b.dataset;
@@ -8020,7 +8238,7 @@ $('bookTree').onclick=async e=>{
  const x=bookList.find(t=>t.key===(open||mod));
  if(!x)return;
  if(mod)return moveBook(x);
- if(x.sh){switchFile(x.sh.id);rememberChoice(x.key);showBookPane();return}
+ if(x.sh){closeOriginal();switchFile(x.sh.id);rememberChoice(x.key);showBookPane();return}
  sForm('탭 열기','<p>'+esc(x.name)+' · <a href="'+bookUrl(x.id,x.tab)+'" target="_blank" rel="noopener noreferrer">구글에서 열기 ↗</a></p><label class="soption"><input type="checkbox" required>학생 개인정보와 비공개 자료가 없어요.</label>',
   '대시보드에서 열기',async()=>{await importFile(x.id,x.tab);if(S.sheets.some(s=>s.gsId===x.id&&s.gsBase?.tab===x.tab))rememberChoice(x.key);showBookPane()});
 };
