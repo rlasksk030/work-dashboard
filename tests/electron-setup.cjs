@@ -40,17 +40,18 @@ async function run(width){
   await wait(120);
   const layout=await js('('+function(){
    const els=[...document.querySelectorAll('button,input,textarea,summary')].filter(el=>el.offsetWidth);
-   const bad=[];
+   // Windows의 세로 스크롤 막대 너비는 빼고 실제 내용 영역의 양쪽 경계를 잰다.
+   const bad=[],available=document.documentElement.clientWidth;
    for(const [i,el] of els.entries()){
     const a=el.getBoundingClientRect();
-    if(a.left<0||a.right>innerWidth+1||el.tagName==='BUTTON'&&el.scrollWidth>el.clientWidth+1)bad.push(el.id);
+    if(a.left<0||a.right>available+1||el.tagName==='BUTTON'&&el.scrollWidth>el.clientWidth+1)bad.push(el.id);
     for(const other of els.slice(i+1)){
      if(el.closest('footer')!==other.closest('footer'))continue;
      const b=other.getBoundingClientRect();
      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)bad.push(el.id+'/'+other.id);
     }
    }
-   return [innerWidth,innerHeight,document.documentElement.scrollWidth-innerWidth,bad];
+   return [innerWidth,innerHeight,document.documentElement.scrollWidth-available,bad];
   }+')()');
   assert.deepEqual(layout,[width,height,0,[]],name+' '+JSON.stringify(layout));
   fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await c.capturePage()).resize({width}).toPNG());
