@@ -238,11 +238,17 @@ test('예산 명세서: 금액 칸이 사업 줄과 한 줄로 묶여 읽혀도 
   assert.match(f.help,/과목 학교운영비 › 교육운영비 › 교육운영비/);
   assert.equal(f.title,'실험 재료');assert.equal(f.amt,135400);
 });
-test('예산 명세서: 합계가 금액과 다르게 적혀 있으면 조용히 넘기지 않고 대조하라고 알린다',()=>{
+test('예산 명세서: 합계가 금액과 다르게 적혀 있으면 금액을 정하지 않고 고르게 한다',()=>{
   // 두 인식기가 모두 합계를 185,400으로 읽었다. 틀리게 읽힌 숫자가 아니라 표에 그렇게 적힌 것이다.
   const f=statement({sum:'185,400'});
-  assert.equal(f.amt,135400);
-  assert.match(f.help,/185,400원으로 읽힌 금액도 있어요/);
+  // 많이 읽힌 쪽으로 정하지 않는다. 금액을 비워 두고 두 값을 후보로 보여 준다.
+  assert.equal(f.amt,0);assert.deepEqual(f.choices.slice(0,2),[135400,185400]);
+  assert.match(f.help,/합계와 금액이 서로 다르게/);assert.match(f.help,/135,400원 \/ 185,400원/);
   // 한 인식기만 한 번 틀리게 읽은 숫자(35,400)는 전처럼 알리지 않는다.
   assert.doesNotMatch(statement().help,/읽힌 금액도/);
+});
+test('빼는 금액: 통화 기호가 낀 괄호와 뒤에 붙은 부호도 금액으로 받지 않는다',()=>{
+  const {amountOf}=require('../app/budget-capture.cjs');
+  for(const t of ['(₩120,000)','120,000-','₩-120,000','△ 120,000'])assert.equal(amountOf(t),null,t);
+  for(const [t,v] of [['₩120,000',120000],['120,000',120000]])assert.equal(amountOf(t),v,t);
 });

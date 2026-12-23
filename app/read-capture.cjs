@@ -102,7 +102,10 @@ function settleNote(print,hand){
     if(text&&alike(text,hand.map(l=>l.text).join(''))>=ALIKE){
       // 글은 거의 같아도 숫자가 다르면(‘18일’과 ‘19일’) 어느 쪽이 맞는지 원본 없이는 모른다. 알아서 등록하게 두지 않는다.
       const nums=t=>(String(t).match(/\d+/g)||[]).join(' ');
-      return nums(text)===nums(hand.map(l=>l.text).join(' '))?{text,hand:false}:{text,hand:false,check:true};
+      // 숫자가 같아도 때와 뜻을 바꾸는 말이 한쪽에만 있으면(‘오전’과 ‘오후’, ‘2시’와 ‘2시 반’, ‘취소’) 마찬가지다.
+      const words=t=>(String(t).replace(/\s+/g,'').match(/오전|오후|아침|저녁|새벽|정오|자정|시반|교시|취소|연기|변경|마감|불참|제외|금지|없|않|안합|안함|안해|까지|부터/g)||[]).join(' ');
+      const other=hand.map(l=>l.text).join(' ');
+      return nums(text)===nums(other)&&words(text)===words(other)?{text,hand:false}:{text,hand:false,check:true};
     }
     const lines=mendDigits(hand,(Array.isArray(print?.lines)?print.lines:[]).map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})));
     return {text:lines.map(l=>l.text).join('\n').slice(0,12000),hand:true};

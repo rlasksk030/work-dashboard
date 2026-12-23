@@ -67,6 +67,11 @@ test('CSV: 따옴표 안의 쉼표·줄바꿈·겹따옴표를 한 칸으로 읽
   // 칸 가운데의 따옴표는 글자로 두고, 닫지 않은 따옴표가 뒤의 줄을 삼키지 않는다.
   assert.deepEqual(csvRows('6월 25일,5" 화면 점검,가상라\n'),[['6월 25일','5" 화면 점검','가상라']]);
   assert.equal(csvRows('a,"닫지 않음,b\nc,d\n').length,2);
+  // 칸이 밀렸을 수 있는 파일은 표시해 둔다. 화면은 읽은 것을 보여 주되 알아서 등록하지 않는다.
+  assert.equal(csvRows('연습 계획\n일시,업무,담당\n2029년 6월 25일,"기획, 준비,가상가\n').broken,true);
+  assert.equal(csvRows('연습 계획\n일시,업무,담당\n2029년 6월 25일,기획, 준비,가상가\n').broken,true);
+  assert.equal(csvRows('연습 계획\n일시,업무,담당\n2029년 6월 25일,"기획, 준비",가상가\n').broken,undefined);
+  assert.equal(csvRows('연습 계획\n일시,업무,담당\n2029년 6월 25일,기획\n').broken,undefined);
 });
 test('일부만 읽은 PDF는 무엇이 빠졌는지 말한다',()=>{
   assert.equal(pdfCutNote(null),'');

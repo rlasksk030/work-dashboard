@@ -10,7 +10,9 @@ function amountOf(t){
   if(/[가-힣a-zA-Z]/.test(all))return null;
   // 감액·반납처럼 빼는 금액(-120,000, △50,000, (30,000))은 보통 금액으로 받지 않습니다.
   // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
-  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(all)||/^[(（][\d.,]+[)）]$/.test(all))return null;
+  // 통화 기호가 끼어 있거나(‘(₩120,000)’) 부호가 뒤에 붙은 것(‘120,000-’)도 같다.
+  const bare=all.replace(/[₩￦]/g,'');
+  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(bare)||/^[(（][\d.,]+[)）]$/.test(bare)||/\d[.,]?[-－−–—]$/.test(bare))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
   // 빈칸으로 갈려 읽힌 숫자는 뒤 묶음이 세 자리(천 단위)일 때만 한 금액으로 봅니다. ‘1 2’를 12원으로 잇지 않습니다.
   const parts=String(t).trim().replace(/^[^\d]+|[^\d]+$/g,'').split(/\s+/);
@@ -75,8 +77,9 @@ function vote(list){
   if(!ranked.length)return {amt:0,choices:[]};
   const sure=ranked[0][1]>=2&&(ranked.length===1||ranked[0][1]>ranked[1][1]);
   // rival: 고른 금액과 다른데도 두 번 넘게 읽힌 금액. 한 번만 나온 것은 틀리게 읽힌 숫자로 보고 알리지 않는다.
+  // 그런 금액이 있으면(합계와 세부 금액이 다르게 적힌 표) 많이 읽힌 쪽으로 정하지 않고 후보로만 돌려준다.
   const rival=sure&&ranked[1]&&ranked[1][1]>=2?ranked[1][0]:0;
-  return {amt:sure?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
+  return {amt:sure&&!rival?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }
 const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);
 const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ');
@@ -118,7 +121,7 @@ function statement(rows,all){
   const title=people.length?people[0].what+(people.length>1?' 외 '+(people.length-1)+'건':''):'';
   const help=['예산세부항목 명세서',biz.length?'사업 '+biz.filter(Boolean).join(' › '):'',item.length?'과목 '+item.filter(Boolean).join(' › '):'',
     people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':'',
-    rival?'표 안에 '+comma(rival)+'원으로 읽힌 금액도 있어요. 합계와 금액이 서로 맞는지 원본과 대조해 주세요.':''].filter(Boolean);
+    rival?'합계와 금액이 서로 다르게 적혀 있어요.':''].filter(Boolean);
   return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:[...biz].reverse().concat(item),...picked,date:'',dates:[],help};
 }
 

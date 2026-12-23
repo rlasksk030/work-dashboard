@@ -4221,8 +4221,10 @@ function noteStatus(s){
  if(/변경|연기|정정|재공지|기존일정대신/.test(t))return 'change';
  if(/(?:기한|기간|마감|일정|까지|로)(?:이|가|을|를|은|는)?연장(?!돌봄|교육|수업|근무|선)|앞당[겨긴기]|(?:까지|로|일정을|회의를|협의회를|연수를|행사를)(?:미[루뤄뤘룹룰]|늦[추춰췄출])/.test(t))return 'change';
  // ‘회의 없음’, ‘회의 불참’처럼 일정이 없거나 가지 않는다는 글은 일정으로 알아서 넣지 않는다. ‘준비물 없음’처럼 다른 것이 없다는 말은 그대로 둔다.
- if(/불참|참석(?:이|은)?(?:어렵|불가|못)/.test(t))return 'cancel';
- if(/(?:회의|협의회|협의|간담회|설명회|위원회|연수|행사|수업|모임|훈련|교육|점검|일정|방문|면담|상담|발표|공연|대회|조회|종례|워크숍|워크샵|평가|시험|출장|근무|활동|체험|학습|(?:졸업|입학|개학|방학|종업|시상|기념)식)(?:은|는|이|가|도)?없(?:음|습니다|어요|다(?![가-힣])|으니|으며)/.test(t))return 'cancel';
+ // ‘불참자 명단 제출’, ‘불참 사유서’처럼 가지 않는 사람에 관한 일을 시키는 글은 취소가 아니다.
+ if(/불참(?!자|사유|여부|인원|명단|신청|시(?![가-힣])|하는|할경우)|참석(?:이|은)?(?:어렵|불가|못)/.test(t))return 'cancel';
+ // ‘회의는 안 합니다’, ‘협의회는 없을 예정입니다’도 열리지 않는다는 말이다(‘회의 안내’의 ‘안’은 아니다).
+ if(/(?:회의|협의회|협의|간담회|설명회|위원회|연수|행사|수업|모임|훈련|교육|점검|일정|방문|면담|상담|발표|공연|대회|조회|종례|워크숍|워크샵|평가|시험|출장|근무|활동|체험|학습|(?:졸업|입학|개학|방학|종업|시상|기념)식)(?:은|는|이|가|도)?(?:없(?:음|습니다|어요|다(?![가-힣])|으니|으며|을|겠|기로)|안(?:합니다|함|해요|해(?![가-힣])|한다|하기로|열[려리립]|엽니다|모[입여]))/.test(t))return 'cancel';
  return ''
 }
 function markReview(c,status){
@@ -10197,9 +10199,15 @@ function csvRows(text,sep=','){
   else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;end();rows.push(row);row=[]}
   else if(!was||ch.trim())cell+=ch}
  // 닫는 따옴표가 없으면 따옴표를 글자로 보고 줄 단위로 다시 나눈다(뒤의 줄을 한 칸으로 삼키지 않게).
- if(quoted)return text.split(/\r?\n/).map(l=>l.split(sep).map(x=>x.trim())).filter(r=>r.some(Boolean));
+ // broken: 칸이 밀렸을 수 있다는 표시. 읽은 것은 보여 주되 알아서 등록하지 않는다.
+ const mark=list=>{
+  // 머리글보다 칸이 많은 줄이 있으면 따옴표 없이 쓴 쉼표로 칸이 밀린 것이다.
+  const head=list.findIndex(r=>r.length>=2);
+  if(quoted||head>=0&&list.slice(head+1).some(r=>r.length>list[head].length))list.broken=true;
+  return list};
+ if(quoted)return mark(text.split(/\r?\n/).map(l=>l.split(sep).map(x=>x.trim())).filter(r=>r.some(Boolean)));
  end();rows.push(row);
- return rows.map(r=>r.map(c=>c.replace(/\s*\n\s*/g,' ').trim())).filter(r=>r.some(Boolean))}
+ return mark(rows.map(r=>r.map(c=>c.replace(/\s*\n\s*/g,' ').trim())).filter(r=>r.some(Boolean)))}
 // 일부만 읽은 PDF를 알리는 말. cut: {total, read, scans, lines}
 function pdfCutNote(cut){
  if(!cut)return '';
@@ -10362,8 +10370,9 @@ function planDates(value){
  if(first.invalid)return bad('달력에 없는 날짜예요.');
  const start=first.d;
  const rest=value.slice(value.indexOf(first.m)+first.m.length);
- const weekday=/^\s*\(\s*([월화수목금토일])(?:요일|욜)?\s*\)/;
- const conflict=(t,d)=>weekday.test(t)&&t.match(weekday)[1]!==WK[d.getDay()];
+ // 요일은 괄호 안(‘(수)’, ‘(수요일)’)이나 괄호 없이 ‘수요일’로 적는다. 쪽지와 같은 눈으로 본다.
+ const weekday=/^\s*(?:\(\s*([월화수목금토일])(?:요일|욜)?\s*\)|([월화수목금토일])(?:요일|욜)(?![가-힣]))/;
+ const conflict=(t,d)=>{const m=t.match(weekday);return !!m&&(m[1]||m[2])!==WK[d.getDay()]};
  const range=rest.replace(weekday,'').match(/^\s*(?:[~～∼–—-]|부터)\s*(.*)/);
  const days=[ymd(start)];
  let tail=rest,warn=conflict(rest,start)?'요일과 날짜를 확인하세요.':'';
@@ -10382,8 +10391,14 @@ function planDates(value){
   if(conflict(tail,end))warn='끝 날짜의 요일을 확인하세요.';
  }
  // ‘14:00~13:00’처럼 끝이 시작보다 빠른 시간은 시작만 남기고 넘어가지 않는다.
- if(!warn&&noteTimes(tail).invalid)warn='시각을 다시 확인해 주세요.';
- return {days,time:findTime(tail)?.t||'',warn:warn||(days.length>1?'여러 날 중 필요한 날짜만 선택하세요.':'')};
+ const times=noteTimes(tail);
+ if(!warn&&times.invalid)warn='시각을 다시 확인해 주세요.';
+ // ‘09:00 및 14:00’처럼 시각이 여럿인데 한 범위가 아니면 일정이 둘일 수 있다. 앞의 것만 남기고 넘어가지 않는다.
+ if(!warn&&times.tokens.length>1&&!times.range)warn='시각이 여럿 적혀 있어요. 일정을 나눠 확인해 주세요.';
+ // 끝 시각(‘14:00~16:00’)과 교시(‘3·4교시’)는 버리지 않고 일정의 시간 글로 함께 넘긴다.
+ const time=findTime(tail)?.t||'';
+ const slot=times.tokens.length?'':(tail.match(SLOT)?.[0]||'').replace(/\s+/g,' ').trim();
+ return {days,time,ttxt:times.ttxt||slot,warn:warn||(days.length>1?'여러 날 중 필요한 날짜만 선택하세요.':'')};
 }
 // 담당 표의 기한 칸. 못 읽은 날짜는 짐작해 채우지 않고 확인하게 한다.
 function itemDue(cell){
@@ -10399,7 +10414,7 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
   const warn=status==='cancel'?'취소 안내예요.':status?'변경 안내예요.':dates.warn;
   for(const date of dates.days){
    const msg=warn||(date&&date<ymd(TODAY)?'지난 날짜예요.':'');
-   ev.push({...entry,date,time:dates.time,warn:msg,on:!!date&&!msg});
+   ev.push({...entry,date,time:dates.time,ttxt:dates.ttxt||'',warn:msg,on:!!date&&!msg});
   }
  }
  for(const r of R){const j=r.join(' ');
@@ -10441,9 +10456,9 @@ function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,sour
  if(x.choice)suggestDay(x,planDraft.evName,x.title);
  for(const item of planDraft.items)if(item.event===x)item.due=x.date;
  if(!x.owner&&x.ownerTxt)x.owner=x.ownerTxt;if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}if(planMatch(x)){x.resumePick=x.on;x.known=true;x.on=false}}drawPlanConf()}
-async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`+(rows.cut?' '+pdfCutNote(rows.cut):'');planShow(rows,f.name,f);
+async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`+(rows.cut?' '+pdfCutNote(rows.cut):'')+(rows.broken?' 따옴표가 닫히지 않았거나 칸 수가 머리글과 달라요. 칸이 밀리지 않았는지 살펴 주세요.':'');planShow(rows,f.name,f);
  const draft=planDraft;
- if($('auto').checked&&!rows.cut&&!draft.items.some(x=>x.warn)&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
+ if($('auto').checked&&!rows.cut&&!rows.broken&&!draft.items.some(x=>x.warn)&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
     !S.plans.some(p=>p.title===draft.title)&&!draft.events.some(x=>S.events.some(o=>o.title===x.title&&o.cal==='school'))){
   $('planreg').click();
  }else $('planmsg').textContent+=' 날짜와 담당자를 확인하고 등록해 주세요.';
@@ -10456,7 +10471,7 @@ function drawPlanConf(){const D=planDraft,el=$('planconf');if(!D){el.innerHTML='
  el.innerHTML=`<div class="planCheck">
  <b class="planLead">일정 ${D.events.length}개와 할 일 ${D.items.length}개를 읽었어요. 확인하고 등록해 주세요.</b>
  <label>계획서 이름<br><input id="ptitle" value="${esc(D.title)}" style="width:100%"></label>
- <div><div class="planSec"><b>학교 업무 달력에 넣을 일정 ${D.events.length}개</b>${D.events.some(periodChoice)?'<button class="sm" type="button" id="planAllDays">기간 전체 선택</button>':''}</div>${D.events.some(periodChoice)?'<p class="periodNote">여러 날로 적힌 일정은 필요한 날만 골라 주세요.</p>':''}<div class="scroll"><table class="ptab planEv"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기"><small data-plan-known="${i}" ${x.known?'':'hidden'}>등록됨</small>${x.choice?'<small data-plan-basis="'+i+'">'+esc(choiceLine(x))+'</small>':''}${x.warn&&!periodChoice(x)?'<small>'+esc(x.warn)+'</small>':''}</td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}"></td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
+ <div><div class="planSec"><b>학교 업무 달력에 넣을 일정 ${D.events.length}개</b>${D.events.some(periodChoice)?'<button class="sm" type="button" id="planAllDays">기간 전체 선택</button>':''}</div>${D.events.some(periodChoice)?'<p class="periodNote">여러 날로 적힌 일정은 필요한 날만 골라 주세요.</p>':''}<div class="scroll"><table class="ptab planEv"><thead><tr><th class="c"></th><th>날짜</th><th>시각</th><th>내용</th><th>담당</th></tr></thead><tbody>${D.events.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pe="${i}" data-pk="on" ${x.on?'checked':''} aria-label="넣기"><small data-plan-known="${i}" ${x.known?'':'hidden'}>등록됨</small>${x.choice?'<small data-plan-basis="'+i+'">'+esc(choiceLine(x))+'</small>':''}${x.warn&&!periodChoice(x)?'<small>'+esc(x.warn)+'</small>':''}</td><td><input type="date" data-pe="${i}" data-pk="date" value="${esc(x.date)}"></td><td><input type="time" data-pe="${i}" data-pk="time" value="${esc(x.time)}">${x.ttxt?'<small>'+esc(x.ttxt)+'</small>':''}</td><td><input data-pe="${i}" data-pk="title" value="${esc(x.title)}"></td><td><input data-pe="${i}" data-pk="owner" list="stafflist" value="${esc(x.owner)}" placeholder="담당">${x.auto?`<div class="muted small">업무분장 ‘${esc(x.auto)}’</div>`:''}</td></tr>`).join('')}</tbody></table></div></div>
  <div><div class="planSec"><b>담당자 할 일로 묶을 것 ${D.items.length}개</b><span class="muted small">이 PC의 체크리스트에 들어가요.</span></div><div class="scroll"><table class="ptab planIt"><thead><tr><th class="c"></th><th>담당자</th><th>할 일</th><th>기한</th></tr></thead><tbody>${D.items.map((x,i)=>`<tr><td class="c"><input type="checkbox" data-pi="${i}" data-pk="on" ${x.on?'checked':''} aria-label="할 일 넣기">${x.warn?'<small>'+esc(x.warn)+'</small>':''}</td><td>${so(x.who,i)}</td><td><input data-pi="${i}" data-pk="text" value="${esc(x.text)}"></td><td><input type="date" data-pi="${i}" data-pk="due" value="${esc(x.due)}"></td></tr>`).join('')}</tbody></table></div></div>
  <label class="row small"><input type="checkbox" id="ppii"> 개인정보와 비공개 자료가 없음을 확인했고 이 PC에 원문도 함께 저장할게요.</label>${D.source&&driveFolder()?'<label class="row small"><input type="checkbox" id="pfold"> 등록 후 학교 공유 폴더에 원본 올리기 (교직원 전체)</label>':''}
  <div class="row planBar"><button type="button" class="pri" id="planreg">이렇게 등록하기</button><button type="button" id="plancancel">취소</button><span class="muted small" id="planrmsg"></span></div></div>`}
@@ -10514,7 +10529,9 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  const planPairs=[];let added=0;
  for(const x of chosen){
   const old=existing(x);if(old){if(!eids.includes(old.id))eids.push(old.id);continue}
-  const ev={id:uid(),cal:'school',date:x.date,time:x.time,title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
+  // 시간 글은 읽은 시작 시각을 그대로 둔 때(범위)와 시각 없이 교시만 있는 때에만 함께 넣는다.
+  const ttxt=x.ttxt&&(x.time?x.ttxt.startsWith(x.time+'~'):!/\d:\d/.test(x.ttxt))?x.ttxt:'';
+  const ev={id:uid(),cal:'school',date:x.date,time:x.time,...(ttxt?{ttxt}:{}),title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
  const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>({id:uid(),who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:''})).filter((x,j,all)=>{
   const same=y=>y.who===x.who&&y.text===x.text;
   return all.findIndex(same)===j&&!oldCk?.items.some(same)
@@ -11142,19 +11159,25 @@ function parseSpend(text){
  const amounts=re=>Array.from(t.matchAll(re),m=>m[1].trim());
  let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g);
  if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g);
- if(!raw.length)raw=amounts(/(?:^|[ \t:：])((?:금[ \t]*)?\d[\d.,만천 \t]*원)/gm);
+ // 이름표 없이 적힌 금액은 그 줄이 빼는 돈(-, △, 괄호, 감액·반납)이나 남은 돈(잔액)을 말하면 쓸 돈으로 받지 않는다.
+ let skipped=false;
+ if(!raw.length)for(const m of t.matchAll(/(?:^|[ \t:：])((?:금[ \t]*)?\d[\d.,만천 \t]*원)/gm)){
+  const at=m.index+m[0].indexOf(m[1]),line=t.slice(t.lastIndexOf('\n',at)+1,at),after=t.slice(at+m[1].length).split('\n')[0];
+  if(/[-－−–—△▲▽▼(（][ \t₩￦]*$/.test(line)||/감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은/.test(line)||/^[ \t]*[-－−)）]/.test(after)){skipped=true;continue}
+  raw.push(m[1].trim());
+ }
  const values=[...new Set(raw.map(spendWon))];
  const normalize=s=>s.replace(/\s/g,'');
  const matches=spNames().filter(n=>normalize(n.split('|')[1])===normalize(bizTxt));
  const dates=[];
- for(const m of t.matchAll(/(기안일|날짜|일자|납품\s*기한|납품일|결재일|요청일)?[ \t]*[:：]?[ \t]*((?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)\s*일?)/g)){
+ for(const m of t.matchAll(/(기안일|날짜|일자|납품\s*기한|납품일|결재일|요청일)?[ \t]*[:：]?[ \t]*((?<![\d.,])(?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)\s*일?(?!\s*(?:만|천|억|원|[.,]\d)))/g)){
   const fd=noteDate(m[2].trim(),'');
   if(fd&&!fd.invalid)dates.push({label:m[1]||'날짜',date:ymd(fd.d)})
  }
  const drafts=dates.filter(d=>d.label==='기안일'),choices=drafts.length?drafts:dates;
  const date=choices.length===1&&!/납품/.test(choices[0].label)?choices[0].date:'';
  const amt=values.length===1?values[0]:0;
- const help=[raw.length?'읽은 금액 '+raw.map(v=>v.endsWith('원')?v:v+'원').join(' / '):'',!amt?'금액을 직접 확인해 주세요.':'',...dates.map(d=>d.label+' '+d.date)].filter(Boolean).join(' · ');
+ const help=[raw.length?'읽은 금액 '+raw.map(v=>v.endsWith('원')?v:v+'원').join(' / '):'',skipped?'감액·잔액으로 적힌 금액은 넣지 않았어요.':'',!amt?'금액을 직접 확인해 주세요.':'',...dates.map(d=>d.label+' '+d.date)].filter(Boolean).join(' · ');
  return{title,biz:matches.length===1?matches[0]:'',bizTxt,amt,date,help,dates}
 }
 // 캡처에 적힌 사업 이름을 이 PC의 예산 사업과 잇는다. 전에 선생님이 고른 짝을 먼저 쓴다.

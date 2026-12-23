@@ -81,13 +81,27 @@ function plan(base, local, remote, deletes=[]) {
     for (let k=0;k<size;k++) if (k!==at && read(before,k)!==read(other,k) && (read(other,k)===was || read(before,k)===now)) return true;
     return false;
   };
-  const rowsSafe=new Map(), colsSafe=new Map();
+  // 줄의 이름이 첫 칸이 아닐 수도 있다(응답 | 담당). 내가 고치지 않은 칸들이 지금은 다른 줄과 더 많이 맞으면 그 줄이 옮겨진 것이다.
+  // 정렬하면서 다른 칸까지 고쳐 줄이 글자 그대로 남지 않았을 때도 이것으로 잡는다. 칸(세로)도 같은 방법으로 본다.
+  const strayed=(at,size,span,cell,mineAt)=>{
+    const own=[];
+    for (let k=0;k<span;k++) { const v=cell(before,at,k); if (v!=='' && mineAt(k)===v) own.push([k,v]); }
+    if (!own.length) return false;
+    const score=j=>own.reduce((n,[k,v])=>n+(cell(other,j,k)===v),0), here=score(at);
+    if (here===own.length) return false;
+    for (let j=0;j<size;j++) if (j!==at && score(j)>here) return true;
+    return false;
+  };
+  const rowCell=(arr,r,c)=>arr[r]?.[c]??'', colCell=(arr,c,r)=>arr[r]?.[c]??'';
+  const rowsMoved=new Map(), colsMoved=new Map();
   const safe=(r,c)=>{
     if (!changedElsewhere) return true;
-    if (!rowsSafe.has(r)) rowsSafe.set(r,(before[r]?.[0]??'')===(other[r]?.[0]??'') && !moved(r,Math.max(before.length,other.length),line));
-    if (!colsSafe.has(c)) colsSafe.set(c,(before[0]?.[c]??'')===(other[0]?.[c]??'') && !moved(c,Math.max(before[0].length,other[0].length),column));
-    // 첫 칸이나 첫 줄 자체를 고치는 것은 그 칸끼리의 견줌(아래)으로 충분하다.
-    return (c===0||rowsSafe.get(r)) && (r===0||colsSafe.get(c));
+    const tall=Math.max(before.length,other.length), wide=Math.max(before[0].length,other[0].length);
+    if (!rowsMoved.has(r)) rowsMoved.set(r,moved(r,tall,line) || strayed(r,tall,wide,rowCell,k=>mine[r]?.[k]??''));
+    if (!colsMoved.has(c)) colsMoved.set(c,moved(c,wide,column) || strayed(c,wide,tall,colCell,k=>mine[k]?.[c]??''));
+    if (rowsMoved.get(r) || colsMoved.get(c)) return false;
+    // 줄의 이름(첫 칸)·칸의 머리글(첫 줄)이 달라졌어도 보류한다. 그 칸 자체를 고치는 것은 칸끼리의 견줌(아래)으로 충분하다.
+    return (c===0||(before[r]?.[0]??'')===(other[r]?.[0]??'')) && (r===0||(before[0]?.[c]??'')===(other[0]?.[c]??''));
   };
   for (let r=0;r<mine.length;r++) {
     if (!merged[r]) merged[r]=[];
