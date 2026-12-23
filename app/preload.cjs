@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('dashApp', {
   onEmbed: cb => ipcRenderer.on('sheet:embed-state',(_,state)=>cb(state)),
   roles: (op, target, expected) => ipcRenderer.invoke('school:roles', op, target, expected),
   lock: (op, row) => ipcRenderer.invoke('school:lock', op, row),
+  // 학교 기본 자료(업무배정표·비상연락망·학교 계정 안내). 파일은 본체가 암호화해 보관합니다.
+  docs: (op, input) => ipcRenderer.invoke('school:docs', op, input),
   version: () => ipcRenderer.invoke('update:state').then(s => s.currentVersion),
   updateState: () => ipcRenderer.invoke('update:state'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
