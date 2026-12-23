@@ -99,7 +99,9 @@ function statement(rows,all){
   // 머리칸의 ‘목’ 같은 글자가 숫자 한두 자리로 읽히기도 한다. 금액 칸의 자리는 세 자리가 넘는 금액으로만 잡는다.
   const sums=money.filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
   const edge=sums.length?Math.min(...sums.map(m=>m.x)):Infinity;
-  const names=top.filter(r=>!isSum(r)&&textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head)&&Math.max(...r.map(c=>c.x))<edge);
+  // 두 줄에 걸친 금액 칸이 사업 줄과 한 줄로 묶여 읽히기도 한다(Windows 글꼴). 금액 칸 자리보다 왼쪽의 칸만 놓고 본다.
+  const left=r=>r.filter(c=>c.x<edge);
+  const names=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head));
   const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
   const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
   const paid=[],people=[];
