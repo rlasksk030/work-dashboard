@@ -99,4 +99,4 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  assert.match(tight(await js('document.querySelector("#spconf p.small").textContent')),/수령인\(주\)예시상사/);
  await shot('statement','#spconf');
  console.log('PASS',width,'명세서 캡처 → 내용·수령인·금액, 고친 사업 기억');
-},[1366,390]);
+},[1366,1008,390]);

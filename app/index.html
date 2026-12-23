@@ -3230,11 +3230,12 @@ body:not(.tb) #bview#bview .bpart .kpi.r{order:-1}body:not(.tb) #bview#bview .bp
 body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!important;border:0!important;color:#1e2832!important;font-size:1rem!important}
 @media(min-width:701px){
  body:not(.tb) #bview#bview .bpart .cards{display:block!important}
- body:not(.tb) #bview#bview .bpart .cd{display:grid!important;grid-template-columns:16rem minmax(8rem,1fr) 11rem 17rem!important;width:auto!important;align-items:center;gap:4px 20px;border:0!important;border-bottom:1px solid #edf1f5!important;padding:4px 0!important;min-height:44px;background:none!important}
+ body:not(.tb) #bview#bview .bpart .cd{display:grid!important;grid-template-columns:minmax(0,16rem) minmax(6rem,1fr) minmax(0,11rem) minmax(0,17rem)!important;width:auto!important;align-items:center;gap:4px 20px;border:0!important;border-bottom:1px solid #edf1f5!important;padding:4px 0!important;min-height:44px;background:none!important}
  body:not(.tb) #bview#bview .bpart .cd>.row:nth-child(1){order:0}
  body:not(.tb) #bview#bview .bpart .cd>.bar{order:1}
  body:not(.tb) #bview#bview .bpart .cd>.row:nth-child(2){order:2;gap:8px}
- body:not(.tb) #bview#bview .bpart .cd>.muted{order:3;text-align:right}
+ body:not(.tb) #bview#bview .bpart .cd>.muted{order:3;text-align:right;min-width:0;overflow-wrap:anywhere}
+ body:not(.tb) #bview#bview .bpart .cd>.row{min-width:0}
  body:not(.tb) #bview#bview .bpart .cd>form{order:4;grid-column:1/-1}
 }
 /* 주간업무 */
