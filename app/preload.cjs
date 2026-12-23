@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('dashApp', {
   findSchool: (name,office) => ipcRenderer.invoke('school:find-school',{name,office}),
   openSnip: () => ipcRenderer.invoke('dash:snip'),
   readCapture: (pixels,width,height,latin) => ipcRenderer.invoke('dash:read-capture',pixels,width,height,latin===true),
+  readBudget: (pixels,width,height) => ipcRenderer.invoke('dash:read-budget',pixels,width,height),
+  readTable: (pixels,width,height) => ipcRenderer.invoke('dash:read-table',pixels,width,height),
   notify: count => ipcRenderer.invoke('school:notify',count),
   onBell: cb => ipcRenderer.on('school:bell',()=>cb()),
   team: (op,input) => ipcRenderer.invoke('school:team',op,input),

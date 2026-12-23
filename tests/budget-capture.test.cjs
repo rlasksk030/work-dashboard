@@ -1,0 +1,189 @@
+'use strict';
+// 품의 화면과 예산 명세서 캡처에서 내용 뽑기. 가상 자료만 씁니다(예시초등학교, (주)예시상사).
+const test=require('node:test'),assert=require('node:assert/strict');
+const {budgetFromTable,amountOf,hangulNumber}=require('../app/budget-capture.cjs');
+const {flatten,derule,rows,text}=require('../app/capture-table.cjs');
+// 줄(y)과 칸(x)을 주면 읽기 엔진이 돌려주는 것과 같은 모양의 칸을 만든다.
+const cell=(x,t,y)=>({x,x2:x+t.length*22,y,h:24,t});
+const row=(y,...cells)=>cells.map(([x,t])=>cell(x,t,y));
+
+test('금액 칸은 자릿수 묶음이 맞을 때만 금액으로 본다',()=>{
+  assert.equal(amountOf('318,450'),318450);
+  assert.equal(amountOf('1,000.000'),1000000);
+  assert.equal(amountOf('7200['),7200);
+  assert.equal(amountOf('1864,600'),1864600);
+  assert.equal(amountOf('318 ,4590'),null);
+  assert.equal(amountOf('135,40('),null);
+  assert.equal(amountOf('실험 3종 세트'),null);
+  assert.equal(amountOf('1 선택'),null);
+});
+test('한글로 적은 금액을 숫자로 바꾼다',()=>{
+  assert.equal(hangulNumber('삼십일만팔천사백오십'),318450);
+  assert.equal(hangulNumber('일십삼만오천사백'),135400);
+  assert.equal(hangulNumber('만'),10000);
+  assert.equal(hangulNumber('삼억이천만'),320000000);
+  assert.equal(hangulNumber('삼십일만팔천사백오싶'),0);
+});
+const proposal=(change={})=>{
+  const o={amount:'금135,400원(일십삼만오천사백원)',date:'2027-04-12',fiscal:'2027',need:'135,400',needEng:'135,400',...change};
+  const kor=[
+    row(20,[40,'*회계연도 」'+o.fiscal],[900,'품의번호_00412'],[1700,'진행상태ㅣ 원인행위']),
+    row(70,[40,'*제목 _2027학년도 과학 실험 재료 구입(4학년)']),
+    row(120,[200,'1. 관련: 예시초등학교-1234(2027.4.2.)']),
+    row(170,[40,'*개요_ 나, 금액: '+o.amount]),
+    row(300,[40,'제목.(0/30087'],[700,'개요.(0/20008']),
+    row(380,[40,'* 요구일자 ㅣ'+o.date],[1100,'완료요구일자,20270512']),
+    row(470,[40,'쁘'],[300,'세은반언상압'],[1500,'원가트게삐목'],[3600,'요그금영']),
+    row(520,[40,'니'],[300,'과학교육운영'],[900,'1864600'],[1300,'과학실험 활성화'],[1900,'교육운영비'],[2400,'실험 재료 구입'],[3000,'2,000.000'],[3400,'1864600'],[3800,o.need]),
+    row(700,[1500,'합계'],[3000,'2.000,.000'],[3400,'1.864,600'],[3800,o.need]),
+    row(800,[40,'ㅁ'],[300,'1 、 비커 세트'],[2400,'1 선택'],[3400,'54000'],[3800,'54000']),
+  ];
+  const eng=[
+    row(380,[40,'orwn|'+o.date],[1100,'xx 2027-05-12']),
+    row(520,[900,'1,864,600'],[3000,'2,000,000'],[3400,'1,864,600'],[3800,o.needEng]),
+    row(700,[3000,'2,000,000'],[3400,'1,864,600'],[3800,o.needEng]),
+    row(800,[3400,'54,000'],[3800,'54,000']),
+  ];
+  return budgetFromTable({rows:kor,digits:eng});
+};
+test('품의 화면: 건명, 사업, 금액, 요구일자를 뽑는다',()=>{
+  const {fields,text:read}=proposal();
+  assert.equal(fields.kind,'품의');
+  assert.equal(fields.title,'2027학년도 과학 실험 재료 구입(4학년)');
+  assert.equal(fields.bizTxt,'과학교육운영');
+  assert.deepEqual(fields.bizNames,['과학교육운영','과학실험 활성화','실험 재료 구입','교육운영비']);
+  assert.equal(fields.amt,135400);
+  assert.equal(fields.date,'2027-04-12');
+  assert.match(fields.help,/예산현액 2,000,000원/);assert.match(fields.help,/예산잔액 1,864,600원/);
+  assert.match(read,/과학교육운영 \| 1864600/);
+});
+test('품의 화면: 숫자 한 자리가 안 읽혀도 한글 금액과 맞으면 넣고, 맞지 않으면 넣지 않는다',()=>{
+  assert.equal(proposal({amount:'금13?,400원(일십삼만오천사백원)'}).fields.amt,135400);
+  // 숫자와 한글 금액이 두 자리 넘게 다르면 어느 쪽도 믿지 않고 후보로만 보여 준다.
+  const odd=proposal({amount:'금185,900원(일십삼만오천사백원)',need:'139,40(',needEng:'139,40'}).fields;
+  assert.equal(odd.amt,0);assert.deepEqual(odd.choices,[135400,185900]);
+  assert.match(odd.help,/원본과 대조해 골라 주세요/);
+  // 개요 문장이 없으면 표의 요구금액을 두 번 읽어 같을 때만 넣는다.
+  assert.equal(proposal({amount:'도서'}).fields.amt,135400);
+  const split=proposal({amount:'도서',need:'185,400',needEng:'135,400'}).fields;
+  assert.equal(split.amt,0);assert.equal(split.choices.length,2);
+  // 캡처가 잘려 표의 금액이 다르게 읽히면 개요 금액으로 넣고 알린다.
+  const cut=proposal({need:'135,401',needEng:'135,401'}).fields;
+  assert.equal(cut.amt,135400);assert.match(cut.help,/표의 요구금액은 135,401원/);
+});
+test('품의 화면: 회계연도와 맞지 않는 연도는 그대로 넣지 않고 알린다',()=>{
+  const wrong=proposal({date:'2007-04-12'}).fields;
+  assert.equal(wrong.date,'2027-04-12');assert.equal(wrong.dates[0].label,'요구일자(연도 확인)');
+  assert.match(wrong.help,/2007년으로 읽혀 회계연도 2027에 맞춰/);
+  // 1~2월은 회계연도의 다음 해다.
+  assert.equal(proposal({date:'2001-02-03'}).fields.date,'2028-02-03');
+  assert.equal(proposal({date:'읽지못함'}).fields.date,'');
+});
+const statement=(change={})=>{
+  const o={first:'35,400',firstEng:'135,400',paid:'135 ,4000',people:1,...change};
+  const kor=[
+    row(40,[700,'예산세부항목 명세서']),
+    row(120,[120,'정책 사업'],[500,'단위사업'],[900,'세부사업']),
+    row(150,[1200,'원민행위금액'],[1450,'지출결의금액']),
+    row(180,[150,'목'],[520,'세목'],[880,'원가통계비목']),
+    row(240,[40,'기본적 교육활동'],[380,'교과 활동'],[720,'과학교육지원']),
+    row(280,[1200,o.first],[1450,'135,400']),
+    row(320,[40,'학교운영비'],[380,'교육운영비'],[720,'교육운영비']),
+    row(380,[500,'합 계'],[1200,o.first],[1450,'135,400']),
+    row(460,[700,'기 타명세서']),
+    row(520,[90,'추령민 구분'],[330,'추령민명'],[660,'내용'],[950,'지급액'],[1200,'비고'],[1450,'확민']),
+    row(580,[60,'통합거래처'],[290,'(주)예시상사'],[600,'실험 재료'],[900,o.paid]),
+    ...(o.people>1?[row(620,[60,'통합거래처'],[290,'예시문구'],[600,'색도화지'],[900,'20,000'])]:[]),
+    row(660,[400,'합 계'],[900,'135,400']),
+  ];
+  const eng=[row(280,[1200,o.firstEng],[1450,'135,400']),row(380,[1200,o.firstEng],[1450,'135,400']),row(580,[900,'135,400']),row(660,[900,'135,400'])];
+  return budgetFromTable({rows:kor,digits:eng}).fields;
+};
+test('예산 명세서: 세부사업, 내용, 수령인, 지출결의금액을 뽑고 틀리게 읽힌 숫자는 버린다',()=>{
+  const f=statement();
+  assert.equal(f.kind,'명세서');assert.equal(f.title,'실험 재료');assert.equal(f.bizTxt,'과학교육지원');
+  assert.equal(f.amt,135400);
+  assert.deepEqual(f.bizNames.slice(0,3),['과학교육지원','교과 활동','기본적 교육활동']);
+  assert.match(f.help,/수령인 \(주\)예시상사/);assert.match(f.help,/과목 학교운영비 › 교육운영비/);
+  assert.equal(statement({people:2}).title,'실험 재료 외 1건');
+});
+test('예산 명세서: 머리칸이 틀리게 읽혀도 사업 이름으로 삼지 않는다',()=>{
+  const kor=[
+    row(40,[700,'예산세부항목 명세서']),
+    row(120,[120,'청잭사엄'],[500,'단위사업'],[900,'세무사업']),
+    row(150,[1200,'원민행위금맥'],[1450,'지촌결의급액']),
+    row(180,[150,'묵'],[520,'세목'],[880,'원가통게비목']),
+    row(240,[40,'기본적 교육활동'],[380,'교과 활동'],[720,'과학교육지원']),
+    row(280,[1200,'135,400'],[1450,'135,400']),
+    row(320,[40,'학교운영비'],[380,'교육운영비'],[720,'교육운영비']),
+    row(380,[500,'합 계'],[1200,'135,400'],[1450,'135,400']),
+  ];
+  const f=budgetFromTable({rows:kor,digits:[]}).fields;
+  assert.equal(f.bizTxt,'과학교육지원');assert.equal(f.amt,135400);
+  assert.match(f.help,/과목 학교운영비/);
+});
+test('표가 아닌 캡처는 칸을 채우지 않고 읽은 글만 돌려준다',()=>{
+  const r=budgetFromTable({rows:[row(10,[10,'교직원 회의 안내']),row(50,[10,'금액 30,000원'])],digits:[]});
+  assert.equal(r.fields,null);assert.match(r.text,/교직원 회의 안내/);
+  assert.deepEqual(budgetFromTable(null),{text:'',fields:null});
+});
+test('바탕을 펴고 표의 선만 지운다',()=>{
+  const w=200,h=64,px=new Uint8Array(w*h).fill(255);
+  // 위쪽 절반은 어두운 바탕에 밝은 글자, 가운데에 긴 가로선, 아래에 짧은 획.
+  for(let y=0;y<32;y++)for(let x=0;x<w;x++)px[y*w+x]=70;
+  for(let y=10;y<20;y++)for(let x=40;x<48;x++)px[y*w+x]=250;
+  for(let x=0;x<w;x++)px[40*w+x]=40;
+  for(let x=60;x<70;x++)px[50*w+x]=30;
+  const flatpx=flatten(px,w,h);
+  assert.ok(flatpx[5*w+100]>230,'어두운 바탕은 흰 바탕이 된다');
+  assert.ok(flatpx[15*w+44]<60,'밝은 글자는 어두운 글자가 된다');
+  const clean=derule(flatpx,w,h);
+  assert.equal(clean[40*w+100],255,'긴 선은 지운다');
+  assert.ok(clean[50*w+65]<100,'짧은 획은 남긴다');
+});
+test('낱말 위치로 띄어쓰기와 칸을 정한다',()=>{
+  const line=(n,...words)=>words.map(([x,w,t],i)=>['5','1','1','1',n,i+1,x,n*40,w,'24','90',t].join('\t'));
+  const tsv=[...line(1,[10,24,'교'],[40,24,'과'],[84,48,'활동'],[400,60,'318'],[472,10,','],[486,60,'450']),...line(2,[10,48,'합'],[90,24,'계'])].join('\n');
+  const table=rows(tsv);
+  assert.equal(text(table),'교과 활동 | 318,450\n합 계');
+  assert.equal(table[0][1].x,400);assert.equal(table[0][1].x2,546);
+});
+// ---- 선으로 그린 표(업무배정표, 계정 안내)를 줄과 칸으로 읽기 ----
+const {rules,boxes,cellText,grid}=require('../app/capture-table.cjs');
+// 가로 4줄·세로 4줄(3×3칸) 표를 그린다. 첫 칸 아래 가로선 하나를 지워 두 줄을 합친 칸으로 만든다.
+function drawn(){
+  const w=400,h=320,px=new Uint8Array(w*h).fill(255);
+  const xs=[20,140,260,380],ys=[20,110,200,290];
+  for(const y of ys)for(let x=xs[0];x<=xs[3];x++)px[y*w+x]=px[(y+1)*w+x]=60;
+  for(const x of xs)for(let y=ys[0];y<=ys[3];y++)px[y*w+x]=px[y*w+x+1]=60;
+  for(let x=xs[0]+2;x<xs[1];x++)px[ys[2]*w+x]=px[(ys[2]+1)*w+x]=255;
+  return {px,w,h};
+}
+test('표의 선으로 칸을 나누고, 사이에 선이 없는 칸은 합쳐진 한 칸으로 본다',()=>{
+  const {px,w,h}=drawn(),lines=rules(px,w,h),layout=boxes(lines);
+  assert.equal(lines.h.length,4);assert.equal(lines.v.length,4);
+  assert.equal(layout.R,3);assert.equal(layout.C,3);
+  assert.equal(layout.list.length,8);
+  const merged=layout.list.find(b=>b.top===1&&b.left===0);
+  assert.equal(merged.bottom,2);assert.ok(merged.h>170);
+  assert.equal(boxes({h:[],v:[]}),null);
+  assert.equal(boxes(rules(new Uint8Array(100*100).fill(255),100,100)),null);
+});
+test('칸마다 읽은 글로 줄마다 칸 수가 같은 표를 만든다',()=>{
+  const {px,w,h}=drawn(),layout=boxes(rules(px,w,h));
+  const read=layout.list.map(b=>b.top===0?['부서','성명','담당 업무'][b.left]:b.left===0?'교무부':b.left===1?['','김가람','이나래'][b.top]:['','교육과정','생활기록부'][b.top]);
+  const word=(n,x,y,t)=>['5','1','1','1',n,'1',x,y,t.length*20,'24','95',t].join('\t');
+  // 표 위의 제목과 표 아래의 설명은 한 칸짜리 줄로 둔다.
+  const kor=[word(1,120,2,'업무배정표'),word(2,150,40,'성명'),word(3,30,300,'끝')].join('\n');
+  assert.deepEqual(grid(kor,layout,read),[['업무배정표'],['부서','성명','담당 업무'],['교무부','김가람','교육과정'],['교무부','이나래','생활기록부'],['끝']]);
+  // 선이 없는 캡처는 낱말 간격으로 칸을 나눈다.
+  const plain=[word(1,10,10,'이름'),['5','1','1','1',1,'2',300,10,60,'24','95','업무'].join('\t')].join('\n');
+  assert.deepEqual(grid(plain,null,null),[['이름','업무']]);
+});
+test('한 칸을 읽은 글에서 선의 끄트머리와 빈 읽기는 덜어 낸다',()=>{
+  const word=(line,x,y,t,c=90)=>['5','1','1','1',line,'1',x,y,t.length*20,'24',c,t].join('\t');
+  assert.equal(cellText([word(1,10,10,'_'),word(1,40,10,'김가람')].join('\n')).t,'김가람');
+  assert.equal(cellText([word(1,10,10,'교육과정,학사일정,'),word(2,10,50,'교직원회의')].join('\n')).t,'교육과정, 학사일정, 교직원회의');
+  assert.equal(cellText(word(1,10,10,'ㅣ')).t,'');
+  assert.equal(cellText(word(1,10,10,'books-0412',88)).c,88);
+});

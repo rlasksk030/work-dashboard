@@ -1,0 +1,102 @@
+'use strict';
+// npx --no-install electron tests/electron-budget.cjs
+// 가상으로 그린 에듀파인 품의 화면과 예산세부항목 명세서를 캡처해, 프로그램의 실제 읽기 경로로
+// 예산 칸이 채워지는지 봅니다. 예시초등학교·(주)예시상사 같은 가상 자료만 씁니다.
+const assert=require('node:assert/strict');
+const {BrowserWindow,ipcMain}=require('electron');
+const {exercise}=require('./electron-teacher.cjs');
+const {readTable}=require('../app/read-capture.cjs');
+const {budgetFromTable}=require('../app/budget-capture.cjs');
+ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{const table=await readTable(pixels,w,h);return table&&budgetFromTable(table)});
+const css=`body{margin:0;background:#fff;font:13px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#222}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #c8c8c8;padding:5px 8px;height:18px}
+.lab{background:#eef3e6;text-align:right;width:90px}.dark th{background:#555;color:#fff;font-weight:600}.num{text-align:right}
+.sum td{background:#dbe7f3;font-weight:600}.gray th{background:#bdbdbd;font-weight:400}h2{text-align:center;font:600 24px serif;margin:12px 0}`;
+const proposal=`<table><tr><td class=lab>* 회계연도</td><td>2027</td><td class=lab>품의번호</td><td>00412</td><td class=lab>진행상태</td><td>원인행위</td></tr>
+<tr><td class=lab>* 제목</td><td colspan=5>2027학년도 과학 실험 재료 구입(4학년)</td></tr>
+<tr><td class=lab>* 개요</td><td colspan=5>1. 관련: 예시초등학교-1234(2027.4.2.)<br>2. 과학 실험 재료를 다음과 같이 구입하고자 합니다.<br>&nbsp; 가. 품목: 실험 재료<br>&nbsp; 나. 금액: 금135,400원(일십삼만오천사백원)<br>&nbsp; 다. 구매처: (주)예시상사</td></tr>
+<tr><td class=lab>* 요구일자</td><td>2027-04-12</td><td class=lab>* 완료요구일자</td><td>2027-05-12</td><td class=lab>보조금지출여부</td><td>아니오</td></tr></table>
+<p style="margin:14px 4px 6px">예산내역</p>
+<table><tr class=dark><th>상태</th><th>세부사업</th><th>세부사업잔액</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>예산현액</th><th>예산잔액</th><th>요구금액</th></tr>
+<tr><td></td><td>과학교육운영</td><td class=num>1,864,600</td><td>과학실험 활성화</td><td>교육운영비</td><td>실험 재료 구입</td><td class=num>2,000,000</td><td class=num>1,864,600</td><td class=num>135,400</td></tr>
+<tr class=sum><td></td><td colspan=5 style="text-align:center">합계</td><td class=num>2,000,000</td><td class=num>1,864,600</td><td class=num>135,400</td></tr></table>`;
+const statement=`<h2>예산세부항목 명세서</h2>
+<table><tr class=gray><th>정책사업</th><th>단위사업</th><th>세부사업</th><th rowspan=2>원인행위금액</th><th rowspan=2>지출결의금액</th></tr>
+<tr class=gray><th>목</th><th>세목</th><th>원가통계비목</th></tr>
+<tr><td>기본적 교육활동</td><td>교과 활동</td><td>과학교육운영</td><td rowspan=2 class=num>135,400</td><td rowspan=2 class=num>135,400</td></tr>
+<tr><td>학교운영비</td><td>교육운영비</td><td>교육운영비</td></tr>
+<tr><td colspan=3 style="text-align:center">합 계</td><td class=num>135,400</td><td class=num>135,400</td></tr></table>
+<h2>기 타 명 세 서</h2>
+<table><tr class=gray><th>수령인구분</th><th>수령인명</th><th>내용</th><th>지급액</th><th>비고</th><th>확인</th></tr>
+<tr><td>통합거래처</td><td>(주)예시상사</td><td>실험 재료</td><td class=num>135,400</td><td></td><td></td></tr>
+<tr><td colspan=3 style="text-align:center">합 계</td><td class=num>135,400</td><td></td><td></td></tr></table>`;
+// 가상 화면을 그려 실제 화면 크기(1배)의 PNG로 만든다.
+async function capture(html,width,height){
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height,enableLargerThanScreen:true,webPreferences:{sandbox:true,partition:'budget-draw'}});
+ try{
+  await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<meta charset=utf-8><style>'+css+'</style>'+html));
+  await new Promise(r=>setTimeout(r,250));
+  return (await w.webContents.capturePage()).resize({width}).toPNG().toString('base64');
+ }finally{w.destroy()}
+}
+exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
+ const shots={proposal:await capture(proposal,1500,330),statement:await capture(statement,800,380)};
+ await load();await wait(300);
+ if(await js('document.getElementById("intro").open'))await click('#introOK');
+ const open=async()=>{
+  if(await js('!!document.querySelector("[data-pcview]")?.offsetWidth')){await click('[data-pcview]');await wait(160)}
+  await goto('data-budget');
+ };
+ await open();
+ // 예산 사업 두 개를 화면에서 적어 둔다.
+ for(const [name,money] of [['과학교육운영','2,000,000'],['독서교육','500,000']]){
+  await js(`(()=>{const f=document.querySelector('[data-bnew=work]');f.elements.n.value=${JSON.stringify(name)};f.elements.b.value=${JSON.stringify(money)};f.requestSubmit();return true})()`);
+  await wait(150);
+ }
+ const state=()=>js('JSON.parse(localStorage.getItem("work-dash-v2"))');
+ assert.deepEqual((await state()).bud.items.map(x=>x.name),['과학교육운영','독서교육']);
+ const feed=async png=>{
+  await js(`(async()=>{const bytes=Uint8Array.from(atob('${png}'),c=>c.charCodeAt(0));const d=new DataTransfer();
+   d.items.add(new File([bytes],'capture.png',{type:'image/png'}));const i=document.getElementById('spfile');i.files=d.files;i.dispatchEvent(new Event('change'));return true})()`);
+  // 글자 읽기는 몇 초 걸린다.
+  for(let i=0;i<300&&!await js('!!document.querySelector("#spconf [data-sp=title]")');i++)await wait(200);
+  assert.ok(await js('!!document.querySelector("#spconf [data-sp=title]")'),await js('document.getElementById("spmsg").textContent'));
+ };
+ const field=k=>js('document.querySelector("#spconf [data-sp='+k+']").value');
+ // 띄어쓰기는 글꼴에 따라 조금 다르게 읽힌다. 글자가 맞는지만 본다.
+ const tight=t=>String(t).replace(/\s/g,'');
+ // 1. 품의 화면
+ await feed(shots.proposal);
+ assert.match(await js('document.getElementById("spmsg").textContent'),/에듀파인 품의 화면에서 내용을 뽑았어요/);
+ assert.equal(tight(await field('title')),'2027학년도과학실험재료구입(4학년)');
+ assert.equal(await field('biz'),'work|과학교육운영');
+ assert.equal(await field('amt'),'135,400');
+ assert.equal(await field('date'),'2027-04-12');
+ const help=await js('document.querySelector("#spconf p.small").textContent');
+ assert.match(help,/예산현액 2,000,000원/);assert.match(help,/예산잔액 1,864,600원/);
+ await shot('proposal','#spconf');
+ const before=(await state()).spends.length;
+ await click('#spgo');await wait(250);
+ const kept=await state();assert.equal(kept.spends.length,before+1);
+ assert.deepEqual([tight(kept.spends[0].title),kept.spends[0].biz,kept.spends[0].amt,kept.spends[0].date,kept.spends[0].how],
+  ['2027학년도과학실험재료구입(4학년)','과학교육운영',135400,'2027-04-12','캡처']);
+ assert.equal(kept.ui.spBiz['과학교육운영'],'work|과학교육운영');
+ console.log('PASS',width,'품의 화면 캡처 → 건명·사업·금액·날짜 → 넣기');
+ // 2. 예산세부항목 명세서. 선생님이 전에 고른 사업 짝을 기억해 다음에는 미리 골라 준다.
+ await feed(shots.statement);
+ assert.match(await js('document.getElementById("spmsg").textContent'),/예산세부항목 명세서에서 내용을 뽑았어요/);
+ assert.equal(tight(await field('title')),'실험재료');
+ assert.equal(await field('amt'),'135,400');
+ assert.equal(await field('biz'),'work|과학교육운영');
+ assert.equal(await field('date'),today);
+ assert.match(await js('document.querySelector("#spconf p.small").textContent'),/명세서에는 날짜가 없어 오늘 날짜를 넣었어요/);
+ // 선생님이 사업을 다른 것으로 고쳐 넣으면 그 짝을 기억해, 같은 사업이 적힌 캡처는 다음부터 고친 사업으로 골라 준다.
+ await js(`(()=>{const b=document.querySelector('#spconf [data-sp=biz]');b.value='work|독서교육';b.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+ await wait(120);await click('#spgo');await wait(250);
+ assert.equal((await state()).ui.spBiz['과학교육운영'],'work|독서교육');
+ await feed(shots.statement);
+ assert.equal(await field('biz'),'work|독서교육');
+ assert.match(tight(await js('document.querySelector("#spconf p.small").textContent')),/수령인\(주\)예시상사/);
+ await shot('statement','#spconf');
+ console.log('PASS',width,'명세서 캡처 → 내용·수령인·금액, 고친 사업 기억');
+},[1366,390]);

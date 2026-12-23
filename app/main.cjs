@@ -150,6 +150,22 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+// 품의 화면이나 예산 명세서 캡처: 이 PC에서만 읽어 건명·사업·금액·날짜를 뽑아 돌려줍니다.
+// 표가 든 캡처(업무배정표, 비상연락망, 계정 안내)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
+ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{
+  if(!canUse(e))return null;
+  const owner=account;
+  const table=await require('./read-capture.cjs').readGrid(pixels,width,height);
+  if(!table||!canUse(e)||account!==owner)return null;
+  return table.slice(0,400).map(row=>row.slice(0,30).map(cell=>String(cell).slice(0,600)));
+});
+ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
+  if(!canUse(e))return null;
+  const owner=account;
+  const table=await require('./read-capture.cjs').readTable(pixels,width,height);
+  if(!table||!canUse(e)||account!==owner)return null;
+  return require('./budget-capture.cjs').budgetFromTable(table);
+});
 const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {

@@ -1,0 +1,195 @@
+'use strict';
+// 에듀파인 품의 화면과 예산세부항목 명세서 캡처에서 건명·사업·금액·날짜를 뽑습니다.
+// 입력은 capture-table.cjs가 만든 줄과 칸입니다(rows: 한글 자료로 읽은 것, digits: 숫자를 한 번 더 읽은 것).
+// 틀리게 읽힌 숫자를 조용히 넣지 않도록, 서로 다른 읽기가 맞을 때만 금액을 정하고 아니면 후보로 돌려줍니다.
+const flat=t=>String(t).replace(/\s/g,'');
+const hangul=t=>(String(t).match(/[가-힣]/g)||[]).length;
+// 칸 하나가 금액 하나로 읽히면 그 값, 아니면 null. 자릿수 묶음이 어긋난 것(318,4590)은 버립니다.
+function amountOf(t){
+  const all=flat(t);
+  if(/[가-힣a-zA-Z]/.test(all))return null;
+  const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
+  // 쉼표 하나가 빠져 읽힌 것(1864,600)은 받되, 뒤쪽 묶음이 세 자리가 아니면 버립니다.
+  if(!/^\d+([.,]\d{3})*$/.test(s))return null;
+  const v=Number(s.replace(/[.,]/g,''));
+  return Number.isSafeInteger(v)?v:null;
+}
+// "일십삼만오천사백" → 135400. 읽지 못하는 글자가 있으면 0.
+function hangulNumber(s){
+  const D={일:1,이:2,삼:3,사:4,오:5,육:6,칠:7,팔:8,구:9},U={십:10,백:100,천:1000},B={만:1e4,억:1e8};
+  let total=0,section=0,digit=0;
+  for(const ch of s){
+    if(D[ch]){if(digit)return 0;digit=D[ch]}
+    else if(U[ch]){section+=(digit||1)*U[ch];digit=0}
+    else if(B[ch]){total+=(section+digit||1)*B[ch];section=0;digit=0}
+    else return 0;
+  }
+  const v=total+section+digit;
+  return Number.isSafeInteger(v)?v:0;
+}
+// 두 낱말이 몇 글자 다른지(머리칸이 한두 글자 틀리게 읽힌 것을 알아보는 데 씁니다).
+function distance(a,b){
+  if(Math.abs(a.length-b.length)>2)return 9;
+  let row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const next=[i];
+    for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));
+    row=next;
+  }
+  return row[b.length];
+}
+const comma=v=>v.toLocaleString('ko-KR');
+const band=row=>[Math.min(...row.map(c=>c.y)),Math.max(...row.map(c=>c.y+c.h))];
+const overlap=(a,b)=>{
+  const ay=a.y+a.h/2,by=b.y+b.h/2;
+  if(Math.abs(ay-by)>Math.max(a.h,b.h)*0.7)return false;
+  const cross=Math.min(a.x2,b.x2)-Math.max(a.x,b.x);
+  return cross>Math.min(a.x2-a.x,b.x2-b.x)*0.5;
+};
+// 두 번 읽은 숫자를 자리별로 묶습니다. 한 자리에 kor(한글 자료)와 eng(숫자용) 값이 들어갑니다.
+function slots(rows,digits){
+  const out=[];
+  const add=(cell,key)=>{
+    const v=amountOf(cell.t);
+    if(v===null)return;
+    let s=out.find(s=>overlap(s,cell));
+    if(!s){s={x:cell.x,x2:cell.x2,y:cell.y,h:cell.h};out.push(s)}
+    s[key]??=v;
+  };
+  rows.flat().forEach(c=>add(c,'kor'));
+  digits.flat().forEach(c=>add(c,'eng'));
+  return out;
+}
+const inRow=(all,row)=>{const [top,bottom]=band(row);return all.filter(s=>{const y=s.y+s.h/2;return y>=top&&y<=bottom}).sort((a,b)=>a.x-b.x)};
+// 여러 자리의 읽기를 모아 가장 많이 나온 값을 고릅니다. 두 번 이상 나오고 다른 값보다 많을 때만 확실하다고 봅니다.
+function vote(list){
+  const count=new Map();
+  for(const s of list)for(const v of [s.eng,s.kor])if(v)count.set(v,(count.get(v)||0)+1);
+  const ranked=[...count].sort((a,b)=>b[1]-a[1]);
+  if(!ranked.length)return {amt:0,choices:[]};
+  const sure=ranked[0][1]>=2&&(ranked.length===1||ranked[0][1]>ranked[1][1]);
+  return {amt:sure?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4)};
+}
+const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);
+const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ');
+
+// 예산세부항목 명세서(지출결의서에 붙는 표)
+function statement(rows,all){
+  // 머리칸(정책사업·단위사업·세부사업 / 목·세목·원가통계비목 / 원인행위금액·지출결의금액)은 한두 글자 틀리게 읽혀도 알아봅니다.
+  const HEAD=['정책사업','단위사업','세부사업','원가통계비목','원인행위금액','지출결의금액'];
+  const head=c=>{const t=flat(c.t);return /(사업|금액|비목)$|^세?목$/.test(t)||HEAD.some(k=>distance(t,k)<=2)};
+  const key=rows.map(r=>flat(r.map(c=>c.t).join('')));
+  const start=key.findIndex(k=>/세부항목명세서|예산세부항목/.test(k));
+  const etc=key.findIndex((k,i)=>i>start&&/기타명세서|타명세서/.test(k));
+  const top=rows.slice(start+1,etc<0?rows.length:etc),bottom=etc<0?[]:rows.slice(etc+1);
+  const isSum=r=>/^합계/.test(flat(r[0].t));
+  const sumRow=top.find(isSum);
+  const money=top.filter(r=>!isSum(r)).flatMap(r=>inRow(all,r));
+  // 지출결의금액은 금액 줄의 맨 오른쪽 칸입니다. 줄이 하나일 때는 그 줄과 합계 줄, 아래 표의 금액이 모두 같은 값입니다.
+  const rightmost=list=>list.length?[list[list.length-1]]:[];
+  const lines=top.filter(r=>!isSum(r)&&inRow(all,r).length&&!textCells(r).length);
+  // 사업·과목 줄은 금액 칸보다 왼쪽에 글자만 있는 줄입니다. 머리칸이 틀리게 읽혀 남더라도,
+  // 금액 줄이 하나인 명세서에서는 합계 바로 위의 두 줄이 사업 줄과 과목 줄입니다.
+  const edge=money.length?Math.min(...money.map(m=>m.x)):Infinity;
+  const names=top.filter(r=>!isSum(r)&&textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head)&&Math.max(...r.map(c=>c.x))<edge);
+  const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
+  const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
+  const paid=[],people=[];
+  for(const r of bottom){
+    const t=textCells(r),n=inRow(all,r);
+    if(/내용|지급액|수령인구분/.test(flat(r.map(c=>c.t).join(''))))continue;
+    if(isSum(r)){paid.push(...rightmost(n));continue}
+    if(t.length>=2){people.push({who:tidy(t[t.length-2].t),what:tidy(t[t.length-1].t)});paid.push(...rightmost(n))}
+  }
+  const single=lines.length<=1;
+  const picked=vote([...rightmost(sumRow?inRow(all,sumRow):[]),...(single?money:[]),...(single||people.length===1?paid:[])]);
+  const title=people.length?people[0].what+(people.length>1?' 외 '+(people.length-1)+'건':''):'';
+  const help=['예산세부항목 명세서',biz.length?'사업 '+biz.filter(Boolean).join(' › '):'',item.length?'과목 '+item.filter(Boolean).join(' › '):'',
+    people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':''].filter(Boolean);
+  return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:[...biz].reverse().concat(item),...picked,date:'',dates:[],help};
+}
+
+// K-에듀파인 품의 등록 화면
+function proposal(rows,digits,all){
+  const key=rows.map(r=>flat(r.map(c=>c.t).join(' ')));
+  const whole=key.join('\n');
+  const titleRow=key.findIndex(k=>/^[^가-힣]*제목/.test(k)&&!/Byte|\(0\/|개요/i.test(k));
+  const title=titleRow<0?'':tidy(rows[titleRow].map(c=>c.t).join(' ').replace(/^[^가-힣]*제\s*목/,''));
+  // 개요의 "금135,400원(일십삼만오천사백원)": 숫자와 한글 금액이 같은 값을 두 번 적은 것이라 서로 맞으면 확실합니다.
+  let amt=0,choices=[];
+  const notes=[];
+  const said=whole.match(/금([\d?.,]{3,})원?\(?금?([일이삼사오육칠팔구십백천만억]{2,})원/);
+  if(said){
+    const word=hangulNumber(said[2]),shown=said[1].replace(/[.,]/g,''),want=String(word);
+    const miss=shown.length===want.length?[...shown].filter((ch,i)=>ch!==want[i]).length:9;
+    if(word&&miss<=1)amt=word;
+    else if(word)choices.push(word);
+    if(/^\d+$/.test(shown)&&Number(shown)!==word)choices.push(Number(shown));
+  }
+  const sumRow=rows.find(r=>/합계/.test(flat(r.map(c=>c.t).join(''))));
+  const sumNums=sumRow?inRow(all,sumRow):[];
+  // 사업 줄: 글자 칸 셋 이상과 금액 칸 둘 이상이 함께 있는 첫 줄(합계 줄 위).
+  const stop=sumRow?rows.indexOf(sumRow):rows.length;
+  const line=rows.slice(Math.max(titleRow,0)+1,stop).find(r=>textCells(r).length>=3&&inRow(all,r).length>=2);
+  // 오른쪽 맞춤 금액이 옆 칸 글자와 붙어 읽히면 앞의 숫자를 떼어 냅니다.
+  const names=line?textCells(line).map(c=>tidy(tidy(c.t).replace(/^[\d.,_\s]+(?=[가-힣])/,''))):[];
+  const nums=line?inRow(all,line):[];
+  const last=line?Math.max(...textCells(line).map(c=>c.x2)):0;
+  const right=nums.filter(s=>s.x>=last);
+  const tableVote=vote([...(right.length>=3?[right[2]]:[]),...(sumNums.length>=3?[sumNums[sumNums.length-1]]:[])]);
+  if(!amt){
+    choices=[...new Set([...choices,...tableVote.choices])].slice(0,4);
+    if(tableVote.amt&&(!choices.length||choices[0]===tableVote.amt))amt=tableVote.amt;
+  }else if(tableVote.choices.length&&!tableVote.choices.includes(amt)){
+    notes.push('개요에 적힌 금액으로 넣었어요. 표의 요구금액은 '+comma(tableVote.choices[0])+'원으로 읽혀 원본과 대조해 주세요.');
+  }
+  const agreed=s=>s&&(s.eng&&s.eng===s.kor?s.eng:0);
+  const have=agreed(right[0])||agreed(sumNums[0]),left=agreed(right[1])||agreed(sumNums[1]);
+  // 요구일자: 완료요구일자가 아닌 첫 날짜. 회계연도와 맞지 않는 연도는 그대로 넣지 않습니다.
+  const fiscal=Number(whole.match(/회계연도[^\d]{0,6}(20\d\d)/)?.[1])||0;
+  const dateRow=key.findIndex(k=>/요구일자/.test(k));
+  const dates=[];
+  let date='';
+  if(dateRow>=0){
+    const read=text=>{const m=text.match(/(20\d\d)[-.]?(\d\d)[-.]?(\d\d)/);return m?{y:+m[1],m:+m[2],d:+m[3]}:null};
+    const [top,bottom]=band(rows[dateRow]);
+    const again=digits.find(r=>{const y=(band(r)[0]+band(r)[1])/2;return y>=top&&y<=bottom});
+    // 완료요구일자 칸보다 왼쪽에 있는 날짜만 요구일자로 봅니다.
+    const limit=rows[dateRow].find(c=>/완료요구/.test(flat(c.t)))?.x??Infinity;
+    const before=r=>flat(r.filter(c=>c.x<limit).map(c=>c.t).join(' ')).replace(/완료요구일자.*$/,'');
+    const first=read(before(rows[dateRow]).replace(/^.*?요구일자/,'')),second=again?read(before(again)):null;
+    const ok=x=>x&&x.m>=1&&x.m<=12&&x.d>=1&&x.d<=31;
+    const iso=x=>x.y+'-'+String(x.m).padStart(2,'0')+'-'+String(x.d).padStart(2,'0');
+    const pick=[first,second].filter(ok);
+    const sane=x=>!fiscal||Math.abs(x.y-fiscal)<=1;
+    const same=pick.length===2&&iso(pick[0])===iso(pick[1]);
+    const good=pick.find(sane);
+    if(good&&(same||pick.length===1||pick.filter(sane).length===1)){date=iso(good);dates.push({label:'요구일자',date})}
+    else if(pick[0]&&fiscal){
+      // 월·일은 읽혔는데 연도가 회계연도와 맞지 않을 때: 회계연도(3월~다음 해 2월)에 맞춘 날짜를 제안하고 알립니다.
+      const fixed={...pick[0],y:pick[0].m>=3?fiscal:fiscal+1};
+      date=iso(fixed);dates.push({label:'요구일자(연도 확인)',date});
+      notes.push('요구일자의 연도가 '+pick[0].y+'년으로 읽혀 회계연도 '+fiscal+'에 맞춰 넣었어요. 확인해 주세요.');
+    }
+  }
+  const help=['에듀파인 품의 화면',names.length?'사업 '+[names[0],names[1]].filter(Boolean).join(' › '):'',names[3]?'산출내역 '+names[3]:'',
+    have?'예산현액 '+comma(have)+'원':'',left?'예산잔액 '+comma(left)+'원':'',...notes].filter(Boolean);
+  return {kind:'품의',title,bizTxt:names[0]||'',bizNames:[names[0],names[1],names[3],names[2]].filter(Boolean),amt,choices,date,dates,help};
+}
+
+function budgetFromTable(table){
+  const rows=(table?.rows||[]).filter(r=>r.length),digits=(table?.digits||[]).filter(r=>r.length);
+  const text=rows.map(r=>r.map(c=>c.t).join(' | ')).join('\n').slice(0,12000);
+  const whole=flat(text);
+  const all=slots(rows,digits);
+  let fields=null;
+  if(/세부항목명세서|예산세부항목/.test(whole)||/정책사업/.test(whole)&&/단위사업/.test(whole))fields=statement(rows,all);
+  else if(/품의번호|요구일자|세부사업잔액/.test(whole)&&/제목/.test(whole))fields=proposal(rows,digits,all);
+  if(fields){
+    if(!fields.amt&&fields.choices.length)fields.help.push('금액이 '+fields.choices.map(v=>comma(v)+'원').join(' / ')+'으로 읽혔어요. 원본과 대조해 골라 주세요.');
+    else if(!fields.amt)fields.help.push('금액을 직접 확인해 주세요.');
+    fields.help=fields.help.join(' · ');
+  }
+  return {text,fields};
+}
+module.exports={budgetFromTable,amountOf,hangulNumber};

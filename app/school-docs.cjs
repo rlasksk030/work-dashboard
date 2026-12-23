@@ -59,6 +59,13 @@ function docs(stores,user,op,input={}){
     file('current').write({data:Buffer.from(bytes).toString('base64'),text});
     kept.current={name,type,size:bytes.byteLength,at:new Date().toISOString(),by:user.email};
     note('넣기');
+  }else if(op==='text'){
+    // 캡처에서 읽은 내용을 관리자가 고쳐 둡니다. 파일은 그대로 두고 글자만 바꿉니다.
+    if(!kept.current||typeof input.text!=='string')throw Error();
+    const body=file('current').read();
+    if(!body||typeof body.data!=='string')throw Error();
+    file('current').write({data:body.data,text:input.text.slice(0,TEXT)});
+    note('읽은 내용 고침');
   }else if(op==='remove'){
     if(!kept.current)throw Error();
     shelve();file('current').clear();note('지우기');

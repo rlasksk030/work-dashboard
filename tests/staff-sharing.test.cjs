@@ -70,7 +70,7 @@ test('일반 교사의 학교 폴더 생성과 중복 방지, 실제 부모 폴�
  assert.ok((await two('makeFolder',nested)).folder);
  assert.equal((await two('makeFolder',{...nested,path:[]})).error,'folder');
  acl.push({type:'anyone',role:'reader'});
- assert.equal((await one('folderFiles',{folder})).error,'folder');acl.pop();
+ assert.equal((await one('folderFiles',{folder})).error,'outsider');acl.pop();
  files.get(id).parents=['anotherFolder'];
  assert.equal((await two('folderFiles',nested)).error,'folder');
  assert.equal(files.size,2);
@@ -103,7 +103,7 @@ test('구글폼 응답 주소만 허용하고 미리 채운 값과 로그인 계
  const arg={folder,id:a.item.id};
  assert.equal((await two('readSurvey',arg)).survey.url,published);
  acl.shift();
- assert.equal((await two('readSurvey',arg)).error,'folder');
+ assert.equal((await two('readSurvey',arg)).error,'manager');
 });
 
 test('드라이브에서 직접 만든 학교 폴더는 구글에서 한 번 연결한 뒤에만 열린다',async()=>{
@@ -122,9 +122,9 @@ test('드라이브에서 직접 만든 학교 폴더는 구글에서 한 번 연
  state.about=null;state.stay=false;
  assert.deepEqual(await one('pickFolder',pick),{verified:true});
  assert.equal((await one('makeFolder',{...issue(),name:'졸업식'})).folder.name,'졸업식');
- // 명단과 폴더 권한이 다르면 연결한 뒤에도 만들지 않는다.
+ // 명단 밖에 열려 있는 폴더(링크 공개)는 연결한 뒤에도 만들지 않는다.
  state.acl.push({type:'anyone',role:'reader'});
- assert.equal((await one('pickFolder',pick)).error,'folder');
+ assert.equal((await one('pickFolder',pick)).error,'outsider');
  assert.equal(state.files.size,1);
 });
 test('공유 폴더 안의 이름 바꾸기·휴지통·되돌리기는 이 앱으로 만든 것만, 권한이 있을 때만',async()=>{
@@ -152,6 +152,6 @@ test('공유 폴더 안의 이름 바꾸기·휴지통·되돌리기는 이 앱�
  state.files.get(a.fid).appProperties.wdSchool='other';
  assert.equal((await one('trashItem',at)).error,'missing');
  state.acl.push({type:'anyone',role:'reader'});
- assert.equal((await one('trashItem',{...at,id:b.fid})).error,'folder');
+ assert.equal((await one('trashItem',{...at,id:b.fid})).error,'outsider');
  assert.equal(state.files.get(b.fid).trashed,undefined);
 });
