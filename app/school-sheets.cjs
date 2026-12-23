@@ -162,8 +162,12 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   // 명단의 선생님이 아직 드라이브에 들어오지 않은 것은 막지 않습니다. 그 선생님만 못 볼 뿐
   // 밖으로 새는 것이 아니고, 한 명이 빠졌다고 모두가 못 쓰게 되던 것을 풀었습니다(v0.1.48).
   let rootWaiting=[];
-  const teamFile=f=>!!(f.driveId && check().sharedFolder && f.parents?.includes(check().sharedFolder));
-  async function teamAccess(id){
+  // 학교 공유 폴더는 구글 '공유 드라이브' 안의 폴더일 수도, 일반 드라이브(내 드라이브)의 폴더일 수도 있습니다(나나 요청 2026-12-23).
+  // 어느 쪽이든 그 폴더 바로 아래에 있고, 폴더와 파일의 공유 대상이 승인 명단 안일 때만 학교 자료로 봅니다.
+  const teamFile=f=>!!(check().sharedFolder && f.parents?.includes(check().sharedFolder));
+  // 목록을 물을 범위: 공유 드라이브면 그 드라이브, 일반 드라이브면 연결한 계정이 볼 수 있는 곳.
+  const within=driveId=>driveId?{corpora:'drive',driveId,includeItemsFromAllDrives:true}:{corpora:'user'};
+  async function teamAccess(id,personal=false){
     if(!validId(id))fail('folder');
     const {permissions,nextPageToken}=await api(DRIVE+'/'+id+'/permissions',{
       ...driveParams,pageSize:100,fields:'nextPageToken,permissions(type,role,emailAddress,deleted)'});
@@ -174,12 +178,14 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const email=row.emailAddress?.toLowerCase();
       if(row.deleted||row.type!=='user'||!email)fail('outsider');
       if(email===cfg.sharedDriveManager){
-        if(row.role!=='organizer'||managerFound)fail('manager');
+        // 공유 드라이브에서는 공용 계정이 '관리자'여야 합니다. 일반 드라이브 폴더에서는 주인이거나 편집자이면 됩니다.
+        const loose=personal||id!==cfg.sharedFolder;
+        if(!(['organizer','owner'].includes(row.role)||loose&&row.role==='writer')||managerFound)fail('manager');
         managerFound=true;
         continue;
       }
       if(!cfg.members.has(email))fail('outsider');
-      if(!['writer','fileOrganizer','organizer'].includes(row.role))fail('staffRole');
+      if(!['writer','fileOrganizer','organizer','owner'].includes(row.role))fail('staffRole');
       staff.add(email);
     }
     if(cfg.sharedDriveManager&&!managerFound)fail('manager');
@@ -194,20 +200,20 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'})
       .catch(e=>{if(e?.code==='permission'&&id===check().sharedFolder)fail('pickFolder');throw e;});
     if(folder.id!==id||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder')fail('folder');
-    if(!folder.driveId)fail('notShared');
     if(!folder.capabilities?.canAddChildren)fail('noAdd');
-    await teamAccess(id);
-    return folder.driveId;
+    await teamAccess(id,!folder.driveId);
+    // 일반 드라이브의 폴더는 빈 값으로 돌려줍니다.
+    return folder.driveId||'';
   }
-  const files=schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base:DRIVE});
-  const surveys=schoolSurveys({api,check,checkDestination,teamAccess,base:DRIVE,sheets:SHEETS,user});
+  const files=schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE});
+  const surveys=schoolSurveys({api,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
   function allowed(f) {
     const cfg=check();
     return validId(f.id) && !f.trashed && f.mimeType===MIME && f.appProperties?.wdKind!=='survey' &&
-      (f.driveId?teamFile(f):!cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
+      (teamFile(f) || !f.driveId && !cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
   }
   function summary(f) {
-    const managed=!!(!f.driveId && f.ownedByMe && f.appProperties?.wdSchool===user.school &&
+    const managed=!!(!f.driveId && !teamFile(f) && f.ownedByMe && f.appProperties?.wdSchool===user.school &&
       f.writersCanShare===false && f.capabilities?.canShare);
     return {id:f.id,name:f.name,team:teamFile(f),editable:!!f.capabilities?.canEdit,managed,
       trashable:managed&&!!f.capabilities?.canTrash};
@@ -222,7 +228,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   async function list(q) {
     const files=[],cfg=check();
     // 공용 계정을 지정한 학교에서는 내 드라이브를 검색하지 않습니다.
-    const shared=cfg.sharedDriveManager?{corpora:'drive',driveId:await checkDestination(cfg.sharedFolder)}:{};
+    const shared=cfg.sharedDriveManager?within(await checkDestination(cfg.sharedFolder)):{};
     if(cfg.sharedDriveManager)q="'"+cfg.sharedFolder+"' in parents"+(q?' and '+q:'');
     let pageToken;
     do {
@@ -292,7 +298,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       throw e;
     }
     if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('permission');
-    if(f.driveId){
+    if(f.driveId||teamFile(f)){
       if(!teamFile(f))fail('folder');
       await teamAccess(id);
     }
@@ -301,17 +307,48 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   async function linkedTabs(id) {
     const f=await linkedFile(id);
     // 공유 드라이브 밖의 지정 문서는 탭 목록과, 화면에 보여 줄 한 탭(linkedView)만 읽습니다.
-    const result=await tabNames(f,!f.driveId);
+    const result=await tabNames(f,!teamFile(f));
     check();
     return result;
   }
-  // 주간업무 시트는 서버에서 지정한 문서이거나, 관리자가 설정에서 연결한 학교 공유 폴더 안의 시트만 받습니다.
+  // 주간업무 시트는 서버에서 지정한 문서이거나, 관리자가 설정에서 주소로 연결한 구글 시트입니다.
+  // 학교 공유 폴더 밖에 있던 시트(원래 쓰던 시트)는 관리자가 구글 화면에서 그 시트 한 개를 직접 골라 준 뒤에만 읽힙니다.
+  async function chosenFile(id) {
+    if(!validId(id))fail('permission');
+    let f;
+    try{f=await api(DRIVE+'/'+id,{...driveParams,fields:keys})}
+    catch(e){if(e.code==='permission')fail('weeklyPick');throw e}
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('weeklyKind');
+    if(teamFile(f))await teamAccess(id);
+    return f;
+  }
   async function weeklyBook(id) {
     try{return {...await linkedTabs(id),assigned:true}}
     catch(e){if(e.code!=='permission')throw e}
-    const f=await meta(id);
-    if(f.mimeType!==MIME||f.trashed||!teamFile(f)||f.appProperties?.wdKind==='survey')fail('weeklyFolder');
-    return {...await tabNames(f),assigned:false};
+    const f=await chosenFile(id);
+    return {...await tabNames(f,!teamFile(f)),assigned:false};
+  }
+  // 구글의 파일 선택 화면에서 고른 계정이 지금 연결된 학교 계정과 같은지 확인합니다.
+  async function grant(target,dir) {
+    const cfg=check();
+    // 기존 학교 인증이 살아 있고 사용자와 선택 계정이 같을 때만 원래 세션으로 다시 조회합니다.
+    const original=await token();
+    if(!original)fail('connect');
+    let picked;
+    try{picked=await login.pickFile(user,signal,target,dir)}catch{fail('picker')}
+    check();
+    const account=managerMode(cfg)?cfg.sharedDriveManager:user.email;
+    if(picked.account!==account||!picked.key)fail('account');
+    const url=new URL('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    let about;
+    try{
+      const res=await send(url,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+picked.key},
+        signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+      if(!res.ok)fail('permission');
+      about=await res.json();
+    }catch{fail('picker')}
+    if(about?.user?.emailAddress?.toLowerCase()!==account||access!==original||original.until<=Date.now())fail('account');
+    check();
   }
   // 본인에게 지정된 문서의 한 탭을 원본 모양으로 보여 줄 만큼만 읽습니다. 저장하지 않고 화면에만 보냅니다.
   async function linkedView(f,tab) {
@@ -340,6 +377,14 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const {book}=await weeklyBook(x.id);
       return {book};
     }
+    // 학교 공유 폴더 밖에 있던 시트: 브라우저의 구글 화면에서 그 시트 한 개를 골라 이 앱이 읽을 수 있게 합니다.
+    if(op==='weeklyPick'){
+      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
+      if(x.confirmed!==true||x.managerMode!==true||!validId(x.id))fail('confirm');
+      await grant(x.id,false);
+      try{return {book:(await weeklyBook(x.id)).book}}
+      catch(e){if(e.code==='weeklyPick')fail('picker');throw e}
+    }
     // 관리자에게 지정됐거나 관리자가 연결한 주간업무에서 선택한 달의 표시값만 한 번 읽습니다.
     if(op==='weekly'){
       if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
@@ -363,7 +408,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       });
       // 읽는 사이에 지정이 풀렸거나 공유 폴더 밖으로 옮겨졌으면 내용을 넘기지 않습니다.
       if(assigned)await requireAssignment(id);
-      else if(!teamFile(await meta(id)))fail('weeklyFolder');
+      else await chosenFile(id);
       const range=result.valueRanges?.[0]?.valueRange;
       if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
       const rows=range.values||[];
@@ -438,24 +483,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(x.confirmed!==true||!validId(target))fail('confirm');
       if(!dir)await requireAssignment(x.id);
       if(x.managerMode!==managerMode(cfg))fail('confirm');
-      // 기존 학교 인증이 살아 있고 사용자와 선택 계정이 같을 때만 원래 세션으로 다시 조회합니다.
-      const original=await token();
-      if(!original)fail('connect');
-      let picked;
-      try{picked=await login.pickFile(user,signal,target,dir)}catch{fail('picker')}
-      check();
-      const account=managerMode(cfg)?cfg.sharedDriveManager:user.email;
-      if(picked.account!==account||!picked.key)fail('account');
-      const url=new URL('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
-      let about;
-      try{
-        const res=await send(url,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+picked.key},
-          signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
-        if(!res.ok)fail('permission');
-        about=await res.json();
-      }catch{fail('picker')}
-      if(about?.user?.emailAddress?.toLowerCase()!==account||access!==original||original.until<=Date.now())fail('account');
-      check();
+      await grant(target,dir);
       if(dir){
         // 골랐는데도 보이지 않으면 같은 안내를 되풀이하지 않고 계정·구성원 확인으로 안내합니다.
         try{await checkDestination(target)}catch(e){if(e?.code==='pickFolder')fail('folderAccess');throw e}
@@ -521,8 +549,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyFolder','name','size','people','tab','acl','folder',
-      'pickFolder','folderAccess','outsider','manager','staffRole','notShared','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
+      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyPick','weeklyKind','name','size','people','tab','acl','folder',
+      'pickFolder','folderAccess','outsider','manager','staffRole','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }

@@ -197,8 +197,16 @@ async function check(width,height){
  await click(tab(61));
  await until(()=>embed.snapshot().open&&shown(),'다시 열기');
  assert.equal(embed.snapshot().created,made+2);
+ // 돌아가는 단추는 화면 왼쪽 위에 있어 창이 좁아도 가려지지 않는다(전에는 오른쪽 끝 ‘닫기’가 화면 밖으로 밀렸다).
+ assert.equal(await run('document.getElementById("embedClose").textContent'),'‹ 시트 목록');
+ assert.equal(await run('(()=>{const b=document.getElementById("embedClose"),r=b.getBoundingClientRect(),bar=b.closest(".embedBar");return bar.firstElementChild===b&&r.width>0&&r.left>=0&&r.right<=document.documentElement.clientWidth})()'),true);
  await click('#embedClose');
  await until(()=>embed.snapshot().open===false,'닫기');
+ // 시트를 보는 중에 왼쪽 메뉴의 ‘업무 시트’를 눌러도 목록으로 돌아간다.
+ await click(tab(61));
+ await until(()=>embed.snapshot().open&&shown(),'또 열기');
+ await run('(()=>{const a=document.querySelector(\'a[href="#data-sheet"],[data-go="data-sheet"],[data-mgo="data-sheet"]\');a.click();return true})()');
+ await until(()=>embed.snapshot().open===false,'메뉴로 돌아가기');
  assert.equal(embed.view(),null);
  assert.equal(await run('document.body.classList.contains("embedOn")||document.body.classList.contains("sideoff")'),false);
  assert.equal(await run('document.getElementById("embedBox").hidden'),true);

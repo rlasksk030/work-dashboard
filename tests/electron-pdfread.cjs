@@ -1,0 +1,54 @@
+// PDF로 넣은 표를 이 PC 안에서 읽는지 확인합니다. 모두 가상 자료입니다.
+const {app,BrowserWindow,WebContentsView}=require('electron');
+const assert=require('node:assert/strict'),path=require('node:path');
+const {readPdf}=require('../app/pdf-table.cjs');
+app.disableHardwareAcceleration();
+const {plainPdf,plainRows}=require('./fixture-pdf.cjs');
+app.whenReady().then(async()=>{
+  const w=new BrowserWindow({show:false,webPreferences:{sandbox:true}});
+  const print=async html=>{await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<meta charset=utf-8><style>body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4px 6px}th{background:#ddd}</style>'+html));
+    return new Uint8Array(await w.webContents.printToPDF({pageSize:'A4'}))};
+  const use={View:WebContentsView};
+  // 1) 글자가 든 PDF: 부서 칸이 여러 줄에 걸치고, 한 칸에 업무가 여러 줄인 업무분장표
+  const duty=await print(`<h2 style="text-align:center">2027학년도 예시초등학교 업무분장표</h2>
+   <table><tr><th>부서</th><th>직위</th><th>성 명</th><th>담당 업무</th><th>비고</th></tr>
+   <tr><td rowspan=2>교무부</td><td>부장</td><td>김가람</td><td>- 교육과정 편성·운영<br>- 학사 일정 관리</td><td>1-1</td></tr>
+   <tr><td>교사</td><td>이나래</td><td>- 학적 관리<br>- 전입·전출</td><td>2-1</td></tr>
+   <tr><td>행정실</td><td>주무관</td><td>정마루</td><td>예산, 지출, 계약</td><td></td></tr></table><p>※ 바뀌면 교무부로 알려 주세요.</p>`);
+  const rows=await readPdf(duty,use);
+  assert.ok(Array.isArray(rows),'PDF를 읽지 못함');
+  const flat=r=>r.map(c=>c.replace(/\s/g,''));
+  const table=rows.filter(r=>r.length===5).map(flat);
+  assert.deepEqual(table[0],['부서','직위','성명','담당업무','비고']);
+  assert.deepEqual(table.slice(1).map(r=>[r[0],r[1],r[2]]),[['교무부','부장','김가람'],['교무부','교사','이나래'],['행정실','주무관','정마루']]);
+  assert.match(table[1][3],/교육과정편성·운영.*학사일정관리/);
+  assert.equal(table[1][4],'1-1');assert.equal(table[3][4],'');
+  assert.ok(rows.some(r=>r.length===1&&/업무분장표/.test(r[0])),'표 위의 제목이 빠짐');
+  assert.ok(rows.some(r=>r.length===1&&/교무부로/.test(r[0])),'표 아래의 글이 빠짐');
+  // 2) 글꼴 없이 한국어 표준 글자표만 가리키는 PDF도 글자가 나온다
+  const plain=await readPdf(plainPdf(),use);
+  assert.ok(plain,'표준 글자표 PDF를 읽지 못함');
+  assert.deepEqual(plain.filter(r=>r.length===3).map(flat),plainRows);
+  // 3) 선이 없는 PDF는 줄로 읽는다
+  const text=await readPdf(await print('<p>예시초등학교 운영 계획</p><p>목적: 가상 자료로 읽기를 확인한다.</p>'),use);
+  assert.ok(text.some(r=>/운영 계획/.test(r.join(' ')))&&text.some(r=>/가상 자료로/.test(r.join(' '))));
+  // 4) 글자가 없는 쪽(스캔)은 글자 인식에 그림을 넘긴다. 쪽 수는 정해 둔 만큼만.
+  const seen=[];
+  const scan=await readPdf(await print('<div style="width:300px;height:200px;border:2px solid #000"></div><div style="page-break-before:always;height:50px;border:1px solid #000"></div>'),
+    {...use,scanned:1,ocr:async(px,pw,ph)=>{seen.push([px.length,pw,ph]);return [['읽은','표']]}});
+  assert.deepEqual(scan,[['읽은','표']]);
+  assert.equal(seen.length,1);assert.equal(seen[0][0],seen[0][1]*seen[0][2]);assert.ok(seen[0][1]<=4200&&seen[0][2]<=4200&&seen[0][0]<=8000000);
+  // 5) PDF가 아니거나 깨진 파일, 너무 큰 파일은 읽지 않는다
+  assert.equal(await readPdf(new Uint8Array(Buffer.from('PK\x03\x04 not a pdf')),use),null);
+  assert.equal(await readPdf(new Uint8Array(Buffer.from('%PDF-1.4\nbroken')),use),null);
+  assert.equal(await readPdf(new Uint8Array(10*1024*1024+1).fill(37),use),null);
+  // 6) 읽는 창은 앱 폴더 밖으로 나가지 못한다: 인터넷 주소와 다른 폴더의 파일을 막는지
+  const {session}=require('electron');
+  const probe=new WebContentsView({webPreferences:{partition:'pdf-read',sandbox:true}});
+  await probe.webContents.loadFile(path.join(__dirname,'../app/pdf-read.html'));
+  const tried=await probe.webContents.executeJavaScript(`Promise.all(['https://school.example/x.js',${JSON.stringify(require('node:url').pathToFileURL(require('node:os').tmpdir()).href+'/x.js')}].map(u=>import(u).then(()=>'loaded',()=>'blocked')))`);
+  assert.deepEqual(tried,['blocked','blocked']);
+  probe.webContents.close();assert.ok(session);
+  console.log('PASS pdf table / merged cells / standard cmap / plain lines / scanned to ocr / bad files / isolation');
+  w.destroy();app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});

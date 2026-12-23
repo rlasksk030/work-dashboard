@@ -15,6 +15,9 @@ const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연
 const book={id,name:'학교 업무 자료',tabs};
 // 관리자가 설정에서 직접 연결하는 가상 주간업무 시트(서버 지정 목록에는 없다).
 const wid='fixtureWeeklyBook0123456789',weeklyBook={id:wid,name:'주간 계획',tabs:[{tab:3,name:'3월'},{tab:4,name:'4월'}]};
+// 학교 공유 폴더 밖에 있는, 원래 쓰던 주간업무 시트: 구글 선택 창에서 한 번 골라야 앱이 볼 수 있다.
+const oldId='fixtureOldWeekly0123456789ab',oldBook={id:oldId,name:'원래 쓰던 주간업무',tabs:[{tab:11,name:'5월'}],externalOnly:true};
+let oldPicked=0;
 let weeklyLinks=0;
 let connected=true,reads=[],errors=[],external=false,picked=0,opened=[],views=[],edits=[],grid,gridOld=false,refuse=false,added=[];
 // 원본 그대로 보기에 쓰는 가상 탭. 색·병합·숨긴 칸·수식·긴 글이 섞여 있다.
@@ -45,6 +48,13 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='pickSheet'){
   assert.ok(external);assert.deepEqual(x,{id,confirmed:true,managerMode:true});picked++;
   return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t),externalOnly:true}};
+ }
+ if(op==='weeklyLink'&&x.id===oldId){assert.deepEqual(x,{id:oldId,confirmed:true,managerMode:true});return oldPicked?{book:oldBook}:{error:'weeklyPick'}}
+ if(op==='weeklyPick'){assert.deepEqual(x,{id:oldId,confirmed:true,managerMode:true});oldPicked++;return {book:oldBook}}
+ if(op==='tabs'&&x.id===oldId)return {error:'permission'};
+ if(op==='weekly'&&x.id===oldId){
+  assert.deepEqual(x,{id:oldId,year:2027,month:5,tab:11,managerMode:true,confirmed:true,chosen:true});
+  reads.push('old'+x.tab);return {rows:[['구분','3'],['교육활동','체육 대회 / 9시 / 운동장']]};
  }
  if(op==='weeklyLink'){assert.deepEqual(x,{id:wid,confirmed:true,managerMode:true});weeklyLinks++;return {book:weeklyBook}}
  if(op==='tabs'&&x.id===wid)return {book:weeklyBook};
@@ -273,6 +283,35 @@ async function check(width,online=true,linksOnly=false){
   await run('window.confirm=()=>true;true');await click('#wiRead');
   await until("document.querySelector('#wiRows input')?.checked");assert.equal(reads.at(-1),'w3');
   await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  // 원래 쓰던 시트(학교 공유 폴더 밖)도 하나 더 연결한다. 구글이 아직 보여 주지 않는 시트는 브라우저에서 한 번 고르면 연결된다.
+  oldPicked=0;
+  await run('location.hash="set-accounts";true');
+  await until("document.querySelector('#weeklyLink')?.offsetWidth>0");
+  assert.equal(await run('document.getElementById("weeklySave").textContent'),'하나 더 연결');
+  await value('#weeklyAddr','https://docs.google.com/spreadsheets/d/'+wid+'/edit');await click('#weeklySave');
+  await until('document.getElementById("weeklyResult").textContent.includes("이미 연결")');
+  await value('#weeklyAddr','https://docs.google.com/spreadsheets/d/'+oldId+'/edit#gid=11');await click('#weeklySave');
+  await until('document.getElementById("weeklyNow").textContent==="연결됨 · 2개"');
+  assert.equal(oldPicked,1);
+  assert.deepEqual(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBooks'),[wid,oldId]);
+  assert.deepEqual(await run('[...document.querySelectorAll("#weeklyList [data-weeklydrop]")].map(b=>b.dataset.weeklydrop)'),[wid,oldId]);
+  assert.ok(await run('document.getElementById("weeklyList").textContent.includes("원래 쓰던 주간업무")'));
+  await shot('weekly-two');
+  // 달력의 주간업무 가져오기에서 두 시트의 달 탭이 모두 나오고, 원래 쓰던 시트도 읽는다.
+  if(width>=701)await run('location.hash="sched-week";true');
+  else {await click('[data-mtab="all"]');await click('[data-mgo="sched-week"]')}
+  await until("document.querySelector('#wksnow')?.offsetWidth>0");
+  await click('#wksnow');await value('#wiMonth','2027-05');
+  await until('[...document.querySelectorAll("#wiDoc option")].some(o=>o.textContent==="원래 쓰던 주간업무 › 5월")');
+  await run('window.confirm=()=>true;true');await click('#wiRead');
+  await until("document.querySelector('#wiRows input')?.checked");assert.equal(reads.at(-1),'old11');
+  await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  // 하나만 연결을 끊으면 나머지는 그대로 남는다.
+  await run('location.hash="set-accounts";true');
+  await until("document.querySelector('#weeklyList [data-weeklydrop]')?.offsetWidth>0");
+  await click('#weeklyList [data-weeklydrop="'+wid+'"]');
+  await until('document.getElementById("weeklyNow").textContent==="연결됨 · 원래 쓰던 주간업무"');
+  assert.deepEqual(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBooks'),[oldId]);
   // 다시 열었는데 구글 연결이 아직 안 됐어도, 한 번 본 시트와 탭의 제목은 그대로 보인다.
   connected=false;
   // 주소의 # 뒤만 다르면 새로 읽지 않으므로, 화면을 옮긴 뒤 통째로 다시 읽는다.

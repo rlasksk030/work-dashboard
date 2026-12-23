@@ -16,7 +16,16 @@ ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',()=>({enabled:false}));
-ipcMain.handle('school:roles',(_,op,email)=>{if(op==='approve')roster.find(r=>r.email===email).role='teacher';return {members:roster}});
+// later.teacher는 아직 한 번도 로그인하지 않은 선생님: 로그인(joined)하기 전에는 서버가 승인을 받지 못한다.
+let joined=false,approvals=[];
+ipcMain.handle('school:roles',(_,op,email)=>{
+ if(op==='approve'){
+  approvals.push(email);
+  if(email==='later.teacher@school.example'&&!joined)return {members:roster,notYet:email};
+  roster.find(r=>r.email===email).role='teacher';
+ }
+ return {members:roster};
+});
 ipcMain.handle('school:neis',()=>({enabled:true,year:2026,at:Date.now(),items:[{date,title:'예시 학사 행사'}]}));
 ipcMain.handle('school:notify',(_,count)=>{alerts.push(count);return true});
 let searches=[];
@@ -59,7 +68,7 @@ async function check(width){
  delay=false;alerts=[];exported=null;
  data={actor,people,role:'admin',requests:[{id:rid,title:'다음 학기 학교 공동 업무 준비 회의 참석 여부',due:date,kind:'poll',author_id:other}],
   answers:[{request_id:rid,respondent_id:actor,revision:1,answer:null}],events:[]};
- roster=[...people,{email:'pending.teacher@school.example',role:'pending'}];
+ roster=[...people,{email:'pending.teacher@school.example',role:'pending'},{email:'later.teacher@school.example',role:'pending'}];joined=false;approvals=[];
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:width===1366?860:844,
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'team'+width}});
  const errors=[];
@@ -203,8 +212,32 @@ async function check(width){
  await click('#neisRefresh');await wait(120);await shot('calendar','[data-p="dayview"]');
  assert.ok(await js('!JSON.stringify(localStorage).includes("가상 협의회")'));
  await nav('set-accounts');await until('!!document.querySelector("[data-op=approve]")');
- await shot('admin','#adminRoster');await click('[data-op=approve]');await shot('approval','#roleDialog');await click('#roleConfirm');
+ const rowOf=mail=>'[...document.querySelectorAll("#roleList .role-entry")].find(r=>r.textContent.includes("'+mail+'"))';
+ const press=(mail,op)=>js(rowOf(mail)+'.querySelector("[data-op='+op+']").click();true');
+ await shot('admin','#adminRoster');await press('pending.teacher@school.example','approve');await shot('approval','#roleDialog');await click('#roleConfirm');
+ // 승인하면 그 줄의 ‘사용 승인’ 단추가 사라지고, 안내도 승인했다고 말한다(전에는 ‘관리자 권한을 회수했어요’라고 나왔다).
+ await until('document.querySelectorAll("[data-op=approve]").length===1');
+ assert.equal(await js('document.getElementById("roleNotice").textContent'),'pending.teacher@school.example 계정의 사용을 승인했어요.');
+ // 아직 한 번도 로그인하지 않은 선생님: 그대로 두지 않고 승인을 예약해 두었다고 알린다.
+ await press('later.teacher@school.example','approve');await click('#roleConfirm');
  await until('!document.querySelector("[data-op=approve]")');
+ assert.match(await js('document.getElementById("roleNotice").textContent'),/later\.teacher@school\.example 선생님은 아직 학교 구글 계정으로 로그인한 적이 없어.*승인을 예약해 두었어요.*자동으로 승인돼요/);
+ assert.ok(await js('[...document.querySelectorAll("#roleList .role-entry")].some(r=>r.textContent.includes("later.teacher@school.example")&&r.textContent.includes("승인 예약 · 첫 로그인 뒤 자동 승인")&&r.querySelector("[data-op=unreserve]")?.textContent==="예약 취소")'));
+ assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),['later.teacher@school.example']);
+ await shot('approve-later','#adminRoster');
+ // 예약을 취소하면 다시 ‘사용 승인’으로 돌아가고, 다시 누르면 또 예약된다.
+ await click('[data-op=unreserve]');
+ await until('!!document.querySelector("[data-op=approve]")');
+ assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),[]);
+ await click('[data-op=approve]');await click('#roleConfirm');
+ await until('!!document.querySelector("[data-op=unreserve]")');
+ // 그 선생님이 로그인한 뒤 명단을 다시 열면, 누르지 않아도 승인된다.
+ joined=true;const sent=approvals.length;
+ await nav('sched-cal');await nav('set-accounts');
+ await until('[...document.querySelectorAll("#roleList .role-entry")].some(r=>r.textContent.includes("later.teacher@school.example")&&!r.textContent.includes("승인 예약")&&!r.textContent.includes("승인 대기"))');
+ assert.equal(approvals.length,sent+1);assert.equal(approvals.at(-1),'later.teacher@school.example');
+ assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),[]);
+ assert.ok(!await js('!!document.querySelector("[data-op=approve],[data-op=unreserve]")'));
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
  await click('#schoolSetup summary');
  await js('document.getElementById("schoolSetup").scrollIntoView();true');

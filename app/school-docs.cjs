@@ -4,7 +4,7 @@
 // 목록에는 파일 내용을 담지 않습니다. 바꾸거나 지워도 바로 앞의 파일 하나는 남겨 되돌릴 수 있습니다.
 const SLOTS={duty:{name:'업무배정표',logged:false},contacts:{name:'비상연락망',logged:true},accounts:{name:'학교 계정 안내',logged:true}};
 const LIMIT=10*1024*1024,TEXT=200000;
-// 확장자가 아니라 파일 앞머리로 종류를 확인합니다. 사진(PNG·JPG), PDF, 한글(hwp·hwpx)만 받습니다.
+// 확장자가 아니라 파일 앞머리로 종류를 확인합니다. 사진(PNG·JPG), PDF, 한글(hwp·hwpx), 엑셀(xlsx)만 받습니다.
 function fileKind(bytes,name){
   const b=bytes,low=String(name).toLowerCase();
   if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47)return 'image/png';
@@ -12,6 +12,7 @@ function fileKind(bytes,name){
   if(b[0]===0x25&&b[1]===0x50&&b[2]===0x44&&b[3]===0x46)return 'application/pdf';
   if(b[0]===0xD0&&b[1]===0xCF&&b[2]===0x11&&b[3]===0xE0&&low.endsWith('.hwp'))return 'application/x-hwp';
   if(b[0]===0x50&&b[1]===0x4B&&b[2]===0x03&&b[3]===0x04&&low.endsWith('.hwpx'))return 'application/hwp+zip';
+  if(b[0]===0x50&&b[1]===0x4B&&b[2]===0x03&&b[3]===0x04&&low.endsWith('.xlsx'))return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   return '';
 }
 function docs(stores,user,op,input={}){

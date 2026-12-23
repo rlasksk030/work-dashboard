@@ -104,8 +104,21 @@ async function check(width,shots){
  assert.equal(tight(rows[2][3]),'교육과정운영,학사일정,교직원회의');
  assert.equal(await run('!!document.querySelector("#docBody img")&&document.querySelector("#docFacts").compareDocumentPosition(document.querySelector("#docBody img"))===4'),true);
  assert.match(await run('document.querySelector("#docFacts p").textContent'),/캡처에서 읽은 내용이에요.*원본과 대조/);
- assert.equal(JSON.stringify(await run('JSON.stringify(localStorage)')).includes('김가람'),false);
+ // 넣는 순간 읽은 사람들이 업무분장표에 바로 들어가 있다(단추를 더 누르지 않는다). 되돌릴 수 있다.
+ assert.match(await run('document.getElementById("docFactNote").textContent'),/5명을 업무분장표에 바로 넣었어요.*한 번 확인해 주세요/);
+ let sheet=await dutyRows();
+ assert.deepEqual(sheet[0],['이름','직위','부서','담당 업무','장소']);
+ assert.deepEqual(sheet.slice(1).map(r=>r[0]),['김가람','이나래','박다온','최라온','정마루']);
+ assert.deepEqual(sheet[1].map(tight),['김가람','부장','교무부','교육과정운영,학사일정,교직원회의','교무실']);
+ assert.equal((await state()).ui.dutyDoc,true);
  await shot('duty-table');
+ await click('#dutyUndo');
+ await until('/되돌렸어요/.test(document.getElementById("docFactNote").textContent)');
+ assert.equal((await dutyRows()).length,1,'되돌리면 넣기 전의 빈 표');
+ assert.equal((await state()).ui.dutyDoc,undefined);
+ // 되돌린 뒤에는 같은 파일을 다시 알아서 넣지 않는다.
+ await wait(400);
+ assert.equal((await dutyRows()).length,1);
 
  // 2. 업무분장표에 넣기: 읽은 사람을 고칠 수 있는 줄로 보여 주고, 넣은 뒤에는 되돌릴 수 있다.
  await click('#docToDuty');
@@ -117,7 +130,7 @@ async function check(width,shots){
  await run('document.getElementById("dutyPutF").requestSubmit();true');
  await until('!!document.getElementById("dutyUndo")','넣은 뒤 되돌리기 단추');
  assert.match(await run('document.getElementById("docFactNote").textContent'),/새로 4명을 더하고 넣었어요/);
- let sheet=await dutyRows();
+ sheet=await dutyRows();
  assert.deepEqual(sheet[0],['이름','직위','부서','담당 업무','장소']);
  assert.deepEqual(sheet.slice(1).map(r=>r[0]),['김가람','이나래','박다온','최라온']);
  assert.deepEqual(sheet[2],['이나래','교사','교무부','생활기록부, 전입·전출, 학적','과학실']);
@@ -148,7 +161,12 @@ async function check(width,shots){
  // 4. 학교 계정 안내: 아이디·비밀번호 칸을 찾아 잠금 정보에 하나씩 넣는다. 넣은 값은 가려서 보인다.
  await put('accounts','학교 계정 안내.png',shots.accounts);
  await until('/넣었어요/.test(document.getElementById("docNote").textContent)','계정 안내 넣기');
- assert.match(await run('document.getElementById("docNote").textContent'),/‘보기’를 누르면 정리된 내용이 보여요/);
+ // 넣는 순간 아이디·비밀번호가 잠금 정보에 바로 들어간다. 목록에는 값이 없고, 화면 안내에도 값이 나오지 않는다.
+ assert.match(await run('document.getElementById("docNote").textContent'),/잠금 정보에 3개를 넣었어요.*가려서 보이고 볼 때마다 기록돼요/);
+ assert.equal(await run('/fixture-7391|books-0412|onair7788/.test(document.getElementById("docNote").textContent)'),false);
+ const auto=access(cell('locks'),{role:'admin',email:'check@school.example'},'list',{}).items;
+ assert.deepEqual(auto.map(x=>tight(x.name)).sort(),['도서관프로그램','방송실','학교누리집']);
+ assert.equal(JSON.stringify(auto).includes('fixture-7391'),false,'목록에는 값이 없다');
  assert.equal(await run('document.getElementById("docView").open'),false,'열면 기록이 남는 자료는 저절로 열지 않는다');
  await click('[data-docview="accounts"]');
  await until('document.getElementById("docView").open&&!!document.querySelector("#docFacts .docTable")','계정 안내 표');
@@ -163,19 +181,14 @@ async function check(width,shots){
  assert.equal(await run('document.querySelector("#lockPutF [name=value]").value'),'아이디 fixture-web / 비밀번호 fixture-7391');
  await shot('lock-form');
  await run('document.getElementById("lockPutF").requestSubmit();true');
- await until('/잠금 정보에 3개를 넣었어요/.test(document.getElementById("docFactNote").textContent)','잠금 정보에 넣기');
- const locks=access(cell('locks'),{role:'admin',email:'check@school.example'},'list',{}).items;
- assert.equal(locks.length,3);assert.equal(JSON.stringify(locks).includes('fixture-7391'),false,'목록에는 값이 없다');
- // 한 번 더 누르면 이름이 같은 것은 그대로 둔다.
- await click('#docToLock');await until('document.querySelectorAll("#lockPutF .docRow").length===3');
- await run('document.getElementById("lockPutF").requestSubmit();true');
- await until('/이름이 같은 3개는 이미 있어 그대로 두었어요/.test(document.getElementById("docFactNote").textContent)');
+ // 이미 알아서 넣었으므로, 다시 눌러도 이름이 같은 것은 그대로 둔다.
+ await until('/이름이 같은 3개는 이미 있어 그대로 두었어요/.test(document.getElementById("docFactNote").textContent)','다시 넣기는 겹치지 않게');
  assert.equal(access(cell('locks'),{role:'admin',email:'check@school.example'},'list',{}).items.length,3);
  await click('#docClose');
 
  // 관리자에게는 공유 폴더를 왜 못 만드는지 알려 주고, 설정의 공유 폴더 칸으로 바로 보낸다.
  await run('location.hash="#data-folder";true');await wait(250);
- assert.match(await run('document.getElementById("folderNote").textContent'),/학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요.*공유 드라이브.*설정에 넣어 주세요/);
+ assert.match(await run('document.getElementById("folderNote").textContent'),/학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요.*구글 드라이브에 만든.*설정에 넣어 주세요/);
  assert.equal(await run('document.getElementById("folderSetup").hidden'),false);
  await click('#folderSetup');
  await until('location.hash==="#set-accounts"&&document.activeElement?.id==="sfFolder"&&document.getElementById("schoolSetup").open','설정의 공유 폴더 칸으로');
