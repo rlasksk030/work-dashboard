@@ -95,8 +95,14 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  assert.equal(await preview(mine),true);assert.equal(await warned(),false,'같은 공간의 백업');
  assert.equal(await preview(fixture),true);assert.equal(await warned(),false,'표시가 없는 예전 백업은 알 수 없다');
  assert.equal(await preview({...mine,backupOf:'other1'}),true);assert.equal(await warned(),true,'다른 공간의 백업');
+ // 같은 계정이라도 다른 학교에서 만든 백업이면 따로 알린다. 학교를 견주는 값은 자료에 남기지 않는다.
+ const elsewhere=()=>js('document.querySelector("#bmsg").textContent.includes("다른 학교에서 만든 백업")');
+ assert.equal(mine.backupAt,'aaaa1111');
+ assert.equal(await preview(mine),true);assert.equal(await elsewhere(),false,'같은 학교의 백업');
+ assert.equal(await preview(fixture),true);assert.equal(await elsewhere(),false,'학교 표시가 없는 예전 백업은 알 수 없다');
+ assert.equal(await preview({...mine,backupAt:'bbbb2222'}),true);assert.equal(await elsewhere(),true,'다른 학교의 백업');
  await click('#brok');
- const swapped=await state();
+ const swapped=await state();assert.equal(Object.hasOwn(swapped,'backupAt'),false,'학교 표시는 자료에 남기지 않는다');
  assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');
  // 내용이 하나도 없는 백업은 바꾸기 전에 따로 알리고, 잘못 바꿨으면 바로 되돌릴 수 있다.
  assert.equal(await preview({...mine,events:[],checklists:[],sheets:[],memos:[]}),true);

@@ -47,6 +47,13 @@ app.whenReady().then(async()=>{
   const skipped=await readPdfInfo(await print('<div style="width:300px;height:200px;border:2px solid #000"></div><div style="page-break-before:always;width:300px;height:200px;border:2px solid #000"></div>'),
     {...use,scanned:1,ocr:async()=>[['읽은','표']]});
   assert.deepEqual(skipped.cut,{total:2,read:2,scans:1,lines:false});
+  // 4-2) 스캔 쪽을 읽어 보려다 실패했거나(null·오류) 글자를 하나도 못 얻었으면 그 쪽도 못 읽은 쪽으로 센다.
+  const mixed=await print('<p>첫 쪽의 가상 글자입니다</p><div style="page-break-before:always;width:300px;height:200px;border:2px solid #000"></div>');
+  for(const ocr of [async()=>null,async()=>{throw Error('fail')},async()=>[],async()=>[['','']]]){
+    const lost=await readPdfInfo(mixed,{...use,ocr});
+    assert.deepEqual(lost.cut,{total:2,read:2,scans:1,lines:false});assert.ok(lost.rows.some(r=>/첫 쪽/.test(r.join(' '))));
+  }
+  assert.equal((await readPdfInfo(mixed,{...use,ocr:async()=>[['읽은','표']]})).cut,undefined);
   // 5) PDF가 아니거나 깨진 파일, 너무 큰 파일은 읽지 않는다
   assert.equal(await readPdf(new Uint8Array(Buffer.from('PK\x03\x04 not a pdf')),use),null);
   assert.equal(await readPdf(new Uint8Array(Buffer.from('%PDF-1.4\nbroken')),use),null);

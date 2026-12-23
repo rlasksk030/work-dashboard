@@ -89,7 +89,9 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
       let rows=null;
       if(words.reduce((a,w)=>a+w.t.replace(/\s/g,'').length,0)>=6)rows=place(words,fits?layoutOf(gray,p.w,p.h):null);
       // 글자가 없는 쪽은 스캔한 그림입니다. 앞의 몇 쪽만 글자 인식으로 읽습니다.
-      else if(ocr&&fits&&read<scanned){read++;try{rows=await ocr(gray,p.w,p.h)}catch{rows=null}}
+      else if(ocr&&fits&&read<scanned){read++;try{rows=await ocr(gray,p.w,p.h)}catch{rows=null}
+        // 읽어 보려다 실패했거나 아무 글자도 못 얻은 스캔 쪽도 못 읽은 쪽으로 센다(조용히 빠지면 일부만 읽고 다 읽은 것처럼 된다).
+        if(!(Array.isArray(rows)&&rows.some(r=>Array.isArray(r)&&r.some(Boolean)))&&gray.some(v=>v<128))scans++}
       // 글자 인식을 하지 않고 넘긴 스캔 쪽을 센다(글자도 그림도 없는 빈 쪽은 세지 않는다).
       else if(ocr&&fits&&gray.some(v=>v<128))scans++;
       if(Array.isArray(rows))out.push(...rows.filter(r=>Array.isArray(r)&&r.some(Boolean)));

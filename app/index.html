@@ -4557,6 +4557,8 @@ function noteMatches(c){
 }
 // 교직원 명단 캡처나 복사한 표에서 이름과 주소를 뽑는다. *로 가려진 주소도 적어 두되 가려졌다고 표시한다.
 const ROSTERSKIP=/^(?:이름|성명|아이디|계정|이메일|메일|주소|교사|교감|교장|부장|담임|전담|선생님|주무관|실무사|행정실|교무실|학년|번호)$/;
+// 이름 자리에 올 수 없는 업무·부서 말. 주소 바로 앞 칸이 이런 말이면(‘가상가 | 정보 | 주소’) 그 앞의 이름을 쓴다.
+const ROSTERDUTY=/^(?:업무|담당|부서|직위|직급|비고|교과|교무|연구|정보|체육|과학|방송|생활|안전|급식|보건|상담|도서|행정|영어|음악|미술|돌봄|기획|평가|진로|인성|특수|영양|사서|전산|총무|서무|회계|시설|환경|복지|혁신|수업|학습|교육|체험|방과후|유치원|(?:교무|연구|정보|생활|체육|과학|인성|안전|방송|환경|진로|혁신|교육|학생|기획)부)$/;
 function rosterRows(text,domain){
  const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
  let masked=0,other=0,same=0;
@@ -4566,8 +4568,16 @@ function rosterRows(text,domain){
   const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.')
    .replace(/([a-z0-9]{2,})\s?(?:,\s?|\.\s)(?=[a-z0-9_-]+@)/g,'$1.')
    .replace(/(^|[^A-Za-z0-9._@-])((?!(?:id|pw|email|mail|www|http|https|tel|fax)\s)[a-z]{3,})\s(?=[a-z][a-z0-9_-]*@)/g,'$1$2.');
-  let last=0;
-  for(const m of line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)){
+  let last=0,order=-1;
+  const found=[...line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)];
+  // 이름을 먼저 늘어놓고 주소를 뒤에 늘어놓은 줄(‘가상가 가상나 a@ b@’)은 차례대로 짝짓는다. 수가 맞지 않으면 이름을 짐작하지 않는다.
+  let paired=null;
+  if(found.length>=2&&found.slice(1).every((m,i)=>!/[가-힣]/.test(line.slice(found[i].index+found[i][0].length,m.index)))){
+   const names=line.slice(0,found[0].index).split(/[\s|,;:·\t]+/).filter(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t)&&!ROSTERDUTY.test(t));
+   if(names.length>=2)paired=names.length===found.length?names:found.map(()=>'');
+  }
+  for(const m of found){
+   order++;
    const before=line.slice(last,m.index);last=m.index+m[0].length;
    const hidden=m[1].includes('*');
    const email=(m[1].replace(/^[._%+-]+/,'')+'@'+m[2].replace(/[.-]+$/,'')).toLowerCase();
@@ -4581,13 +4591,14 @@ function rosterRows(text,domain){
    // 이름까지 *로 가려진 줄은 이름을 짐작하지 않는다.
    // 주소 바로 앞의 한글을 이름으로 본다. 목록 화면의 동그란 머리글자가 앞에 섞여 읽혀도(‘제) 정 마 루’) 뒤쪽 세 글자만 쓴다.
    const near=(()=>{const t=before.trim().split(/[\s|,;:·\t]+/).filter(Boolean);let n='';
+    while(t.length&&ROSTERDUTY.test(t.at(-1)))t.pop();
     for(let i=t.length-1;i>=0&&/^[가-힣]{1,4}$/.test(t[i])&&!ROSTERSKIP.test(t[i]);i--){if(n&&n.length===2&&t[i].length===2&&i===0){n=t[i]+n;break}if(n&&(n.length+t[i].length>3||t[i].length>1&&n.length>1))break;n=t[i]+n;if(n.length>=3)break}
     // 주소 바로 앞 칸이 네 글자 업무명(‘연구기획’)이고 그 앞에 두세 글자 이름이 있으면 이름을 쓴다.
     const short=t.filter(x=>/^[가-힣]{2,3}$/.test(x)&&!ROSTERSKIP.test(x));
     if(n.length===4&&short.length&&!/^(남궁|황보|제갈|선우|독고|사공|서문|동방)/.test(n))return short.at(-1);
     return /^[가-힣]{2,4}$/.test(n)?n:''})();
-   const name=before.includes('*')?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
-    before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t))||'';
+   const name=before.includes('*')?'':paired?paired[order]:/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
+    before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t)&&!ROSTERDUTY.test(t))||'';
    // 빈칸을 점으로 이어 만든 주소(‘staff alpha@’ → ‘staff.alpha@’)는 원문에 그대로 있지 않다. 맞춰 보라고 표시한다.
    // 점이 쉼표로 읽힌 것(‘garam, kim@’)은 글자 읽기에서 흔한 일이라 표시하지 않는다.
    const joined2=!raw.replace(/\s*@\s*/g,'@').replace(/\s*[.,]\s*/g,'.').toLowerCase().includes(email);
@@ -6270,6 +6281,8 @@ $('capimg').onchange=e=>{
  capLine=capLine.then(()=>era===capEra&&readNoteShot(f)).catch(()=>{$('cands').removeAttribute('aria-busy')});
 };
 async function readNoteShot(f){
+ // 견줘 볼 원본은 네 장까지 보여 준다. 다섯째를 받으면 첫 장의 원본이 말없이 빠지므로, 받기 전에 먼저 알린다.
+ if(handShots.length>=4&&$('drop').value.trim()){toastMsg('원본 사진은 네 장까지 견줘 볼 수 있어요. 지금 것을 먼저 등록하거나 비운 뒤 다음 사진을 넣어 주세요.');return}
  const n=++capSequence,old=$('drop').value;
  $('candbtns').hidden=true;$('cands').textContent='이 PC에서 쪽지 글자를 읽는 중이에요.';
  $('cands').setAttribute('aria-busy','true');
@@ -6278,7 +6291,12 @@ async function readNoteShot(f){
  $('cands').removeAttribute('aria-busy');
  if(old!==$('drop').value){extract();return}
  const mark=captureText.hands.get(f)||{};
- if(!text){$('cands').textContent=mark.kind==='busy'?'다른 그림을 읽고 있어서 이 그림은 읽지 못했어요. 잠시 뒤에 다시 넣어 주세요.':'글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';return}
+ if(!text){
+  const why=mark.kind==='busy'?'다른 그림을 읽고 있어서 이 그림은 읽지 못했어요. 잠시 뒤에 다시 넣어 주세요.':'글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';
+  // 앞서 읽어 둔 후보(고친 값 포함)와 등록 단추는 그대로 둔다. 이번 그림만 못 읽은 것이다.
+  if(old.trim()&&lastText){drawCands();$('cands').prepend(Object.assign(document.createElement('p'),{textContent:'방금 넣은 그림은 '+why+' 앞서 읽은 것은 그대로예요.'}))}
+  else $('cands').textContent=why;
+  return}
  // 칸이 비어 있었으면 앞 쪽지의 원본은 치운다. 손글씨 쪽지의 글이 칸에 남아 있으면 그 원본은 계속 보여 준다.
  if(!old)handSrc(null);
  $('drop').value=old?old+'\n'+text:text;extract();
@@ -9949,7 +9967,7 @@ function backupJSON(sp){
  const {locks,lockLog,accounts,signups,ui,...data}=S;
  const {login,masked,domain,oneAcct,sheetFolders,...prefs}=ui;
  const sheets=data.sheets.map(({gsBase,publish,pendingShare,audience,draftChoice,clash,...entry})=>entry);
- return JSON.stringify({...data,sheets,ui:prefs,backupOf:spaceMark()},null,sp)
+ return JSON.stringify({...data,sheets,ui:prefs,backupOf:spaceMark(),...(loginContext.place?{backupAt:loginContext.place}:{})},null,sp)
 }
 // 백업이 어느 계정·업무 공간에서 나왔는지 알아볼 표시. 주소를 그대로 적지 않고 짧은 값으로 바꿔 적는다.
 function spaceMark(){let h=2166136261;for(const ch of [loginContext.mode,loginContext.role,String(loginContext.email||'').toLowerCase(),KEY].join('|')){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
@@ -9967,6 +9985,7 @@ function parseBackup(txt){
  }
  check(record(v)&&Array.isArray(v.events)&&Array.isArray(v.sheets));
  parseBackup.from=typeof v.backupOf==='string'?v.backupOf:'';delete v.backupOf;
+ parseBackup.at=typeof v.backupAt==='string'?v.backupAt:'';delete v.backupAt;
  const arrays=['works','events','memos','logs','trainings','spends','plans','nudges','checklists','folders','polls','repeats','links','guides','sheets'];
  for(const k of arrays)if(Object.hasOwn(v,k))check(Array.isArray(v[k])&&v[k].every(record));
  for(const k of ['bud','extList','ui','ai','repDone','layout','due'])if(Object.hasOwn(v,k))check(record(v[k]));
@@ -10010,10 +10029,12 @@ function restore(txt){
  let v;try{v=parseBackup(txt)}catch{return bmsg('백업 형식을 확인해 주세요. 지금 자료는 그대로 두었어요.')}
  // 다른 계정·역할·업무 공간에서 만든 백업이면 한 번 더 알린다(표시가 없는 예전 백업은 알 수 없다).
  const other=!!parseBackup.from&&parseBackup.from!==spaceMark();
+ // 같은 계정을 다른 학교에서 쓰던 때의 백업도 가려낸다(계정 주소가 같아 위 표시만으로는 알 수 없다).
+ const elsewhere=!!parseBackup.at&&!!loginContext.place&&parseBackup.at!==loginContext.place;
  const cnt=o=>'일정 '+o.events.length+'개 · 체크리스트 '+o.checklists.length+'개 · 시트·표 '+o.sheets.length+'개 · 메모 '+o.memos.length+'개';
  const baseline=JSON.stringify(S),has=o=>o.events.length+o.checklists.length+o.sheets.length+o.memos.length>0;
  const m=$('bmsg');m.innerHTML='<b>현재 업무 공간의 자료를 백업으로 바꿀까요?</b><br>현재 · '+esc(cnt(S))+'<br>복원 후 · '+esc(cnt(v))+
-  (other?'<br><b>다른 계정이나 다른 업무 공간에서 만든 백업이에요.</b> 이 자료가 맞는지 다시 확인해 주세요.':'')+
+  (elsewhere?'<br><b>다른 학교에서 만든 백업이에요.</b> 이 학교 자료와 섞이지 않게 다시 확인해 주세요.':other?'<br><b>다른 계정이나 다른 업무 공간에서 만든 백업이에요.</b> 이 자료가 맞는지 다시 확인해 주세요.':'')+
   (has(S)&&!has(v)?'<br><b>이 백업에는 일정·체크리스트·표·메모가 하나도 없어요.</b> 바꾸면 지금 자료가 모두 비워져요.':'')+
   '<br>현재 자료는 사라져요. 필요한 자료는 먼저 백업하세요.<span class="backupActions"><button type="button" id="brno">그만두기</button><button type="button" class="pri" id="brok">백업으로 바꾸기</button></span>';
  $('brno').focus();$('brno').onclick=()=>bmsg('되살리기를 그만뒀어요.');

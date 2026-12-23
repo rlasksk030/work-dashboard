@@ -37,6 +37,19 @@ test('예산 글: 감액·잔액으로 적힌 금액은 쓸 돈으로 넣지 않
  assert.equal(d.amt,15000);assert.equal(d.date,'');assert.equal(d.dates.length,0);
  assert.equal(parseSpend('건명: 검사용 지출\n품의금액 12만 원\n기안일 2027. 4. 8.').date,'2027-04-08');
 });
+test('명단: 주소 앞 칸이 업무 말이면 그 앞의 이름을 쓰고, 이름과 주소를 가로로 늘어놓은 줄은 차례대로 짝짓는다',()=>{
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ assert.deepEqual(names('가상가 | 업무 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 정보 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 연구기획 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('교무부 가상가 first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('업무 first@school.example'),[['','first']]);
+ assert.deepEqual(names('가상가   가상나   first@school.example   second@school.example'),[['가상가','first'],['가상나','second']]);
+ // 이름과 주소의 수가 맞지 않으면 짐작해 붙이지 않는다.
+ assert.deepEqual(names('가상가 가상나 가상다 first@school.example second@school.example'),[['','first'],['','second']]);
+ // 이름과 주소가 번갈아 놓인 줄은 전과 같다.
+ assert.deepEqual(names('가상가 first@school.example 가상나 second@school.example'),[['가상가','first'],['가상나','second']]);
+});
 test('기안일과 납품기한은 순서와 무관하게 구분한다',()=>{
  const d=parseSpend('납 품 기한 : 2027. 4. 28.\n기 안 일 : 2027. 4. 8.\n품의금액 : 12만 원\n잔액 : 34만원');
  assert.equal(d.date,'2027-04-08');assert.equal(d.amt,120000);assert.equal(d.dates.length,2);

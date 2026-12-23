@@ -10,6 +10,8 @@ on:
       - 'package-lock.json'
       - '.github/workflows/release.yml'
       - 'electron-builder.json'
+      - 'supabase/**'
+      - 'tools/check-school-access.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +28,14 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # 서버 규칙(supabase/, 점검 SQL)은 메모리 DB에서 돌려 본다. 검사용 DB 꾸러미는 저장소 밖 임시 폴더에 받아 설치 목록을 건드리지 않는다.
+      - name: 서버 권한 규칙 검사(메모리 DB)
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/pg"
+          (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
+          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
       - name: 업데이트·권한·알림 검사
         shell: bash
         run: |
