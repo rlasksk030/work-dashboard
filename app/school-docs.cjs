@@ -38,7 +38,8 @@ function docs(stores,user,op,input={}){
     const body=file('current').read();
     if(!body||typeof body.data!=='string')throw Error();
     // 열람 기록을 먼저 저장합니다. 저장하지 못하면 내용을 돌려주지 않습니다.
-    if(SLOTS[slot].logged){note(input.save===true?'파일로 저장':'보기');stores.index.write(data)}
+    // 프로그램이 전에 못 읽은 자료를 알아서 다시 읽을 때(관리자 화면에서만)는 사람이 본 것과 구분해 적습니다.
+    if(SLOTS[slot].logged){note(input.save===true?'파일로 저장':input.reread===true&&admin?'알아서 다시 읽기':'보기');stores.index.write(data)}
     return {name:kept.current.name,type:kept.current.type,bytes:new Uint8Array(Buffer.from(body.data,'base64')),text:body.text||''};
   }
   if(!admin||input.confirmed!==true)throw Error();

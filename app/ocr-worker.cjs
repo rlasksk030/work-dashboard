@@ -12,9 +12,11 @@ async function read(){
   // 이메일 주소처럼 영문이 섞인 명단을 읽을 때와 표의 숫자를 한 번 더 읽을 때만 영문 자료를 함께 쓴다.
   if(latin||table)T.FS.writeFile('/eng.traineddata',gunzipSync(readFileSync(require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'))));
   // 표가 든 캡처는 바탕을 펴고 선을 지운 뒤 읽는다.
-  const {flatten,derule,rules,boxes,cellText}=table?require('./capture-table.cjs'):{};
-  const flat=table?flatten(pixels,width,height):null;
-  const image=table?derule(flat,width,height):pixels;
+  // 영문이 섞인 명단·계정 안내도 표로 된 캡처가 많다. 표의 선이 남아 있으면 줄 전체가 깨져 읽히므로 같이 다듬는다.
+  const clean=!!table||latin;
+  const {flatten,derule,rules,boxes,cellText,bands,textSize}=clean?require('./capture-table.cjs'):{};
+  const flat=clean?flatten(pixels,width,height):null;
+  const image=clean?derule(flat,width,height,90,table?228:246):pixels;
   // 칸마다 읽을 때는 머리칸 가장자리에 남는 옅은 회색 띠가 글자로 읽히지 않게 흰색으로 민다.
   if(table==='grid')for(let i=0;i<image.length;i++)if(image[i]>=190)image[i]=255;
   const ptr=T._malloc(image.length);
@@ -33,19 +35,54 @@ async function read(){
     // 글자는 한글 자료로, 숫자는 영문 자료로 한 번 더 읽어 서로 맞춰 본다. 낱말 위치표를 그대로 돌려준다.
     if(table==='grid'){
       // 선으로 그린 표는 칸마다 따로 읽는다. 여러 줄이 든 칸과 옆 칸의 글자가 섞이지 않는다.
-      const layout=boxes(rules(flat,width,height));
+      // 엑셀 화면처럼 선이 아주 옅은 표도 있어 선은 넉넉하게(246보다 어두우면) 찾는다. 글자 획이 잘못 잡힌 것은 rules가 덜어 낸다.
+      const layout=boxes(rules(flat,width,height,90,246));
       const kor=pass('kor',api=>api.GetTSVText(0));
       if(!layout)return JSON.stringify({kor,layout:null,read:null});
-      // 한 줄짜리 칸은 '한 줄' 방식이, 여러 줄이 든 칸은 '글 덩어리' 방식이 잘 읽는다. 둘 다 읽어 더 확실한 쪽을 쓴다.
+      // 여러 줄의 글자 띠를 옆으로 이어 붙인 한 줄짜리 그림을 만들어 읽는다. 읽은 뒤에는 온 그림으로 되돌린다.
+      const strip=(api,list,unit,room)=>{
+        const gap=Math.max(2,Math.round(unit*0.15)),H=Math.max(...list.map(l=>l.h))+2*room,W=list.reduce((n,l)=>n+l.w,0)+gap*(list.length-1)+2*room;
+        const buf=new Uint8Array(W*H).fill(255);
+        let x=room;
+        for(const l of list){
+          const top=Math.floor((H-l.h)/2);
+          for(let y=0;y<l.h;y++)buf.set(image.subarray((l.y+y)*width+l.x,(l.y+y)*width+l.x+l.w),(top+y)*W+x);
+          x+=l.w+gap;
+        }
+        const own=T._malloc(buf.length);
+        try{
+          T.HEAPU8.set(buf,own);
+          api.SetImage(own,W,H,1,W);api.SetSourceResolution(240);api.SetPageSegMode(7);
+          return cellText(api.GetTSVText(0));
+        }finally{api.SetImage(ptr,width,height,1,width);api.SetSourceResolution(240);T._free(own)}
+      };
+      // 칸 안의 줄을 먼저 나눈 뒤 한 줄씩 읽는다. 좁은 칸에서 한두 글자만 남은 줄과 빈칸도 바르게 읽힌다.
+      const size=textSize(kor);
       const each=(lang,only)=>pass(lang,api=>layout.list.map((b,i)=>{
         if(only&&!only(i))return null;
-        const pad=Math.min(8,Math.floor(Math.min(b.w,b.h)/5)),high=b.h-2*pad;
-        // 읽는 방식을 바꾼 뒤 자리를 다시 정해야 앞서 읽은 결과가 지워진다.
-        const look=mode=>{api.SetPageSegMode(mode);api.SetRectangle(b.x+pad,b.y+pad,Math.max(1,b.w-2*pad),Math.max(1,high));return cellText(api.GetTSVText(0))};
-        const line=look(7);
-        if(line.c>=85&&high<line.h*2.4)return line;
-        const block=look(6);
-        return block.c>line.c+2||block.c>=line.c-2&&high>=(block.h||line.h)*2.4?block:line;
+        const pad=Math.min(8,Math.floor(Math.min(b.w,b.h)/5));
+        const inner={x:b.x+pad,y:b.y+pad,w:Math.max(1,b.w-2*pad),h:Math.max(1,b.h-2*pad)};
+        const lines=bands(image,width,inner,size);
+        if(!lines.length)return {t:'',c:0,h:0};
+        const unit=size||lines[0].h,room=Math.max(2,Math.round(unit*0.25));
+        // 한두 글자만 남은 줄은 따로 읽으면 틀리기 쉽다. 앞줄(첫 줄이면 뒷줄) 옆에 이어 붙여 한 줄로 읽는다.
+        const groups=[];
+        lines.forEach((l,n)=>{const short=l.w<unit*2.2,g=groups[groups.length-1];
+          if(g&&(short||g.length===1&&g[0].w<unit*2.2&&g[0]===lines[0]))g.push(l);else groups.push([l])});
+        const parts=groups.map(g=>{
+          if(g.length>1)return strip(api,g,unit,room);
+          const l=g[0],n=lines.indexOf(l);
+          // 위아래 줄의 글자가 끼어들지 않게, 여백은 이웃 줄과의 틈 절반까지만 둔다.
+          const up=n?Math.min(room,Math.floor((l.y-lines[n-1].y-lines[n-1].h)/2)):Math.min(room,l.y-inner.y);
+          const down=n+1<lines.length?Math.min(room,Math.floor((lines[n+1].y-l.y-l.h)/2)):Math.min(room,inner.y+inner.h-l.y-l.h);
+          const x0=Math.max(inner.x,l.x-room),x1=Math.min(inner.x+inner.w,l.x+l.w+room);
+          // 읽는 방식을 바꾼 뒤 자리를 다시 정해야 앞서 읽은 결과가 지워진다.
+          api.SetPageSegMode(7);
+          api.SetRectangle(x0,l.y-up,Math.max(1,x1-x0),Math.max(1,l.h+up+down));
+          return cellText(api.GetTSVText(0));
+        }).filter(p=>p.t);
+        if(!parts.length)return {t:'',c:0,h:0};
+        return {t:parts.map(p=>p.t).join(' '),c:parts.reduce((n,p)=>n+p.c,0)/parts.length,h:parts[0].h};
       }));
       const k=each('kor');
       // 한글만 또렷하게 읽힌 칸은 그대로 쓴다. 영문·숫자가 섞였거나 흐릿한 칸(아이디, 전화번호)은
@@ -54,12 +91,31 @@ async function read(){
       const e=each('eng',i=>!plain(k[i]));
       const read=k.map((c,i)=>{
         const o=e[i];
-        return o&&/^[\x20-\x7e]+$/.test(o.t)&&/[A-Za-z0-9]{3}|^\d+$/.test(o.t)&&(!/[가-힣]/.test(c.t)||o.c>c.c+5)?o.t:c.t;
+        // ‘ID’, ‘PW’ 같은 두 글자 영문 머리말은 한글 자료가 숫자로 잘못 읽는다. 한글이 하나도 없이 읽혔을 때만 영문 쪽을 쓴다.
+        const short=o&&/^[A-Za-z]{2}$/.test(o.t)&&o.c>=60&&!/[가-힣]/.test(c.t);
+        return o&&/^[\x20-\x7e]+$/.test(o.t)&&(short||/[A-Za-z0-9]{3}|^\d+$/.test(o.t)&&(!/[가-힣]/.test(c.t)||o.c>c.c+5))?o.t:c.t;
       });
       return JSON.stringify({kor,layout,read});
     }
     if(table)return JSON.stringify({kor:pass('kor',api=>api.GetTSVText(0)),eng:pass('eng',api=>api.GetTSVText(0))});
-    return pass(latin?'kor+eng':'kor',api=>api.GetUTF8Text().trim().slice(0,12000));
+    const {words,prose}=require('./capture-table.cjs');
+    if(!latin)return prose(pass('kor',api=>api.GetTSVText(0))).slice(0,12000);
+    // 영문이 섞인 글(이메일 주소, 아이디·비밀번호)은 두 자료를 함께 써서 읽는다. 영문·숫자 사이에 다른 글자가 끼어 읽힌 낱말은
+    // 영문 자료만으로 그 자리를 다시 읽어, 깨끗하게 읽히면 바꾼다.
+    const tsv=pass('kor+eng',api=>api.GetTSVText(0)),swap=new Map();
+    const odd=words(tsv).flat().filter(w=>/[A-Za-z0-9]{2}/.test(w.t)&&/[^\x20-\x7e가-힣]/.test(w.t)&&!/[가-힣]/.test(w.t)).slice(0,40);
+    if(odd.length)pass('eng',api=>{
+      api.SetPageSegMode(8);
+      for(const w of odd){
+        const m=Math.max(2,Math.round(w.h*0.2));
+        api.SetRectangle(Math.max(0,w.x-m),Math.max(0,w.y-m),Math.min(width-Math.max(0,w.x-m),w.w+2*m),Math.min(height-Math.max(0,w.y-m),w.h+2*m));
+        const t=(api.GetUTF8Text()||'').trim();
+        if(/^[\x21-\x7e]{3,}$/.test(t)&&Math.abs(t.length-w.t.length)<=2)swap.set(w,t);
+      }
+    });
+    // words()는 부를 때마다 새 낱말을 만들므로, 자리로 짝을 맞춰 바꾼다.
+    const at=new Map([...swap].map(([w,t])=>[w.x+','+w.y,t]));
+    return words(tsv).map(line=>line.map(w=>at.has(w.x+','+w.y)?{...w,t:at.get(w.x+','+w.y)}:w)).map(line=>prose.line(line)).filter(Boolean).join('\n').slice(0,12000);
   }finally{T._free(ptr)}
 }
 read().then(text=>parentPort.postMessage(text)).catch(()=>parentPort.postMessage(''));

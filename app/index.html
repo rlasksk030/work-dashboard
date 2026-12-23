@@ -4542,7 +4542,10 @@ function rosterRows(text,domain){
  let masked=0,other=0;
  for(const raw of String(text||'').split(/\r?\n/)){
   // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다.
-  const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.');
+  // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다. 주소 앞부분의 점이 쉼표로 읽혔거나 빈칸으로 사라진 것(‘taemin, jo@’, ‘junseo jung@’)도 점으로 잇는다.
+  const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.')
+   .replace(/([a-z0-9]{2,})\s?(?:,\s?|\.\s)(?=[a-z0-9_-]+@)/g,'$1.')
+   .replace(/(^|[^A-Za-z0-9._@-])((?!(?:id|pw|email|mail|www|http|https|tel|fax)\s)[a-z]{3,})\s(?=[a-z][a-z0-9_-]*@)/g,'$1$2.');
   let last=0;
   for(const m of line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)){
    const before=line.slice(last,m.index);last=m.index+m[0].length;
@@ -4555,7 +4558,11 @@ function rosterRows(text,domain){
    // 글자 읽기가 이름 글자 사이를 띄운 경우에는 붙여서 본다.
    const joined=before.replace(/[^가-힣]/g,'');
    // 이름까지 *로 가려진 줄은 이름을 짐작하지 않는다.
-   const name=before.includes('*')?'':/^[가-힣]{2,4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:
+   // 주소 바로 앞의 한글을 이름으로 본다. 목록 화면의 동그란 머리글자가 앞에 섞여 읽혀도(‘제) 정 마 루’) 뒤쪽 세 글자만 쓴다.
+   const near=(()=>{const t=before.trim().split(/[\s|,;:·\t]+/).filter(Boolean);let n='';
+    for(let i=t.length-1;i>=0&&/^[가-힣]{1,4}$/.test(t[i])&&!ROSTERSKIP.test(t[i]);i--){if(n&&n.length===2&&t[i].length===2&&i===0){n=t[i]+n;break}if(n&&(n.length+t[i].length>3||t[i].length>1&&n.length>1))break;n=t[i]+n;if(n.length>=3)break}
+    return /^[가-힣]{2,4}$/.test(n)?n:''})();
+   const name=before.includes('*')?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
     before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t))||'';
    rows.push({email,name,...(hidden?{masked:true}:{})});
   }
@@ -6098,10 +6105,12 @@ function register(withEvents,submit=false){
 $('extract').onclick=extract;
 /* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
 async function capturePixels(f){
- if(f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return null;
+ // 메신저나 압축 프로그램에서 끌어 온 그림은 종류가 비어 있을 때가 있다. 그때는 파일 이름의 확장자로 알아본다.
+ const kind=f.type||({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',bmp:'image/bmp'})[(/\.([a-z]+)$/i.exec(f.name||'')||[])[1]?.toLowerCase()]||'';
+ if(f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(kind))return null;
  let bmp;
  try{
-  bmp=await createImageBitmap(f);
+  bmp=await createImageBitmap(f.type?f:new Blob([f],{type:kind}));
   if(!bmp.width||!bmp.height||bmp.width*bmp.height>24000000)return null;
   const factor=Math.min(2,4100/Math.max(bmp.width,bmp.height),Math.sqrt(7800000/(bmp.width*bmp.height)));
   const canvas=document.createElement('canvas'),w=canvas.width=Math.round(bmp.width*factor),h=canvas.height=Math.round(bmp.height*factor);
@@ -9232,23 +9241,53 @@ async function drawDocs(){
  try{docState=await docCall('list')}catch{docState=null}
  paintDocs();docBackfill();
 }
-// 이 기능이 생기기 전에 넣어 둔 업무배정표: 업무분장표가 아직 비어 있으면 한 번만 알아서 읽어 넣는다.
+// 전에 넣어 두었지만 읽지 못한 자료를 한 번 알아서 다시 읽어 넣는다. 읽는 방법을 고칠 때마다 DOC_READER를 올리면
+// 그 전에 못 읽은 파일을 한 번 더 읽는다(v0.1.50까지는 실제 한글 파일의 압축을 풀지 못해 파일만 보관됐다).
+// 업무배정표: 업무분장표가 아직 비어 있을 때만. 학교 계정 안내: 전에 읽은 내용에서 아이디·비밀번호를 찾지 못했을 때만.
+const DOC_READER='r2',docJustPut=new Set();
 let backfilling=false;
 async function docBackfill(){
- const f=docState?.slots.find(x=>x.slot==='duty')?.file;
- if(backfilling||docBusy||!f||!isAdmin()||S.ui.dutyDoc===true||S.ui.dutyDocTried===f.at||dutyRows().length)return;
+ if(backfilling||docBusy||!isAdmin()||!docState)return;
+ const file=slot=>docState.slots.find(x=>x.slot===slot)?.file,tag=f=>f.at+'|'+DOC_READER;
+ const duty=file('duty'),acc=file('accounts');
+ // 방금 넣은 파일은 넣을 때 이미 읽었으므로 다시 읽지 않는다.
+ if(docJustPut.size){
+  if(docJustPut.has('duty')&&duty)S.ui.dutyDocTried=tag(duty);
+  if(docJustPut.has('accounts')&&acc)S.ui.accDocTried=tag(acc);
+  docJustPut.clear();save();
+ }
+ const needDuty=duty&&S.ui.dutyDoc!==true&&S.ui.dutyDocTried!==tag(duty)&&!dutyRows().length;
+ const needAcc=acc&&S.ui.accDocTried!==tag(acc);
+ if(!needDuty&&!needAcc)return;
  backfilling=true;
+ // 읽어 둔 표가 없으면 지금 읽는다. 파일(한글·엑셀·PDF)도, 전에 넣어 둔 캡처도 읽는다(나나 요청 2026-12-23: 캡처도 읽어야 한다).
+ const reread=async(slot,enough)=>{
+  const got=await docCall('open',{slot,reread:true});let text=got.text||'';
+  if(enough(text))return{text,fresh:false,got};
+  const read=await docText(new File([got.bytes],got.name,{type:got.type}),got.bytes,slot);
+  // 계정 안내는 읽은 내용을 함께 보관해 다음에 또 읽지 않게 한다(기록에 남는다). 업무배정표는 표에 넣는 것으로 충분하다.
+  if(read&&read!==text){text=read;if(slot==='accounts'){try{await docCall('text',{slot,text,confirmed:true})}catch{}}return{text,fresh:true,got}}
+  return{text,fresh:false,got};
+ };
  try{
-  const got=await docCall('open',{slot:'duty'});
-  let text=got.text||'';
-  // 읽어 둔 표가 없으면 지금 읽는다. 파일(한글·엑셀·PDF)도, 전에 넣어 둔 캡처도 읽는다(나나 요청 2026-12-23: 캡처도 읽어야 한다).
-  if(!docRows(text).some(r=>r.length>1))text=await docText(new File([got.bytes],got.name,{type:got.type}),got.bytes)||text;
-  S.ui.dutyDocTried=f.at;
-  const people=dutyFromRows(docRows(text));
-  if(!people.length||dutyRows().length){save();return}
-  const r=dutyApply(people,true);
-  if(r.error){save();return}
-  drawDuty();toastMsg('넣어 둔 업무배정표에서 '+r.total+'명을 업무분장표에 넣었어요.');
+  if(needDuty){
+   S.ui.dutyDocTried=tag(duty);save();
+   const {text}=await reread('duty',t=>dutyFromRows(docRows(t)).length>0);
+   const people=dutyFromRows(docRows(text));
+   if(people.length&&!dutyRows().length){
+    const r=dutyApply(people,true);
+    if(!r.error){drawDuty();toastMsg('넣어 둔 업무배정표에서 '+r.total+'명을 업무분장표에 넣었어요.')}
+   }
+  }
+  if(needAcc){
+   S.ui.accDocTried=tag(acc);save();
+   const {text,fresh,got}=await reread('accounts',t=>accountsFromRows(docRows(t)).length>0);
+   // 전에 이미 읽혀 잠금 정보에 들어간 자료는 다시 넣지 않는다. 이번에 새로 읽힌 것만 넣는다.
+   if(fresh&&accountsFromRows(docRows(text)).length){
+    const auto=await docAuto('accounts',text,docIsImage(got.type));
+    if(auto.applied)toastMsg('넣어 둔 학교 계정 안내에서 아이디·비밀번호를 잠금 정보에 넣었어요.');
+   }
+  }
  }catch{}finally{backfilling=false}
 }
 async function docPut(slot,file,sure){
@@ -9263,9 +9302,10 @@ async function docPut(slot,file,sure){
   const bytes=new Uint8Array(await file.arrayBuffer());
   // 넣는 파일에서 표를 읽어 둔다. 못 읽어도 파일은 넣는다. 읽는 일은 모두 이 PC 안에서 하고 밖으로 보내지 않는다.
   const image=/\.(png|jpe?g)$/i.test(file.name);
-  note.textContent='‘'+file.name+'’에서 내용을 읽고 있어요.'+(image||/\.pdf$/i.test(file.name)?' 표가 크면 20초쯤 걸려요.':'');
-  const text=await docText(file,bytes);
+  note.textContent='‘'+file.name+'’에서 내용을 읽고 있어요.'+(image||/\.pdf$/i.test(file.name)?' 표가 크면 1분쯤 걸려요.':'');
+  const text=await docText(file,bytes,slot);
   await docCall('save',{slot,name:file.name,bytes,text,confirmed:true});
+  docJustPut.add(slot);
   const auto=await docAuto(slot,text,image);
   note.innerHTML=esc(row.title)+'에 ‘'+esc(file.name)+'’을 넣었어요.'+(row.file?' 앞의 파일은 되돌리기로 살릴 수 있어요.':'')+auto.html;
   opened=!!auto.open;
@@ -9275,20 +9315,25 @@ async function docPut(slot,file,sure){
  if(opened)docView(slot);
 }
 // 파일 종류에 맞게 표를 읽어 ‘줄마다 탭으로 칸을 나눈 글’로 돌려준다.
-async function docText(file,bytes){
+async function docText(file,bytes,slot){
  const flatten=rows=>(rows||[]).map(r=>(Array.isArray(r)?r:[r]).map(c=>String(c??'').replace(/[\t\n]/g,' ').trim()).join('\t')).filter(l=>l.trim()).join('\n');
  try{
-  if(/\.(png|jpe?g)$/i.test(file.name))return await docRead(file);
+  if(/\.(png|jpe?g)$/i.test(file.name))return await docRead(file,slot);
   return flatten(await readPlanFile(file,true));
  }catch{return ''}
 }
 /* 넣어 둔 자료에서 뽑은 내용: 표는 줄마다 탭으로 칸을 나눈 글로 보관한다. */
 const docIsImage=t=>/^image\//.test(t||'');
 const docRows=text=>String(text||'').split('\n').map(l=>l.split('\t').map(c=>c.trim())).filter(r=>r.some(Boolean));
-async function docRead(file){
+async function docRead(file,slot){
  if(!window.dashApp?.readTable)return '';
  const p=await capturePixels(file);if(!p)return '';
  let rows=null;try{rows=await window.dashApp.readTable(p.pixels,p.w,p.h)}catch{}
+ // 표가 아닌 계정 안내(‘아이디: … / 비밀번호: …’)는 영문·숫자가 바르게 읽히도록 한글+영문 방식으로 줄글을 다시 읽는다.
+ if(slot==='accounts'&&window.dashApp.readCapture&&!(Array.isArray(rows)&&rows.some(r=>r.length>1))){
+  let text='';try{text=await window.dashApp.readCapture(p.pixels,p.w,p.h,true)}catch{}
+  if(text)return text.split('\n').map(l=>l.replace(/\t/g,' ').trim()).filter(Boolean).join('\n');
+ }
  return Array.isArray(rows)?rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ').trim()).join('\t')).join('\n'):'';
 }
 function docTableHtml(rows,edit){
@@ -9311,16 +9356,25 @@ function dutyGroup(pos,room){
  if(!p&&/급식|식생활|조리/.test(r))return '급식실';
  return '';
 }
-// 업무배정표에서 사람별 업무를 뽑는다. 머리줄(성명·담당 업무…)이 있으면 그 칸을, 없으면 이름처럼 생긴 칸이 많은 열을 이름으로 본다.
-// 한 줄에 두 사람이 나란히 있는 표(성명·업무·성명·업무), 이름 칸이 빈 이어지는 줄, ‘홍길동(부장)’처럼 적힌 이름도 받는다.
+// 업무배정표에서 사람별 업무를 뽑는다. 머리줄(성명·담당 업무…)이 있으면 그 칸을, 없거나 캡처에서 머리줄 글자가 틀리게 읽혔으면
+// 칸에 든 내용으로 이름·직위·부서·업무 칸을 알아본다. 한 줄에 두 사람이 나란히 있는 표(성명·업무·성명·업무),
+// 이름 칸이 빈 이어지는 줄, ‘홍길동(부장)’처럼 적힌 이름도 받는다.
+const DUTY_SUR='김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편용예봉경';
+const DUTY_DEPT=/(부|과|팀|학년|학급|위원회)$|(행정|교무|보건|급식|과학|도서|교장|돌봄|늘봄|상담|전산|방송|연구|체육|음악|미술|컴퓨터|영어|준비|자료|회의|당직)실$/;
 function dutyFromRows(rows){
  const flat=c=>String(c||'').replace(/\s/g,'');
  let T=rows.filter(r=>r.length>1);if(!T.length)return[];
  const NAME=/^(성명|이름|담당자|담당교사|담임교사|교사명|직원명|담당)$/,WORK=/업무|분장|사무/;
- const hi=T.findIndex(r=>r.some(c=>NAME.test(flat(c)))&&r.some(c=>WORK.test(flat(c))));
+ const HEAD=/^(순|순번|번호|연번|구분|부서|분과|소속|직위|직급|직책|직명|직종|성명|이름|담당자|담당|담당교사|담임|학년|학급|담당업무|업무|업무분장|분장사무|사무분장|장소|위치|근무장소|비고|전화|전화번호|연락처|내선|내선번호)$/;
  const person=c=>{const m=/^([가-힣]{2,5})(?:[(（\[]([^)）\]]{1,12})[)）\]])?$/.exec(flat(c));
   return m&&!/^(성명|이름|합계|총계|계|담당자|담당|공석|미정|미발령|결원|없음|해당없음|교사|교원|비고)$/.test(m[1])?{n:m[1],note:m[2]||''}:null};
- let cols,body=T;
+ // 이름으로 보이는 칸: 성씨로 시작하고, 부서·직위 이름이 아닌 것. 어느 열이 이름 칸인지 고를 때만 쓴다.
+ // 네 글자는 두 글자 성씨일 때만 이름으로 본다(‘연수안내’, ‘예산안내’ 같은 낱말을 사람으로 넣지 않도록).
+ const likely=c=>{const p=person(c);return !!p&&(p.n.length<=3?DUTY_SUR.includes(p.n[0]):p.n.length===4&&/^(남궁|황보|제갈|선우|독고|사공|서문|동방)/.test(p.n))&&!DUTY_DEPT.test(p.n)&&!dutyGroup(p.n)};
+ // 머리줄: 이름과 업무 칸이 다 있는 줄. 없으면 머리말이 둘 이상 든 줄(이름 칸의 머리말만 틀리게 읽힌 표).
+ let hi=T.findIndex(r=>r.some(c=>NAME.test(flat(c)))&&r.some(c=>WORK.test(flat(c))));
+ if(hi<0)hi=T.slice(0,8).findIndex(r=>r.filter(c=>HEAD.test(flat(c))||/^(담당)?업무|분장/.test(flat(c))).length>=2);
+ let cols={n:-1,pos:-1,g:-1,kind:-1,work:-1,room:-1},body=T;
  if(hi>=0){
   let h=T[hi].map(flat);body=T.slice(hi+1);
   // 같은 머리줄이 옆으로 되풀이되면(한 줄에 두세 사람) 왼쪽 묶음부터 한 묶음씩 위에서 아래로 읽는다. 묶음 사이(null)에서는 이어 붙이기를 끊는다.
@@ -9328,11 +9382,18 @@ function dutyFromRows(rows){
   if(k>1&&Number.isInteger(L)&&h.every((c,i)=>c===h[i%L])){const all=body;body=Array.from({length:k},(_,j)=>[null,...all.map(r=>r.slice(j*L,j*L+L))]).flat();h=h.slice(0,L)}
   const ci=re=>h.findIndex(c=>re.test(c));
   cols={n:ci(NAME),pos:ci(/직위|직급|직책|직명|직종/),g:ci(/부서|분과|소속/),kind:ci(/구분|담임|학년|학급/),work:ci(/담당업무|업무|분장|사무/),room:ci(/장소|위치|교실|근무|비고/)};
- }else{
-  const C=Math.max(...T.map(r=>r.length)),best=f=>{let k=-1,v=0;for(let i=0;i<C;i++){const x=f(i);if(x>v){v=x;k=i}}return[k,v]};
-  const [n,hits]=best(i=>T.filter(r=>person(r[i])).length);if(hits<2)return[];
-  cols={n,pos:-1,g:-1,kind:-1,work:best(i=>i===n?0:T.reduce((a,r)=>a+String(r[i]||'').length,0))[0],room:-1};
  }
+ // 머리줄에서 찾지 못한 칸은 내용으로 알아본다.
+ const real=body.filter(Boolean),C=Math.max(0,...real.map(r=>r.length)),taken=()=>Object.values(cols).filter(i=>i>=0);
+ const best=(f,min)=>{let k=-1,v=0;for(let i=0;i<C;i++){if(taken().includes(i))continue;const x=f(i);if(x>v){v=x;k=i}}return v>=min?k:-1};
+ const guessed=cols.n<0;
+ if(guessed){cols.n=best(i=>real.filter(r=>likely(r[i])).length,2);if(cols.n<0)return[]}
+ if(hi<0||cols.pos<0&&cols.kind<0)cols.pos=cols.pos>=0?cols.pos:best(i=>real.filter(r=>flat(r[i]).length<=14&&dutyGroup(r[i])).length,2);
+ if(cols.g<0)cols.g=best(i=>real.filter(r=>DUTY_DEPT.test(flat(r[i]))).length,2);
+ if(cols.work<0)cols.work=best(i=>real.reduce((a,r)=>a+String(r[i]||'').length,0),1);
+ if(cols.room<0)cols.room=best(i=>real.filter(r=>/^[가-힣0-9·\- ]{2,10}(실|관|강당|운동장|센터)$/.test(String(r[i]||'').trim())).length,2);
+ // 머리줄을 글자로 알아보지 못한 표(어두운 머리줄이 깨져 읽힌 캡처)에서는, 이름으로 보이는 첫 줄 앞의 줄을 버린다.
+ if(guessed&&hi<0){const first=body.findIndex(r=>r&&likely(r[cols.n]));if(first>0)body=body.slice(first)}
  const out=[];let last=null;
  for(const r of body){
   if(!r){last=null;continue}
@@ -9349,16 +9410,64 @@ function dutyFromRows(rows){
  return out;
 }
 //DUTYREAD-END
-// 학교 계정 안내에서 이름·아이디·비밀번호 칸을 찾아 잠금 정보에 넣을 줄로 바꾼다.
+// 학교 계정 안내에서 이름·아이디·비밀번호를 뽑는다. 세 가지 꼴을 받는다.
+// ① 머리줄이 있는 표(사이트·아이디·비밀번호, ID·PW) ② 세로로 적은 표(아이디 | 값, 비밀번호 | 값이 되풀이)
+// ③ 표가 아닌 글(‘아이디: … / 비밀번호: …’). 머리줄 글자가 틀리게 읽힌 표는 영문·숫자가 든 칸을 아이디·비밀번호로 본다.
+const ACC_ID=/^(아이디|계정|계정명|로그인|로그인ID|접속ID|사용자|사용자ID|사용자명|유저|ID|I\.D\.?|USERID|USER|USERNAME)$/i,
+ ACC_PW=/^(비밀번호|비번|암호|패스워드|PW|P\.W\.?|PWD|PASS|PASSWORD|PASSWD)$/i,
+ ACC_NAME=/사이트|이름|구분|서비스|항목|용도|프로그램|장소|명칭|기관|시스템|업체|분류/;
 function accountsFromRows(rows){
- const T=rows.filter(r=>r.length>1),flat=c=>String(c||'').replace(/\s/g,'');
- const hi=T.findIndex(r=>r.some(c=>/아이디|계정|^ID$/i.test(flat(c)))||r.some(c=>/비밀번호|비번|암호|패스워드|^PW$/i.test(flat(c))));
- if(hi<0)return[];
- const h=T[hi].map(flat),ci=re=>h.findIndex(c=>re.test(c)),id=ci(/아이디|계정|^ID$/i),pw=ci(/비밀번호|비번|암호|패스워드|^PW$/i);
- let name=ci(/사이트|이름|구분|서비스|항목|용도|프로그램|장소|명칭/);if(name<0)name=h.findIndex((_,i)=>i!==id&&i!==pw);
- return T.slice(hi+1).map(r=>{const v=i=>i>=0?String(r[i]||'').trim():'';
-  return{name:v(name),value:[v(id)&&'아이디 '+v(id),v(pw)&&'비밀번호 '+v(pw)].filter(Boolean).join(' / ')}}).filter(x=>x.name&&x.value);
+ const flat=c=>String(c||'').replace(/\s/g,''),key=c=>flat(c).replace(/[:：]+$/,''),isId=c=>ACC_ID.test(key(c)),isPw=c=>ACC_PW.test(key(c));
+ const ascii=c=>/^[\x21-\x7e]{2,}$/.test(flat(c)),word=c=>!!flat(c)&&!isId(c)&&!isPw(c)&&!/^(내용|항목|값|비고)$/.test(key(c));
+ const item=(name,id,pw)=>({name:String(name||'').trim(),value:[id&&'아이디 '+String(id).trim(),pw&&'비밀번호 '+String(pw).trim()].filter(Boolean).join(' / ')});
+ const done=list=>{const seen=new Set();return list.filter(x=>x.name&&x.value&&!seen.has(x.name)&&seen.add(x.name))};
+ const T=rows.filter(r=>r.length>1);
+ // ① 한 줄에 아이디와 비밀번호 머리말이 함께 있거나, 머리말이 하나뿐인 표
+ const both=T.findIndex(r=>r.some(isId)&&r.some(isPw));
+ const down=T.some(r=>r.findIndex(isId)>=0&&T.some(q=>q!==r&&q.findIndex(isPw)===r.findIndex(isId)));
+ const hi=both>=0?both:down?-1:T.findIndex(r=>r.some(isId)||r.some(isPw));
+ if(hi>=0){
+  const h=T[hi],id=h.findIndex(isId),pw=h.findIndex(isPw);
+  let name=h.findIndex((c,i)=>i!==id&&i!==pw&&ACC_NAME.test(flat(c)));if(name<0)name=h.findIndex((_,i)=>i!==id&&i!==pw);
+  return done(T.slice(hi+1).map(r=>item(r[name],id>=0&&r[id],pw>=0&&r[pw])));
+ }
+ // ② 세로로 적은 표와 ③ 줄글: 줄을 차례로 훑어 ‘아이디 → 값’, ‘비밀번호 → 값’을 짝짓는다.
+ const out=[];let cur=null,title='';
+ const start=name=>{if(cur&&(cur.id||cur.pw))out.push(item(cur.name||'계정 '+(out.length+1),cur.id,cur.pw));cur={name,id:'',pw:''}};
+ const KV=/(아이디|계정|로그인|비밀번호|비번|암호|패스워드|(?<![A-Za-z])(?:ID|I\.D\.?|PW|P\.W\.?|PWD|PASSWORD)(?![A-Za-z]))\s*[:：=]?\s*([\x21-\x2b\x2d-\x7b\x7d\x7e]{3,})(?![^\s,|])/gi;
+ let found=false;
+ for(const r of rows){
+  const cells=r.map(c=>String(c||'').trim()).filter(Boolean);if(!cells.length)continue;
+  const ki=cells.findIndex(c=>isId(c)||isPw(c));
+  if(ki>=0&&cells[ki+1]!==undefined&&word(cells[ki+1])){
+   found=true;const k=cells[ki],v=cells[ki+1];
+   if(!cur||(isId(k)?cur.id:cur.pw))start(ki>0&&word(cells[ki-1])?cells[ki-1]:title);
+   if(isId(k))cur.id=v;else cur.pw=v;if(!cur.name)cur.name=title;continue}
+  // 이름 줄: ‘사이트 | 학교 누리집’
+  if(cells.length>=2&&ACC_NAME.test(flat(cells[0]))&&flat(cells[0]).length<=6&&word(cells[1])&&!cells.some(c=>isId(c)||isPw(c))){
+   if(cur&&(cur.id||cur.pw))start(cells[1]);else cur={name:cells[1],id:'',pw:''};title=cells[1];continue}
+  // 줄글: ‘학교 누리집 아이디: … 비밀번호: …’ 또는 이름 한 줄 아래에 ‘아이디: …’, ‘비밀번호: …’
+  const line=cells.join(' ');let m,first=-1,hit=false;KV.lastIndex=0;
+  while((m=KV.exec(line))){
+   const pwKey=ACC_PW.test(m[1]);if(first<0)first=m.index;
+   const lead=line.slice(0,first).replace(/[\s:：\-·\/(]+$/,'').trim();
+   if(!cur||(pwKey?cur.pw:cur.id))start(lead||title);
+   if(pwKey)cur.pw=m[2].replace(/\/+$/,'');else cur.id=m[2].replace(/\/+$/,'');
+   if(!cur.name)cur.name=lead||title;
+   hit=found=true}
+  if(!hit&&cells.length===1&&word(line))title=line.replace(/^[\s\-·※*■□○●▶\d.)]+|[\s:：]+$/g,'');
+ }
+ start('');
+ if(found)return done(out);
+ // 머리말을 하나도 못 읽은 표: 영문·숫자만 든 칸이 둘 이상인 열을 뒤에서부터 비밀번호, 아이디로 본다.
+ const C=Math.max(0,...T.map(r=>r.length)),web=c=>/^(https?:|www\.)|\.(kr|com|net|org)\b/i.test(flat(c)),tel=c=>/^[\d\-()~.]+$/.test(flat(c));
+ const eng=[...Array(C).keys()].filter(i=>T.filter(r=>ascii(r[i])&&!web(r[i])&&!tel(r[i])).length>=Math.max(2,T.length*0.5));
+ if(eng.length<2)return[];
+ const pw=eng[eng.length-1],id=eng[eng.length-2];let name=[...Array(C).keys()].find(i=>i!==id&&i!==pw&&T.filter(r=>/[가-힣]/.test(r[i]||'')).length>=T.length*0.5);
+ if(name===undefined)return[];
+ return done(T.filter(r=>ascii(r[id])&&ascii(r[pw])&&!/^(사이트|이름|구분|서비스|항목|용도|프로그램|명칭|기관|시스템|분류)명?$/.test(flat(r[name]))).map(r=>item(r[name],r[id],r[pw])));
 }
+//ACCREAD-END
 let dutyUndo=null,docAutoNote=null;
 // 읽은 사람들을 업무분장표에 넣는다. 전에 넣은 것도 파일에서 읽어 넣은 것이면 새 내용으로 통째로 바꾸고,
 // 손으로 적어 둔 표면 이름이 같은 사람만 바꾸고 없는 사람은 더한다. 넣기 전 모습은 되돌리기로 살린다.
@@ -9387,7 +9496,7 @@ function dutyUndoNow(){
  if(!commitRows(u.sh,u.before))return false;
  if(u.was)S.ui.dutyDoc=true;else delete S.ui.dutyDoc;
  // 알아서 넣은 것을 되돌렸으면, 같은 파일을 다시 알아서 넣지 않는다.
- if(u.auto){const f=docState?.slots.find(x=>x.slot==='duty')?.file;if(f)S.ui.dutyDocTried=f.at}
+ if(u.auto){const f=docState?.slots.find(x=>x.slot==='duty')?.file;if(f)S.ui.dutyDocTried=f.at+'|'+DOC_READER}
  save();
  drawDuty();return true;
 }
@@ -9421,7 +9530,7 @@ async function docAuto(slot,text,image){
 }
 function docFacts(){
  const d=docShown,box=$('docFacts');if(!d||!box)return;
- if(d.reading){box.innerHTML='<p class="small" role="status">이 PC에서 내용을 읽고 있어요. 표가 크면 20초쯤 걸려요.</p>';return}
+ if(d.reading){box.innerHTML='<p class="small" role="status">이 PC에서 내용을 읽고 있어요. 표가 크면 1분쯤 걸려요.</p>';return}
  const rows=docRows(d.text),table=rows.some(r=>r.length>1),image=docIsImage(d.type),admin=isAdmin()&&!!docApi;
  if(!rows.length){box.innerHTML=image?'<p class="small muted">이 캡처에서는 글자를 읽지 못했어요. 아래 원본을 봐 주세요.</p>':'';return}
  box.innerHTML='<p class="small muted">'+(image?'캡처에서 읽은 내용이에요. 틀리게 읽힌 글자가 있을 수 있으니 아래 원본과 대조해 주세요.':'파일에서 뽑은 내용이에요. 표 모양 그대로 보려면 ‘파일로 저장’을 눌러 열어 주세요.')+
@@ -9503,7 +9612,7 @@ async function docView(slot){
   // 전에 넣어 둔 캡처는 지금 읽는다. 관리자가 열었을 때는 읽은 내용을 함께 보관해 다음부터 바로 보여 준다.
   if(image&&!got.text&&window.dashApp?.readTable){
    shown.reading=true;
-   docRead(new File([got.bytes],got.name,{type:got.type})).then(async text=>{
+   docRead(new File([got.bytes],got.name,{type:got.type}),slot).then(async text=>{
     if(docShown!==shown)return;shown.reading=false;shown.text=text;docFacts();
     if(text&&isAdmin()){try{await docCall('text',{slot,text,confirmed:true})}catch{}}
    });
@@ -9784,8 +9893,18 @@ let rsArm=false;$('reset').onclick=e=>{if(!previewMode)return;if(!rsArm){rsArm=t
 function drawDerived(){drawTraining();drawBudget();drawDuty();drawPollForm();drawCkForm()}
 //PLANREAD-START
 /* 계획서 파일 읽기: hwp(한글 5.0), hwpx, pdf(글자만), txt. 외부 라이브러리 없이 브라우저 안에서 읽어요. */
-async function inflateRaw(u8){const s=new Response(u8).body.pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())}
-async function inflateZ(u8){try{const s=new Response(u8).body.pipeThrough(new DecompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}catch{return inflateRaw(u8.subarray(2))}}
+async function inflateOnce(u8,kind){const s=new Response(u8).body.pipeThrough(new DecompressionStream(kind));return new Uint8Array(await new Response(s).arrayBuffer())}
+// 한글(hwp)이 압축한 조각은 끝에 덤 바이트(검사 값과 크기 8바이트)가 붙어 있다. 이 프로그램의 브라우저 엔진은 덤이 있으면
+// 푼 내용까지 통째로 버리므로, 실패하면 끝을 조금씩 잘라 다시 푼다. 덜 잘린 조각은 풀리지 않으니 잘못 풀릴 일은 없다.
+async function inflateRaw(u8){
+ try{return await inflateOnce(u8,'deflate-raw')}catch(err){
+  for(const cut of [8,...Array.from({length:64},(_,i)=>i+1).filter(n=>n!==8)]){
+   if(cut>=u8.length)break;
+   try{return await inflateOnce(u8.subarray(0,u8.length-cut),'deflate-raw')}catch{}
+  }
+  throw err}
+}
+async function inflateZ(u8){try{return await inflateOnce(u8,'deflate')}catch{return inflateRaw(u8.subarray(2))}}
 function unzipList(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('zip');
  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
  for(let i=0;i<n;i++){const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
