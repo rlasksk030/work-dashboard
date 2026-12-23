@@ -13,7 +13,7 @@ const actor='00000000-0000-4000-8000-000000000001',people=[{id:actor,email:'teac
 const id='fixtureBookNumber0123456789',baseUrl='https://docs.google.com/spreadsheets/d/'+id+'/edit';
 const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연구] 연수 신청':tab===61?'협의 일정':tab===62?'행사 준비물':tab===80?'3월 업무 인수인계 및 학년별 공통 사항 <예시>':'업무 자료 '+(tab+1)}));
 const book={id,name:'학교 업무 자료',tabs};
-let connected=true,reads=[],errors=[],external=false,picked=0,opened=[],views=[],edits=[],grid,gridOld=false,added=[];
+let connected=true,reads=[],errors=[],external=false,picked=0,opened=[],views=[],edits=[],grid,gridOld=false,refuse=false,added=[];
 // 원본 그대로 보기에 쓰는 가상 탭. 색·병합·숨긴 칸·수식·긴 글이 섞여 있다.
 function freshGrid(){
  const cells=Array.from({length:14},()=>[]);
@@ -52,6 +52,7 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='cell'){
   assert.equal(x.id,id);assert.equal(x.confirmed,true);
   const {row,col,value,before}=x;
+  if(refuse)return {error:'rejected'};
   if(gridOld){gridOld=false;grid.cells[row][col]=['다른 분이 고친 내용',0,'s'];return {changed:true,view:structuredClone(grid)}}
   assert.equal(shown(cellAt(row,col)),before);
   edits.push({row,col,value,before,text:x.text===true});
@@ -61,7 +62,7 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='addTab'){
   assert.deepEqual(x,{id,name:'4월 계획',confirmed:true});added.push(x.name);
   tabs.push({tab:500,name:x.name});
-  return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t)},tab:500};
+  return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t),externalOnly:true},tab:500};
  }
  if(op==='tabs'||op==='linkedTabs')return {book};
  if(op==='list')return {files:[{id,name:book.name}]};
@@ -166,7 +167,7 @@ async function check(width,online=true,linksOnly=false){
    number:'right',wrap:true,color:'rgb(153, 0, 0)',line:'2px rgb(0, 0, 0)',width:180,rows:14,old:true,path:'2026학년도 주간업무계획 › 협의 일정',current:'협의 일정',stored:false,inside:true});
   await shot('original');
   // 칸을 눌러 고치면 원본에 저장되고, 되돌리기로 한 번 되돌린다.
-  const pick=(r,c)=>run('(()=>{const td=document.querySelector(\'#origGrid td[data-r="'+r+'"][data-c="'+c+'"]\');td.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:2}));return true})()');
+  const pick=(r,c)=>run('(()=>{const td=document.querySelector(\'#origGrid td[data-r="'+r+'"][data-c="'+c+'"]\');td.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));return true})()');
   const state=()=>run('document.getElementById("origState").textContent');
   await pick(3,1);
   assert.deepEqual(await run('[document.getElementById("origCell").textContent,document.getElementById("origInput").value,document.activeElement.id]'),['B4','교직원 협의회','origInput']);
@@ -183,7 +184,13 @@ async function check(width,online=true,linksOnly=false){
   await until('document.getElementById("origState").textContent.includes("원본에 저장했어요")');
   assert.deepEqual(edits[2],{row:2,col:0,value:'3. 4.',before:'46083',text:false});
   await pick(4,1);
-  assert.ok(await run('document.getElementById("origInput").readOnly&&document.getElementById("origSave").hidden'));
+  assert.ok(await run('document.getElementById("origInput").readOnly&&document.getElementById("origSave").hidden&&document.activeElement.matches(\'td[data-r="4"][data-c="1"]\')'));
+  // 구글이 저장을 거절하면 적던 글을 남기고 까닭을 알린다.
+  refuse=true;await pick(5,1);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="고친 안내";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("저장을 받지 않았어요")');
+  assert.deepEqual(await run('[document.getElementById("origInput").value,document.activeElement.id]'),['고친 안내','origInput']);
+  assert.equal(edits.length,3);refuse=false;
   // 그 사이 원본이 바뀌었으면 덮어쓰지 않고 지금 내용을 보여 준다.
   gridOld=true;await pick(3,2);
   await run('(()=>{const i=document.getElementById("origInput");i.value="교무실";document.getElementById("origEdit").requestSubmit();return true})()');

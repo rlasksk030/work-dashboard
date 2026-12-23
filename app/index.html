@@ -2601,7 +2601,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 .origTbl thead th{top:0;z-index:3;height:22px}.origTbl tbody th{left:0;z-index:2;min-width:38px}.origTbl thead th:first-child{left:0;z-index:4}
 .origTbl td{border:1px solid #e3e5e8;padding:2px 4px;vertical-align:bottom;white-space:pre;overflow:visible;cursor:cell;word-break:break-all}
 .origTbl td.clip{overflow:hidden}.origTbl td.wrap{white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere}
-.origTbl td.froz{position:sticky;z-index:1}
+.origTbl td.froz{position:sticky;z-index:1}.origTbl tbody th.froz{z-index:3}
 .origTbl td[aria-selected=true]{outline:2px solid #2f6fd0;outline-offset:-2px}
 .origTbl td:focus-visible{outline:2px solid #2f6fd0;outline-offset:-2px}
 @media(max-width:899px){.origBar .sm,.origEdit .sm{min-height:44px}#origGrid{max-height:70vh}}
@@ -7722,7 +7722,7 @@ async function openOriginal(x){
 let orig=null;
 function closeOriginal(){
  if(!orig)return;
- orig=null;drawOriginal();
+ orig=null;drawOriginal();filePicker();
 }
 function showOriginal(x){
  if(!drive.connected||!assignedBook(x.id))return;
@@ -7778,17 +7778,17 @@ function origTable(v){
   for(const r of rs)for(const c of cs)covered.add(r+':'+c);
   covered.delete(rs[0]+':'+cs[0]);span.set(rs[0]+':'+cs[0],[rs.length,cs.length,r1,c1]);
  }
- let html='<table class="origTbl" style="width:'+(40+cols.reduce((n,c)=>n+v.widths[c],0))+'px"><colgroup><col style="width:40px">'+cols.map(c=>'<col style="width:'+v.widths[c]+'px">').join('')+'</colgroup><thead><tr><th></th>'+cols.map(c=>'<th scope="col">'+col(c)+'</th>').join('')+'</tr></thead><tbody>';
+ let html='<table class="origTbl" role="grid" aria-label="'+esc(v.name)+'" style="width:'+(40+cols.reduce((n,c)=>n+v.widths[c],0))+'px"><colgroup><col style="width:40px">'+cols.map(c=>'<col style="width:'+v.widths[c]+'px">').join('')+'</colgroup><thead><tr><th></th>'+cols.map(c=>'<th scope="col">'+col(c)+'</th>').join('')+'</tr></thead><tbody>';
  for(const r of rows){
-  html+='<tr style="height:'+v.heights[r]+'px"><th scope="row">'+(r+1)+'</th>';
+  html+='<tr style="height:'+v.heights[r]+'px"><th scope="row"'+(r<v.frozen?' class="froz"':'')+'>'+(r+1)+'</th>';
   for(let i=0;i<cols.length;i++){
    const c=cols[i];
    if(covered.has(r+':'+c))continue;
    const m=span.get(r+':'+c),at=m?[m[2],m[3]]:[r,c],cell=origCellAt(v,at[0],at[1]),st=cell&&cell[1]?v.styles[cell[1]-1]:null;
    const next=!m&&cols[i+1]!=null&&!covered.has(r+':'+cols[i+1])&&origCellAt(v,r,cols[i+1])?.[0];
-   const cls=[st?.w||m?'wrap':next?'clip':'',r<v.frozen?'froz':''].filter(Boolean).join(' ');
+   const cls=[st?.w?'wrap':m||next?'clip':'',r<v.frozen?'froz':''].filter(Boolean).join(' ');
    const on=sel&&sel[0]===at[0]&&sel[1]===at[1];
-   html+='<td data-r="'+at[0]+'" data-c="'+at[1]+'" tabindex="'+(on||!sel&&r===rows[0]&&i===0?0:-1)+'"'+(on?' aria-selected="true"':'')+(m?(m[0]>1?' rowspan="'+m[0]+'"':'')+(m[1]>1?' colspan="'+m[1]+'"':''):'')+
+   html+='<td role="gridcell" data-r="'+at[0]+'" data-c="'+at[1]+'" tabindex="'+(on||!sel&&r===rows[0]&&i===0?0:-1)+'"'+(on?' aria-selected="true"':'')+(m?(m[0]>1?' rowspan="'+m[0]+'"':'')+(m[1]>1?' colspan="'+m[1]+'"':''):'')+
     (cls?' class="'+cls+'"':'')+' style="'+origStyle(st,cell?.[2])+(r<v.frozen&&!st?.bg?'background:#fff;':'')+'">'+esc(cell?.[0]||'')+'</td>';
   }
   html+='</tr>';
@@ -7812,7 +7812,7 @@ function drawOriginal(){
  const x=grid.scrollLeft,y=grid.scrollTop,focused=grid.contains(document.activeElement);
  grid.innerHTML=origTable(v);
  // 고정한 머리 줄은 실제 높이에 맞춰 위에 붙입니다.
- for(const td of grid.querySelectorAll('td.froz'))td.style.top=td.parentNode.offsetTop+'px';
+ for(const cell of grid.querySelectorAll('.froz'))cell.style.top=cell.parentNode.offsetTop+'px';
  grid.scrollLeft=x;grid.scrollTop=y;
  if(focused)grid.querySelector('td[tabindex="0"]')?.focus({preventScroll:true});
  drawOrigEdit();
@@ -7835,9 +7835,11 @@ function origSelect(r,c,edit){
  const grid=$('origGrid');
  for(const td of grid.querySelectorAll('td[aria-selected],td[tabindex="0"]')){td.removeAttribute('aria-selected');td.tabIndex=-1}
  const td=grid.querySelector('td[data-r="'+r+'"][data-c="'+c+'"]');
- if(td){td.setAttribute('aria-selected','true');td.tabIndex=0;if(!edit)td.focus({preventScroll:true});td.scrollIntoView({block:'nearest',inline:'nearest'})}
+ if(td){td.setAttribute('aria-selected','true');td.tabIndex=0;td.scrollIntoView({block:'nearest',inline:'nearest'})}
  drawOrigEdit();
- if(edit&&!$('origInput').readOnly){$('origInput').focus();$('origInput').select()}
+ // 고칠 수 있는 칸은 입력 칸으로, 볼 수만 있는 칸은 그 칸에 초점을 둡니다.
+ if(edit&&!$('origInput').readOnly){$('origInput').focus({preventScroll:true});$('origInput').select()}
+ else td?.focus({preventScroll:true});
 }
 async function origSave(value,undo){
  const o=orig,v=o?.view;
@@ -7858,12 +7860,20 @@ async function origSave(value,undo){
   }
  }catch(e){
   if(orig!==o)return;
-  o.error=e.message||'저장하지 못했어요.';
- }finally{o.saving=false;if(orig===o){drawOriginal();if(o.error)drawOrigEdit()}}
+  o.error=e.kind==='rejected'?'구글이 이 칸의 저장을 받지 않았어요. 보호된 범위이거나 입력 규칙에 맞지 않을 수 있어요. ‘원본으로 가기’에서 확인해 주세요.':e.message||'저장하지 못했어요.';
+ }finally{
+  o.saving=false;
+  if(orig===o){
+   drawOriginal();
+   // 실패하면 적던 글을 남겨 다시 저장할 수 있게 하고, 성공하면 그 칸으로 돌아가 화살표로 옮길 수 있게 합니다.
+   if(o.error&&!undo&&o.sel){$('origInput').value=value;$('origInput').focus({preventScroll:true})}
+   else $('origGrid').querySelector('td[aria-selected=true]')?.focus({preventScroll:true});
+  }
+ }
 }
 $('origGrid').addEventListener('click',e=>{
  const td=e.target.closest('td[data-r]');
- if(td)origSelect(+td.dataset.r,+td.dataset.c,e.detail>1||matchMedia('(pointer:coarse)').matches);
+ if(td)origSelect(+td.dataset.r,+td.dataset.c,true);
 });
 $('origGrid').addEventListener('keydown',e=>{
  const td=e.target.closest('td[data-r]'),o=orig;
@@ -7906,7 +7916,7 @@ $('origAdd').onclick=()=>{
  sForm('새 탭 만들기','<p>‘'+esc(o.book)+'’ 원본에 빈 탭을 하나 더해요.</p><label>탭 이름<br><input name="tabName" maxlength="100" required autofocus style="width:100%" placeholder="예: 4월"></label>','만들기',async form=>{
   const name=form.elements.tabName.value.trim();
   const {book,tab}=await sheetCall('addTab',{id:o.id,name,confirmed:true});
-  rememberBook({...book,externalOnly:true});filePicker();
+  rememberBook(book);filePicker();
   const x=bookList.find(t=>t.id===o.id&&t.tab===tab);
   if(x)showOriginal(x);
  });
