@@ -275,18 +275,25 @@ function privateFile(file, storage) {
 
 function createLogin({ configFile, userData, storage, openExternal, request=exchange, validate=verify, userInfo=refreshIdentity }) {
   const session = privateFile(path.join(userData,'school-session.bin'), storage);
+  // 설치된 설정 파일이 없으면 프로그램 안에 보관한 학교 설정을 씁니다. 다시 켜거나 업데이트해도 남습니다.
+  const setup = require('./school-apply.cjs').setupStore({ configFile, policy,
+    kept: privateFile(path.join(userData,'school-setup.bin'), storage) });
   function readConfig() {
-    try { return policy(JSON.parse(fs.readFileSync(configFile, 'utf8').replace(/^\uFEFF/,''))); }
-    catch (e) { if (e.code === 'ENOENT') return null; fail('config'); }
+    let now;
+    try { now = setup.current(); } catch { fail('config'); }
+    if (!now.doc) return null;
+    try { return policy(now.doc); } catch { fail('config'); }
   }
   // 학교 명단과 별개로 현재 OS 사용자에게만 보관합니다. 원본 경로나 등록값은 화면에 전달하지 않습니다.
   const registration=privateFile(path.join(userData,'desktop-registration.bin'),storage);
   // 최초 설치 파일에서 양식으로 되돌릴 수 있는 공개 설정만 선별합니다.
   // 로그인용 비밀값, 고정 식별자와 별도 권한 설정을 잘라낸 사본은 만들지 않습니다.
+  // user가 없으면 로그인 전에 이 PC에서 직접 넣어 둔 설정만 돌려줍니다.
   function setupFields(user){
-    const doc=JSON.parse(fs.readFileSync(configFile,'utf8').replace(/^\uFEFF/,''));
+    const now=setup.current(),doc=now.doc;
+    if(!doc||(!user&&now.source!=='app'))return null;
     const cfg=policy(doc);
-    if(cfg.school!==user.school||cfg.clientId!==user.clientId||!cfg.members.has(user.email))fail('denied');
+    if(user&&(cfg.school!==user.school||cfg.clientId!==user.clientId||!cfg.members.has(user.email)))fail('denied');
     const members=[...cfg.members],admins=members.filter(([,m])=>m.role==='admin');
     const keys=(v,allowed)=>Object.keys(v||{}).every(k=>allowed.includes(k));
     if(admins.length!==1||!keys(doc,['name','schoolId','domain','clientId','members','sheets','server','neis'])||
@@ -491,6 +498,6 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
-  return { readConfig, setupFields, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
+  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };

@@ -112,8 +112,37 @@ async function test() {
    assert.equal(await run(admin,'window.dashApp.saveFile("school-login.json","{}")'),'exists');
    assert.equal(fs.readFileSync(file,'utf8'),initialConfig);
   }finally{dialog.showSaveDialog=saveDialog}
+  // 저장된 학교 설정은 누르지 않아도 칸에 채워져 있다.
+  await waitFor(()=>run(admin,'document.getElementById("sfId").value==="test"'),'저장된 설정 자동 채움');
+  assert.equal(await run(admin,'document.getElementById("sfId").readOnly&&document.getElementById("sfAdmin").readOnly'),true);
+  // 명단에 한 명을 더해 '이 PC에 저장'을 누르면 실제 설정에 바로 들어가고, 다시 읽어도 그대로다.
+  await run(admin,`window.confirm=()=>true;document.getElementById('sfName').value='예시초등학교';
+    const box=document.getElementById('sfStaff');box.value+='\\nnew@school.example';box.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  await waitFor(()=>fs.existsSync(path.join(profile,'school-setup-draft.bin')),'적다 만 칸 보관');
+  await click(admin,'sfApply');
+  await waitFor(()=>run(admin,'document.getElementById("sfStatus").textContent.includes("이 PC에 저장했어요")'),'학교 설정 저장');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).members.length,4);
+  assert.equal(fs.existsSync(path.join(profile,'school-setup-draft.bin')),false);
+  assert.equal((await run(admin,'window.dashApp.setup("fields")')).fields.sfStaff.split('\n').length,3);
+  assert.equal(await run(admin,'document.getElementById("sfStaff").value.split("\\n").length'),3);
+  // 관리자가 아닌 주소를 관리자로 바꾸거나 학교 식별자를 바꾸는 요청은 본체가 받지 않는다.
+  const tryApply=change=>run(admin,'window.dashApp.setup("apply",'+JSON.stringify(change)+').then(r=>r.error||"ok")');
+  const now=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(await tryApply({...now,schoolId:'other'}),'school');
+  assert.equal(await tryApply({...now,members:now.members.map(m=>({...m,role:m.email===members[0].email?'admin':'teacher'}))}),'admin');
+  assert.equal(await tryApply({...now,clientSecret:'fixture-secret-000000'}),'shape');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).members.length,4);
+  // 바로 앞 설정으로 되돌린다.
+  await waitFor(()=>run(admin,'!document.getElementById("sfUndo").hidden'),'되돌리기 단추');
+  await click(admin,'sfUndo');
+  await waitFor(()=>run(admin,'document.getElementById("sfStatus").textContent.includes("되돌렸어요")'),'설정 되돌리기');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')).members,members);
+  // 학교 기본 자료: 실제 본체로 넣고, 목록에 보이고, 열어서 같은 내용을 받는다.
+  assert.deepEqual(await run(admin,`window.dashApp.docs('save',{slot:'accounts',name:'계정 안내.png',bytes:new Uint8Array([137,80,78,71,13,10,26,10,1,2,3]),text:'',confirmed:true})`),{ok:true});
+  assert.equal((await run(admin,`window.dashApp.docs('list')`)).slots.find(s=>s.slot==='accounts').file.name,'계정 안내.png');
+  assert.equal(await run(admin,`window.dashApp.docs('open',{slot:'accounts'}).then(r=>r.bytes.length+':'+r.type)`),'11:image/png');
   await click(admin,'sfLoad');
-  await waitFor(()=>run(admin,'document.getElementById("sfId").value==="test"'),'설치 설정 불러오기');
+  await waitFor(()=>run(admin,'document.getElementById("sfLoadNote").textContent.includes("불러왔어요")'),'설치 설정 불러오기');
   assert.equal(await run(admin,'document.getElementById("sfAdmin").value'),members[2].email);
   assert.equal(await run(admin,'document.getElementById("sfStaff").value'),members.slice(0,2).map(m=>m.email).join('\n'));
   const other=members[0].email;

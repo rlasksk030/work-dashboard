@@ -27,6 +27,10 @@ ipcMain.handle('school:find-school',(_,x)=>{
   {office:'Z00',code:'0000002',name:'예시중앙초등학교 아주 긴 이름의 분교장',officeName:'예시교육청',kind:'초등학교',address:'예시시 예시구 아주 긴 도로 이름이 이어지는 예시대로 123번길 45'}]};
 });
 ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
+// 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
+let applied=null,drafted=null;
+ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
+  op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -243,11 +247,20 @@ async function check(width){
  await click('#schoolForm button.pri');
  assert.ok(await js('document.activeElement.id==="sfSchool"'));
  await click('#sfServer');
- existing=true;await click('#schoolForm button.pri');
+ existing=true;await click('#sfExport');
  await until('document.getElementById("sfStatus").innerText.includes("보호했어요")');
  assert.equal(exported,null);assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
  existing=false;
- await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
+ await click('#sfExport');await until('document.getElementById("sfStatus").innerText.includes("파일로 저장했어요")');
+ // 다른 PC용 파일로 내보내도 적어 둔 칸은 비우지 않는다.
+ assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
+ // '이 PC에 저장'은 파일로 내보내지 않고 프로그램 안에 보관한다. 저장한 뒤에도 칸은 그대로다.
+ exported=null;applied=null;
+ await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
+ assert.equal(exported,null);assert.equal(applied.members.length,2);assert.equal(applied.sheets.sharedFolderId,'fixtureFolder01');
+ assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email);
+ assert.equal(await js('!document.getElementById("sfUndo").hidden'),true);
+ exported={name:'school-login.json',cfg:applied};
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);

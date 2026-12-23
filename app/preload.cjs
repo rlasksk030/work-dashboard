@@ -4,6 +4,9 @@ contextBridge.exposeInMainWorld('dashApp', {
   account: ipcRenderer.sendSync('school:state'),
   login: restore => ipcRenderer.invoke('school:login', restore === true),
   setupFields: () => ipcRenderer.invoke('school:setup-fields'),
+  // 학교 설정을 프로그램 안에 보관하고 바꿉니다(불러오기·적용·되돌리기·파일 가져오기·적다 만 칸 보관).
+  setup: (op, input) => ipcRenderer.invoke('school:setup', op, input),
+  workLocal: () => ipcRenderer.invoke('school:work-local'),
   desktopSettings: () => ipcRenderer.invoke('school:desktop-settings'),
   onSession: cb => ipcRenderer.on('school:session',(_,status)=>cb(status)),
   holdInputs: values => ipcRenderer.send('school:draft',values),
