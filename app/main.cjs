@@ -150,11 +150,12 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
     readUntil:account.mode==='offline'?account.expires:undefined,
-    retry:account.retry, team:!!account.team, resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
+    retry:account.retry, team:!!account.team, kept:account.mode==='gate'&&keptSetup(), resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });
 ipcMain.handle('school:desktop-settings',async e=>{
@@ -190,6 +191,7 @@ ipcMain.handle('school:login', async (e, restore) => {
       fallback='internal';
       if(request.signal.aborted||!senderOK(e)){next.team?.close();return {}}
       try{login.remember(next)}catch(e){next.team?.close();throw e}
+      login.setup.markUsed();
       if(!validDraft(next))draft=null;
       createWindow(next);
     }
@@ -265,6 +267,78 @@ ipcMain.handle('school:setup-fields',async e=>{
     if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
     return login.setupFields(user);
   }catch{return null}
+});
+// 학교 설정을 프로그램 안에 보관하고 바꿉니다. 로그인한 관리자, 또는 아직 로그인 전인 이 PC에서만 받습니다.
+// 적다 만 칸도 이 Windows 사용자만 풀 수 있게 따로 보관해, 다시 켜거나 업데이트해도 남습니다.
+const SETUP_IDS=['sfName','sfId','sfDomain','sfClient','sfAdmin','sfStaff','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
+const setupDraft=()=>privateFile(path.join(app.getPath('userData'),'school-setup-draft.bin'),safeStorage);
+async function setupActor(e){
+  const user=account;
+  if(!canUse(e))return null;
+  if(user.mode==='local')return {user:null,owner:'local'};
+  if(user.mode!=='school'||user.role!=='admin')return null;
+  const role=user.team?await user.team.verify():rights(user).role;
+  if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+  return {user,owner:user.id};
+}
+ipcMain.handle('school:setup',async(e,op,input)=>{
+  try{
+    const actor=await setupActor(e);
+    if(!actor)return {error:'denied'};
+    const {user,owner}=actor,store=login.setup;
+    if(op==='fields'){
+      const now=store.current();
+      let draft=null;
+      try{const saved=setupDraft().read();if(saved?.owner===owner)draft=saved.values}catch{}
+      return {fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
+        previous:!!store.previous(),draft};
+    }
+    if(op==='draft'){
+      const file=setupDraft();
+      if(input===null){try{if(file.read()?.owner===owner)file.clear()}catch{}return {ok:true}}
+      const values={};
+      for(const id of SETUP_IDS){const v=input?.[id];if(typeof v==='string'&&v.length<=60000)values[id]=v}
+      for(const id of ['sfSheets','sfServer'])if(typeof input?.[id]==='boolean')values[id]=input[id];
+      file.write({owner,values,at:Date.now()});
+      return {ok:true};
+    }
+    if(op==='apply'||op==='restore'){
+      const first=!user&&!store.current().doc;
+      const done=op==='apply'?store.apply(input,user):store.restore(user);
+      try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
+      // 처음 적용했거나 연결 정보가 바뀌면 로그인 화면부터 다시 엽니다. 명단만 바뀌면 그대로 둡니다.
+      if(first)setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
+      else if(user&&done.reload)setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});
+      return {ok:true,same:done.same===true,reload:first||(!!user&&done.reload)};
+    }
+    if(op==='import'){
+      if(user)return {error:'denied'};
+      const {dialog}=require('electron');
+      const choice=await dialog.showOpenDialog(win,{title:'학교 설정 파일 선택',defaultPath:app.getPath('downloads'),
+        properties:['openFile','dontAddToRecent'],filters:[{name:'학교 설정',extensions:['json']}]});
+      if(!canUse(e)||account.mode!=='local')return {error:'denied'};
+      if(choice.canceled||choice.filePaths.length!==1)return {cancel:true};
+      store.importFile(choice.filePaths[0]);
+      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
+      return {ok:true,reload:true};
+    }
+    if(op==='login'){
+      // 로그인 없이 쓰던 화면에서 학교 로그인 화면으로 갑니다.
+      if(user||!login.readConfig())return {error:'denied'};
+      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:true})});
+      return {ok:true};
+    }
+    return {error:'failed'};
+  }catch(err){return {error:typeof err?.setup==='string'?err.setup:'failed'}}
+});
+// 프로그램 안에 넣은 학교 설정으로 아직 로그인하지 못할 때, 이 PC 자료만 쓰는 화면으로 갑니다.
+// 학교 담당자가 설치한 설정 파일이 있는 PC에서는 열지 않습니다.
+ipcMain.handle('school:work-local',e=>{
+  try{
+    if(!senderOK(e)||account.mode!=='gate'||attempt||login.setup.current().source!=='app')return false;
+    createWindow({mode:'local'});
+    return true;
+  }catch{return false}
 });
 ipcMain.handle('school:roles', async (e, op, target, expected) => {
   try {
