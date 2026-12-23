@@ -57,7 +57,8 @@ function layoutOf(gray,w,h){
 const wait=(promise,ms)=>{let t;return Promise.race([promise,new Promise((_,no)=>{t=setTimeout(()=>no(Error('timeout')),ms)})]).finally(()=>clearTimeout(t))};
 let busy=false;
 // bytes: PDF 파일 내용. View: Electron의 WebContentsView. ocr(pixels,w,h): 스캔한 쪽을 읽을 함수(없어도 됩니다).
-async function readPdf(bytes,{View,ocr,pages=15,scanned=3}={}){
+// 돌려주는 값: {rows, cut}. cut은 일부만 읽었을 때만 있습니다({total: 전체 쪽, read: 읽은 쪽, scans: 글자 인식을 못 한 스캔 쪽, lines: 줄이 넘쳐 자름}).
+async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
   if(busy||!View||!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>10*1024*1024||
      !(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46))return null;
   busy=true;
@@ -77,8 +78,9 @@ async function readPdf(bytes,{View,ocr,pages=15,scanned=3}={}){
     for(let i=0;i<100&&!(await page.executeJavaScript('window.pdfReady===true'));i++)await new Promise(r=>setTimeout(r,100));
     const total=await wait(page.executeJavaScript('pdfOpen('+JSON.stringify(Buffer.from(bytes).toString('base64'))+')'),30000);
     if(!Number.isInteger(total)||total<1)return null;
-    const out=[];let read=0;
+    const out=[];let read=0,seen=0,scans=0,over=false;
     for(let n=1;n<=Math.min(total,pages);n++){
+      seen=n;
       const p=await wait(page.executeJavaScript('pdfPage('+n+')'),40000);
       if(!p||!Number.isInteger(p.w)||!Number.isInteger(p.h)||!Array.isArray(p.words))continue;
       const gray=new Uint8Array(Buffer.from(String(p.gray||''),'base64'));
@@ -88,10 +90,14 @@ async function readPdf(bytes,{View,ocr,pages=15,scanned=3}={}){
       if(words.reduce((a,w)=>a+w.t.replace(/\s/g,'').length,0)>=6)rows=place(words,fits?layoutOf(gray,p.w,p.h):null);
       // 글자가 없는 쪽은 스캔한 그림입니다. 앞의 몇 쪽만 글자 인식으로 읽습니다.
       else if(ocr&&fits&&read<scanned){read++;try{rows=await ocr(gray,p.w,p.h)}catch{rows=null}}
+      // 글자 인식을 하지 않고 넘긴 스캔 쪽을 센다(글자도 그림도 없는 빈 쪽은 세지 않는다).
+      else if(ocr&&fits&&gray.some(v=>v<128))scans++;
       if(Array.isArray(rows))out.push(...rows.filter(r=>Array.isArray(r)&&r.some(Boolean)));
-      if(out.length>2000)break;
+      if(out.length>2000){over=true;break}
     }
-    return out.slice(0,2000).map(row=>row.slice(0,40).map(cell=>String(cell??'').slice(0,800)));
+    const part=seen<total||scans>0||over;
+    return {rows:out.slice(0,2000).map(row=>row.slice(0,40).map(cell=>String(cell??'').slice(0,800))),
+      ...(part?{cut:{total,read:seen,scans,lines:over}}:{})};
   }catch{return null}
   finally{
     try{await view?.webContents.executeJavaScript('pdfClose()').catch(()=>{})}catch{}
@@ -99,4 +105,6 @@ async function readPdf(bytes,{View,ocr,pages=15,scanned=3}={}){
     busy=false;
   }
 }
-module.exports={readPdf,place,loose,lines,joined};
+// 줄만 필요한 곳에서 쓰는 꼴.
+const readPdf=async(bytes,options)=>(await readPdfInfo(bytes,options))?.rows??null;
+module.exports={readPdf,readPdfInfo,place,loose,lines,joined};

@@ -125,6 +125,18 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  const updated=(await state()).events.at(-1);
  assert.deepEqual([updated.id,updated.place],[id,'강당']);
  assert.equal(await js('confirms.length'),2);
+ // 같은 일정의 끝 시각만 달라져 오면 같은 것으로 넘기지 않고, 바꿀지 물은 뒤 바꾼다.
+ await drop('2027. 4. 14. 14:00~15:00 업무 점검');
+ const ended=(await state()).events.at(-1);assert.equal(ended.ttxt,'14:00~15:00');
+ await drop('2027. 4. 14. 14:00~16:00 업무 점검');
+ if((await state()).events.find(e=>e.id===ended.id).ttxt!=='14:00~16:00')await click('#reg');
+ assert.equal((await state()).events.find(e=>e.id===ended.id).ttxt,'14:00~16:00');
+ assert.match(await js('confirms.at(-1)'),/끝 시각을 바꿀까요\? 15:00 → 16:00/);
+ assert.equal(await js('confirms.length'),3);
+ // 똑같이 다시 오면 묻지 않고 같은 일정으로 넘긴다.
+ const same=(await state()).events.length;
+ await drop('2027. 4. 14. 14:00~16:00 업무 점검');
+ assert.deepEqual([await js('confirms.length'),(await state()).events.length],[3,same]);
  // 새 날짜만 적힌 변경 안내는 기존 일정을 옮기고, 조각이 남은 제목은 자동 등록하지 않는다.
  await drop('2027. 4. 13. 10:00 시설 점검');
  const check=(await state()).events.at(-1),before=(await state()).events.length;

@@ -47,7 +47,10 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  await focus('#bookTree [data-star]');await click('#bookTree [data-star]');
  assert.equal(await js('document.activeElement.dataset.scope'),'stars');
  await click('#bookNew');await value('#bookDest','자료정리/연수');await click('#sheetAccept');await wait(240);
- assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수');
+ // 느린 검사용 PC(Windows)에서는 새 폴더로 초점이 옮겨 가는 데 더 걸린다. 옮겨 갈 때까지 기다린 뒤 본다.
+ await until('document.activeElement.closest("[data-folder]")?.dataset.folder==="자료정리/연수"').catch(()=>{});
+ assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수',
+  await js('JSON.stringify([document.activeElement.tagName,document.activeElement.id,document.activeElement.className,[...document.querySelectorAll("[data-folder]")].map(e=>e.dataset.folder).slice(0,8),innerWidth])'));
  if(width===1366)data.extraFiles=Array.from({length:12},(_,i)=>({id:'unavailableFile'+i,name:'테스트 파일 '+i,team:true}));
  await click('[data-scope=team]');await until('!!document.querySelector("[data-common-doc]")');
  await value('#bookFind','공유 양식');
@@ -95,6 +98,17 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  await click('#brok');
  const swapped=await state();
  assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');
+ // 내용이 하나도 없는 백업은 바꾸기 전에 따로 알리고, 잘못 바꿨으면 바로 되돌릴 수 있다.
+ assert.equal(await preview({...mine,events:[],checklists:[],sheets:[],memos:[]}),true);
+ assert.ok(await js('document.querySelector("#bmsg").textContent.includes("하나도 없어요")'),await js('document.querySelector("#bmsg").textContent'));
+ await click('#brok');
+ assert.equal((await state()).events.length,0);
+ assert.ok(await js('!!document.querySelector("#brundo")'),'되돌리기 단추');
+ await click('#brundo');
+ assert.equal((await state()).events[0].id,mine.events[0].id,'바꾸기 전 자료로 되돌린다');
+ assert.equal(await preview(mine),true);
+ assert.ok(!(await js('document.querySelector("#bmsg").textContent.includes("하나도 없어요")')),'내용이 있는 백업에는 알리지 않는다');
+ await click('#brno');
  if(width===1366){
   const pending=structuredClone(fixture);
   pending.sheets.push({id:'wait',name:'저장 대기',owner:'나',gsId:'personalSheet1234',gsBase:{tab:0},pending:true,cuts:[],rows:[['제목'],['내용']]});

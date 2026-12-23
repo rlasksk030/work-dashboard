@@ -12,6 +12,9 @@ function amountOf(t){
   // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
   if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(all)||/^[(（][\d.,]+[)）]$/.test(all))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
+  // 빈칸으로 갈려 읽힌 숫자는 뒤 묶음이 세 자리(천 단위)일 때만 한 금액으로 봅니다. ‘1 2’를 12원으로 잇지 않습니다.
+  const parts=String(t).trim().replace(/^[^\d]+|[^\d]+$/g,'').split(/\s+/);
+  if(parts.slice(1).some(p=>!/^[.,]?\d{3}(?:[.,]|$)/.test(p)))return null;
   // 쉼표 하나가 빠져 읽힌 것(1864,600)은 받되, 뒤쪽 묶음이 세 자리가 아니면 버립니다.
   if(!/^\d+([.,]\d{3})*$/.test(s))return null;
   const v=Number(s.replace(/[.,]/g,''));
@@ -96,7 +99,9 @@ function statement(rows,all){
   // 머리칸의 ‘목’ 같은 글자가 숫자 한두 자리로 읽히기도 한다. 금액 칸의 자리는 세 자리가 넘는 금액으로만 잡는다.
   const sums=money.filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
   const edge=sums.length?Math.min(...sums.map(m=>m.x)):Infinity;
-  const names=top.filter(r=>!isSum(r)&&textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head)&&Math.max(...r.map(c=>c.x))<edge);
+  // 두 줄에 걸친 금액 칸이 사업 줄과 한 줄로 묶여 읽히기도 한다(Windows 글꼴). 금액 칸 자리보다 왼쪽의 칸만 놓고 본다.
+  const left=r=>r.filter(c=>c.x<edge);
+  const names=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head));
   const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
   const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
   const paid=[],people=[];

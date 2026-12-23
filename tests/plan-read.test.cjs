@@ -57,3 +57,20 @@ test('목록이 파일 밖을 가리키는 깨진 zip은 읽지 않고 오류로
   for(const bad of [far,long,lost])assert.throws(()=>unzipList(bad.buffer.slice(bad.byteOffset,bad.byteOffset+bad.length)));
   assert.throws(()=>unzipList(new ArrayBuffer(10)));
 });
+
+// 쉼표로 나눈 글(CSV)
+const csvRows=new Function(html.slice(html.indexOf('function csvRows'),html.indexOf('function pdfCutNote'))+';return csvRows')();
+const pdfCutNote=new Function(html.slice(html.indexOf('function pdfCutNote'),html.indexOf('async function readPlanFile'))+';return pdfCutNote')();
+test('CSV: 따옴표 안의 쉼표·줄바꿈·겹따옴표를 한 칸으로 읽는다',()=>{
+  assert.deepEqual(csvRows('일시,업무,담당\n2029년 6월 22일,"기획, 준비",가상가\r\n2029년 6월 23일,"그는 ""좋다""고 함", 가상나 \n6월 24일,"두 줄\n업무",가상다\n,,\n'),
+    [['일시','업무','담당'],['2029년 6월 22일','기획, 준비','가상가'],['2029년 6월 23일','그는 "좋다"고 함','가상나'],['6월 24일','두 줄 업무','가상다']]);
+  // 칸 가운데의 따옴표는 글자로 두고, 닫지 않은 따옴표가 뒤의 줄을 삼키지 않는다.
+  assert.deepEqual(csvRows('6월 25일,5" 화면 점검,가상라\n'),[['6월 25일','5" 화면 점검','가상라']]);
+  assert.equal(csvRows('a,"닫지 않음,b\nc,d\n').length,2);
+});
+test('일부만 읽은 PDF는 무엇이 빠졌는지 말한다',()=>{
+  assert.equal(pdfCutNote(null),'');
+  assert.match(pdfCutNote({total:40,read:15,scans:0,lines:false}),/40쪽 가운데 앞의 15쪽만/);
+  assert.match(pdfCutNote({total:5,read:5,scans:2,lines:false}),/스캔한 쪽 2개/);
+  assert.match(pdfCutNote({total:5,read:5,scans:0,lines:true}),/2,000줄/);
+});

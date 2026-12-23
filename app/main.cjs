@@ -171,8 +171,9 @@ ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{
 ipcMain.handle('dash:read-pdf',async(e,bytes)=>{
   if(!canUse(e)||!(bytes instanceof Uint8Array)||bytes.length>10*1024*1024)return null;
   const owner=account;
-  const rows=await require('./pdf-table.cjs').readPdf(bytes,{View:require('electron').WebContentsView,ocr:require('./read-capture.cjs').readGrid});
-  return rows&&canUse(e)&&account===owner?rows:null;
+  // 일부만 읽었으면(쪽이 많거나 스캔한 쪽이 많은 PDF) 그 사실(cut)도 함께 알려, 화면이 저절로 등록하지 않고 확인을 받게 한다.
+  const got=await require('./pdf-table.cjs').readPdfInfo(bytes,{View:require('electron').WebContentsView,ocr:require('./read-capture.cjs').readGrid});
+  return got&&canUse(e)&&account===owner?got:null;
 });
 // 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
 let carry,carrying;
@@ -641,6 +642,7 @@ app.whenReady().then(() => {
   try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }
   createWindow(initial);
-  setupUpdates(getMain, () => ['gate','offline'].includes(account.mode) ? null : account.partition?.slice('persist:'.length) || '');
+  // 로그인 화면(gate)에는 열린 자료가 없어 사본을 만들지 않는다. 오프라인으로 연 화면은 자료가 열려 있으니 설치 전에 사본을 남긴다.
+  setupUpdates(getMain, () => account.mode==='gate' ? null : account.partition?.slice('persist:'.length) || '');
 });
 app.on('window-all-closed', () => app.quit());

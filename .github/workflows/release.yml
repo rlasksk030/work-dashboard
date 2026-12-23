@@ -47,12 +47,17 @@ jobs:
           npx --no-install electron tests/electron-display.cjs
           npx --no-install electron tests/electron-login.cjs
           npx --no-install electron tests/electron-recovery.cjs
+          npx --no-install electron tests/electron-carry.cjs
           npx --no-install electron tests/electron-team.cjs
           npx --no-install electron tests/electron-usability.cjs
           npx --no-install electron tests/electron-learning.cjs
           npx --no-install electron tests/electron-pdfread.cjs
+          npx --no-install electron tests/electron-docfile.cjs
+          npx --no-install electron tests/electron-notes.cjs
+          npx --no-install electron tests/electron-repair.cjs
           npx --no-install electron tests/electron-handnote.cjs
           npx --no-install electron tests/electron-files.cjs
+          npx --no-install electron tests/electron-budget.cjs
       # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
       - name: 대시보드 안에 여는 구글 시트 화면 검사
         if: steps.ver.outputs.skip == 'false'

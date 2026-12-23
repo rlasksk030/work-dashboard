@@ -11,6 +11,24 @@ const cfg=policy(setup),user={school:cfg.school,clientId:cfg.clientId,email:emai
 const id='sampleFileId001',base={id,name:'표',tab:0,height:1000,width:26,rows:[['이름','합계'],['일','2'],['이','3']]};
 const table=rows=>({...base,rows});
 const privateOnly={scope:'private',people:[]}, all={scope:'all',people:emails.slice(1)};
+test('구글에서 줄이나 칸의 차례가 바뀐 사이에는 내 칸을 다른 사람의 줄에 쓰지 않는다',()=>{
+ const t=rows=>({rows,tab:0,name:'표',height:rows.length,width:rows[0].length});
+ const writes=(base,mine,remote)=>{const r=plan(t(base),t(mine),t(remote));return r.conflict?'보류':r.requests.map(q=>[q.updateCells.start.rowIndex,q.updateCells.start.columnIndex])};
+ const H=['담당','여부'];
+ // 가의 칸만 고쳤는데 그 사이 두 줄의 차례가 바뀌었다. 둘째 줄은 이제 나의 줄이다.
+ assert.equal(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['나',''],['가','']]),'보류');
+ // 줄을 끼워 넣어 아래로 밀렸을 때, 줄의 이름(첫 칸)이 달라졌을 때, 칸의 차례가 바뀌었을 때도 같다.
+ assert.equal(writes([H,['가',''],['나',''],['다','']],[H,['가',''],['나','완료'],['다','']],[H,['새',''],['가',''],['나','']]),'보류');
+ assert.equal(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['가2',''],['나','']]),'보류');
+ assert.equal(writes([['업무','가','나'],['점검','','']],[['업무','가','나'],['점검','완료','']],[['업무','나','가'],['점검','','']]),'보류');
+ // 차례는 그대로이고 다른 사람이 다른 칸을 고친 것은 전처럼 함께 살린다.
+ assert.deepEqual(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['가',''],['나','완료']]),[[1,1]]);
+ assert.deepEqual(writes([['업무','가','나'],['점검','','']],[['업무','가','나'],['점검','완료','']],[['업무','가','나'],['점검','','완료']]),[[1,1]]);
+ assert.deepEqual(writes([H,['가',''],['',''],['','']],[H,['가','완료'],['',''],['','']],[H,['가',''],['다',''],['','']]),[[1,1]]);
+ // 줄의 이름이나 머리글 자체를 고치는 것은 막지 않는다.
+ assert.deepEqual(writes([H,['가',''],['나','']],[H,['가나',''],['나','']],[H,['가',''],['나','완료']]),[[1,0]]);
+});
+
 test('전체 공유는 승인 명단의 현재 구성원만, 일부 공유는 직접 고른 대상만 허용',()=>{
   assert.deepEqual(audience(cfg,user,all),emails.slice(1));
   assert.deepEqual(audience(cfg,user,privateOnly),[]);
