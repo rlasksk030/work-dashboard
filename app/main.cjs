@@ -150,6 +150,13 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+// 쪽지 캡처: 인쇄 글자는 지금까지처럼, 손으로 쓴 쪽지는 손글씨 인식기로 이 PC에서만 읽습니다. 밖으로 보내지 않습니다.
+ipcMain.handle('dash:read-note',async(e,pixels,width,height)=>{
+  if(!canUse(e))return null;
+  const owner=account;
+  const note=await require('./read-capture.cjs').readNote(pixels,width,height);
+  return canUse(e)&&account===owner?{text:String(note.text||''),hand:note.hand===true}:null;
+});
 // 품의 화면이나 예산 명세서 캡처: 이 PC에서만 읽어 건명·사업·금액·날짜를 뽑아 돌려줍니다.
 // 표가 든 캡처(업무배정표, 비상연락망, 계정 안내)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
 ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{

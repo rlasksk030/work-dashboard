@@ -2,14 +2,14 @@
 const {Worker}=require('node:worker_threads');
 const path=require('node:path');
 let busy=false;
-async function readCapture(pixels,width,height,latin=false,table=false){
+async function readCapture(pixels,width,height,latin=false,table=false,detail=false){
   if(busy||![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=4200)||
      !(pixels instanceof Uint8Array)||pixels.length!==width*height||pixels.length>8000000)return '';
   busy=true;
   let worker,timer;
   try{
     const root=__dirname.replace(/([\\/])app\.asar([\\/])/,'$1app.asar.unpacked$2');
-    worker=new Worker(path.join(root,'ocr-worker.cjs'),{workerData:{pixels,width,height,latin:latin===true,table:table==='grid'?'grid':table===true}});
+    worker=new Worker(path.join(root,'ocr-worker.cjs'),{workerData:{pixels,width,height,latin:latin===true,table:table==='grid'?'grid':table===true,detail:detail===true}});
     return await new Promise(resolve=>{
       timer=setTimeout(()=>resolve(''),table?90000:30000);
       worker.once('message',value=>resolve(typeof value==='string'?value:''));
@@ -40,4 +40,52 @@ async function readGrid(pixels,width,height){
     return require('./capture-table.cjs').grid(kor,layout,read);
   }catch{return null}
 }
-module.exports={readCapture,readTable,readGrid};
+// 손으로 쓴 쪽지를 읽습니다. 설치 파일에 함께 든 모델로 이 PC에서만 읽고, 줄마다 글·자리·또렷함을 돌려줍니다.
+let handBusy=false;
+async function readHand(pixels,width,height){
+  if(handBusy||![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=4200)||
+     !(pixels instanceof Uint8Array)||pixels.length!==width*height||pixels.length>8000000)return null;
+  handBusy=true;
+  let worker,timer;
+  try{
+    const root=__dirname.replace(/([\\/])app\.asar([\\/])/,'$1app.asar.unpacked$2');
+    worker=new Worker(path.join(root,'hand-worker.cjs'),{workerData:{pixels,width,height}});
+    const raw=await new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(''),60000);
+      worker.once('message',value=>resolve(typeof value==='string'?value:''));
+      worker.once('error',()=>resolve(''));
+      worker.once('exit',()=>resolve(''));
+    });
+    const lines=raw?JSON.parse(raw).lines:null;
+    // 종이 결이나 그림자가 글자로 읽힌 흐릿한 줄은 버린다.
+    return Array.isArray(lines)?lines.filter(l=>l&&typeof l.text==='string'&&l.text&&l.sure>=50).slice(0,400):null;
+  }catch{return null}
+  finally{
+    clearTimeout(timer);
+    try{await worker?.terminate()}finally{handBusy=false}
+  }
+}
+// 쪽지 캡처를 읽습니다. 화면을 찍은 인쇄 글자는 지금까지처럼 읽고, 손글씨나 흐린 사진처럼 또렷하지 않게 읽힌 것만
+// 손글씨 인식기로 다시 읽습니다. hand가 true면 손글씨 인식기의 글이므로 날짜와 시각을 사람이 확인해야 합니다.
+const SURE=90,UNSURE=88,ALIKE=0.93;
+async function readNote(pixels,width,height){
+  const raw=await readCapture(pixels,width,height,false,false,true);
+  let print=null;
+  try{print=raw?JSON.parse(raw):null}catch{}
+  const text=typeof print?.text==='string'?print.text:'';
+  // 또렷하게 읽힌 화면 캡처는 그대로 쓴다. 손글씨 인식기를 돌리지 않으므로 느려지지도 않는다.
+  if(text&&print.sure>=SURE)return {text,hand:false};
+  const hand=await readHand(pixels,width,height);
+  if(!hand||!hand.length)return {text,hand:false};
+  try{
+    const {alike,mendDigits}=require('./hand-read.cjs');
+    // 두 인식기가 거의 같게 읽었으면 인쇄 글자다. 띄어쓰기를 더 잘 지키는 지금 인식기 것을 쓴다.
+    if(text&&(print.sure>=UNSURE||alike(text,hand.map(l=>l.text).join(''))>=ALIKE))return {text,hand:false};
+    const lines=mendDigits(hand,(Array.isArray(print?.lines)?print.lines:[]).map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})));
+    return {text:lines.map(l=>l.text).join('\n').slice(0,12000),hand:true};
+  }catch{
+    // 손글씨 쪽에서 무슨 일이 생겨도 지금까지의 읽기 결과는 돌려준다.
+    return {text,hand:false};
+  }
+}
+module.exports={readCapture,readTable,readGrid,readHand,readNote};

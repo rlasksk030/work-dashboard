@@ -3,7 +3,7 @@
 const {app,BrowserWindow,ipcMain}=require('electron');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const {crc32,deflateRawSync}=require('node:zlib');
-const {readCapture}=require('../app/read-capture.cjs');
+const {readCapture,readNote}=require('../app/read-capture.cjs');
 const p=fs.mkdtempSync(path.join(os.tmpdir(),'wd-start-'));
 app.setPath('userData',p);app.setPath('sessionData',p);
 const out=process.env.WD_SHOTS||path.join(p,'shots');fs.mkdirSync(out,{recursive:true});
@@ -25,6 +25,7 @@ ipcMain.handle('school:roles',()=>({members:[{email:'staff@school.example',role}
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',(_,op)=>{assert.equal(op,'status');return {enabled:false}});
 ipcMain.handle('dash:read-capture',(_,pixels,w,h)=>readCapture(pixels,w,h));
+ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const note=await readNote(pixels,w,h);return {text:note.text,hand:note.hand===true}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // HWPX 압축과 표 구조를 통과시키기 위한 합성 본문
 function documentBytes(){

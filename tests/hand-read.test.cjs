@@ -1,0 +1,120 @@
+'use strict';
+// 손글씨 쪽지 읽기의 그림 계산과 숫자 채우기. 가상 값만 쓴다.
+const test=require('node:test'),assert=require('node:assert/strict');
+const {forDetect,tightBox,findLines,forRead,decode,inRows,alike,mendLine,mendDigits}=require('../app/hand-read.cjs');
+
+test('줄 찾기 모델에 넣을 그림은 32의 배수 크기로, 긴 변이 한도를 넘지 않게 줄인다',()=>{
+  const w=2000,h=900,px=new Uint8Array(w*h).fill(255);
+  const {data,nw,nh}=forDetect(px,w,h);
+  assert.equal(nw%32,0);assert.equal(nh%32,0);assert.ok(nw<=1280&&nh<=1280);
+  assert.equal(data.length,3*nw*nh);
+  // 흰 바탕은 세 채널 모두 (1-평균)/편차
+  assert.ok(Math.abs(data[0]-(1-0.485)/0.229)<1e-4);
+  assert.ok(Math.abs(data[2*nw*nh]-(1-0.406)/0.225)<1e-4);
+});
+
+test('기운 점 묶음을 감싸는 네모는 기울기와 길이를 되찾는다',()=>{
+  const a=5*Math.PI/180,pts=[];
+  for(let s=-100;s<=100;s+=4)for(const t of [-10,10])pts.push([300+s*Math.cos(a)-t*Math.sin(a),200+s*Math.sin(a)+t*Math.cos(a)]);
+  const b=tightBox(pts);
+  assert.ok(Math.abs(b.cx-300)<1&&Math.abs(b.cy-200)<1);
+  assert.ok(Math.abs(Math.atan2(b.uy,b.ux)-a)<0.02);
+  assert.ok(Math.abs(b.w-201)<3&&Math.abs(b.h-21)<3,JSON.stringify(b));
+  // 세로로 선 묶음도 가로 쪽을 줄 방향으로 본다
+  const v=tightBox([[10,10],[14,10],[10,90],[14,90]]);
+  assert.ok(v.ux>0.9&&v.w<v.h);
+});
+
+test('확률 그림에서 글 줄 두 개를 찾아 원래 그림 자리로 옮기고, 옅은 얼룩은 버린다',()=>{
+  const nw=320,nh=160,prob=new Float32Array(nw*nh);
+  const fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)prob[y*nw+x]=v};
+  fill(20,20,220,36,0.9);fill(40,80,300,98,0.8);fill(250,130,270,140,0.35);fill(5,150,7,152,0.9);
+  const lines=findLines(prob,nw,nh,640,320).sort((a,b)=>a.cy-b.cy);
+  assert.equal(lines.length,2);
+  assert.ok(Math.abs(lines[0].cx-239)<4&&Math.abs(lines[0].cy-55)<4,JSON.stringify(lines[0]));
+  // 모델이 칠한 것보다 바깥으로 넓힌다
+  assert.ok(lines[0].w>400&&lines[0].h>32);
+  assert.ok(lines[1].cy>lines[0].cy);
+});
+
+test('기운 줄을 펴서 높이 48로 옮기면 글자 획이 가운데에 반듯이 놓인다',()=>{
+  const w=400,h=200,px=new Uint8Array(w*h).fill(255),a=6*Math.PI/180;
+  // 기운 검은 띠(가운데 선)
+  for(let s=-150;s<=150;s+=0.5)for(let t=-3;t<=3;t+=0.5){const x=Math.round(200+s*Math.cos(a)-t*Math.sin(a)),y=Math.round(100+s*Math.sin(a)+t*Math.cos(a));px[y*w+x]=0}
+  const {data,W,tall}=forRead(px,w,h,{cx:200,cy:100,ux:Math.cos(a),uy:Math.sin(a),w:320,h:40});
+  assert.equal(tall,48);assert.equal(W,384);assert.equal(data.length,3*W*48);
+  const at=(i,j)=>data[j*W+i];
+  for(const i of [20,190,360]){assert.ok(at(i,24)<-0.8,'가운데는 검정 '+i);assert.ok(at(i,6)>0.8&&at(i,42)>0.8,'위아래는 흰색 '+i)}
+});
+
+test('글자별 확률을 글로 바꿀 때 빈칸과 이어진 같은 글자를 하나로 친다',()=>{
+  const chars=['가','나','1'],C=5,seq=[0,1,1,0,1,2,2,0,3,4,0];
+  const probs=new Float32Array(seq.length*C);
+  seq.forEach((c,t)=>{probs[t*C+c]=0.9});
+  const got=decode(probs,seq.length,C,chars);
+  // 0은 빈칸, 5번째(글자표 밖)는 띄어쓰기
+  assert.equal(got.text,'가가나1');
+  assert.ok(Math.abs(got.sure-0.9)<1e-6);
+  assert.equal(decode(new Float32Array(2*C).fill(0),2,C,chars).text,'');
+});
+
+test('찾은 조각은 위에서 아래로, 같은 줄이면 왼쪽부터 놓는다',()=>{
+  const b=(cx,cy)=>({cx,cy,ux:1,uy:0,w:100,h:30});
+  const rows=inRows([b(400,104),b(100,300),b(120,100),b(300,205)]);
+  assert.deepEqual(rows.map(r=>r.map(x=>x.cx)),[[120,400],[300],[100]]);
+  // 5도 기운 쪽지에서 같은 줄의 오른쪽 조각은 더 아래에 있다
+  const a=5*Math.PI/180,t=(cx,cy)=>({cx,cy,ux:Math.cos(a),uy:Math.sin(a),w:200,h:30});
+  assert.equal(inRows([t(100,100),t(500,135),t(100,160)]).length,2);
+});
+
+test('두 글이 얼마나 같은지는 띄어쓰기를 빼고 잰다',()=>{
+  assert.equal(alike('교육과정 수요조사','교육 과정수요조사'),1);
+  assert.ok(alike('교육과정 수요조사 제출','교육과정 수요조사 제불')>0.85);
+  assert.ok(alike('교육과정 수요조사 제출','저혼근 끼지 교요 제블')<0.5);
+  assert.equal(alike('','가'),0);
+});
+
+test('빠뜨린 날짜·시각 숫자는 같은 줄을 읽은 인쇄 글자 인식기의 숫자로 채운다',()=>{
+  assert.equal(mendLine('월 2일금까지 교육과정 수요조사 제출','3월 12일(금)까지 교육과정 수요조사 제출'),'3월 12일금까지 교육과정 수요조사 제출');
+  assert.equal(mendLine('수요일 5시 도서실에서 협의회 있습니다','수요일 15시 도서실 에서 협의회 있습니다'),'수요일 15시 도서실에서 협의회 있습니다');
+  assert.equal(mendLine('4월 리일 3시 3분 강당 과학 체험 한마당','4월 21일13시30분 강당 과학체험한마당'),'4월 21일 13시 30분 강당 과학 체험 한마당');
+  assert.equal(mendLine('내일 교시 후 교무실로 와 주세요','내일 2 교시 후 교무실론 와 쥬 세요'),'내일 2교시 후 교무실로 와 주세요');
+});
+
+test('숫자를 채울 때 지키는 선: 같은 길이로 읽은 숫자, 범위를 벗어난 숫자, 어긋난 줄은 건드리지 않는다',()=>{
+  // 둘 다 두 자리로 읽었으면 손글씨 쪽을 둔다
+  assert.equal(mendLine('6월 30일까지 제출','6월 36일까지 제출'),'6월 30일까지 제출');
+  // 36일, 131분은 없는 날짜·시각이다
+  assert.equal(mendLine('6월 3일까지 제출 바랍니다','6월 36일 까지 제출 바랍니다'),'6월 3일까지 제출 바랍니다');
+  assert.equal(mendLine('강당 3분 뒤','강당 131분 뒤'),'강당 3분 뒤');
+  // 숫자 앞에 다른 글자가 남아 있으면 줄이 어긋난 것이다
+  assert.equal(mendLine('방과후 수강 인원 월 5일까지 회신','방과후 수강 이원 얼15일까지 회신'),'방과후 수강 인원 월 5일까지 회신');
+  // 날짜가 아닌 글자는 그대로
+  assert.equal(mendLine('체험학습 결과보고서 금요일까지','체험학습 결과보고서 금요일까지'),'체험학습 결과보고서 금요일까지');
+  assert.equal(mendLine('도서실 책 반납','7서술 책 반낭'),'도서실 책 반납');
+  // ‘수요일’을 인쇄 쪽이 ‘수6일’로 잘못 읽어도 한글을 숫자로 바꾸지 않는다
+  assert.equal(mendLine('수요일 5시 도서실에서 협의회','수6일 15시 도서실에서 협의회'),'수요일 15시 도서실에서 협의회');
+  assert.equal(mendLine('금요일까지 제출','금12일까지 제출'),'금요일까지 제출');
+  assert.equal(mendLine('',''),'');
+});
+
+test('줄은 자리로 짝을 짓고, 멀리 떨어진 줄의 숫자는 가져오지 않는다',()=>{
+  const hand=[{text:'월 2일까지 제출',x:10,y:100,w:300,h:40},{text:'수요일 5시 협의회',x:10,y:200,w:300,h:40}];
+  const print=[{text:'3월 12일까지 제출',x:12,y:104,w:290,h:34},{text:'수요일 15시 협의회',x:12,y:420,w:290,h:34}];
+  const out=mendDigits(hand,print);
+  assert.equal(out[0].text,'3월 12일까지 제출');assert.equal(out[0].mended,true);
+  assert.equal(out[1].text,'수요일 5시 협의회');assert.equal(out[1].mended,undefined);
+  assert.deepEqual(mendDigits(hand,[]).map(l=>l.text),hand.map(l=>l.text));
+});
+
+test('함께 넣은 모델과 글자표가 정해 둔 파일 그대로다',()=>{
+  const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto');
+  const dir=path.join(__dirname,'..','app','ocr-models'),sha=f=>createHash('sha256').update(fs.readFileSync(path.join(dir,f))).digest('hex');
+  assert.equal(sha('ko-det.onnx'),'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d');
+  assert.equal(sha('ko-rec.onnx'),'92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08');
+  const chars=fs.readFileSync(path.join(dir,'ko-dict.txt'),'utf8').split(/\r?\n/).filter(c=>c.length);
+  assert.equal(chars.length,11945);
+  for(const c of ['가','힣','0','9','(',':'])assert.ok(chars.includes(c),c);
+  assert.ok(chars.every(c=>[...c].length===1),'한 줄에 한 글자');
+  assert.match(fs.readFileSync(path.join(dir,'LICENSE'),'utf8'),/Apache License\s+Version 2\.0/);
+});

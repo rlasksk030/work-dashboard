@@ -22,6 +22,18 @@ app.whenReady().then(async()=>{
  const rows=await require(path.join(source,'app','pdf-table.cjs')).readPdf(plainPdf(),{View:require('electron').WebContentsView});
  assert.ok(rows,'설치판에서 PDF를 읽지 못함');
  assert.deepEqual(rows.filter(r=>r.length===3).map(r=>r.map(c=>c.replace(/\s/g,''))),plainRows);
+ // 손글씨 쪽지 읽기: 모델과 실행 부품이 설치판에 함께 들어 있고, 이 PC에서 가상 손글씨 쪽지를 읽는지 본다.
+ const {readHand,readNote}=require(path.join(source,'app','read-capture.cjs'));
+ const note=fs.readFileSync(path.join(__dirname,'fixture-hand.png')).toString('base64');
+ const shot=await w.webContents.executeJavaScript('('+asyncPixels.toString()+')('+JSON.stringify(note)+')');
+ const lines=await readHand(new Uint8Array(shot.pixels),shot.width,shot.height);
+ assert.ok(lines&&lines.length>=4,'설치판에서 손글씨 쪽지를 읽지 못함');
+ const hand=lines.map(l=>l.text).join('').replace(/\s/g,'');
+ for(const word of ['교육과정','수요조사','도서실','협의회','체험학습'])assert.ok(hand.includes(word),word+' 없음: '+hand);
+ const read=await readNote(new Uint8Array(shot.pixels),shot.width,shot.height);
+ assert.equal(read.hand,true);assert.ok(read.text.replace(/\s/g,'').includes('결과보고서'));
+ // 또렷한 인쇄 글자는 지금까지의 읽기를 그대로 쓴다.
+ assert.equal((await readNote(new Uint8Array(result.pixels),result.width,result.height)).hand,false);
  console.log('OCR PASS',process.argv[2]?'installed':'source');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

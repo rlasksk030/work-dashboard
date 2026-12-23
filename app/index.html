@@ -54,7 +54,12 @@ main{padding:16px 0 10px}
 .v-sched [data-p=paste] .ph,.v-sched [data-p=paste] details.more,.v-sched [data-p=paste] label.filebtn{display:none}
 .filebtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:4px 12px;min-height:40px;cursor:pointer}
 .v-sched [data-p=paste] #drop{min-height:44px;flex:1 1 260px;width:auto}
-.v-sched [data-p=paste] #cands,.v-sched [data-p=paste] #candbtns{flex-basis:100%}
+.v-sched [data-p=paste] #cands,.v-sched [data-p=paste] #candbtns,.v-sched [data-p=paste] #handsrc{flex-basis:100%}
+/* 손글씨로 읽은 쪽지의 원본. 날짜를 견줘 볼 수 있게 후보 바로 위에 둔다. */
+.handsrc{display:grid;gap:8px;margin:8px 0;padding:10px 12px;border:1px solid var(--line);background:#fff;box-sizing:border-box;min-width:0}
+.handsrc[hidden]{display:none}
+.handsrc p{margin:0}#handmiss{color:#8a3b12}
+.handsrc img{display:block;max-width:100%;max-height:320px;height:auto;justify-self:start;border:1px solid var(--line)}
 .tabp[hidden]{display:none}
 #nbar .nt{display:flex;gap:10px;align-items:center;background:var(--schbg);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:0.9375rem}#nbar .nt .tt{flex:1}
 .aiframe{border:1px dashed var(--line);border-radius:12px;padding:12px;min-height:300px;display:flex;flex-direction:column;gap:6px}.aimock{flex:1;background:var(--soft);border-radius:10px;display:flex;align-items:end;padding:10px}.aimock-in{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--mut)}
@@ -2900,7 +2905,7 @@ body #homeX .planner[data-blocks] [data-hk].grip-edge{padding-left:0!important;p
 .snipHere :is(button,a){min-height:34px!important;border:0!important;background:#fff!important;color:#345679!important;font-size:.875rem;font-weight:600;padding:0 10px!important;display:inline-flex;align-items:center;gap:6px;width:auto!important}
 /* 붙여넣은 뒤에는 등록 단추만 진하게, 후보 바로 위에 */
 .planner #capslot{display:flex;flex-direction:column}
-.planner #capslot .cap{order:0}.planner #capslot #candbtns{order:1;margin:8px 0 0!important;justify-content:flex-start;gap:8px}.planner #capslot #cands{order:2}.planner #capslot details{order:3}
+.planner #capslot .cap{order:0}.planner #capslot #handsrc{order:1}.planner #capslot #candbtns{order:1;margin:8px 0 0!important;justify-content:flex-start;gap:8px}.planner #capslot #cands{order:2}.planner #capslot details{order:3}
 .planner #capslot:has(.cand) #drop{height:46px!important;min-height:46px!important}
 /* 알림 띠의 ‘등록 취소·되돌리기’는 어두운 바탕 위의 밑줄 글자다. 흰 바탕에 흰 글자가 되지 않게 한다. */
 body #mini-toast#mini-toast button{background:transparent!important;color:#fff!important;text-decoration:underline!important;text-underline-offset:3px;border-radius:4px!important;font-weight:600!important}
@@ -3296,6 +3301,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div class="ph"><h3>쪽지·계획서 넣기</h3><span class="scope my">원문은 이 컴퓨터에만</span></div>
     <textarea id="drop" rows="3" aria-label="쪽지나 계획서에서 일정 뽑기" placeholder="JB메신저 쪽지를 붙여넣거나, 계획서(한글 hwp·hwpx) 파일을 여기에 끌어다 놓으세요."></textarea>
     <div class="row"><button class="pri" id="extract">일정 뽑기</button><label class="sm filebtn">쪽지 캡처 넣기<input type="file" id="capimg" accept="image/*" hidden></label><label class="sm filebtn">계획서 파일 고르기<input type="file" id="planpick" accept=".hwp,.hwpx,.pdf,.txt" hidden></label><button id="aiextract" type="button">내 AI로 더 정확히 뽑기</button></div>
+    <div id="handsrc" class="handsrc" hidden><p class="small"><b>손글씨로 읽었어요.</b> 숫자는 틀리기 쉬워요. 날짜와 시각을 아래 원본과 견줘 고친 뒤 등록해 주세요.</p><p class="small" id="handmiss" hidden></p><img id="handimg" alt="넣은 쪽지 원본"></div>
     <div id="cands" aria-live="polite"></div>
     <div class="row" id="candbtns" hidden><button class="pri" id="reg">선택한 일정 등록</button><button id="logonly">기록만 남기기</button><button id="clear">비우기</button></div>
     <details class="more small"><summary>더 보기: 예시로 해 보기·넣는 방법</summary>
@@ -5795,6 +5801,7 @@ $('cands').addEventListener('change',e=>{
 });
 
 function drawCands(){
+ if(!$('handsrc').hidden){if(lastText)handMiss();else handSrc(null)}
  const opened=new Set([...$('cands').querySelectorAll('details[data-edit-note][open]')].map(e=>e.dataset.editNote));
  const focus=document.activeElement;
  const active=focus?.closest('#cands [data-ci]')?{key:focus.dataset.k,index:focus.dataset.ci}:null;
@@ -6089,7 +6096,7 @@ function register(withEvents,submit=false){
  if((!sharedCount||fresh.length||changes.length)&&(!dup||fresh.length||changes.length||!S.logs.some(l=>l.text===lastText&&ids.every(id=>l.eids?.includes(id)))))
   S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
  if((!sharedCount||fresh.length||changes.length||links.length||steps.length)&&!save()){rewindNote(rollback);return}if(evs[0])goDate(evs[0].date);
- cands=[];lastText='';$('drop').value='';
+ cands=[];lastText='';$('drop').value='';handSrc(null);
  $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>${sharedCount?'공동 업무에 있는 항목을 포함해 ':''}같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  if(steps.length)$('cands').insertAdjacentHTML('beforeend','<p class="small">기한 없는 내 할 일에 '+steps.length+'건을 더 담았어요.</p>');
  for(const {id} of links)$('cands').insertAdjacentHTML('beforeend',sheetAction(id,''));
@@ -6125,8 +6132,13 @@ async function captureText(f,note=false,latin=false){
  try{
   const shot=await capturePixels(f);if(!shot)return '';
   const {pixels,w,h}=shot;
-  const text=await window.dashApp.readCapture(pixels,w,h,latin);
+  // 쪽지는 손글씨일 수도 있다. 화면 캡처처럼 또렷하면 지금까지와 같고, 손글씨나 흐린 사진이면 손글씨 읽기로 읽은 글이 온다.
+  const read=note&&window.dashApp.readNote?await window.dashApp.readNote(pixels,w,h).catch(()=>null):null;
+  captureText.hand=read?.hand===true;
+  const text=read?read.text:await window.dashApp.readCapture(pixels,w,h,latin);
   if(!note||!text)return text;
+  // 손으로 쓴 쪽지에는 메신저 화면의 머리말(보낸 시각)이 없다.
+  if(captureText.hand)return text.trim();
   const head=noteHead(text);
   if(head.screen&&!head.stamp){
    // 연한 회색 발송 시각만 보강한다. 본문이나 인용의 날짜로 대신하지 않는다.
@@ -6138,10 +6150,28 @@ async function captureText(f,note=false,latin=false){
   return ((head.stamp?'보낸 시각: '+head.stamp+'\n':head.screen?'보낸 시각: 확인 필요\n':'')+head.body).trim();
  }catch{return ''}
 }
+// 손글씨로 읽은 쪽지는 등록하거나 비울 때까지 원본을 후보 위에 보여 준다. 그림은 이 화면의 메모리에만 있다.
+// 손글씨에서 ‘3월 12일’의 숫자를 못 읽으면 그 줄은 날짜가 없어 후보에서 빠진다. 말없이 빠지지 않게 그 줄을 알려 준다.
+function handDoubt(text){
+ return String(text||'').split('\n').filter(l=>{const m=/(\d{1,2})?\s*월\s*(\S{0,2}?)\s*일/.exec(l);return m&&m[2]!=='요'&&(!m[1]||!/^\d{1,2}$/.test(m[2]))}).slice(0,3);
+}
+function handMiss(){
+ const lines=$('handsrc').hidden?[]:handDoubt(lastText);
+ $('handmiss').hidden=!lines.length;
+ $('handmiss').textContent=lines.length?'날짜를 다 읽지 못한 줄이 있어요: '+lines.map(l=>'“'+l.trim().slice(0,40)+'”').join(', ')+'. 위 칸에서 숫자를 고치고 ‘일정 뽑기’를 누르면 후보에 들어가요.':'';
+}
+function handSrc(f){
+ const img=$('handimg');
+ if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);
+ img.removeAttribute('src');$('handsrc').hidden=!f;
+ if(f)img.src=URL.createObjectURL(f);
+ handMiss();
+}
 let capSequence=0;
 $('capimg').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  const n=++capSequence,old=$('drop').value;
+ handSrc(null);
  $('candbtns').hidden=true;$('cands').textContent='이 PC에서 쪽지 글자를 읽는 중이에요.';
  $('cands').setAttribute('aria-busy','true');
  const text=await captureText(f,true);
@@ -6149,7 +6179,10 @@ $('capimg').onchange=async e=>{
  $('cands').removeAttribute('aria-busy');
  if(old!==$('drop').value){extract();return}
  if(!text){$('cands').textContent='글자를 읽지 못했어요. 설치 프로그램에서 선명한 캡처로 다시 시도하거나 쪽지 글을 붙여넣어 주세요.';return}
+ const hand=captureText.hand===true;
  $('drop').value=old?old+'\n'+text:text;extract();
+ // 손글씨는 숫자가 틀리기 쉽다. 알아서 등록하지 않고 원본을 보여 주며 확인을 받는다.
+ if(hand){handSrc(f);return}
  if(!old&&autoNote(true))return;
  $('cands').prepend(Object.assign(document.createElement('p'),{textContent:'캡처에서 읽었어요. 원문과 날짜를 확인한 뒤 등록해 주세요.'}));
 };
@@ -11579,8 +11612,8 @@ function homeC(D){const L=hcList();const mon=monOf(planDate);
  <div class="wk">${days.map(d=>{const k=ymd(d),Ls=dayEvents(d);return`<div class="col ${k===ymd(TODAY)?'today':''}"><h3>${WK[d.getDay()]}요일 <span>${d.getMonth()+1}.${d.getDate()}</span></h3>${Ls.sort(okSort).map(e=>okItem(e,false)).join('')||'<p class="empty">일정 없음</p>'}</div>`}).join('')}</div>`}</div></div></div>`}
 let capHome=null;
 function mountCap(on){const parts=['drop','extract','cands','candbtns'].map(id=>$(id));const pnl=document.querySelector('[data-p=paste]');if(!capHome)capHome={pnl,more:pnl.querySelector('details.more'),row:$('extract').parentElement};
- const slot=$('capslot');if(on&&slot){const wrap=document.createElement('div');wrap.className='cap';wrap.appendChild($('drop'));wrap.appendChild(capHome.row);slot.appendChild(wrap);slot.appendChild($('cands'));slot.appendChild($('candbtns'));slot.appendChild(capHome.more)}
- else if(!on&&$('drop').closest('#homeX')){const p=capHome.pnl;const ph=p.querySelector('.ph');ph.after($('drop'));$('drop').after(capHome.row);capHome.row.after($('cands'));$('cands').after($('candbtns'));$('candbtns').after(capHome.more)}
+ const slot=$('capslot');if(on&&slot){const wrap=document.createElement('div');wrap.className='cap';wrap.appendChild($('drop'));wrap.appendChild(capHome.row);slot.appendChild(wrap);slot.appendChild($('handsrc'));slot.appendChild($('cands'));slot.appendChild($('candbtns'));slot.appendChild(capHome.more)}
+ else if(!on&&$('drop').closest('#homeX')){const p=capHome.pnl;const ph=p.querySelector('.ph');ph.after($('drop'));$('drop').after(capHome.row);capHome.row.after($('handsrc'));$('handsrc').after($('cands'));$('cands').after($('candbtns'));$('candbtns').after(capHome.more)}
  const ms=$('memoslot'),mp=document.querySelector('[data-p=memo]');if(on&&ms){ms.appendChild($('memof'));ms.appendChild($('memos'))}else if(!on&&$('memof').closest('#homeX')){mp.appendChild($('memof'));mp.appendChild($('memos'))}}
 let tasksResize;
 function taskPosition(){
