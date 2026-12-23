@@ -79,6 +79,18 @@ ipcMain.handle('school:neis',async(e,refresh)=>{
   return senderOK(e)?result:{enabled:false};
 });
 const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+// 창 안의 구글 시트. 구글 로그인은 대시보드와 따로, 계정별 저장 공간에만 남깁니다.
+const sheetSpace=who=>who?.mode==='school'&&typeof who.partition==='string'&&who.partition.startsWith('persist:school-')?
+  'persist:school-sheets-'+who.partition.slice('persist:school-'.length):who?.mode==='local'?'persist:local-sheets':'';
+const sheetEmbed=require('./sheet-workspace.cjs').embedSheets({
+  View:require('electron').WebContentsView,window:()=>win,partition:()=>sheetSpace(account),
+  openExternal:url=>shell.openExternal(url),
+  notify:state=>{if(win&&!win.isDestroyed())win.webContents.send('sheet:embed-state',state)}
+});
+ipcMain.handle('sheet:embed',async(e,op,input)=>{
+  if(!canUse(e)||typeof op!=='string')return {error:'account'};
+  try{return await sheetEmbed.handle(op,input&&typeof input==='object'?input:{})}catch{return {error:'failed'}}
+});
 let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
@@ -200,7 +212,12 @@ ipcMain.on('school:cancel', e => {
 ipcMain.handle('school:logout', e => {
   if (!canUse(e) || account.mode !== 'school') return false;
   attempt?.abort();
+  // 로그아웃하면 창 안 구글 시트에 남은 그 계정의 구글 로그인도 이 PC에서 지웁니다.
+  // (학교 공용 계정의 파일 연결은 따로 보관하며 로그아웃해도 남습니다.)
+  const space=sheetSpace(account);
   try { login.logout();draft=null; } catch { return false; }
+  sheetEmbed.close();
+  if(space)require('electron').session.fromPartition(space).clearStorageData().catch(()=>{});
   createWindow({mode:'gate', retry:false});
   return true;
 });
@@ -327,6 +344,7 @@ function createWindow(next) {
   sheetAbort = new AbortController();
   account?.team?.close();
   desktopAlert?.close();
+  sheetEmbed.close();
   account = next;
   sheetSession = next.mode==='school' ? schoolSheets({
     login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,

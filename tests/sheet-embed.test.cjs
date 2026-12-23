@@ -1,0 +1,150 @@
+'use strict';
+// 창 안의 구글 시트(본체 쪽)를 가짜 화면으로 확인합니다. 실제 구글에는 연결하지 않습니다.
+const test=require('node:test'),assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {embedSheets,googleUrl,refusedUrl,sheetUrl}=require('../app/sheet-workspace.cjs');
+const id='fixtureBookNumber0123456789';
+function fixture(){
+ const made=[],opened=[],told=[];
+ class Contents extends EventEmitter{
+  constructor(){super();this.url='';this.zoom=1;this.loads=[];this.closed=false;this.session={setPermissionRequestHandler:h=>{this.permission=h}}}
+  isDestroyed(){return this.closed}
+  getURL(){return this.url}
+  setZoomFactor(v){this.zoom=v}
+  setWindowOpenHandler(h){this.popup=h}
+  loadURL(url){this.loads.push(url);return Promise.resolve()}
+  reload(){this.reloads=(this.reloads||0)+1}
+  close(){this.closed=true}
+  go(url){this.url=url;this.emit('did-navigate',{},url)}
+ }
+ class View{
+  constructor(options){this.options=options;this.webContents=new Contents();this.visible=true;made.push(this)}
+  setVisible(v){this.visible=v}
+  setBounds(b){this.bounds=b}
+  setBackgroundColor(){}
+ }
+ const win=Object.assign(new EventEmitter(),{children:[],focused:0,isDestroyed:()=>false,getContentSize:()=>[1366,768],
+  webContents:{getZoomFactor:()=>1,focus(){win.focused++}},
+  contentView:{addChildView:v=>win.children.push(v),removeChildView:v=>{win.children=win.children.filter(x=>x!==v)}}});
+ let space='persist:school-sheets-one';
+ const embed=embedSheets({View,window:()=>win,partition:()=>space,openExternal:async url=>{opened.push(url)},notify:s=>told.push(s)});
+ return {embed,made,opened,told,win,as:name=>{space=name}};
+}
+const tick=()=>new Promise(r=>setImmediate(r));
+
+test('창 안에는 구글 주소만 들이고, 로그인 거절 주소를 알아본다',()=>{
+ for(const ok of ['https://docs.google.com/spreadsheets/d/'+id+'/edit#gid=0','https://accounts.google.com/v3/signin/identifier',
+  'https://accounts.google.co.kr/accounts/SetSID','https://drive.google.com/drive/folders/x','https://accounts.youtube.com/accounts/SetSID'])assert.equal(googleUrl(ok),true,ok);
+ for(const no of ['http://docs.google.com/','https://docs.google.com.evil.example/','https://evilgoogle.com/','https://google.com@evil.example/',
+  'https://user:pw@docs.google.com/','https://docs.google.com:8443/','https://sso.school.example/login','file:///c:/x.html','javascript:alert(1)','','https://accounts.google.evil.example/'])
+  assert.equal(googleUrl(no),false,no);
+ assert.equal(refusedUrl('https://accounts.google.com/v3/signin/rejected?rrk=46'),true);
+ assert.equal(refusedUrl('https://accounts.google.com/signin/oauth/error?authError=x&disallowed_useragent=1'),true);
+ assert.equal(refusedUrl('https://accounts.google.com/v3/signin/identifier'),false);
+ assert.equal(refusedUrl('https://docs.google.com/spreadsheets/d/x/edit?rejected'),false);
+ assert.equal(sheetUrl(id,61),'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid=61');
+ for(const bad of [['short',0],[id+'/../x',0],[id,-1],[id,1.5],[id,'0'],[null,0]])assert.throws(()=>sheetUrl(...bad));
+});
+
+test('구글 화면은 격리해서 만들고, 같은 문서는 다시 만들지 않으며, 대시보드 화면이 덮이면 숨긴다',async()=>{
+ const {embed,made,win,told}=fixture();
+ assert.deepEqual(await embed.handle('bounds',{x:0,y:0,width:500,height:500,visible:true}),{error:'closed'});
+ assert.deepEqual(await embed.handle('open',{id:'bad',tab:0}),{error:'invalid'});
+ assert.equal(made.length,0);
+ const first=await embed.handle('open',{id,tab:61});
+ assert.equal(first.open,true);assert.equal(first.created,1);
+ const view=made[0],wc=view.webContents;
+ assert.deepEqual(view.options.webPreferences,{partition:'persist:school-sheets-one',contextIsolation:true,nodeIntegration:false,sandbox:true,
+  webSecurity:true,spellcheck:false,devTools:false});
+ assert.equal(view.options.webPreferences.preload,undefined);
+ assert.deepEqual(wc.loads,[sheetUrl(id,61)]);
+ // 화면이 자리를 알려 주기 전에는 보이지 않는다.
+ assert.equal(view.visible,false);assert.deepEqual(win.children,[view]);
+ const put=await embed.handle('bounds',{x:240,y:99,width:1126,height:669,visible:true});
+ assert.deepEqual(put,{visible:true,bounds:{x:240,y:99,width:1126,height:669}});
+ assert.equal(view.visible,true);
+ // 창보다 큰 자리는 창 안쪽으로 자르고, 너무 작거나 덮였다고 하면 숨긴다.
+ assert.deepEqual((await embed.handle('bounds',{x:240,y:99,width:5000,height:5000,visible:true})).bounds,{x:240,y:99,width:1126,height:669});
+ assert.equal((await embed.handle('bounds',{x:240,y:99,width:60,height:669,visible:true})).visible,false);
+ assert.equal(view.visible,false);assert.equal(win.focused,1);
+ assert.equal((await embed.handle('bounds',{x:240,y:99,width:1126,height:669,visible:true})).visible,true);
+ assert.equal((await embed.handle('bounds',{x:240,y:99,width:1126,height:669,visible:false})).visible,false);
+ assert.deepEqual(await embed.handle('bounds',{x:-1,y:0,width:10,height:10,visible:true}),{error:'invalid'});
+ assert.deepEqual(await embed.handle('bounds',{x:0,y:0,width:NaN,height:10,visible:true}),{error:'invalid'});
+ // 같은 문서를 다시 누르면 다시 읽지 않고, 다른 탭은 같은 화면에서 옮긴다.
+ wc.go(sheetUrl(id,61));
+ await embed.handle('open',{id,tab:61});assert.equal(wc.loads.length,1);
+ await embed.handle('open',{id,tab:62});assert.deepEqual(wc.loads.at(-1),sheetUrl(id,62));
+ assert.equal(made.length,1);
+ // 확대는 정해 둔 단계로만 움직이고 주소가 바뀌어도 그대로 둔다.
+ assert.equal((await embed.handle('zoom',{dir:'in'})).zoom,1.1);
+ assert.equal((await embed.handle('zoom',{dir:'in'})).zoom,1.25);
+ wc.zoom=1;wc.go(sheetUrl(id,62));assert.equal(wc.zoom,1.25);
+ for(let i=0;i<20;i++)await embed.handle('zoom',{dir:'in'});
+ assert.equal(embed.snapshot().zoom,2);
+ for(let i=0;i<20;i++)await embed.handle('zoom',{dir:'out'});
+ assert.equal(embed.snapshot().zoom,0.5);
+ assert.equal((await embed.handle('zoom',{dir:'reset'})).zoom,1);
+ // 구글 화면 안에서 탭을 옮기면 그 번호를 알린다.
+ wc.emit('did-navigate-in-page',{},sheetUrl(id,70),true);
+ assert.equal(embed.snapshot().tab,70);assert.equal(told.at(-1).tab,70);
+ // 다른 계정으로 바뀌면 화면과 저장 공간을 새로 만든다.
+ assert.deepEqual(await embed.handle('nothing'),{error:'invalid'});
+ await embed.handle('close');
+ assert.equal(wc.closed,true);assert.deepEqual(win.children,[]);assert.equal(embed.snapshot().open,false);
+});
+
+test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그인이 막히면 숨기고 까닭을 알린다',async()=>{
+ const {embed,made,opened,told,as}=fixture();
+ await embed.handle('open',{id,tab:0});
+ const view=made[0],wc=view.webContents;
+ await embed.handle('bounds',{x:0,y:99,width:1366,height:669,visible:true});
+ // 새 창 요청은 모두 막는다.
+ assert.deepEqual(wc.popup({url:'https://docs.google.com/document/d/x/edit'}),{action:'deny'});
+ assert.deepEqual(wc.popup({url:'javascript:alert(1)'}),{action:'deny'});
+ await tick();assert.deepEqual(opened,['https://docs.google.com/document/d/x/edit']);
+ // 구글 안 이동은 그대로 두고, 밖으로 가는 이동은 막는다.
+ const event=()=>({prevented:false,preventDefault(){this.prevented=true}});
+ let e=event();wc.emit('will-navigate',e,'https://accounts.google.com/v3/signin/identifier');assert.equal(e.prevented,false);
+ wc.go(sheetUrl(id,0));
+ e=event();wc.emit('will-navigate',e,'https://outside.example/page');assert.equal(e.prevented,true);
+ await tick();assert.equal(opened.at(-1),'https://outside.example/page');
+ e=event();wc.emit('will-navigate',e,'file:///c:/secret.txt');assert.equal(e.prevented,true);
+ await tick();assert.equal(opened.length,2,'https가 아닌 주소는 브라우저로도 보내지 않음');
+ assert.equal(embed.snapshot().fail,'');assert.equal(view.visible,true);
+ // 권한은 붙여넣기에 쓰는 클립보드만, 구글 주소에만 준다.
+ const asked=(permission,requestingUrl)=>{let got;wc.permission({getURL:()=>requestingUrl},permission,v=>{got=v},{requestingUrl});return got};
+ assert.equal(asked('clipboard-read',sheetUrl(id,0)),true);
+ assert.equal(asked('clipboard-sanitized-write',sheetUrl(id,0)),true);
+ assert.equal(asked('clipboard-read','https://outside.example/'),false);
+ for(const p of ['geolocation','notifications','media','openExternal','fullscreen'])assert.equal(asked(p,sheetUrl(id,0)),false,p);
+ // 구글이 이 창의 로그인을 받지 않으면 숨기고 알린다. 꾸며서 다시 시도하지 않는다.
+ wc.go('https://accounts.google.com/v3/signin/rejected?rrk=46');
+ assert.equal(embed.snapshot().fail,'blocked');assert.equal(view.visible,false);assert.equal(told.at(-1).fail,'blocked');
+ assert.equal((await embed.handle('bounds',{x:0,y:99,width:1366,height:669,visible:true})).visible,false);
+ // 다시 시도는 같은 문서를 처음부터 다시 읽는다.
+ const loads=wc.loads.length;
+ assert.equal((await embed.handle('reload')).fail,'');assert.equal(wc.loads.length,loads+1);
+ // 브라우저로 열기는 보던 탭의 구글 주소를 넘긴다.
+ assert.deepEqual(await embed.handle('external'),{opened:true});assert.equal(opened.at(-1),sheetUrl(id,0));
+
+ // 학교 통합 로그인처럼 로그인 도중 구글 밖으로 넘어가면 이 창에서는 이어 갈 수 없다고 알린다.
+ as('persist:school-sheets-two');
+ await embed.handle('open',{id,tab:3});
+ assert.equal(made.length,2);assert.equal(wc.closed,true);
+ assert.equal(made[1].options.webPreferences.partition,'persist:school-sheets-two');
+ const next=made[1].webContents;
+ next.go('https://accounts.google.com/v3/signin/identifier');
+ assert.equal(embed.snapshot().signin,true);
+ e=event();next.emit('will-redirect',e,'https://sso.school.example/login');assert.equal(e.prevented,true);
+ assert.equal(embed.snapshot().fail,'outside');
+ await tick();assert.equal(opened.at(-1),'https://sso.school.example/login');
+ // 읽기 실패와 화면 멈춤도 알린다. 다른 주소로 넘어가며 끊긴 것(-3)은 실패가 아니다.
+ await embed.handle('reload');
+ next.emit('did-fail-load',{},-3,'',next.url,true);assert.equal(embed.snapshot().fail,'');
+ next.emit('did-fail-load',{},-106,'',next.url,false);assert.equal(embed.snapshot().fail,'');
+ next.emit('did-fail-load',{},-106,'',next.url,true);assert.equal(embed.snapshot().fail,'network');
+ await embed.handle('reload');
+ next.emit('render-process-gone',{},{reason:'crashed'});assert.equal(embed.snapshot().fail,'crashed');
+ embed.close();assert.equal(next.closed,true);
+});

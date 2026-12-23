@@ -1590,6 +1590,8 @@ body.mobapp #evd,body.mobapp .drawer,body.mobapp #npanel{z-index:90}
 .fupl li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--pline2,#eef1f4);font-size:0.90625rem}
 .fupl li span{min-width:0;overflow-wrap:anywhere}
 [data-p=fview].fdrop{outline:2px dashed var(--acc);outline-offset:4px}
+.file.fdir.fdropin{background:#eef2f7}
+.sameName{border:0;border-top:1px solid var(--line);margin:8px 0 0;padding:8px 0 0;display:grid;gap:6px}.sameName legend{padding:0;font-weight:700;color:var(--ink)}.sameName label{display:block}
 
 /* ── 불편한 점 8가지 고친 것 (12-20) ── */
 #nextev{display:none!important}
@@ -2589,6 +2591,21 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 #bookPane [hidden],#bookNav [hidden]{display:none!important}
 #bookPane .scroll,#bookPane #ownbox{max-width:100%;min-width:0}
 #bookPane.orig>:not(.sheetTopline):not(#origBox){display:none!important}
+/* 창 안의 구글 시트: 위 띠와 왼쪽 메뉴는 그대로 두고 본문 자리를 채운다. 도구 줄은 얇은 장부 줄 하나. */
+#bookPane.embed>:not(#embedBox){display:none!important}
+#embedBox{position:fixed;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;min-width:0;background:#fff}
+#embedBox[hidden]{display:none}
+body.embedOn{overflow:hidden}
+.embedBar{display:flex;align-items:center;gap:2px;min-height:34px;padding:0 10px;border-bottom:1px solid var(--line);background:#fff;font-size:.875rem;white-space:nowrap}
+.embedBar b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:700}
+.embedBar #embedState{flex:1 1 0;min-width:0;margin-left:10px;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
+body .embedBar button{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;color:#385776!important;font-size:.875rem;font-weight:500;padding:6px 8px!important;min-height:32px;min-width:0}
+body .embedBar button:hover{text-decoration:underline}body .embedBar button:disabled{color:var(--mut)!important;text-decoration:none}
+body .embedBar button[aria-pressed="true"]{font-weight:700;background:#eef2f7!important}
+.embedZoom{display:inline-flex;align-items:center;margin-right:6px;padding-right:6px;border-right:1px solid var(--line)}.embedZoom output{min-width:44px;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
+#embedHost{flex:1 1 auto;min-height:0;background:#fff}#embedHost[hidden]{display:none}
+#embedFail{padding:28px 24px;max-width:640px}#embedFail p{margin:0 0 14px;color:var(--ink);line-height:1.6}#embedFail[hidden]{display:none}
+body.embedOn #mini-toast{top:10px;bottom:auto}
 #origBox{display:grid;gap:8px;min-width:0}
 .origBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.origBar #origState{flex:1 1 160px;min-width:0}
 .origEdit{display:flex;gap:6px;align-items:flex-start}.origEdit label{flex:none;min-width:44px;padding:8px 0;font-weight:700;color:var(--ink);text-align:center}
@@ -3413,8 +3430,15 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     </nav>
     <div id="bookPane">
      <div class="sheetTopline"><div id="bookPath"></div><button type="button" id="sheetZoom" class="sm" aria-pressed="false" title="창 전체로 보기">크게 보기</button></div>
+     <div id="embedBox" hidden>
+      <div class="embedBar"><b id="embedName"></b><span id="embedState" class="small" role="status"></span>
+       <span class="embedZoom" role="group" aria-label="확대/축소"><button type="button" id="embedOut" aria-label="축소" title="축소">−</button><output id="embedPct" aria-label="확대 비율">100%</output><button type="button" id="embedIn" aria-label="확대" title="확대">＋</button></span>
+       <button type="button" id="embedWide" aria-pressed="false">넓게 보기</button><button type="button" id="embedReload">새로고침</button><button type="button" id="embedExternal">새 창으로 열기</button><button type="button" id="embedClose">닫기</button></div>
+      <div id="embedFail" hidden><p id="embedWhy"></p><div class="row"><button type="button" class="pri sm" id="embedBrowser">새 창(브라우저)으로 열기</button><button type="button" class="sm" id="embedDrawn">대시보드 화면으로 보기</button><button type="button" class="sm" id="embedRetry">다시 시도</button></div></div>
+      <div id="embedHost" aria-label="구글 시트"></div>
+     </div>
      <div id="origBox" hidden>
-      <div class="origBar"><span id="origState" class="small" role="status"></span><button type="button" class="sm" id="origUndo" hidden>되돌리기</button><button type="button" class="sm" id="origReload">새로 고침</button><button type="button" class="sm" id="origAdd" hidden>＋ 새 탭</button><button type="button" class="sm" id="origOpen">원본으로 가기 ↗</button></div>
+      <div class="origBar"><span id="origState" class="small" role="status"></span><button type="button" class="sm" id="origUndo" hidden>되돌리기</button><button type="button" class="sm" id="origReload">새로 고침</button><button type="button" class="sm" id="origAdd" hidden>＋ 새 탭</button><button type="button" class="sm" id="origEmbed" hidden>구글 화면으로 보기</button><button type="button" class="sm" id="origOpen">원본으로 가기 ↗</button></div>
       <form id="origEdit" class="origEdit" hidden><label for="origInput" id="origCell"></label><textarea id="origInput" rows="1" maxlength="2000" spellcheck="false"></textarea><button class="pri sm" id="origSave">저장</button></form>
       <p id="origNote" class="small" hidden></p>
       <div id="origGrid" role="region" aria-label="구글 시트 원본" tabindex="0"></div>
@@ -6288,7 +6312,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const subs=(n.subs||[]),files=(n.files||[]);const cnt=c=>fAll(c,[]).length;
  $('files').innerHTML=(fPath.length?`<button type="button" class="file fdir fback" data-fup="${fPath.length-1}"><span class="ficon">↑</span><span class="tt">위 폴더로</span></button>`:'')+
   subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?(here?`<button type="button" class="sm" data-sedit="${esc(c.fid)}" data-dir="1">이름 바꾸기</button><button type="button" class="sm" data-strash="${esc(c.fid)}" data-dir="1">지우기</button>`:''):`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
-  (files.length?files.map(x=>fileRow(x)).join(''):(subs.length?'':'<p class="muted">파일이 없어요.</p>'))}
+  (files.length?files.map(x=>fileRow(x)).join(''):(subs.length?'':'<p class="muted">'+(here?'파일이 없어요. 파일을 여기로 끌어다 놓거나 ‘파일 올리기’를 눌러 주세요.':'파일이 없어요.')+'</p>'))}
 document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if(mv){const hit=fFind(mv.dataset.fmv);if(!hit)return;const row=mv.closest('.file');const nx=row.nextElementSibling;if(nx&&nx.classList.contains('fmvbox')){nx.remove();return}document.querySelectorAll('.fmvbox').forEach(b=>b.remove());
   const FA=folderList(),FL=FA.map((o,k)=>({...o,k})).filter(o=>o.node!==hit.o.node&&o.root!==driveFolder());if(!FL.length){toastMsg('옮길 다른 폴더가 없어요. 먼저 새 폴더를 만들어 주세요.');return}
   const box=document.createElement('div');box.className='fmvbox box small';box.innerHTML=`<b>${esc(hit.x.name)}</b><span class="muted">지금 위치: ${esc(hit.o.label)}</span><label class="row">옮길 폴더 <select data-fmvto>${FL.map(o=>`<option value="${o.k}">${esc(o.label)}</option>`).join('')}</select></label><div class="row"><button type="button" class="sm pri" data-fmvgo="${esc(hit.x.id)}">이 폴더로 옮기기</button><button type="button" class="sm" data-fmvno>그만두기</button></div>${hit.x.by&&hit.x.by!==V?`<span class="muted">${esc(hit.x.by)}님이 올린 파일이에요. 옮기면 파일 아래에 누가 옮겼는지 남아요.</span>`:''}`;row.after(box);box.querySelector('select').focus();return}
@@ -6308,7 +6332,7 @@ document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if
 document.addEventListener('submit',e=>{const fr=e.target.closest('[data-frenf]');if(!fr)return;e.preventDefault();const n=fNode(),c=(n.subs||[]).find(x=>x.id===fr.dataset.frenf);const v=fr.querySelector('input').value.trim();if(c&&v&&!saveFields([c,'name',v]))return;drawFolders()});
 $('fnewbtn').onclick=()=>{const on=$('fnewf').hidden;$('fnewf').hidden=!on;$('fnewbtn').setAttribute('aria-expanded',on);if(on)$('fnewn').focus()};
 $('fnewno').onclick=()=>{$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false')};
-$('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v)return;
+$('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v){toastMsg('폴더 이름을 적어 주세요.');$('fnewn').focus();return}
  if(currentShared())return createSharedFolder(v);
  if(schoolMode)return noUpload();
  const n=fNode();n.subs=n.subs||[];if(n.subs.some(x=>x.name===v)){toastMsg('같은 이름의 폴더가 이미 있어요.');return}if(!saveFields([n,'subs',n.subs.concat({id:uid(),name:v,files:[],subs:[]})]))return;$('fnewf').reset();$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false');drawFolders();toastMsg(`'${v}' 폴더를 만들었어요.${fRoot().live?'':' 미리보기라 이 컴퓨터에만 만들어져요.'}`)};
@@ -7834,6 +7858,140 @@ async function openOriginal(x){
 }
 // 지정 문서의 탭을 대시보드 안에서 원본 모양 그대로 봅니다. 읽은 내용은 화면에만 두고 저장·백업·AI에 넣지 않습니다.
 let orig=null;
+/* ---------- 창 안의 구글 시트 (설치판만) ----------
+   본체가 구글 시트 화면을 이 창의 본문 자리에 겹쳐 놓는다. 화면은 자리와 보이기만 알려 주고, 구글 화면의 내용은 받지 않는다.
+   겹쳐 놓은 화면은 대시보드의 어떤 요소보다 위에 그려지므로, 그 자리를 덮는 창·목록·알림이 뜨면 숨겼다가 닫히면 다시 보인다. */
+const embedApi=window.dashApp?.embed;
+const EMBED_OFF='wd-embed-off';
+let embed=null,embedReady=embedApi?null:false,embedSent='',embedWideUser=null,embedSide=false,embedTick=0;
+const embedAsk=embedApi?embedApi('state').then(s=>{
+ embedReady=!!s?.available;
+ // 화면을 새로 읽었는데 예전 구글 화면이 남아 있으면 닫는다.
+ if(s?.open&&!embed)embedApi('close').catch(()=>{});
+},()=>{embedReady=false}):Promise.resolve();
+// 구글이 이 창의 로그인을 받지 않은 PC에서는 한 달 동안 대시보드가 그린 화면부터 보여 준다.
+const embedRefused=()=>{try{return Date.now()-Number(localStorage.getItem(EMBED_OFF)||0)<30*86400000}catch{return false}};
+// 좁은 창(폰 모양 화면)에서는 구글 화면을 겹쳐 놓을 자리가 없어 전처럼 보여 준다.
+const embedUsable=()=>embedReady===true&&!embedRefused()&&innerWidth>=760;
+async function openTab(x){
+ if(embedReady===null)await embedAsk;
+ if(embedUsable())return embedOpen(x);
+ return showOriginal(x);
+}
+const EMBED_WHY={
+ blocked:'구글이 이 창 안에서의 로그인을 받지 않았어요. 학교 계정의 보안 설정 때문일 수 있어요. 브라우저에서는 그대로 열려요.',
+ outside:'학교 로그인 화면이 구글 밖에 있어서 이 창 안에서는 이어 갈 수 없어요. 브라우저에서 열어 주세요.',
+ network:'구글 시트를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+ crashed:'시트 화면이 멈췄어요. 다시 시도해 주세요.'};
+function drawEmbed(){
+ const on=!!embed;
+ $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
+ if(!on){embedSent='';return}
+ $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.signin?'구글 로그인 화면이에요. 학교 계정으로 로그인하면 시트가 열려요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
+ $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
+ $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
+ $('embedDrawn').hidden=!(drive.connected&&assignedBook(embed.id));
+ $('embedOut').disabled=$('embedIn').disabled=!!embed.fail;
+}
+function embedApply(s){
+ if(!embed||!s||s.error)return;
+ if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
+ if(s.id&&s.id!==embed.id)return;
+ embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;
+ if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
+ if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
+  // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
+  embed.tab=s.tab;embed.key='g:'+embed.id+':'+s.tab;
+  embed.name=books.get(embed.id)?.tabs.find(t=>t.tab===s.tab)?.name||bookNames[embed.id]?.tabs?.[s.tab]||'';
+ }
+ if(embed.fail==='blocked'||embed.fail==='outside'){try{localStorage.setItem(EMBED_OFF,String(Date.now()))}catch{}}
+ drawEmbed();embedSync();
+}
+async function embedOpen(x){
+ if(orig)closeOriginal();
+ if($('sheetWide').open)sheetExpanded(false);
+ embed={key:x.key,id:x.id,tab:x.tab,name:String(x.name||'').replace(/ ↗$/,''),book:x.book,fail:'',loading:true,signin:false,zoom:embed?.zoom||1};
+ rememberChoice(x.key);drawEmbed();filePicker();embedSync();
+ let res;
+ try{res=await embedApi('open',{id:x.id,tab:x.tab})}catch{res={error:'failed'}}
+ if(!embed||embed.id!==x.id)return;
+ if(res?.error){embed.fail=res.error;embed.loading=false;drawEmbed();embedSync();return}
+ embedSent='';embedApply(res);
+}
+function embedClose(){
+ if(!embed)return;
+ embed=null;embedApi('close').catch(()=>{});
+ drawEmbed();filePicker();embedSync();
+}
+// 본문 자리를 덮는 것이 있는지 본다. 열린 창(dialog)과, 그 자리 위에 올라온 요소를 여러 점에서 찾는다.
+function embedCovered(r){
+ if(document.querySelector('dialog[open]'))return true;
+ const host=$('embedHost');
+ for(const fx of [.03,.25,.5,.75,.97])for(const fy of [.02,.1,.3,.5,.7,.9,.98]){
+  const el=document.elementFromPoint(r.left+r.width*fx,r.top+r.height*fy);
+  if(el&&el!==host&&!host.contains(el)&&el.id!=='mini-toast')return true;
+ }
+ return false;
+}
+function embedSync(){
+ if(!embedApi)return;
+ const active=!!embed&&curView==='data-sheet'&&innerWidth>=760;
+ document.body.classList.toggle('embedOn',active);
+ if(active){
+  // 1366px 노트북에서도 시트가 좁지 않게 왼쪽 메뉴를 접는다. 넓은 화면에서는 그대로 두고, '넓게 보기'로 바꿀 수 있다.
+  const wide=embedWideUser??innerWidth<1500;
+  document.body.classList.toggle('sideoff',wide||S.ui.sideClosed===true);embedSide=true;
+  const now=document.body.classList.contains('sideoff');
+  $('embedWide').setAttribute('aria-pressed',now);$('embedWide').textContent=now?'메뉴 보이기':'넓게 보기';
+  $('embedWide').hidden=S.ui.sideClosed===true;
+  const box=$('embedBox');
+  box.style.top=Math.max(0,Math.round(document.querySelector('body>header').getBoundingClientRect().bottom))+'px';
+  box.style.left=Math.max(0,Math.round(document.querySelector('.shell>main').getBoundingClientRect().left))+'px';
+ }else if(embedSide){embedSide=false;applyReading()}
+ if(!embed){if(embedSent){embedSent=''}return}
+ const r=$('embedHost').getBoundingClientRect();
+ const visible=active&&!embed.fail&&document.visibilityState==='visible'&&r.width>=80&&r.height>=80&&!embedCovered(r);
+ const msg={x:Math.round(r.left),y:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),visible};
+ const key=JSON.stringify(msg);
+ if(key===embedSent)return;
+ // 본체가 아직 화면을 만들기 전이면 받지 않으므로, 그때는 다음 확인 때 다시 보낸다.
+ embedSent=key;embedApi('bounds',msg).then(r=>{if(r?.error&&embedSent===key)embedSent=''},()=>{if(embedSent===key)embedSent=''});
+}
+if(embedApi){
+ const kick=()=>{if(embedTick)return;embedTick=requestAnimationFrame(()=>{embedTick=0;embedSync()})};
+ new ResizeObserver(kick).observe($('embedHost'));
+ addEventListener('resize',kick);addEventListener('scroll',kick,true);addEventListener('hashchange',kick);
+ document.addEventListener('visibilitychange',kick);
+ // 창·목록·알림이 뜨고 닫히는 것은 요소의 열림·숨김·모양 변화로 알아챈다. 놓친 변화는 0.4초마다 다시 본다.
+ new MutationObserver(kick).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','hidden','class','style','aria-expanded']});
+ setInterval(()=>{if(embed)embedSync()},400);
+ window.dashApp.onEmbed?.(embedApply);
+ const zoom=dir=>async()=>{if(embed&&!embed.fail)embedApply(await embedApi('zoom',{dir}).catch(()=>null))};
+ $('embedOut').onclick=zoom('out');$('embedIn').onclick=zoom('in');
+ $('embedPct').onclick=zoom('reset');$('embedPct').title='누르면 100%로';
+ $('embedWide').onclick=()=>{embedWideUser=!document.body.classList.contains('sideoff');embedSync()};
+ const reload=async()=>{
+  if(!embed)return;
+  try{localStorage.removeItem(EMBED_OFF)}catch{}
+  embed.fail='';embed.loading=true;drawEmbed();
+  const res=await embedApi('reload').catch(()=>({error:'failed'}));
+  if(res?.error==='closed'&&embed)return embedOpen(embed);
+  embedApply(res);
+ };
+ $('embedReload').onclick=$('embedRetry').onclick=reload;
+ const outside=async()=>{
+  if(!embed)return;
+  const res=await embedApi('external').catch(()=>({error:'failed'}));
+  // 본체가 열지 못하면 평소의 새 창 열기로 넘긴다.
+  if(res?.error)window.open(bookUrl(embed.id,embed.tab),'_blank','noopener');
+ };
+ $('embedExternal').onclick=$('embedBrowser').onclick=outside;
+ $('embedClose').onclick=embedClose;
+ $('embedDrawn').onclick=()=>{const x=embed;if(!x)return;embedClose();showOriginal(x)};
+ $('origEmbed').onclick=()=>{const o=orig;if(!o||!embedReady)return;try{localStorage.removeItem(EMBED_OFF)}catch{}embedOpen(o)};
+}
 function closeOriginal(){
  if(!orig)return;
  orig=null;drawOriginal();filePicker();
@@ -7919,6 +8077,7 @@ function drawOriginal(){
  $('origUndo').hidden=!o.undo||o.saving;
  $('origReload').disabled=o.loading||o.saving;
  $('origAdd').hidden=!v?.editable;
+ $('origEmbed').hidden=!embedReady;
  $('origOpen').disabled=!!openingTab;$('origOpen').textContent=openingTab===o.key?'원본 여는 중…':'원본으로 가기 ↗';
  const note=$('origNote');
  note.hidden=!v?.more;note.textContent=v?.more?'큰 탭이라 앞의 400줄, 40칸까지만 보여요. 나머지는 ‘원본으로 가기’에서 볼 수 있어요.':'';
@@ -8043,7 +8202,7 @@ $('origAdd').onclick=()=>{
   const {book,tab}=await sheetCall('addTab',{id:o.id,name,confirmed:true});
   rememberBook(book);filePicker();
   const x=bookList.find(t=>t.id===o.id&&t.tab===tab);
-  if(x)showOriginal(x);
+  if(x)openTab(x);
  });
 };
 // 원본 창에서 고치고 돌아오면 대시보드 안의 모습도 다시 맞춥니다.
@@ -8141,7 +8300,7 @@ function filePicker(){
    external?'<a href="'+bookUrl(id,tab)+'" target="_blank" rel="noopener noreferrer"'+attrs+'>':'<button type="button" data-open="'+esc(key)+'"'+attrs+'>';
   const starred=prefs.stars?.includes(key)||false;
   const star='<button type="button" class="bookStar" data-star="'+esc(key)+'" data-focus="star'+esc(key)+'" aria-label="'+esc(name)+' 즐겨찾기" aria-pressed="'+starred+'">'+(starred?'★':'☆')+'</button>';
-  return '<div class="bookLine" draggable="'+(!team)+'" data-leaf="'+esc(key)+'"'+((orig?orig.key===key:sh&&sh===current)?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(openingTab===key?'원본 여는 중…':name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+star+(team?'':more(key,name+' 위치 변경'))+'</div>'+pick;
+  return '<div class="bookLine" draggable="'+(!team)+'" data-leaf="'+esc(key)+'"'+(((orig||embed)?(orig||embed).key===key:sh&&sh===current)?' aria-current="true"':'')+'>'+node+'<span class="bookLabel">'+esc(openingTab===key?'원본 여는 중…':name)+'</span>'+(x.first&&books.has(id)?'<span class="bookCount">시작</span>':'')+(external?'</a>':'</button>')+star+(team?'':more(key,name+' 위치 변경'))+'</div>'+pick;
  }
  function walk(p){
   let html='',listed=false;
@@ -8175,7 +8334,7 @@ function filePicker(){
  $('bookPath').textContent=orig?[orig.book,orig.view?.name||orig.name].filter(Boolean).join(' › '):note;
  const hint=!drive.connected&&starts.length?'구글에서 지정 탭을 열 수 있어요. 전체 탭은 학교 드라이브 연결 후 보여요.':
   needPicker.size?(drive.managerMode?'학교 공용 계정':'내 교육용 계정')+'으로 지정한 시트 한 개를 선택하세요.':
-  [...books.values()].some(b=>b.externalOnly)?'탭을 누르면 여기에서 원본 모양 그대로 보여요. 구글 화면은 ‘원본으로 가기’로 열어요.':'';
+  [...books.values()].some(b=>b.externalOnly)?(embedUsable()?'탭을 누르면 구글 시트가 이 창 안에서 그대로 열려요.':'탭을 누르면 여기에서 원본 모양 그대로 보여요. 구글 화면은 ‘원본으로 가기’로 열어요.'):'';
  $('bookMsg').textContent=pickingId?'브라우저에서 지정 시트를 선택하고 돌아와 주세요.':bookError||
   (team&&query.length&&(tabSearching||commonLoading)?'허용된 학교 폴더에서 탭 이름을 찾고 있어요…':
    team&&query.length&&(tabMore||failedTabs.size)?'찾은 탭 '+hits+'개'+(failedTabs.size?' · 파일 '+failedTabs.size+'개의 탭 이름을 확인하지 못했어요.':''):
@@ -8333,7 +8492,12 @@ $('bookFind').onkeydown=e=>{
 $('bookMsg').onclick=e=>{if(e.target.closest('[data-next-tabs]')){$('bookFind').focus();findTabs(true)}};
 $('bookTree').onclick=async e=>{
  const a=e.target.closest('a[data-focus]');
- if(a){rememberChoice(a.dataset.focus);$('googleLogout').hidden=false}
+ if(a){
+  // 설치판에서는 구글 시트 링크도 새 창 대신 이 창 안에서 연다. 브라우저(폰·태블릿)에서는 전처럼 새 탭으로 열린다.
+  const x=embedUsable()&&bookList.find(t=>t.key===a.dataset.focus);
+  if(x?.id&&Number.isInteger(x.tab)){e.preventDefault();return embedOpen(x)}
+  rememberChoice(a.dataset.focus);$('googleLogout').hidden=false
+ }
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.star){
   const items=[...$('bookTree').querySelectorAll('[data-star]')],pos=items.indexOf(b);
@@ -8358,7 +8522,7 @@ $('bookTree').onclick=async e=>{
  if(b.dataset.pick)return pickBook(b.dataset.pick);
  if(b.dataset.original){
   const x=bookList.find(t=>t.key===b.dataset.original);
-  if(x)return showOriginal(x);
+  if(x)return openTab(x);
   return;
  }
  const {branch,mod,open}=b.dataset;
@@ -9489,6 +9653,12 @@ async function putSchoolFile(job,folder,valid,position){
   back.onclick=cancel;back.disabled=true;back.textContent='취소';
  }
 }
+// '이름 (2).hwpx'처럼 아직 없는 이름을 만든다.
+function freeName(name,taken){
+ const m=/^(.*?)(\.[^.\s]{1,10})?$/.exec(name),ext=m[2]||'',base=(m[1]||name).slice(0,190-ext.length);
+ for(let k=2;k<1000;k++){const next=base+' ('+k+')'+ext;if(!taken.has(next))return next}
+ return base+' ('+Date.now()+')'+ext;
+}
 function requestFiles(files,{c,i,events,destination,replaces}={}){
  const folder=destination||driveFolder();
  if(!folder)return noUpload();
@@ -9497,6 +9667,13 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
  if(bad){toastMsg(bad.name+' · '+(bad.size?'파일당 500MB까지 올릴 수 있어요.':'빈 파일은 올릴 수 없어요.'));return}
  const where=folderTarget(folder);
  const jobs=files.map(file=>({file,key:crypto.randomUUID(),offset:0}));
+ // 같은 이름의 파일이 이미 있으면 조용히 두 개로 만들지 않고, 새 이름으로 올릴지 기존 파일을 바꿀지 고르게 한다.
+ const taken=()=>new Set((folder.files||[]).filter(a=>a.driveId).map(a=>a.name));
+ const clash=c||replaces?[]:jobs.filter(j=>taken().has(j.file.name));
+ const same=clash.length?'<fieldset id="sameName" class="sameName"><legend>같은 이름의 파일이 이미 있어요'+(clash.length>1?' · '+clash.length+'개':'')+'</legend>'+
+  '<label><input type="radio" name="sameName" value="new" checked> 새 이름으로 올리기 <span class="muted small">'+esc(freeName(clash[0].file.name,taken()))+'</span></label>'+
+  '<label><input type="radio" name="sameName" value="replace"> 기존 파일 바꾸기 <span class="muted small">예전 파일은 드라이브 휴지통으로 옮겨요. 30일 동안 되돌릴 수 있어요.</span></label></fieldset>':'';
+ const kept=[];
  const names=files.map(f=>f.name).join(' ');
  const options=c||events||replaces||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
   .flatMap(t=>t.items.filter(a=>!a.done&&a.who===V).map(a=>({c:t,i:a})));
@@ -9508,12 +9685,19 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
  const lines=jobs.map(({file})=>'<p>'+esc(file.name)+(file.size>=MB?' · '+(file.size/MB).toFixed(1)+'MB':'')+'</p>').join('');
  const prompt='<p class="snotice">학교 공유 폴더'+(folder===driveFolder()?'':' › '+esc(folder.name))+' · 승인된 교직원 전체가 볼 수 있어요. 학생 개인정보나 비공개 자료가 없는지 파일 이름과 내용을 확인해 주세요.</p>';
  let binding=null,lastSaved=null;
- sForm(replaces?'새 파일로 바꿔 올리기':c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+prompt+pick+
+ sForm(replaces?'새 파일로 바꿔 올리기':c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+same+prompt+pick+
   (events||c?'':'<div id="fuprel"></div>')+'</div><p id="uploadStatus" role="status"></p><progress id="fileProgress" aria-label="파일 전송률" hidden></progress>','확인하고 올리기',async form=>{
    if(!binding){
     const sel=$('attachCheck')?.value;
     const task=c?{c,i}:sel?options[Number(sel)]:null;
     binding={task,rel:events||[...new Set([...(task?.c.rel||[]),...relRead('fuprel')])]};
+    if(clash.length){
+     const swap=form.querySelector('input[name=sameName]:checked')?.value==='replace',names=taken();
+     for(const j of clash){
+      if(swap)j.replaces=folder.files.find(a=>a.driveId&&a.name===j.file.name);
+      else{const fresh=freeName(j.file.name,names);names.add(fresh);j.file=new File([j.file],fresh,{type:j.file.type,lastModified:j.file.lastModified})}
+     }
+    }
     form.querySelectorAll('select,input').forEach(el=>el.disabled=true);
     $('fileDetails').hidden=true;
    }
@@ -9537,6 +9721,17 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
       if(task){delete task.i.driveId;Object.assign(task.i,prev)}
       throw Error('원본은 학교 드라이브에 있어요. 이 PC에 기록할 공간을 확보한 뒤 다시 눌러 주세요.');
      }
+     if(job.replaces){
+      // 새 파일을 확인한 뒤에만 예전 파일을 휴지통으로 옮긴다. 옮기지 못해도 새 파일은 남는다.
+      const old=job.replaces;job.replaces=null;
+      try{
+       await sheetCall('trashItem',{...where,id:old.driveId,kind:'file',confirmed:true});
+       folder.files=folder.files.filter(a=>a!==old);
+       S.checklists.forEach(t=>(t.items||[]).forEach(a=>{if(a.driveId===old.driveId)Object.assign(a,{file:file.name,driveId:file.driveId})}));
+       lastTrash={n:folder,where,id:old.driveId,kind:'file',name:old.name};
+       save();
+      }catch{kept.push(old.name)}
+     }
      jobs.shift();
      drawFolders();drawChecklists();renderTop();
      if(evOpen)openEv(evOpen);
@@ -9559,7 +9754,8 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
     }catch(err){toastMsg('새 파일은 올렸어요. 예전 파일은 옮기지 못했어요. '+err.message);return}
     return;
    }
-   toastMsg(task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
+   toastMsg(kept.length?'새 파일은 올렸어요. 예전 파일 '+kept.length+'개는 휴지통으로 옮기지 못해 그대로 있어요.':
+    task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
   },()=>{
    // 취소한 확인창의 작업만 정리한다. 늦게 도착하는 close 이벤트는 다음 전송에 관여하지 않는다.
    const job=jobs[0];
@@ -9572,7 +9768,22 @@ function pickSchoolFiles(){
  const f=driveFolder();if(!f)return noUpload();
  fSel=f.id;fPath=[];drawFolders();$('fup').click();
 }
-(()=>{const pn=document.querySelector('[data-p=fview]');if(!pn)return;pn.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();pn.classList.add('fdrop')}});pn.addEventListener('dragleave',e=>{if(!pn.contains(e.relatedTarget))pn.classList.remove('fdrop')});pn.addEventListener('drop',e=>{if(!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();pn.classList.remove('fdrop');fupStart([...e.dataTransfer.files])})})();
+(()=>{const pn=document.querySelector('[data-p=fview]');if(!pn)return;
+ // 내 컴퓨터 폴더처럼: 화면에 놓으면 지금 폴더에, 폴더 줄에 놓으면 그 폴더를 열고 올린다.
+ const rowOf=e=>currentShared()&&e.target.closest?.('.fdir')?.querySelector('[data-fin]')?.closest('.fdir')||null;
+ const mark=row=>pn.querySelectorAll('.fdropin').forEach(r=>{if(r!==row)r.classList.remove('fdropin')});
+ pn.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();pn.classList.add('fdrop');const row=rowOf(e);mark(row);row?.classList.add('fdropin')}});
+ pn.addEventListener('dragleave',e=>{if(!pn.contains(e.relatedTarget)){pn.classList.remove('fdrop');mark(null)}});
+ pn.addEventListener('drop',async e=>{
+  if(!e.dataTransfer||!e.dataTransfer.files.length)return;
+  e.preventDefault();pn.classList.remove('fdrop');
+  const list=[...e.dataTransfer.files],into=rowOf(e)?.querySelector('[data-fin]').dataset.fin;mark(null);
+  if(into){
+   // 그 폴더에 든 파일을 먼저 불러와야 같은 이름을 알아볼 수 있다.
+   fNode();fPath.push(into);$('fq').value='';drawFolders();
+   try{await refreshFolder()}catch{}
+  }
+  fupStart(list)})})();
 
 /* ---------- 화면 설정 ---------- */
 function applyReading(){
@@ -9584,7 +9795,11 @@ function applyReading(){
  const b=$('sideSwitch');b.setAttribute('aria-expanded',!closed);
  b.title=closed?'왼쪽 메뉴 펼치기':'왼쪽 메뉴 접기';b.setAttribute('aria-label',b.title);
 }
-$('sideSwitch').onclick=()=>{S.ui.sideClosed=!S.ui.sideClosed;applyReading();save()};
+$('sideSwitch').onclick=()=>{
+ // 창 안 구글 시트를 보는 동안에는 '넓게 보기'만 바꾸고, 평소의 메뉴 설정은 건드리지 않는다.
+ if(document.body.classList.contains('embedOn')){embedWideUser=!document.body.classList.contains('sideoff');embedSync();return}
+ S.ui.sideClosed=!S.ui.sideClosed;applyReading();save()
+};
 $('fontScale').onchange=e=>{S.ui.fontScale=e.target.value;applyReading();save()};
 $('resetPlan').onclick=()=>{
  if(!confirm('오늘 화면의 칸 너비를 처음 크기로 되돌릴까요?'))return;
