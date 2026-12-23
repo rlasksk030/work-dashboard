@@ -494,4 +494,9 @@ test('교직원 명단에서 이름과 주소를 뽑고, 가려진 주소는 표
  assert.deepEqual(Array.from(rosterRows('주소 없음\n@\n가*다 ***@school.example\n***@school.example').rows,x=>[x.email,x.masked]),[['***@school.example',true]]);
  // 글자 읽기가 이름 글자 사이를 띄워도 붙여서 읽는다.
  assert.deepEqual(Array.from(rosterRows("차 카타 nsh3000@school.example\n하 가 나 'nan1@school.example").rows,x=>x.name),['차카타','하가나']);
+ // 주소 앞부분의 점이 쉼표나 빈칸으로 읽힌 것은 점으로 잇고, 이름 앞에 섞여 읽힌 글자(목록 화면의 동그란 머리글자)는 뺀다.
+ const odd=rosterRows('B 조 태민 taemin, jo@school.example 사용 중\n쉐 정 준 서 junseo jung@school.example 사용 중\n제) 정 마 루 maru.jung@school.example 사용 중\n김가람 garam kim@school.example 교사','school.example');
+ assert.deepEqual(Array.from(odd.rows,x=>[x.name,x.email]),[['조태민','taemin.jo@school.example'],['정준서','junseo.jung@school.example'],['정마루','maru.jung@school.example'],['김가람','garam.kim@school.example']]);
+ // 주소 앞의 안내 낱말(ID, 이메일)은 주소에 붙이지 않는다.
+ assert.deepEqual(Array.from(rosterRows('ID one@school.example\nemail two@school.example','').rows,x=>x.email),['one@school.example','two@school.example']);
 });

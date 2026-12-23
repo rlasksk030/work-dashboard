@@ -51,7 +51,9 @@ function hwpx(title,cells){
  return zip({'Contents/section0.xml':'<sec xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'+para(title)+(cells.length?'<hp:tbl>'+tr+'</hp:tbl>':'')+'</sec>'});
 }
 // 한글(hwp): 압축하지 않은 본문 하나만 든 가장 작은 꼴. 표(77) → 칸 머리(72: 칸·줄·합친 크기) → 글(67)
-function hwp(title,cells){
+// packed: 한글 프로그램이 저장한 파일처럼 본문을 압축하고, 압축 끝에 덤 8바이트(검사 값과 크기)를 붙인다.
+// 프로그램의 브라우저 엔진은 덤 바이트가 있으면 압축 풀기를 통째로 실패로 돌려주므로(Node는 그냥 푼다), 화면에서만 드러나는 사례다.
+function hwp(title,cells,packed=false){
  const rec=(tag,lv,body)=>{const h=Buffer.alloc(4);h.writeUInt32LE((tag|(lv<<10)|(body.length<<20))>>>0);return Buffer.concat([h,body])};
  const text=t=>Buffer.from(t,'utf16le');
  const list=[rec(67,1,text(title)),rec(77,2,Buffer.alloc(8))];
@@ -59,8 +61,10 @@ function hwp(title,cells){
   const head=Buffer.alloc(24);head.writeUInt16LE(c,8);head.writeUInt16LE(r,10);head.writeUInt16LE(1,12);head.writeUInt16LE(rs,14);
   list.push(rec(72,2,head),...String(t).split('\n').map(x=>rec(67,3,text(x))));
  }
- const body=Buffer.concat(list),SS=512,pad=b=>Buffer.concat([b,Buffer.alloc((SS-b.length%SS)%SS)]);
- const fh=Buffer.alloc(256);fh.write('HWP Document File');fh.writeUInt32LE(0x05000300,32);fh.writeUInt32LE(0,36);
+ const plain=Buffer.concat(list),SS=512,pad=b=>Buffer.concat([b,Buffer.alloc((SS-b.length%SS)%SS)]);
+ const tail=Buffer.alloc(8);tail.writeUInt32LE(crc32(plain),0);tail.writeUInt32LE(plain.length,4);
+ const body=packed?Buffer.concat([deflateRawSync(plain),tail]):plain;
+ const fh=Buffer.alloc(256);fh.write('HWP Document File');fh.writeUInt32LE(0x05000300,32);fh.writeUInt32LE(packed?1:0,36);
  const bodySecs=Math.ceil(body.length/SS),END=0xFFFFFFFE,NONE=0xFFFFFFFF;
  const head=Buffer.alloc(SS,0);Buffer.from('D0CF11E0A1B11AE1','hex').copy(head);
  head.writeUInt16LE(0x3E,24);head.writeUInt16LE(3,26);head.writeUInt16LE(0xFFFE,28);head.writeUInt16LE(9,30);head.writeUInt16LE(6,32);
@@ -133,7 +137,7 @@ async function check(width,pdf){
   [2,0,'2'],[2,1,'1-1'],[2,2,'이나래'],[2,3,'(연구부장) 연구기획\n교육과정 운영'],[2,4,'상담실'],
   [3,0,'3'],[3,1,'주무관'],[3,2,'박다온'],[3,3,'학교회계 지출'],[3,4,'행정실'],
   [4,0,'4'],[4,1,'조리실무사'],[4,2,'최라온'],[4,3,'조리, 배식'],[4,4,'식생활관'],
-  [5,0,'5'],[5,1,'돌봄전담사'],[5,2,'정마루'],[5,3,'돌봄교실 운영'],[5,4,'돌봄실']]));
+  [5,0,'5'],[5,1,'돌봄전담사'],[5,2,'정마루'],[5,3,'돌봄교실 운영'],[5,4,'돌봄실']],true));
  assert.match(await note(),/5명을 업무분장표에 바로 넣었어요/);
  assert.doesNotMatch(await note(),/캡처에서 읽은 글자/);
  let rows=await duty();
@@ -185,6 +189,22 @@ async function check(width,pdf){
  assert.match(rows[1][3].replace(/\s/g,''),/교육과정편성·운영.*학사일정관리/);
  await closeView();
 
+ // 4-2. 머리줄이 없는 표: 이름이 든 칸과 글이 가장 긴 칸을 내용으로 알아본다. 부서나 직위를 사람으로 넣지 않는다.
+ await put('duty','업무분장.xlsx',xlsx([
+  ['1','교무부','부장','김가람','교육과정 편성 및 운영, 학사 일정'],
+  ['2','교무부','교사','이나래','생활기록부, 전입·전출'],
+  ['3','연구부','부장','박다온','연수, 수업 공개, 평가 계획'],
+  ['4','행정실','주무관','정마루','예산, 계약, 시설 관리']]));
+ assert.match(await note(),/4명을 업무분장표에 바로 넣었어요/);
+ rows=await duty();
+ assert.deepEqual(rows.slice(1).map(r=>r.slice(0,3)),[['김가람','부장','교무부'],['이나래','교사','교무부'],['박다온','부장','연구부'],['정마루','주무관','행정실']]);
+ assert.match(rows[1][3],/교육과정 편성/);
+ await closeView();
+ // 뒤의 사례가 앞과 같은 흐름이 되도록 세 사람짜리 표로 돌려 둔다.
+ await put('duty','업무분장.pdf',pdf);
+ assert.match(await note(),/3명을 업무분장표에 바로 넣었어요/);
+ await closeView();
+
  // 5. 표에서 사람을 찾지 못한 파일: 파일은 넣되 업무분장표는 건드리지 않고, 까닭을 알려 준다.
  await put('duty','안내문.hwpx',hwpx('업무분장은 다음 주에 안내합니다.',[]));
  assert.match(await note(),/이름과 담당 업무 칸을 찾지 못해 업무분장표에는 넣지 못했어요/);
@@ -200,6 +220,16 @@ async function check(width,pdf){
  assert.equal(JSON.stringify(locks).includes('fixture-7391'),false);
  assert.equal(await run('JSON.stringify(localStorage).includes("fixture-7391")'),false);
  assert.equal(await run('document.getElementById("docView").open'),false,'열면 기록이 남는 자료는 저절로 열지 않는다');
+ // 6-2. 머리말이 영문(ID·PW)인 표와, 항목과 값이 세로로 놓인 표도 읽는다. 머리줄을 계정으로 넣지 않는다.
+ const names=()=>access(cell('locks'),{role:'admin',email:'check@school.example'},'list',{}).items.map(x=>x.name).sort();
+ await put('accounts','학교 계정.xlsx',xlsx([['구분','ID','PW'],['방송실','broadcast','onair7788']]));
+ assert.match(await note(),/잠금 정보에 1개를 넣었어요/);
+ assert.ok(names().includes('방송실')&&!names().includes('구분'));
+ await put('accounts','학교 계정.xlsx',xlsx([['사이트','급식 프로그램'],['아이디','meal_ex'],['비밀번호','lunch-0090'],['사이트','과학실 장비'],['아이디','sci_ex'],['비밀번호','lab-4410']]));
+ assert.match(await note(),/잠금 정보에 2개를 넣었어요/);
+ assert.ok(names().includes('급식 프로그램')&&names().includes('과학실 장비'));
+ assert.equal(names().some(n=>/아이디|비밀번호|사이트|meal_ex|lunch/.test(n)),false);
+ assert.doesNotMatch(await note(),/lunch-0090|lab-4410/);
  // 비상연락망은 읽은 표를 파일과 함께 보관만 한다.
  await put('contacts','비상연락망.xlsx',xlsx([['이름','연락처'],['교무실','063-000-0000']]));
  assert.match(await note(),/‘보기’를 누르면 정리된 표가 보여요/);
@@ -211,16 +241,31 @@ async function check(width,pdf){
  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="set-accounts"]')}
  stores.file('duty','current').write({data:hwpx('업무분장',[[0,0,'성명'],[0,1,'담당 업무'],[1,0,'오누리'],[1,1,'과학실 관리']]).toString('base64'),text:''});
  const idx=stores.index.read();idx.slots.duty.current={...idx.slots.duty.current,name:'예전 업무분장.hwpx',type:'application/hwp+zip',at:'2027-03-02T00:00:00.000Z'};stores.index.write(idx);
+ // 학교 계정 안내는 전에 읽은 내용에서 이미 계정을 찾았으므로 다시 넣지 않는다(한 번 확인한 것만 기록에 남는다).
+ const rereads=()=>docs(stores,{role:'admin',email:'check@school.example'},'list').log.filter(l=>l.act==='알아서 다시 읽기').length;
+ for(let i=0;i<60&&!rereads();i++)await wait(100);
+ assert.equal(rereads(),1,'방금 넣은 파일은 다시 읽지 않고, 새 PC에서 한 번만 확인한다');await wait(300);
+ const kept6=names();
  const before=docs(stores,{role:'admin',email:'check@school.example'},'list').log.length;
  await open('set-accounts');
  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="set-accounts"]')}
  await until('(JSON.parse(localStorage.getItem("work-dash-v2"))?.sheets||[]).some(s=>/업무\\s*분장/.test(s.name)&&s.rows.length===2)','전에 넣어 둔 파일 읽어 넣기');
  assert.deepEqual((await duty())[1].slice(0,4),['오누리','','','과학실 관리']);
  assert.equal(docs(stores,{role:'admin',email:'check@school.example'},'list').log.length,before,'읽어 넣는 일로 기록을 더 남기지 않는다');
+ assert.deepEqual(names(),kept6,'이미 들어간 계정은 다시 넣지 않는다');
  // 사람을 지워 표를 비워도, 같은 파일을 또 넣지는 않는다.
  await run('(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2"));const sh=s.sheets.find(x=>/업무\\s*분장/.test(x.name));sh.rows=[sh.rows[0]];localStorage.setItem("work-dash-v2",JSON.stringify(s));return true})()');
  await open('set-accounts');await wait(900);
  assert.equal((await duty()).length,1);
+ // 8. 전에 넣어 두었지만 읽지 못한 학교 계정 안내: 한 번 알아서 다시 읽어 잠금 정보에 넣고, 사람이 본 것과 구분해 기록한다.
+ stores.file('accounts','current').write({data:xlsx([['구분','ID','PW'],['도서 대출기','loan_ex','shelf-3302']]).toString('base64'),text:''});
+ const idx2=stores.index.read();idx2.slots.accounts.current={...idx2.slots.accounts.current,name:'예전 계정.xlsx',at:'2027-03-03T00:00:00.000Z'};stores.index.write(idx2);
+ await open('set-accounts');
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="set-accounts"]')}
+ for(let i=0;i<60&&!names().includes('도서 대출기');i++)await wait(100);
+ assert.ok(names().includes('도서 대출기'),'전에 못 읽은 계정 안내를 다시 읽어 넣는다');
+ assert.ok(docs(stores,{role:'admin',email:'check@school.example'},'list').log.some(l=>l.act==='알아서 다시 읽기'&&l.name==='학교 계정 안내'));
+ assert.equal(await run('JSON.stringify(localStorage).includes("shelf-3302")'),false);
  // 선생님 화면에서는 알아서 넣지 않는다(넣는 일은 관리자만).
  role='teacher';await run('localStorage.clear();true');await open('info-duty');await wait(900);
  assert.equal((await duty()).length,0);

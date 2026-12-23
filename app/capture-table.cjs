@@ -30,25 +30,27 @@ function flatten(pixels,w,h){
   }
   return out;
 }
-// 표의 가로줄과 세로줄을 지웁니다. 글자 획보다 훨씬 긴 어두운 줄만 지웁니다.
-function derule(pixels,w,h,long=90,dark=228){
+// 길게 이어진 어두운 줄이 표의 선인지 봅니다. 선은 처음부터 끝까지 진하기가 고릅니다.
+// 글자의 가로획이 옆 글자와 흐릿하게 이어진 것(‘스포츠클’처럼)은 진한 획과 옅은 틈이 번갈아 나오므로 선이 아닙니다.
+const tones=new Uint32Array(256);
+function solid(pixels,start,end,step){
+  // 세로선과 만나는 곳은 더 진하므로, 가장 진한 값이 아니라 가운데 값을 기준으로 삼습니다.
+  tones.fill(0);
+  let n=0;
+  for(let i=start;i<end;i+=step){tones[pixels[i]]++;n++}
+  let mid=0;
+  for(let acc=0;mid<256;mid++){acc+=tones[mid];if(acc*2>=n)break}
+  let pale=0;
+  for(let k=Math.min(255,mid+70);k<256;k++)pale+=tones[k];
+  return pale<=n*0.08;
+}
+// 표의 가로줄과 세로줄을 지웁니다. 선으로 확인된 줄(rules)만 지우므로 글자의 긴 가로획은 남습니다.
+function derule(pixels,w,h,long=90,dark=228,lines=rules(pixels,w,h,long,dark)){
   const out=Uint8Array.from(pixels);
-  for(let y=0;y<h;y++){
-    let start=-1;
-    for(let x=0;x<=w;x++){
-      const on=x<w&&pixels[y*w+x]<dark;
-      if(on&&start<0)start=x;
-      if(!on&&start>=0){if(x-start>=long)out.fill(255,y*w+start,y*w+x);start=-1}
-    }
-  }
-  for(let x=0;x<w;x++){
-    let start=-1;
-    for(let y=0;y<=h;y++){
-      const on=y<h&&pixels[y*w+x]<dark;
-      if(on&&start<0)start=y;
-      if(!on&&start>=0){if(y-start>=long)for(let k=start;k<y;k++)out[k*w+x]=255;start=-1}
-    }
-  }
+  for(const l of lines.h)for(let y=Math.max(0,l.first-1);y<=Math.min(h-1,l.last+1);y++)for(const [a,b] of l.spans)
+    for(let i=y*w+a;i<y*w+b;i++)if(out[i]<dark)out[i]=255;
+  for(const l of lines.v)for(let x=Math.max(0,l.first-1);x<=Math.min(w-1,l.last+1);x++)for(const [a,b] of l.spans)
+    for(let y=a;y<b;y++)if(out[y*w+x]<dark)out[y*w+x]=255;
   return out;
 }
 // 표의 선이 어디에 있는지 찾습니다(바탕을 편 그림에서). 가로선은 at이 y, 세로선은 at이 x이고 spans는 선이 그어진 구간입니다.
@@ -59,7 +61,7 @@ function rules(pixels,w,h,long=90,dark=228){
     for(let x=0;x<=w;x++){
       const on=x<w&&pixels[y*w+x]<dark;
       if(on&&start<0)start=x;
-      if(!on&&start>=0){if(x-start>=long)H.push({at:y,a:start,b:x});start=-1}
+      if(!on&&start>=0){if(x-start>=long&&solid(pixels,y*w+start,y*w+x,1))H.push({at:y,a:start,b:x});start=-1}
     }
   }
   for(let x=0;x<w;x++){
@@ -67,7 +69,7 @@ function rules(pixels,w,h,long=90,dark=228){
     for(let y=0;y<=h;y++){
       const on=y<h&&pixels[y*w+x]<dark;
       if(on&&start<0)start=y;
-      if(!on&&start>=0){if(y-start>=long)V.push({at:x,a:start,b:y});start=-1}
+      if(!on&&start>=0){if(y-start>=long&&solid(pixels,start*w+x,y*w+x,w))V.push({at:x,a:start,b:y});start=-1}
     }
   }
   // 굵은 선은 여러 줄로 잡히므로 가까운 것끼리 한 선으로 묶고, 끊긴 구간은 이어 줍니다.
@@ -84,10 +86,18 @@ function rules(pixels,w,h,long=90,dark=228){
         const prev=spans[spans.length-1];
         if(prev&&a<=prev[1]+12)prev[1]=Math.max(prev[1],b);else spans.push([a,b]);
       }
-      return {at:Math.round((line.first+line.last)/2),spans};
+      return {at:Math.round((line.first+line.last)/2),first:line.first,last:line.last,spans};
     });
   };
-  return {h:merge(H),v:merge(V)};
+  // 글자의 가로획이 옆 글자와 이어져 길게 잡힌 것을 덜어 냅니다. 표의 선은 아주 길거나(가장 긴 선의 절반 이상),
+  // 양 끝이 반대 방향 선에 닿아 있습니다. 칸 안에 떠 있는 짧은 줄은 선이 아닙니다.
+  const hs=merge(H),vs=merge(V);
+  const longest=list=>Math.max(0,...list.flatMap(l=>l.spans.map(([a,b])=>b-a)));
+  const touch=(others,pos,at)=>others.some(o=>Math.abs(o.at-pos)<=8&&o.spans.some(([a,b])=>at>=a-8&&at<=b+8));
+  const keep=(own,others)=>{const top=longest(own);
+    return own.map(l=>({...l,spans:l.spans.filter(([a,b])=>b-a>=top*0.5||touch(others,a,l.at)&&touch(others,b,l.at))})).filter(l=>l.spans.length)};
+  const kh=keep(hs,vs),kv=keep(vs,kh);
+  return {h:kh,v:kv};
 }
 // 읽기 엔진이 돌려준 낱말 위치표(TSV)를 줄별 낱말로 바꿉니다.
 function words(tsv){
@@ -120,10 +130,11 @@ function cells(line){
 const rows=tsv=>words(tsv).map(cells).filter(row=>row.length);
 const text=table=>table.map(row=>row.map(c=>c.t).join(' | ')).join('\n');
 // 한 줄의 낱말을 띄어쓰기 기준에 맞춰 잇습니다.
-function joined(line){
+function joined(line,k=0.4){
   const size=median(line.filter(w=>/[가-힣0-9]/.test(w.t)).map(w=>w.h))||median(line.map(w=>w.h))||20;
   let out='',end=0;
-  for(const word of line){out+=(out&&word.x-end>size*0.56?' ':'')+word.t;end=word.x+word.w}
+  // 가상 표 세 가지 크기에서 잰 값: 0.4배로 나눌 때 띄어쓰기가 가장 덜 틀렸다(0.56배는 띄어 쓴 곳을 자주 붙였다).
+  for(const word of line){out+=(out&&word.x-end>size*k?' ':'')+word.t;end=word.x+word.w}
   return out;
 }
 // 선으로 그린 표에서 칸의 자리를 구합니다. 사이에 선이 그어지지 않은 칸은 합쳐진 한 칸으로 봅니다.
@@ -158,6 +169,38 @@ function boxes(lines){
     .filter(g=>g.w>=12&&g.h>=12);
   return {R,C,list,top:ys[0].at,bottom:ys[R].at,left:xs[0].at,right:xs[C].at};
 }
+// 한 칸 안에서 글이 놓인 줄을 찾습니다(자리는 그림 기준). 읽기 엔진은 좁은 칸에서 한 글자만 남은 줄을 자음·모음으로
+// 쪼개 읽고 빈칸을 헛글자로 읽으므로, 줄을 여기서 나눠 한 줄씩 넘깁니다. 한 글자 안의 틈(받침 위, 모음 아래)은
+// 줄 사이보다 훨씬 좁아서 글자 크기의 0.3배보다 가까운 띠는 한 줄로 묶습니다. 글이 없으면 빈 목록입니다.
+function bands(image,width,box,size,ink=160){
+  const rows=[];
+  for(let y=box.y;y<box.y+box.h;y++){
+    let a=-1,b=-1,n=0;
+    for(let x=box.x;x<box.x+box.w;x++)if(image[y*width+x]<ink){if(a<0)a=x;b=x;n++}
+    rows.push(n?{a,b,n}:null);
+  }
+  const raw=[];
+  for(let i=0,cur=null;i<=rows.length;i++){
+    const r=rows[i];
+    if(r){if(!cur){cur={y:box.y+i,h:0,a:r.a,b:r.b,n:0};raw.push(cur)}cur.h=box.y+i-cur.y+1;cur.a=Math.min(cur.a,r.a);cur.b=Math.max(cur.b,r.b);cur.n+=r.n}
+    else cur=null;
+  }
+  // 선을 지우고 남은 가느다란 자국과 점은 글자가 아닙니다.
+  const unit=size||Math.max(0,...raw.map(r=>r.h))||12;
+  const real=raw.filter(r=>r.h>=Math.max(3,unit*0.2)||r.n>=unit*2&&r.b-r.a<unit*3);
+  const out=[];
+  for(const r of real){
+    const prev=out[out.length-1];
+    if(prev&&r.y-(prev.y+prev.h)<unit*0.3){prev.h=r.y+r.h-prev.y;prev.a=Math.min(prev.a,r.a);prev.b=Math.max(prev.b,r.b);prev.n+=r.n}
+    else out.push({...r});
+  }
+  return out.filter(r=>r.h>=unit*0.45&&r.n>=unit).map(r=>({x:r.a,y:r.y,w:r.b-r.a+1,h:r.h}));
+}
+// 온 그림을 읽은 낱말 위치표에서 글자 크기(낱말 높이의 가운데 값)를 구합니다.
+function textSize(tsv){
+  const all=words(tsv).flat().filter(w=>w.c>=50&&/[가-힣]/.test(w.t));
+  return median(all.map(w=>w.h));
+}
 // 한 칸을 읽은 낱말 위치표를 글로 바꿉니다. 줄은 띄어쓰기로 잇고, 선의 끄트머리가 글자로 읽힌 것은 덜어 냅니다.
 function cellText(tsv){
   const lines=words(tsv).sort((a,b)=>a[0].y-b[0].y);
@@ -182,4 +225,9 @@ function grid(kor,layout,read){
   }
   return [...before,...body,...after];
 }
-module.exports={flatten,derule,rules,rows,text,boxes,cellText,grid};
+// 온 그림을 읽은 낱말 위치표를 줄글로 바꿉니다. 읽기 엔진은 한글 글자 사이를 자주 띄우므로(‘교 육 과정’) 낱말 사이 틈으로 띄어쓰기를 다시 정합니다.
+// 온 그림을 한 번에 읽을 때는 낱말 틀이 칸을 따로 읽을 때보다 넉넉하게 잡혀 틈이 좁게 나온다. 가상 쪽지에서 잰 값은 0.3배.
+const PROSE=0.3;
+const prose=tsv=>words(tsv).map(l=>joined(l,PROSE)).filter(Boolean).join('\n');
+prose.line=l=>joined(l,PROSE);
+module.exports={flatten,derule,rules,rows,text,boxes,cellText,grid,bands,textSize,words,prose};

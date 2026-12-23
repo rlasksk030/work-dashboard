@@ -43,3 +43,29 @@ test('업무배정표: 머리줄이 없으면 이름처럼 생긴 칸이 많은 
   assert.deepEqual(plain(ctx.dutyFromRows([['한 줄짜리 글']])),[]);
   assert.equal(ctx.dutyGroup('돌봄전담사',''),'돌봄·늘봄');assert.equal(ctx.dutyGroup('','행정실'),'행정실');assert.equal(ctx.dutyGroup('기타',''),'');
 });
+
+// 캡처에서 머리줄이 깨져 읽힌 표, 계정 안내의 여러 꼴(나나 요청 2026-12-23: 캡처와 파일 자동 등록 다시 점검)
+vm.runInContext(html.slice(html.indexOf('//DUTYREAD-END'),html.indexOf('//ACCREAD-END'))+';this.accountsFromRows=accountsFromRows',ctx);
+test('머리줄 글자가 깨져 읽힌 표에서도 사람을 찾고, 깨진 머리줄이나 부서를 사람으로 넣지 않는다',()=>{
+  const body=[['교무부','부장','김가람','교육과정 운영, 학사 일정','교무실'],['교무부','교사','이나래','생활기록부, 전입·전출','과학실'],['행정실','주무관','정마루','예산, 지출','행정실']];
+  const people=plain(ctx.dutyFromRows([['|','누서','핵휘','쌍웠','항소'],...body]));
+  assert.deepEqual(people.map(x=>[x.n,x.pos,x.g,x.room]),[['김가람','부장','교무부','교무실'],['이나래','교사','교무부','과학실'],['정마루','주무관','행정실','행정실']]);
+  assert.match(people[0].work,/교육과정 운영/);
+  // 이름 칸의 머리말만 틀리게 읽힌 표: 다른 머리말로 머리줄을 알아보고, 이름 칸은 내용으로 찾는다.
+  const half=plain(ctx.dutyFromRows([['부서','직위','섬멍','담당 업무','장소'],...body]));
+  assert.deepEqual(half.map(x=>[x.n,x.g,x.room]),[['김가람','교무부','교무실'],['이나래','교무부','과학실'],['정마루','행정실','행정실']]);
+  // 이름이 하나도 없는 표(부서와 안내 글만)에서는 아무도 넣지 않는다.
+  assert.deepEqual(plain(ctx.dutyFromRows([['교무부','학사 일정 안내'],['연구부','연수 안내'],['행정실','예산 안내']])),[]);
+});
+test('학교 계정 안내는 영문 머리줄, 세로형 표, 줄글에서도 이름·아이디·비밀번호를 찾는다',()=>{
+  const want=[['학교 누리집','아이디 fixture-web / 비밀번호 fixture-7391'],['방송실','아이디 broadcast / 비밀번호 onair7788']];
+  const got=rows=>plain(ctx.accountsFromRows(rows)).map(x=>[x.name,x.value]);
+  assert.deepEqual(got([['구분','ID','PW'],['학교 누리집','fixture-web','fixture-7391'],['방송실','broadcast','onair7788']]),want);
+  assert.deepEqual(got([['항목','내용'],['사이트','학교 누리집'],['아이디','fixture-web'],['비밀번호','fixture-7391'],['항목','내용'],['사이트','방송실'],['아이디','broadcast'],['비밀번호','onair7788']]),want);
+  assert.deepEqual(got([['학교 누리집'],['아이디: fixture-web'],['비밀번호: fixture-7391'],['방송실'],['아이디:broadcast'],['비밀번호:onair7788']]),want);
+  // 머리말을 하나도 못 읽은 표: 영문·숫자가 든 칸을 아이디·비밀번호로 보되, 머리줄은 계정으로 넣지 않는다.
+  assert.deepEqual(got([['구분','10','510'],['학교 누리집','fixture-web','fixture-7391'],['방송실','broadcast','onair7788']]),want);
+  // 아이디·비밀번호가 없는 글에서는 아무것도 넣지 않는다.
+  assert.deepEqual(got([['비상연락망'],['교무실 063-000-0001'],['행정실 063-000-0002']]),[]);
+  assert.deepEqual(got([['이름','연락처'],['교무실','063-000-0001']]),[]);
+});
