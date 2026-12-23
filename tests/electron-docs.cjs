@@ -79,7 +79,7 @@ async function check(width){
  await until('!document.getElementById("adminDocs").hidden&&document.querySelectorAll("#adminDocRows [data-doc]").length===3','관리자 설정에 세 칸');
  assert.deepEqual(await run('[...document.querySelectorAll("#adminDocRows b")].map(b=>b.textContent)'),['업무배정표','비상연락망','학교 계정 안내']);
  assert.ok((await rowText('duty')).includes('아직 넣지 않았어요'));
- assert.equal(await run('document.querySelector("#docPick").accept'),'.png,.jpg,.jpeg,.pdf,.hwp,.hwpx');
+ assert.equal(await run('document.querySelector("#docPick").accept'),'.png,.jpg,.jpeg,.pdf,.hwp,.hwpx,.xlsx');
  await shot('empty');
 
  // 1. 사진을 넣는다. 화면 저장소에는 파일 내용이 남지 않는다.

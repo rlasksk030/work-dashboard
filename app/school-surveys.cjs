@@ -26,13 +26,13 @@ function definition(input){
  if(new Set(choices).size!==choices.length)fail('survey');
  return {mode:'choice',title,choices};
 }
-function schoolSurveys({api,check,checkDestination,teamAccess,base,sheets,user}){
+function schoolSurveys({api,check,checkDestination,teamAccess,within,base,sheets,user}){
  return async function surveys(op,x){
   const {school,sharedFolder:root}=check();
   if(!valid(root)||root!==x.folder)fail('folder');
   const guard=()=>{if(check().sharedFolder!==root)fail('folder')};
   const driveId=await checkDestination(root);
-  const isSurvey=f=>valid(f?.id)&&f.driveId===driveId&&f.parents?.length===1&&f.parents[0]===root&&
+  const isSurvey=f=>valid(f?.id)&&(f.driveId||'')===driveId&&f.parents?.length===1&&f.parents[0]===root&&
     !f.trashed&&f.mimeType===mime&&f.appProperties?.wdSchool===school&&f.appProperties.wdKind==='survey';
   async function verify(id){
    if(!valid(id))fail('permission');
@@ -43,7 +43,7 @@ function schoolSurveys({api,check,checkDestination,teamAccess,base,sheets,user})
   async function list(extra=''){
    const out=[];let pageToken;
    do{
-    const r=await api(base,{...params,corpora:'drive',driveId,includeItemsFromAllDrives:true,
+    const r=await api(base,{...params,...within(driveId),
      q:"'"+root+"' in parents and trashed = false and appProperties has { key='wdKind' and value='survey' }"+extra,
      orderBy:'createdTime desc',fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:100,...(pageToken?{pageToken}:{})});
     if(!Array.isArray(r.files)||r.incompleteSearch)fail('network');

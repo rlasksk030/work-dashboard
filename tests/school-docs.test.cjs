@@ -19,6 +19,8 @@ test('파일 종류는 앞머리로 확인하고 사진·PDF·한글만 받는�
   assert.equal(fileKind(pdf,'표.pdf'),'application/pdf');
   assert.equal(fileKind(new Uint8Array([0xD0,0xCF,0x11,0xE0]),'표.hwp'),'application/x-hwp');
   assert.equal(fileKind(new Uint8Array([0x50,0x4B,0x03,0x04]),'표.hwpx'),'application/hwp+zip');
+  assert.equal(fileKind(new Uint8Array([0x50,0x4B,0x03,0x04]),'표.xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal(fileKind(new Uint8Array([0x50,0x4B,0x03,0x04]),'표.zip'),'');
   // 이름만 바꾼 실행 파일, 다른 묶음 파일, 옛 문서 형식은 받지 않는다.
   assert.equal(fileKind(new Uint8Array([0x4D,0x5A,0x90,0x00]),'표.png'),'');
   assert.equal(fileKind(new Uint8Array([0x50,0x4B,0x03,0x04]),'묶음.zip'),'');

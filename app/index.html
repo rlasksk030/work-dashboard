@@ -2617,6 +2617,7 @@ body.embedOn{overflow:hidden}
 body .embedBar button{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;color:#385776!important;font-size:.875rem;font-weight:500;padding:6px 8px!important;min-height:32px;min-width:0}
 body .embedBar button:hover{text-decoration:underline}body .embedBar button:disabled{color:var(--mut)!important;text-decoration:none}
 body .embedBar button[aria-pressed="true"]{font-weight:700;background:#eef2f7!important}
+body .embedBar #embedClose{flex:none;margin-right:6px;font-weight:700}
 .embedZoom{display:inline-flex;align-items:center;margin-right:6px;padding-right:6px;border-right:1px solid var(--line)}.embedZoom output{min-width:44px;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
 #embedHost{flex:1 1 auto;min-height:0;background:#fff}#embedHost[hidden]{display:none}
 #embedFail{padding:28px 24px;max-width:640px}#embedFail p{margin:0 0 14px;color:var(--ink);line-height:1.6}#embedFail[hidden]{display:none}
@@ -2752,7 +2753,7 @@ body:has(#sheetWide[open]){overflow:hidden}
 #sheetDialog .taskOptions input{width:18px;min-height:18px;flex:none}
 #sheetDialog .taskOptions [hidden]{display:none!important}
 .writeLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
-.weeklyLink{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.weeklyLink>label{font-weight:700;color:var(--ink)}.weeklyLink p{margin:4px 0}.weeklyLink .row{gap:8px;align-items:center;flex-wrap:wrap}.weeklyLink input{flex:1 1 260px;min-width:0}
+.weeklyList{display:grid;gap:4px;margin:4px 0}.weeklyList .row{justify-content:space-between;flex-wrap:nowrap}.weeklyList span{min-width:0;overflow-wrap:anywhere}.weeklyLink{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.weeklyLink>label{font-weight:700;color:var(--ink)}.weeklyLink p{margin:4px 0}.weeklyLink .row{gap:8px;align-items:center;flex-wrap:wrap}.weeklyLink input{flex:1 1 260px;min-width:0}
 body button.sheetText,#bookNav button.sheetText{display:inline-block;text-align:left;background:none!important;box-shadow:none!important;color:#385776!important;font-size:.875rem;border:none!important;border-radius:0!important;padding:5px 2px!important;min-height:34px;max-width:100%;line-height:1.5;white-space:normal!important;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 body button.sheetText:hover{color:#152f48!important}
 body button.sheetText:focus-visible{outline:2px solid #43648c!important}
@@ -3447,9 +3448,9 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div id="bookPane">
      <div class="sheetTopline"><div id="bookPath"></div><button type="button" id="sheetZoom" class="sm" aria-pressed="false" title="창 전체로 보기">크게 보기</button></div>
      <div id="embedBox" hidden>
-      <div class="embedBar"><b id="embedName"></b><span id="embedState" class="small" role="status"></span>
+      <div class="embedBar"><button type="button" id="embedClose" title="시트를 닫고 목록으로 돌아가요">‹ 시트 목록</button><b id="embedName"></b><span id="embedState" class="small" role="status"></span>
        <span class="embedZoom" role="group" aria-label="확대/축소"><button type="button" id="embedOut" aria-label="축소" title="축소">−</button><output id="embedPct" aria-label="확대 비율">100%</output><button type="button" id="embedIn" aria-label="확대" title="확대">＋</button></span>
-       <button type="button" id="embedWide" aria-pressed="false">넓게 보기</button><button type="button" id="embedReload">새로고침</button><button type="button" id="embedExternal">새 창으로 열기</button><button type="button" id="embedClose">닫기</button></div>
+       <button type="button" id="embedWide" aria-pressed="false">넓게 보기</button><button type="button" id="embedReload">새로고침</button><button type="button" id="embedExternal">새 창으로 열기</button></div>
       <div id="embedFail" hidden><p id="embedWhy"></p><div class="row"><button type="button" class="pri sm" id="embedBrowser">새 창(브라우저)으로 열기</button><button type="button" class="sm" id="embedDrawn">대시보드 화면으로 보기</button><button type="button" class="sm" id="embedRetry">다시 시도</button></div></div>
       <div id="embedHost" aria-label="구글 시트"></div>
      </div>
@@ -3569,9 +3570,9 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
   <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3" aria-describedby="sfRosterNote"></textarea></label>
   <div class="wide" id="sfRosterBox"><div class="row"><input type="file" id="sfRosterFile" data-helper accept="image/png,image/jpeg,image/webp,image/bmp" hidden><button type="button" class="sm" id="sfRoster">명단 캡처에서 채우기</button><button type="button" class="sm" id="sfRosterPaste" hidden>복사한 캡처 붙여넣기</button><span class="small" id="sfRosterNote" role="status">명단을 복사해 위 칸에 붙여넣으면 더 정확해요. 캡처는 복사한 뒤 Ctrl+V로 넣어도 돼요.</span></div><ul id="sfRosterList" class="small" hidden></ul></div>
   <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
-  <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
-  <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
-  <label class="wide">공유 드라이브 관리자 · 학교 공용 AIEP 이메일 <input id="sfDriveManager" type="email" aria-describedby="sfDriveHint" placeholder="선택"></label>
+  <label class="wide">학교 공유 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
+  <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/" target="_blank" rel="noopener noreferrer">구글 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 학교 공용 계정의 드라이브에 만든 폴더도, ‘공유 드라이브’의 폴더도 쓸 수 있어요. 이 폴더 안에서는 대시보드에서 바로 폴더를 만들고 지울 수 있어요. 공용 계정은 폴더의 주인이나 편집자(공유 드라이브면 관리자), 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
+  <label class="wide">공유 폴더 관리자 · 학교 공용 AIEP 이메일 <input id="sfDriveManager" type="email" aria-describedby="sfDriveHint" placeholder="선택"></label>
   <p class="wide small" id="sfDriveHint">공용 계정을 지정하면 최초 관리자는 파일 연결 때만 학교 공용 AIEP를 선택해요. 교직원은 각자 AIEP로 같은 공유 폴더를 사용해요. 공용 계정은 로그인 명단에 넣지 마세요. 나만 보는 표는 이 PC에 남아요.</p>
   <label class="tick wide"><input type="checkbox" id="sfServer" aria-controls="sfServerFields">학교 서버 연결 · 선택</label>
   <p class="wide small">학교 드라이브·시트만 쓸 때는 체크하지 않아도 저장돼요. 공동 일정과 요청을 서버로 공유할 때만 켜세요.</p>
@@ -3656,7 +3657,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <ol>
       <li><b>로그인 계정 확인</b>　관리자는 본인의 교직원 AIEP로 로그인해요. 개인 구글 계정은 개발용이에요. 학교 공용 AIEP는 교직원 명단에서 빼 주세요.</li>
       <li><b>처음 설치할 때</b>　아래 ‘학교 담당자용 초기 설정’에서 도메인, 데스크톱 앱 ID, 최초 관리자와 승인할 교직원 이메일을 입력해요. ‘이 PC에 저장’을 누르면 프로그램 안에 보관되고, 다음에 열어도 칸에 그대로 보여요. 바꿀 칸만 고치세요.</li>
-      <li><b>공유 위치 지정</b>　업무 시트 사용을 켜고 학교 공유 드라이브의 폴더 ID와 학교 공용 AIEP 이메일을 함께 넣어요. 해당 폴더에서 사용할 계정의 편집 권한을 확인해요.</li>
+      <li><b>공유 위치 지정</b>　업무 시트 사용을 켜고 학교 공유 폴더의 주소와 학교 공용 AIEP 이메일을 함께 넣어요. 해당 폴더에서 사용할 계정의 편집 권한을 확인해요.</li>
       <li><b>새 설정 적용</b>　‘이 PC에 저장’을 누르면 바로 적용되고 바로 앞 설정은 되돌릴 수 있어요. 다른 PC에는 ‘다른 PC용 파일로 저장’으로 만든 파일을 옮겨 ‘설정 파일 가져오기’로 넣어요. 학교 담당자가 <code>ProgramData\WorkDashboard\school-login.json</code>으로 설치해 둔 PC에서는 그 파일을 고쳐요. 설정 파일은 학교 안에서만 관리하세요.</li>
       <li><b>파일 사용 승인</b>　지정된 최초 관리자는 ‘학교 공용 AIEP 연결’을 눌러 브라우저에서 학교 공용 계정을 선택해요. 앱으로 돌아와 폴더 편집 권한 확인 문구를 보세요. 다시 승인을 요청하면 같은 계정을 선택해요.</li>
       <li><b>교직원 확인</b>　선생님은 본인 AIEP로 로그인해 공유 자료 → 업무 시트 → 내 AIEP 파일 사용 승인을 눌러요. 비밀번호는 공유하지 마세요. 학교 서버 연결과 파일 승인은 별개예요.</li>
@@ -3671,8 +3672,9 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <form id="weeklyLink" class="weeklyLink" hidden>
       <label for="weeklyAddr">주간업무 시트</label>
       <p class="small" id="weeklyNow"></p>
+      <div id="weeklyList" class="weeklyList" hidden></div>
       <div class="row"><input id="weeklyAddr" type="text" inputmode="url" maxlength="400" autocomplete="off" spellcheck="false" placeholder="구글 시트 주소를 붙여넣어요" aria-describedby="weeklyHelp"><button type="submit" id="weeklySave">연결</button><button type="button" id="weeklyClear" class="sheetText" hidden>연결 끊기</button></div>
-      <p class="small muted" id="weeklyHelp">학교 공유 폴더 안의 시트를 연결해요. 탭 이름이 ‘3월’, ‘4월’처럼 달로 되어 있으면 달력의 ‘주간업무 가져오기’에서 그 달을 바로 읽어요. 원본은 바뀌지 않아요.</p>
+      <p class="small muted" id="weeklyHelp">원래 쓰던 구글 시트의 주소를 그대로 붙여넣어요. 학교 공유 폴더 밖에 있는 시트는 브라우저가 열리면 그 시트를 한 번 골라 주세요. 여러 개를 연결해 둘 수 있어요. 탭 이름이 ‘3월’, ‘4월’처럼 달로 되어 있으면 달력의 ‘주간업무 가져오기’에서 그 달을 바로 읽어요. 원본은 바뀌지 않아요.</p>
       <div id="weeklyResult" class="small" role="status"></div>
      </form>
     </section>
@@ -3680,7 +3682,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <div class="ph"><h3 id="docsTitle">학교 기본 자료</h3></div>
      <p class="small">업무배정표, 비상연락망, 학교 계정 안내를 사진·PDF·한글 파일로 넣어요. 캡처는 복사해서 붙여넣어도 돼요. 이 PC에 암호화해 두고 AI와 백업에는 넣지 않아요. 선생님들은 업무 정보 메뉴에서 봐요.</p>
      <div id="adminDocRows"></div>
-     <input type="file" id="docPick" accept=".png,.jpg,.jpeg,.pdf,.hwp,.hwpx" hidden>
+     <input type="file" id="docPick" accept=".png,.jpg,.jpeg,.pdf,.hwp,.hwpx,.xlsx" hidden>
      <p id="docNote" class="small" role="status"></p>
      <details class="small" id="docLogBox"><summary>넣고 열어 본 기록</summary><div id="docLog"></div></details>
      <h4 style="margin:10px 0 0">아이디·비밀번호 하나씩 넣기</h4>
@@ -5169,7 +5171,7 @@ function buildSetup(){
  const folder=normalizeFolder();
  if(folder&&(!/^[A-Za-z0-9_-]{10,180}$/.test(folder)||!$('sfSheets').checked))return msg('학교 드라이브 사용 여부와 공유 폴더 ID를 확인해 주세요.');
  const manager=val('sfDriveManager').toLowerCase();
- if(manager&&!folder)return point('sfFolder','학교 공용 AIEP를 쓰려면 공유 드라이브의 업무 폴더를 열고 주소를 여기에 붙여넣으세요.');
+ if(manager&&!folder)return point('sfFolder','학교 공용 AIEP를 쓰려면 구글 드라이브에서 학교 업무 폴더를 열고 주소를 여기에 붙여넣으세요.');
  if(manager&&(users.includes(manager)||manager.split('@')[1]!==domain||manager.includes('*')))
   return point('sfDriveManager','앱 관리자·교직원 명단과 다른 학교 공용 AIEP 이메일을 입력해 주세요.');
  if($('sfSheets').checked)cfg.sheets={enabled:true,...(folder?{sharedFolderId:folder}:{}),...(manager?{sharedDriveManager:manager}:{})};
@@ -6446,7 +6448,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  $('folderSetup').hidden=missing!=='setup'||!isAdmin();
  $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
    shared?'공유 폴더는 위 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
-   missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 ‘공유 드라이브’에 만든 폴더의 주소를 설정에 넣어 주세요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
+   missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 드라이브에 만든 학교 업무 폴더의 주소를 설정에 넣어 주세요. 그 뒤로는 여기에서 바로 폴더를 만들고 지울 수 있어요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
    missing==='connect'?(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
    '학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
  $('fnewbtn').hidden=!f||schoolMode&&!here;
@@ -6835,9 +6837,9 @@ function showWeekImport(){
   const [year,month]=$('wiMonth').value.split('-').map(Number);
   if(!drive.connected||!drive.managerMode||!isAdmin())return [];
   const result=[];
-  const chosenId=weeklyChosen();
+  const chosenIds=weeklyChosenList();
   for(const [id,b] of books){
-   const chosen=id===chosenId,years=b.name.match(/20\d{2}(?=\s*학년도)/g)||[],want=year-Number(month<3);
+   const chosen=chosenIds.includes(id),years=b.name.match(/20\d{2}(?=\s*학년도)/g)||[],want=year-Number(month<3);
    // 설정에서 연결한 시트는 이름에 학년도가 없어도 받고, 적혀 있으면 그 학년도만 읽어요.
    if(chosen?(years.length>1||(years.length===1&&+years[0]!==want)):
       (!assignedBook(id)||!/주간\s*업무/.test(b.name)||Number(b.name.match(/(20\d{2})\s*학년도/)?.[1])!==want))continue;
@@ -6873,10 +6875,10 @@ function showWeekImport(){
  function refresh(){
   clear();source=null;
   const available=find();$('wiOnline').hidden=!available.length;
-  const linked=weeklyChosen(),m=+$('wiMonth').value.split('-')[1];
-  $('wiLinkNote').hidden=!(linked&&!available.some(x=>x.chosen));
+  const linked=weeklyChosenList(),m=+$('wiMonth').value.split('-')[1];
+  $('wiLinkNote').hidden=!(linked.length&&!available.some(x=>x.chosen));
   if(!$('wiLinkNote').hidden)$('wiLinkNote').textContent=!drive.connected?'설정에서 연결한 주간업무 시트는 학교 드라이브에 연결하면 바로 읽을 수 있어요.':
-   books.has(linked)?'연결한 주간업무 시트에 ‘'+m+'월’ 탭이 하나 있어야 읽을 수 있어요. 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
+   linked.some(id=>books.has(id))?'연결한 주간업무 시트에 ‘'+m+'월’ 탭이 하나 있어야 읽을 수 있어요. 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
   doc.innerHTML=available.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join('');
   read.disabled=!!paste.value;
   if(paste.value)parse()
@@ -6940,22 +6942,22 @@ const sErrors={
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
  tooMany:'파일이 많아 전체 목록을 읽지 못했어요. 학교 드라이브에서 확인해 주세요.',
  folder:'학교 공유 폴더를 확인하지 못했어요. 폴더가 지워졌거나 주소가 바뀌었는지 설정에서 확인해 주세요.',
- outsider:'이 공유 드라이브에 교직원 명단에 없는 사람이나 그룹·전체 공개 권한이 있어요. 구글 드라이브의 ‘구성원 관리’에서 빼거나, 설정의 교직원 명단에 그 선생님을 넣어 주세요.',
- manager:'학교 공용 계정이 이 공유 드라이브의 ‘관리자’여야 해요. 구글 드라이브의 ‘구성원 관리’에서 공용 계정을 관리자로 바꿔 주세요.',
- staffRole:'이 공유 드라이브에 ‘뷰어’나 ‘댓글 작성자’로만 들어 있는 선생님이 있어요. ‘구성원 관리’에서 ‘콘텐츠 관리자’로 바꿔 주세요.',
- notShared:'이 폴더는 구글 ‘공유 드라이브’ 안에 있지 않아요. 구글 드라이브 왼쪽의 ‘공유 드라이브’에서 만든 폴더의 주소를 설정에 넣어 주세요.',
- noAdd:'지금 연결한 계정은 이 폴더에 넣을 권한이 없어요. 공유 드라이브의 ‘구성원 관리’에서 ‘콘텐츠 관리자’ 이상으로 바꿔 주세요.',
+ outsider:'학교 공유 폴더가 교직원 명단에 없는 사람이나 그룹, 또는 ‘링크가 있는 모든 사용자’에게 열려 있어요. 구글 드라이브의 공유 설정에서 빼거나, 설정의 교직원 명단에 그 선생님을 넣어 주세요.',
+ manager:'학교 공용 계정이 학교 공유 폴더를 관리할 수 있어야 해요. 구글 드라이브에서 공용 계정을 이 폴더의 주인이나 편집자(공유 드라이브면 ‘관리자’)로 넣어 주세요.',
+ staffRole:'학교 공유 폴더에 ‘뷰어’나 ‘댓글 작성자’로만 들어 있는 선생님이 있어요. 구글 드라이브의 공유 설정에서 ‘편집자’(공유 드라이브면 ‘콘텐츠 관리자’)로 바꿔 주세요.',
+  noAdd:'지금 연결한 계정은 이 폴더에 넣을 권한이 없어요. 구글 드라이브의 공유 설정에서 ‘편집자’(공유 드라이브면 ‘콘텐츠 관리자’) 이상으로 바꿔 주세요.',
  pickFolder:'학교 공유 폴더를 이 앱에 한 번 연결해야 해요. ‘구글에서 공유 폴더 연결’을 눌러 주세요.',
- folderAccess:'구글에서 폴더를 골랐지만 아직 열 수 없어요. 고른 계정이 이 공유 드라이브에 들어 있는지 담당자에게 확인해 주세요.',
+ folderAccess:'구글에서 폴더를 골랐지만 아직 열 수 없어요. 고른 계정이 학교 공유 폴더에 들어 있는지 담당자에게 확인해 주세요.',
  missing:'파일이나 폴더가 바뀌었거나 이 앱으로 올린 것이 아니에요. 다시 불러와 주세요.',
- noEdit:'이 계정에는 이름을 바꿀 권한이 없어요. 공유 드라이브 권한을 담당자에게 확인해 주세요.',
+ noEdit:'이 계정에는 이름을 바꿀 권한이 없어요. 학교 공유 폴더의 권한을 담당자에게 확인해 주세요.',
  readOnly:'이 계정은 이 시트를 볼 수만 있어요. 고치려면 시트 주인에게 편집 권한을 요청해 주세요.',
  formula:'수식이 든 칸과 아주 긴 글은 ‘원본으로 가기’에서 고쳐 주세요.',
- noTrash:'이 계정은 공유 드라이브에서 휴지통으로 옮기거나 되돌릴 수 없어요. 콘텐츠 관리자 이상 권한이 필요해요.',
+ noTrash:'이 계정은 학교 공유 폴더에서 휴지통으로 옮기거나 되돌릴 수 없어요. 편집자(공유 드라이브면 콘텐츠 관리자) 이상 권한이 필요해요.',
  connect:'학교 드라이브를 다시 연결해 주세요.',account:'학교 계정으로 다시 로그인해 주세요.',
  permission:'학교 계정의 파일 접근 권한이나 앱 접근 허용 여부를 확인해 주세요.',
  disabled:'학교 드라이브 연결 전이에요.',busy:'이 시트를 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',
- weeklyFolder:'학교 공유 폴더 안에 있는 구글 시트만 연결할 수 있어요. 시트를 학교 공유 폴더로 옮긴 뒤 다시 눌러 주세요.',
+ weeklyPick:'구글에서 이 시트를 한 번 골라 주어야 읽을 수 있어요. 설정 → 주간업무 시트에서 주소를 다시 연결해 주세요.',
+ weeklyKind:'구글 시트만 연결할 수 있어요. 엑셀 파일은 구글 시트로 저장한 뒤에, 지워졌거나 설문 응답인 시트는 다른 시트로 연결해 주세요.',
  weeklyLimit:'월별 탭의 A~H열은 최대 500행까지 읽어요. 한 달씩 나눠 주세요.',network:'연결이 원활하지 않아요. 잠시 뒤 다시 시도해요.',size:'한 탭은 2,000행, 100열, 2만 칸까지 지원해요. 큰 표는 나눠 주세요.',
  acl:'공유 권한이 바뀌었거나 다른 유형의 권한이 있어요. 대상과 권한을 다시 확인해 주세요.',
  people:'학교 승인 명단과 공유할 선생님을 다시 확인해 주세요.',tab:'원래 탭을 찾지 못했어요. 원본 탭을 확인해 주세요.',
@@ -6967,7 +6969,7 @@ async function sheetCall(op,input){
  const result=await sheetApi(op,input).catch(()=>({error:'failed'}));
  if(!result || result.error){
   if(result?.error==='connect'||result?.error==='account'){drive.connected=false;closeOriginal();sheetNotice();drawFolders()}
-  if(['permission','folder','outsider','manager','staffRole','notShared','noAdd','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
+  if(['permission','folder','outsider','manager','staffRole','noAdd','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
   if(result?.error==='pickFolder')offerFolderLink(true);
   const pickError=op==='pickFolder'&&result?.error==='picker'&&'연결을 마치지 못했어요. 브라우저에서 학교 공유 폴더를 골랐는지, 계정이 맞는지 확인해 주세요.';
   const fileError=pickError||['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 이 창에서 다시 시도하면 저장된 부분부터 이어 올려요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
@@ -6998,7 +7000,7 @@ function sheetNotice(){
   $('adminDriveNote').textContent=managed?
    (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 프로그램을 다시 열거나 로그아웃해도 연결이 이어져요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
     ' 일반 교사는 각자 AIEP로 같은 학교 공유 폴더를 사용해요.':
-   drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 공유 드라이브 폴더 ID와 학교 공용 AIEP 이메일을 지정한 뒤 ‘이 PC에 저장’을 눌러 주세요. 저장하면 바로 연결할 수 있어요.';
+   drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 학교 공유 폴더 주소와 학교 공용 AIEP 이메일을 지정한 뒤 ‘이 PC에 저장’을 눌러 주세요. 저장하면 바로 연결할 수 있어요.';
  }
  $('adminPins').hidden=!(admin&&managed&&drive.connected);
  if($('adminPins').hidden)$('batchResult').textContent='';
@@ -7024,7 +7026,7 @@ $('sheetCheck').onclick=async()=>{
   const r=await sheetCall('checkFolder');
   const wait=Array.isArray(r.waiting)?r.waiting:[];
   note.textContent=!r.verified?sErrors.folder:'학교 공유 폴더와 편집 권한을 확인했어요. 파일은 만들지 않았어요.'+
-   (r.waiting?' 명단의 선생님 '+(wait.length||r.waiting)+'명은 아직 이 공유 드라이브에 없어 폴더를 볼 수 없어요'+(wait.length?' ('+wait.join(', ')+')':'')+'. 구글 드라이브의 ‘구성원 관리’에서 넣어 주세요.':'');
+   (r.waiting?' 명단의 선생님 '+(wait.length||r.waiting)+'명은 아직 학교 공유 폴더에 들어 있지 않아 폴더를 볼 수 없어요'+(wait.length?' ('+wait.join(', ')+')':'')+'. 구글 드라이브에서 이 폴더를 그 선생님들에게 편집자로 공유해 주세요.':'');
   if(r.verified)offerFolderLink(false);
  }catch(err){
   note.textContent=err.message;
@@ -7775,15 +7777,20 @@ function savedSchoolBooks(){
 }
 // 주간업무 시트 연결: 관리자가 설정에서 주소를 한 번 붙여 두면 달력의 주간업무 가져오기에서 바로 읽어요.
 // 문서 번호만 이 PC의 이 계정 정리함에 두고, 읽을 때마다 본체가 학교 공유 폴더 안의 시트인지 다시 확인해요.
-const weeklyChosen=()=>{const id=S.ui.sheetFolders?.weeklyBook;return typeof id==='string'&&/^[\w-]{10,180}$/.test(id)?id:''};
+// 원래 쓰던 시트를 여러 개(학년도별·학기별) 연결해 둘 수 있어요. 예전에 하나만 연결해 둔 것도 그대로 읽어요.
+const weeklyChosenList=()=>{const f=S.ui.sheetFolders||{};
+ return [...new Set([...(Array.isArray(f.weeklyBooks)?f.weeklyBooks:[]),f.weeklyBook])].filter(id=>typeof id==='string'&&/^[\w-]{10,180}$/.test(id)).slice(0,6)};
 let weeklyBusy=false;
 function drawWeeklyLink(){
  const box=$('weeklyLink'),show=isAdmin()&&!!drive.managerMode;
  box.hidden=!show;if(!show)return;
- const id=weeklyChosen(),name=books.get(id)?.name||bookNames[id]?.name;
- $('weeklyNow').textContent=id?'연결됨 · '+(name||'이름은 학교 드라이브에 연결하면 보여요'):'아직 연결하지 않았어요.';
- $('weeklyClear').hidden=!id;
- $('weeklySave').textContent=weeklyBusy?'확인 중…':id?'바꾸기':'연결';
+ const ids=weeklyChosenList(),name=id=>books.get(id)?.name||bookNames[id]?.name||'이름은 학교 드라이브에 연결하면 보여요';
+ $('weeklyNow').textContent=!ids.length?'아직 연결하지 않았어요.':ids.length===1?'연결됨 · '+name(ids[0]):'연결됨 · '+ids.length+'개';
+ // 하나일 때는 옆의 ‘연결 끊기’로, 여러 개일 때는 줄마다 끊어요.
+ $('weeklyList').hidden=ids.length<2;
+ $('weeklyList').innerHTML=ids.length<2?'':ids.map(id=>'<div class="row"><span>'+esc(name(id))+'</span><button type="button" class="sheetText" data-weeklydrop="'+esc(id)+'"'+(weeklyBusy?' disabled':'')+'>연결 끊기</button></div>').join('');
+ $('weeklyClear').hidden=ids.length!==1;
+ $('weeklySave').textContent=weeklyBusy?'확인 중…':ids.length?'하나 더 연결':'연결';
  $('weeklySave').disabled=$('weeklyAddr').disabled=weeklyBusy;
 }
 $('weeklyLink').onsubmit=async e=>{
@@ -7793,10 +7800,22 @@ $('weeklyLink').onsubmit=async e=>{
  if(!pick){out.textContent='구글 시트 주소를 확인해 주세요. 주소창의 주소를 그대로 붙여넣으면 돼요.';$('weeklyAddr').focus();return}
  if(!drive.managerMode||!isAdmin()){out.textContent='학교 관리자만 연결할 수 있어요.';return}
  if(!drive.connected){out.textContent='먼저 위의 학교 드라이브 연결을 눌러 주세요. 적어 둔 주소는 그대로 있어요.';return}
- const rev=bookRevision;
+ const had=weeklyChosenList();
+ if(had.includes(pick.id)){out.textContent='이미 연결한 시트예요.';return}
+ if(had.length>=6){out.textContent='주간업무 시트는 6개까지 연결할 수 있어요. 쓰지 않는 시트의 연결을 끊은 뒤 다시 눌러 주세요.';return}
+ const rev=bookRevision,x={id:pick.id,confirmed:true,managerMode:true};
  weeklyBusy=true;out.textContent='';drawWeeklyLink();
  try{
-  const {book}=await sheetCall('weeklyLink',{id:pick.id,confirmed:true,managerMode:true});
+  let got;
+  try{got=await sheetCall('weeklyLink',x)}
+  catch(err){
+   // 학교 공유 폴더 밖에 있던 시트는 구글 화면에서 그 시트를 한 번 골라 주면 읽을 수 있어요.
+   if(err.kind!=='weeklyPick')throw err;
+   out.textContent='브라우저가 열렸어요. 학교 공용 계정으로 이 시트를 골라 주면 바로 연결돼요.';
+   try{got=await sheetCall('weeklyPick',x)}
+   catch(e2){throw Error(['picker','account','permission'].includes(e2.kind)?'연결을 마치지 못했어요. 브라우저에서 학교 공용 계정으로 이 시트를 골랐는지 확인해 주세요. 목록에 시트가 없으면 원래 주인이 학교 공용 계정에 공유해 주어야 해요.':e2.message)}
+  }
+  const book=got?.book;
   if(book?.id!==pick.id||!Array.isArray(book.tabs))throw Error('시트를 확인하지 못했어요. 다시 눌러 주세요.');
   if(rev!==bookRevision||!drive.managerMode||!isAdmin())throw Error('연결이 바뀌었어요. 다시 눌러 주세요.');
   const pins=new Set(savedSchoolBooks());
@@ -7804,7 +7823,7 @@ $('weeklyLink').onsubmit=async e=>{
    if(pins.size>=30)throw Error('이 PC에 등록한 시트가 30개예요. 쓰지 않는 시트를 정리한 뒤 다시 연결해 주세요.');
    pins.add(book.id);
   }
-  changeBooks(p=>{p.weeklyBook=book.id;p.pinnedBooks=[...pins]});
+  changeBooks(p=>{p.weeklyBooks=[...weeklyChosenList().filter(id=>id!==book.id),book.id];p.weeklyBook=book.id;p.pinnedBooks=[...pins]});
   rememberBook(book);filePicker();
   const months=book.tabs.filter(t=>/^(?:내년\()?\d{1,2}월\)?$/.test(t.name.replace(/\s+/g,''))).length;
   out.textContent='연결했어요 · '+book.name+(months?' · 달 이름 탭 '+months+'개':' · ‘3월’처럼 달 이름으로 된 탭이 없어요. 탭 이름을 달로 바꾸면 읽을 수 있어요.');
@@ -7812,13 +7831,16 @@ $('weeklyLink').onsubmit=async e=>{
  }catch(err){out.textContent=err.message||'연결하지 못했어요. 다시 눌러 주세요.'}
  finally{weeklyBusy=false;drawWeeklyLink()}
 };
-$('weeklyClear').onclick=()=>{
- const id=weeklyChosen();if(!id||weeklyBusy)return;
+function weeklyDrop(id){
+ if(!id||weeklyBusy||!weeklyChosenList().includes(id))return;
  if(!confirm('주간업무 시트 연결을 끊을까요? 원본 시트와 이미 넣은 일정은 그대로예요.'))return;
- try{changeBooks(p=>{delete p.weeklyBook});$('weeklyResult').textContent='연결을 끊었어요. 다시 연결하려면 주소를 붙여넣어 주세요.'}
+ try{changeBooks(p=>{const rest=weeklyChosenList().filter(x=>x!==id);p.weeklyBooks=rest;if(rest.length)p.weeklyBook=rest[rest.length-1];else delete p.weeklyBook});
+  $('weeklyResult').textContent='연결을 끊었어요. 다시 연결하려면 주소를 붙여넣어 주세요.'}
  catch(err){$('weeklyResult').textContent=err.message}
  drawWeeklyLink();
-};
+}
+$('weeklyClear').onclick=()=>weeklyDrop(weeklyChosenList()[0]);
+$('weeklyList').onclick=e=>{const b=e.target.closest('[data-weeklydrop]');if(b)weeklyDrop(b.dataset.weeklydrop)};
 $('batchSheets').onclick=()=>{
  if(!drive.managerMode||!isAdmin()||!drive.connected)return;
  sForm('시트 주소 한꺼번에 등록','<p class="small">이 PC의 즐겨찾기에 담아요. 학교 공유 폴더나 이미 승인된 문서만 가능해요. 원본과 공유 권한은 그대로예요.</p>'+
@@ -7980,7 +8002,14 @@ async function getBookList(){
   if(rev!==bookRevision||!drive.connected)return;
   try{
    const linked=assignedBook(id);
-   const {book}=await sheetCall(linked?'linkedTabs':'tabs',{id});
+   let got;
+   try{got=await sheetCall(linked?'linkedTabs':'tabs',{id})}
+   catch(e){
+    // 학교 공유 폴더 밖에 있던 주간업무 시트는 관리자가 연결한 길로 읽어요.
+    if(linked||e.kind!=='permission'||!weeklyChosenList().includes(id)||!drive.managerMode||!isAdmin())throw e;
+    got=await sheetCall('weeklyLink',{id,confirmed:true,managerMode:true});
+   }
+   const {book}=got;
    if(rev!==bookRevision)return;
    rememberBook(book);
    if(starts.some(x=>x.id===id&&!book.tabs.some(t=>t.tab===x.tab)))bookError='시작 탭이 숨겨졌거나 없어졌어요. 다른 탭을 골라 주세요.';
@@ -8161,6 +8190,8 @@ if(embedApi){
  };
  $('embedExternal').onclick=$('embedBrowser').onclick=outside;
  $('embedClose').onclick=embedClose;
+ // 시트를 보는 중에 메뉴에서 ‘업무 시트’(또는 공유 자료)를 다시 누르면 목록으로 돌아가요.
+ document.addEventListener('click',e=>{const a=e.target.closest?.('a[href="#data-sheet"],a[href="#data"],[data-go="data-sheet"],[data-mgo="data-sheet"]');if(a&&embed&&curView==='data-sheet'&&!a.closest('#embedBox'))embedClose()});
  $('embedDrawn').onclick=()=>{const x=embed;if(!x)return;embedClose();showOriginal(x)};
  $('origEmbed').onclick=()=>{const o=orig;if(!o||!embedReady)return;try{localStorage.removeItem(EMBED_OFF)}catch{}embedOpen(o)};
 }
@@ -9166,7 +9197,7 @@ $('lockf').onsubmit=async e=>{
 /* ---------- 학교 기본 자료 (업무배정표·비상연락망·학교 계정 안내) ----------
    파일은 본체가 이 PC에 암호화해 보관한다. 화면은 목록(이름·크기·날짜)만 들고 있고, 내용은 '보기'를 누를 때만 받아 창을 닫으면 버린다. */
 const docApi=window.dashApp?.docs;
-const DOC_ERR={size:'파일이 너무 커요. 10MB까지 넣을 수 있어요.',kind:'사진(PNG·JPG), PDF, 한글(hwp·hwpx) 파일만 넣을 수 있어요.',name:'파일 이름을 확인해 주세요.'};
+const DOC_ERR={size:'파일이 너무 커요. 10MB까지 넣을 수 있어요.',kind:'사진(PNG·JPG), PDF, 한글(hwp·hwpx), 엑셀(xlsx) 파일만 넣을 수 있어요.',name:'파일 이름을 확인해 주세요.'};
 let docState=null,docBusy='',docArm='',docAsk=null,docShown=null;
 async function docCall(op,input){
  let r;try{r=await docApi(op,input)}catch{r={error:'failed'}}
@@ -9182,7 +9213,7 @@ function docRow(s,admin){
   (admin?'<button type="button" class="sm" data-docput="'+s.slot+'"'+busy+'>'+(f?'바꾸기':'파일 넣기')+'</button><button type="button" class="sm" data-docpaste="'+s.slot+'"'+busy+'>캡처 붙여넣기</button>'+
    (f?'<button type="button" class="sm" data-docdel="'+s.slot+'"'+busy+'>'+(docArm===s.slot?'한 번 더 누르면 지워요':'지우기')+'</button>':'')+
    (s.previous?'<button type="button" class="sm" data-docback="'+s.slot+'"'+busy+' title="'+esc(s.previous.name)+'">되돌리기</button>':'')+
-   (ask?'<span class="docAsk"><span>‘'+esc(f.name)+'’을 ‘'+esc(ask.file.name)+'’(으)로 바꿀까요? 앞의 파일은 되돌리기로 살릴 수 있어요.</span><button type="button" class="sm pri" data-docyes="'+s.slot+'">바꾸기</button><button type="button" class="sm" data-docno>그만두기</button></span>':''):'')+'</div>';
+   (ask?'<span class="docAsk"><span>‘'+esc(f.name)+'’을 ‘'+esc(ask.file.name)+'’(으)로 바꿀까요? '+(s.slot==='duty'?'업무분장표도 새 파일에서 읽은 내용으로 바뀌어요. ':'')+'앞의 파일은 되돌리기로 살릴 수 있어요.</span><button type="button" class="sm pri" data-docyes="'+s.slot+'">바꾸기</button><button type="button" class="sm" data-docno>그만두기</button></span>':''):'')+'</div>';
 }
 function paintDocs(){
  const admin=isAdmin(),slots=docState?.slots||[];
@@ -9199,7 +9230,26 @@ function paintDocs(){
 async function drawDocs(){
  if(!schoolMode||!docApi){docState=null;paintDocs();return}
  try{docState=await docCall('list')}catch{docState=null}
- paintDocs();
+ paintDocs();docBackfill();
+}
+// 이 기능이 생기기 전에 넣어 둔 업무배정표: 업무분장표가 아직 비어 있으면 한 번만 알아서 읽어 넣는다.
+let backfilling=false;
+async function docBackfill(){
+ const f=docState?.slots.find(x=>x.slot==='duty')?.file;
+ if(backfilling||docBusy||!f||!isAdmin()||S.ui.dutyDoc===true||S.ui.dutyDocTried===f.at||dutyRows().length)return;
+ backfilling=true;
+ try{
+  const got=await docCall('open',{slot:'duty'});
+  let text=got.text||'';
+  // 읽어 둔 표가 없으면 지금 읽는다. 파일(한글·엑셀·PDF)도, 전에 넣어 둔 캡처도 읽는다(나나 요청 2026-12-23: 캡처도 읽어야 한다).
+  if(!docRows(text).some(r=>r.length>1))text=await docText(new File([got.bytes],got.name,{type:got.type}),got.bytes)||text;
+  S.ui.dutyDocTried=f.at;
+  const people=dutyFromRows(docRows(text));
+  if(!people.length||dutyRows().length){save();return}
+  const r=dutyApply(people,true);
+  if(r.error){save();return}
+  drawDuty();toastMsg('넣어 둔 업무배정표에서 '+r.total+'명을 업무분장표에 넣었어요.');
+ }catch{}finally{backfilling=false}
 }
 async function docPut(slot,file,sure){
  if(!file||docBusy||!isAdmin())return;
@@ -9207,22 +9257,30 @@ async function docPut(slot,file,sure){
  if(!file.size||file.size>10*1024*1024){note.textContent=file.size?DOC_ERR.size:'빈 파일은 넣을 수 없어요.';return}
  // 이미 넣어 둔 파일을 바꿀 때는 한 번 더 묻는다.
  if(row.file&&!sure){docAsk={slot,file};docArm='';note.textContent='';paintDocs();return}
- docAsk=null;docBusy=slot;paintDocs();note.textContent='‘'+file.name+'’을 넣고 있어요.';
+ docAsk=null;docAutoNote=null;docBusy=slot;paintDocs();note.textContent='‘'+file.name+'’을 넣고 있어요.';
  let opened=false;
  try{
   const bytes=new Uint8Array(await file.arrayBuffer());
-  // 한글·PDF는 화면에서 바로 읽을 수 있게 글자도 함께 뽑아 둔다. 못 뽑아도 파일은 넣는다.
-  let text='';
-  if(!/\.(png|jpe?g)$/i.test(file.name)){try{text=(await readPlanFile(file)).map(r=>Array.isArray(r)?r.join('\t'):String(r)).join('\n')}catch{}}
-  // 캡처와 사진은 이 PC에서 표를 읽어 줄과 칸으로 정리해 둔다. 밖으로 보내지 않는다.
-  else{note.textContent='‘'+file.name+'’에서 내용을 읽고 있어요. 표가 크면 20초쯤 걸려요.';text=await docRead(file)}
+  // 넣는 파일에서 표를 읽어 둔다. 못 읽어도 파일은 넣는다. 읽는 일은 모두 이 PC 안에서 하고 밖으로 보내지 않는다.
+  const image=/\.(png|jpe?g)$/i.test(file.name);
+  note.textContent='‘'+file.name+'’에서 내용을 읽고 있어요.'+(image||/\.pdf$/i.test(file.name)?' 표가 크면 20초쯤 걸려요.':'');
+  const text=await docText(file,bytes);
   await docCall('save',{slot,name:file.name,bytes,text,confirmed:true});
-  note.textContent=row.title+'에 ‘'+file.name+'’을 넣었어요.'+(row.file?' 앞의 파일은 되돌리기로 살릴 수 있어요.':'')+(text?' ‘보기’를 누르면 정리된 내용이 보여요.':'');
-  opened=!!text&&slot==='duty';
+  const auto=await docAuto(slot,text,image);
+  note.innerHTML=esc(row.title)+'에 ‘'+esc(file.name)+'’을 넣었어요.'+(row.file?' 앞의 파일은 되돌리기로 살릴 수 있어요.':'')+auto.html;
+  opened=!!auto.open;
  }catch(err){note.textContent=err.message}
  finally{docBusy='';await drawDocs()}
- // 업무배정표는 읽은 내용을 바로 보여 주어 업무분장표로 옮길 수 있게 한다.
+ // 업무배정표는 읽은 표를 바로 열어 보여 준다(사람을 찾지 못했으면 고친 뒤 옮길 수 있다). 열면 기록이 남는 자료는 저절로 열지 않는다.
  if(opened)docView(slot);
+}
+// 파일 종류에 맞게 표를 읽어 ‘줄마다 탭으로 칸을 나눈 글’로 돌려준다.
+async function docText(file,bytes){
+ const flatten=rows=>(rows||[]).map(r=>(Array.isArray(r)?r:[r]).map(c=>String(c??'').replace(/[\t\n]/g,' ').trim()).join('\t')).filter(l=>l.trim()).join('\n');
+ try{
+  if(/\.(png|jpe?g)$/i.test(file.name))return await docRead(file);
+  return flatten(await readPlanFile(file,true));
+ }catch{return ''}
 }
 /* 넣어 둔 자료에서 뽑은 내용: 표는 줄마다 탭으로 칸을 나눈 글로 보관한다. */
 const docIsImage=t=>/^image\//.test(t||'');
@@ -9240,24 +9298,57 @@ function docTableHtml(rows,edit){
   const tag=head?'td':'th';head=true;
   return '<tr>'+Array.from({length:C},(_,i)=>'<'+tag+ed+'>'+esc(r[i]||'')+'</'+tag+'>').join('')+'</tr>'}).join('')+'</tbody></table>';
 }
+//DUTYREAD-START
+// 직위·담임 반·근무 장소로 부서 묶음(교원·행정실·급식실·돌봄·늘봄·교육지원)을 짐작한다. 모르면 비워 둔다.
+function dutyGroup(pos,room){
+ const p=String(pos||'').replace(/\s/g,''),r=String(room||'').replace(/\s/g,'');
+ if(/영양|조리|급식/.test(p))return '급식실';
+ if(/돌봄|늘봄/.test(p))return '돌봄·늘봄';
+ if(/행정실장|주무관|사무관|시설|운전|행정실$/.test(p))return '행정실';
+ if(/실무|지도사|미화|버스|보조|당직|청소|강사|공무|도우미|지킴이/.test(p))return '교육지원';
+ if(/교장|교감|교사|부장|담임|\d[-–~]\d|\d학년|전담|보건|특수|비교과|상담|사서|반$/.test(p))return '교원';
+ if(!p&&/행정실/.test(r))return '행정실';
+ if(!p&&/급식|식생활|조리/.test(r))return '급식실';
+ return '';
+}
 // 업무배정표에서 사람별 업무를 뽑는다. 머리줄(성명·담당 업무…)이 있으면 그 칸을, 없으면 이름처럼 생긴 칸이 많은 열을 이름으로 본다.
+// 한 줄에 두 사람이 나란히 있는 표(성명·업무·성명·업무), 이름 칸이 빈 이어지는 줄, ‘홍길동(부장)’처럼 적힌 이름도 받는다.
 function dutyFromRows(rows){
- const T=rows.filter(r=>r.length>1),flat=c=>String(c||'').replace(/\s/g,'');if(!T.length)return[];
- const hi=T.findIndex(r=>r.some(c=>/성명|이름|담당자/.test(flat(c)))&&r.some(c=>/업무|분장|사무/.test(flat(c))));
- let col,body=T;
- if(hi>=0){const h=T[hi].map(flat),ci=re=>h.findIndex(c=>re.test(c));
-  col={n:ci(/성명|이름|담당자/),pos:ci(/직위|직급|직책/),g:ci(/부서|구분|분과/),work:ci(/담당업무|업무|분장|사무/),room:ci(/장소|위치|비고/)};body=T.slice(hi+1)}
- else{const C=Math.max(...T.map(r=>r.length)),name=c=>/^[가-힣]{2,4}$/.test(flat(c)),best=f=>{let k=-1,v=0;for(let i=0;i<C;i++){const x=f(i);if(x>v){v=x;k=i}}return[k,v]};
-  const [n,hits]=best(i=>T.filter(r=>name(r[i])).length);if(hits<2)return[];
-  col={n,pos:-1,g:-1,work:best(i=>i===n?0:T.reduce((a,r)=>a+String(r[i]||'').length,0))[0],room:-1}}
- const out=[];
- for(const r of body){const v=i=>i>=0?String(r[i]||'').trim():'',n=flat(v(col.n));
-  if(!/^[가-힣]{2,5}$/.test(n)||/^(성명|이름|합계|계|담당자)$/.test(n))continue;
-  const old=out.find(x=>x.n===n),work=v(col.work);
-  if(old){if(work&&!old.work.includes(work))old.work+=(old.work?', ':'')+work;continue}
-  out.push({n,pos:v(col.pos),g:v(col.g),work,room:v(col.room)})}
+ const flat=c=>String(c||'').replace(/\s/g,'');
+ let T=rows.filter(r=>r.length>1);if(!T.length)return[];
+ const NAME=/^(성명|이름|담당자|담당교사|담임교사|교사명|직원명|담당)$/,WORK=/업무|분장|사무/;
+ const hi=T.findIndex(r=>r.some(c=>NAME.test(flat(c)))&&r.some(c=>WORK.test(flat(c))));
+ const person=c=>{const m=/^([가-힣]{2,5})(?:[(（\[]([^)）\]]{1,12})[)）\]])?$/.exec(flat(c));
+  return m&&!/^(성명|이름|합계|총계|계|담당자|담당|공석|미정|미발령|결원|없음|해당없음|교사|교원|비고)$/.test(m[1])?{n:m[1],note:m[2]||''}:null};
+ let cols,body=T;
+ if(hi>=0){
+  let h=T[hi].map(flat);body=T.slice(hi+1);
+  // 같은 머리줄이 옆으로 되풀이되면(한 줄에 두세 사람) 왼쪽 묶음부터 한 묶음씩 위에서 아래로 읽는다. 묶음 사이(null)에서는 이어 붙이기를 끊는다.
+  const names=h.map((c,i)=>NAME.test(c)?i:-1).filter(i=>i>=0),k=names.length,L=h.length/k;
+  if(k>1&&Number.isInteger(L)&&h.every((c,i)=>c===h[i%L])){const all=body;body=Array.from({length:k},(_,j)=>[null,...all.map(r=>r.slice(j*L,j*L+L))]).flat();h=h.slice(0,L)}
+  const ci=re=>h.findIndex(c=>re.test(c));
+  cols={n:ci(NAME),pos:ci(/직위|직급|직책|직명|직종/),g:ci(/부서|분과|소속/),kind:ci(/구분|담임|학년|학급/),work:ci(/담당업무|업무|분장|사무/),room:ci(/장소|위치|교실|근무|비고/)};
+ }else{
+  const C=Math.max(...T.map(r=>r.length)),best=f=>{let k=-1,v=0;for(let i=0;i<C;i++){const x=f(i);if(x>v){v=x;k=i}}return[k,v]};
+  const [n,hits]=best(i=>T.filter(r=>person(r[i])).length);if(hits<2)return[];
+  cols={n,pos:-1,g:-1,kind:-1,work:best(i=>i===n?0:T.reduce((a,r)=>a+String(r[i]||'').length,0))[0],room:-1};
+ }
+ const out=[];let last=null;
+ for(const r of body){
+  if(!r){last=null;continue}
+  const v=i=>i>=0?String(r[i]||'').replace(/\s+/g,' ').trim():'',who=person(v(cols.n)),work=v(cols.work);
+  if(!who){
+   // 이름 칸이 빈 줄은 바로 위 사람의 업무가 이어진 것으로 본다. 다른 글이 든 줄(부서 제목 등)에서는 끊는다.
+   if(last&&!flat(v(cols.n))&&work&&!last.work.includes(work))last.work+=(last.work?', ':'')+work;else if(flat(v(cols.n)))last=null;
+   continue}
+  // 세로로 합친 이름 칸은 줄마다 같은 이름으로 펴져 있다. 바로 위와 같은 사람이면 업무만 잇는다(멀리 떨어진 같은 이름은 다른 사람).
+  if(last&&last.n===who.n){if(work&&!last.work.includes(work))last.work+=(last.work?', ':'')+work;continue}
+  const pos=v(cols.pos)||v(cols.kind)||who.note,room=v(cols.room);
+  out.push(last={n:who.n,pos,g:v(cols.g)||dutyGroup(pos,room),work,room});
+ }
  return out;
 }
+//DUTYREAD-END
 // 학교 계정 안내에서 이름·아이디·비밀번호 칸을 찾아 잠금 정보에 넣을 줄로 바꾼다.
 function accountsFromRows(rows){
  const T=rows.filter(r=>r.length>1),flat=c=>String(c||'').replace(/\s/g,'');
@@ -9268,7 +9359,66 @@ function accountsFromRows(rows){
  return T.slice(hi+1).map(r=>{const v=i=>i>=0?String(r[i]||'').trim():'';
   return{name:v(name),value:[v(id)&&'아이디 '+v(id),v(pw)&&'비밀번호 '+v(pw)].filter(Boolean).join(' / ')}}).filter(x=>x.name&&x.value);
 }
-let dutyUndo=null;
+let dutyUndo=null,docAutoNote=null;
+// 읽은 사람들을 업무분장표에 넣는다. 전에 넣은 것도 파일에서 읽어 넣은 것이면 새 내용으로 통째로 바꾸고,
+// 손으로 적어 둔 표면 이름이 같은 사람만 바꾸고 없는 사람은 더한다. 넣기 전 모습은 되돌리기로 살린다.
+function dutyApply(people,fromDoc){
+ const sh=dutySheet(),C=dutyCols(sh);
+ if(sh.gsId&&!sh.editable)return{error:'업무분장표가 보기 전용 시트예요. 원본 시트에서 고쳐 주세요.'};
+ const before=sh.rows,was=S.ui.dutyDoc===true,head=(before[0]||['이름','직위','부서','담당 업무','장소']).slice(),w=head.length,key=x=>String(x||'').replace(/\s/g,'');
+ const fill=(r,x)=>{for(const k of ['pos','g','work','room'])if(C[k]>=0&&x[k])r[C[k]]=x[k];return r};
+ let next,added=0,changed=0;
+ if(fromDoc&&(was||before.length<2)){next=[head,...people.map(x=>{const r=Array(w).fill('');r[0]=x.n;return fill(r,x)})];added=people.length}
+ else{
+  next=before.map(r=>r.slice());
+  for(const x of people){
+   let r=next.find((row,i)=>i>0&&key(row[0])===key(x.n));
+   if(r)changed++;else{r=Array(w).fill('');r[0]=x.n;next.push(r);added++}
+   fill(r,x);
+  }
+ }
+ if(fromDoc)S.ui.dutyDoc=true;
+ if(!commitRows(sh,next)){if(fromDoc&&!was)delete S.ui.dutyDoc;return{error:'업무분장표에 저장하지 못했어요. 다시 시도해 주세요.'}}
+ dutyUndo={sh,before,was,auto:!!fromDoc};
+ return{added,changed,total:people.length};
+}
+function dutyUndoNow(){
+ const u=dutyUndo;dutyUndo=null;if(!u)return false;
+ if(!commitRows(u.sh,u.before))return false;
+ if(u.was)S.ui.dutyDoc=true;else delete S.ui.dutyDoc;
+ // 알아서 넣은 것을 되돌렸으면, 같은 파일을 다시 알아서 넣지 않는다.
+ if(u.auto){const f=docState?.slots.find(x=>x.slot==='duty')?.file;if(f)S.ui.dutyDocTried=f.at}
+ save();
+ drawDuty();return true;
+}
+// 파일이나 캡처를 넣자마자, 읽은 내용을 알아서 제자리에 저장한다(나나 요청 2026-12-23).
+// 업무배정표 → 업무분장표, 학교 계정 안내 → 잠금 정보. 비상연락망은 열 때마다 기록하는 자료라 읽은 표만 함께 보관한다.
+async function docAuto(slot,text,image){
+ const rows=docRows(text),warn=image?' 캡처에서 읽은 글자는 틀릴 수 있으니 한 번 확인해 주세요.':'';
+ if(!rows.length)return{html:' 이 파일에서는 글자를 읽지 못해 파일만 보관했어요.'+(image?'':' 표가 든 화면을 캡처해 ‘캡처 붙여넣기’로 넣으면 읽을 수 있어요.')};
+ if(slot==='duty'){
+  const people=dutyFromRows(rows);
+  if(!people.length)return{open:rows.some(r=>r.length>1),html:' 표에서 이름과 담당 업무 칸을 찾지 못해 업무분장표에는 넣지 못했어요. 열린 화면에서 읽은 내용을 고친 뒤 ‘업무분장표에 넣기’를 눌러 주세요.'};
+  const r=dutyApply(people,true);
+  if(r.error)return{html:' '+esc(r.error)};
+  drawDuty();
+  const said=' <b>'+r.total+'명</b>을 업무분장표에 바로 넣었어요. 업무 정보 → 업무분장에서 볼 수 있어요.'+warn;
+  // 읽은 표를 바로 열어 보여 주고, 그 안에서도 되돌릴 수 있게 한다.
+  docAutoNote={slot,html:said.trim()+' <button type="button" class="sm" id="dutyUndo">되돌리기</button>'};
+  return{applied:true,open:true,html:said+' <button type="button" class="sm" id="docDutyUndo">되돌리기</button>'};
+ }
+ if(slot==='accounts'){
+  const items=accountsFromRows(rows);
+  if(!items.length)return{html:' 아이디·비밀번호 칸을 찾지 못해 잠금 정보에는 넣지 못했어요. ‘보기’에서 읽은 내용을 고친 뒤 ‘잠금 정보에 하나씩 넣기’를 눌러 주세요.'};
+  const now=await lockRequest('list');if(!now)return{html:' 잠금 정보를 열지 못해 넣지 못했어요. ‘보기’에서 ‘잠금 정보에 하나씩 넣기’를 눌러 주세요.'};
+  const have=new Set((now.items||[]).map(x=>x.name));let put=0,skip=0;
+  for(const x of items){if(have.has(x.name)){skip++;continue}if(await lockRequest('save',{name:x.name,kind:'공용 아이디',value:x.value}))put++;else break}
+  drawLocks();
+  return{applied:put>0,html:' 잠금 정보에 <b>'+put+'개</b>를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+(put+skip<items.length?' 나머지는 넣지 못했어요.':'')+
+   ' 가려서 보이고 볼 때마다 기록돼요. 개인 계정 비밀번호가 섞여 있으면 업무 정보 → 잠금 정보에서 지워 주세요.'+warn};
+ }
+ return{html:' ‘보기’를 누르면 정리된 표가 보여요.'+warn};
+}
 function docFacts(){
  const d=docShown,box=$('docFacts');if(!d||!box)return;
  if(d.reading){box.innerHTML='<p class="small" role="status">이 PC에서 내용을 읽고 있어요. 표가 크면 20초쯤 걸려요.</p>';return}
@@ -9282,6 +9432,8 @@ function docFacts(){
     (d.slot==='duty'?'<button type="button" class="sm pri" id="docToDuty">업무분장표에 넣기</button>':'')+
     (d.slot==='accounts'?'<button type="button" class="sm pri" id="docToLock">잠금 정보에 하나씩 넣기</button>':''))+'</div>':'')+
   '<div id="docForm"></div><p class="small" id="docFactNote" role="status"></p>';
+ // 방금 넣으면서 알아서 저장한 결과를 한 번 알려 준다.
+ if(docAutoNote?.slot===d.slot&&admin){$('docFactNote').innerHTML=docAutoNote.html;docAutoNote=null}
 }
 function docFormRows(kind,list){
  const f=(k,v,label,type)=>'<input name="'+k+'" value="'+esc(v||'')+'" aria-label="'+label+'" placeholder="'+label+'"'+(type?' type="'+type+'"':'')+' autocomplete="off" spellcheck="false">';
@@ -9309,8 +9461,7 @@ $('docBody').addEventListener('click',async e=>{
  if(e.target.id==='docFormNo'){$('docForm').innerHTML='';return}
  const drop=e.target.closest('[data-rowdrop]');if(drop){drop.closest('.docRow').remove();return}
  if(e.target.id==='dutyUndo'&&dutyUndo){
-  const u=dutyUndo;dutyUndo=null;
-  if(commitRows(u.sh,u.before)){drawDuty();note('업무분장표를 넣기 전으로 되돌렸어요.')}else note('되돌리지 못했어요. 업무분장표에서 직접 고쳐 주세요.');
+  note(dutyUndoNow()?'업무분장표를 넣기 전으로 되돌렸어요.':'되돌리지 못했어요. 업무분장표에서 직접 고쳐 주세요.');
   e.target.remove()}
 });
 $('docBody').addEventListener('submit',async e=>{
@@ -9318,15 +9469,10 @@ $('docBody').addEventListener('submit',async e=>{
  const note=$('docFactNote'),rows=[...e.target.querySelectorAll('.docRow')].map(r=>Object.fromEntries([...r.querySelectorAll('input')].map(i=>[i.name,i.value.trim()])));
  if(e.target.id==='dutyPutF'){
   const people=rows.filter(x=>x.n);if(!people.length){note.textContent='넣을 사람이 없어요.';return}
-  const sh=dutySheet(),C=dutyCols(sh);if(sh.gsId&&!sh.editable){note.textContent='업무분장표가 보기 전용 시트예요. 원본 시트에서 고쳐 주세요.';return}
-  const before=sh.rows,next=before.map(r=>r.slice()),w=next[0].length,key=x=>String(x||'').replace(/\s/g,'');let added=0,changed=0;
-  for(const x of people){
-   let r=next.find((row,i)=>i>0&&key(row[0])===key(x.n));
-   if(r)changed++;else{r=Array(w).fill('');r[0]=x.n;next.push(r);added++}
-   for(const k of ['pos','g','work','room'])if(C[k]>=0&&x[k])r[C[k]]=x[k];
-  }
-  if(!commitRows(sh,next)){note.textContent='업무분장표에 저장하지 못했어요. 다시 시도해 주세요.';return}
-  dutyUndo={sh,before};$('docForm').innerHTML='';drawDuty();
+  const r=dutyApply(people,false);
+  if(r.error){note.textContent=r.error;return}
+  const {added,changed}=r;
+  $('docForm').innerHTML='';drawDuty();
   note.innerHTML='업무분장표에 '+[added&&'새로 '+added+'명을 더하고',changed&&changed+'명을 읽은 내용으로 바꾸고'].filter(Boolean).join(' ')+' 넣었어요. 업무 정보 → 업무분장에서 볼 수 있어요. <button type="button" class="sm" id="dutyUndo">되돌리기</button>';
   return}
  if(e.target.id==='lockPutF'){
@@ -9382,6 +9528,7 @@ $('docSave').onclick=async()=>{
 document.addEventListener('click',async e=>{
  const view=e.target.closest('[data-docview]');if(view)return docView(view.dataset.docview);
  if(!isAdmin()||!docApi)return;
+ if(e.target.id==='docDutyUndo'){if($('docView').open)$('docView').close();$('docNote').textContent=dutyUndoNow()?'업무분장표를 넣기 전으로 되돌렸어요. 넣은 파일은 그대로 있어요.':'되돌리지 못했어요. 업무 정보 → 업무분장에서 직접 고쳐 주세요.';return}
  const put=e.target.closest('[data-docput]');
  if(put){const pick=$('docPick');pick.dataset.slot=put.dataset.docput;pick.value='';pick.click();return}
  const paste=e.target.closest('[data-docpaste]');
@@ -9645,15 +9792,46 @@ function unzipList(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=u
   const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));const st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);out[name]={meth,data:u.subarray(st,st+csz)};p+=46+nl+el+cl}
  return out}
 async function zipText(z,name){const f=z[name];if(!f)return null;const b=f.meth===8?await inflateRaw(f.data):f.data;return new TextDecoder().decode(b)}
-function xmlRows(xml){const doc=new DOMParser().parseFromString(xml,'application/xml');const rows=[];
+function xmlRows(xml,grid){const doc=new DOMParser().parseFromString(xml,'application/xml');const rows=[];
  const textOf=n=>{let s='';for(const c of n.childNodes){if(c.nodeType!==1)continue;const ln=c.localName;if(ln==='tbl')continue;if(ln==='t')s+=c.textContent;else if(ln==='p'){const x=textOf(c);if(x)s+=(s?' ':'')+x}else if(ln==='lineBreak')s+=' ';else if(ln==='tab')s+=' ';else s+=textOf(c)}return s};
  const tbl=t=>{for(const tr of t.getElementsByTagNameNS('*','tr')){if(tr.closest&&tr.parentNode!==t&&tr.parentNode.closest&&tr.parentNode.localName!=='tbl')continue;if(tr.parentNode!==t)continue;
    rows.push([...tr.childNodes].filter(c=>c.nodeType===1&&c.localName==='tc').map(tc=>textOf(tc).replace(/\s+/g,' ').trim()))}};
- const walk=n=>{for(const c of n.childNodes){if(c.nodeType!==1)continue;if(c.localName==='tbl'){tbl(c);continue}
+ // 칸 자리(cellAddr·cellSpan)가 있으면 합친 칸을 펴서 줄마다 칸 수를 맞춘다.
+ const tblGrid=t=>{const list=[];
+  for(const tr of t.childNodes){if(tr.nodeType!==1||tr.localName!=='tr')continue;
+   for(const tc of tr.childNodes){if(tc.nodeType!==1||tc.localName!=='tc')continue;
+    const kid=n=>[...tc.childNodes].find(c=>c.nodeType===1&&c.localName===n),a=kid('cellAddr'),sp=kid('cellSpan'),num=(el,k)=>el?parseInt(el.getAttribute(k),10):NaN;
+    list.push({c:num(a,'colAddr'),r:num(a,'rowAddr'),cs:num(sp,'colSpan')||1,rs:num(sp,'rowSpan')||1,t:textOf(tc).replace(/\s+/g,' ').trim()})}}
+  const G=gridCells(list);if(!G)return false;rows.push(...G);return true};
+ const walk=n=>{for(const c of n.childNodes){if(c.nodeType!==1)continue;if(c.localName==='tbl'){if(!(grid&&tblGrid(c)))tbl(c);continue}
    if(c.localName==='p'){const x=textOf(c).replace(/\s+/g,' ').trim();if(x)rows.push([x])}walk(c)}};
  walk(doc.documentElement);return rows}
-async function hwpxRows(buf){const z=unzipList(buf);const secs=Object.keys(z).filter(n=>/^Contents\/section\d+\.xml$/i.test(n)).sort((a,b)=>+a.match(/(\d+)\.xml/i)[1]-+b.match(/(\d+)\.xml/i)[1]);
- if(!secs.length)throw new Error('한글 hwpx 파일이 아니에요');const rows=[];for(const s of secs)rows.push(...xmlRows(await zipText(z,s)));return rows}
+async function hwpxRows(buf,grid){const z=unzipList(buf);const secs=Object.keys(z).filter(n=>/^Contents\/section\d+\.xml$/i.test(n)).sort((a,b)=>+a.match(/(\d+)\.xml/i)[1]-+b.match(/(\d+)\.xml/i)[1]);
+ if(!secs.length)throw new Error('한글 hwpx 파일이 아니에요');const rows=[];for(const s of secs)rows.push(...xmlRows(await zipText(z,s),grid));return rows}
+// 엑셀(xlsx): 첫 시트부터 차례로 읽는다. 합친 칸은 걸친 줄마다 같은 값을 넣는다. 수식은 저장된 결과 값을 쓴다.
+async function xlsxRows(buf){
+ const z=unzipList(buf),xml=async n=>{const t=await zipText(z,n);return t?new DOMParser().parseFromString(t,'application/xml'):null};
+ const names=Object.keys(z).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(n)).sort((a,b)=>+a.match(/(\d+)\.xml/i)[1]-+b.match(/(\d+)\.xml/i)[1]);
+ if(!names.length)throw new Error('엑셀(xlsx) 파일이 아니에요');
+ const sd=await xml('xl/sharedStrings.xml'),shared=sd?[...sd.getElementsByTagNameNS('*','si')].map(si=>[...si.getElementsByTagNameNS('*','t')].filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('')):[];
+ const at=ref=>{const m=/^([A-Z]{1,3})(\d{1,7})$/.exec(ref||'');if(!m)return null;let c=0;for(const ch of m[1])c=c*26+ch.charCodeAt(0)-64;return{c:c-1,r:+m[2]-1}};
+ const rows=[];
+ for(const name of names.slice(0,8)){
+  const d=await xml(name);if(!d)continue;const list=[];
+  for(const c of d.getElementsByTagNameNS('*','c')){
+   const p=at(c.getAttribute('r'));if(!p)continue;const type=c.getAttribute('t'),kid=n=>[...c.childNodes].find(x=>x.nodeType===1&&x.localName===n);
+   let v=type==='inlineStr'?(kid('is')?.textContent||''):(kid('v')?.textContent||'');
+   if(type==='s')v=shared[+v]??'';
+   v=String(v).replace(/\s+/g,' ').trim();if(v)list.push({...p,cs:1,rs:1,t:v})}
+  for(const m of d.getElementsByTagNameNS('*','mergeCell')){
+   const [a,b]=String(m.getAttribute('ref')||'').split(':').map(at);if(!a||!b)continue;
+   const cell=list.find(x=>x.c===a.c&&x.r===a.r);if(cell){cell.rs=Math.min(500,b.r-a.r+1);cell.cs=b.c-a.c+1}}
+  if(list.length>60000)throw new Error('엑셀 시트가 너무 커요. 필요한 표만 남겨 다시 넣어 주세요');
+  // 빈 줄과 빈 열은 줄이고 차례는 지킨다.
+  const rs=[...new Set(list.flatMap(x=>Array.from({length:x.rs},(_,i)=>x.r+i)))].sort((a,b)=>a-b),cs=[...new Set(list.map(x=>x.c))].sort((a,b)=>a-b);
+  const G=gridCells(list.map(x=>({c:cs.indexOf(x.c),r:rs.indexOf(x.r),cs:1,rs:x.rs,t:x.t})));
+  if(G)rows.push(...G)}
+ return rows}
 function cfb(buf){const dv=new DataView(buf),u=new Uint8Array(buf);if(dv.getUint32(0,true)!==0xE011CFD0)throw new Error('한글 hwp 파일이 아니에요');
  const ss=1<<dv.getUint16(30,true),mss=1<<dv.getUint16(32,true),nfat=dv.getUint32(44,true),dir0=dv.getUint32(48,true),cut=dv.getUint32(56,true),mf0=dv.getUint32(60,true),df0=dv.getUint32(68,true),ndf=dv.getUint32(72,true);
  const END=0xFFFFFFFA,off=s=>(s+1)*ss;const difat=[];for(let i=0;i<109;i++){const v=dv.getUint32(76+i*4,true);if(v<END)difat.push(v)}
@@ -9675,14 +9853,30 @@ function hwpRecs(d,out){const v=new DataView(d.buffer,d.byteOffset,d.byteLength)
   while(stack.length&&lv<=stack[stack.length-1].lv)stack.pop();
   if(tag===77){const t={lv:lv-1,rows:{},cell:null};const top=stack[stack.length-1];if(!top)out.push(t);else (top.nested=top.nested||[]).push(t);stack.push(t);continue}
   const top=stack[stack.length-1];
-  if(tag===72&&top&&lv===top.lv+1&&b.length>=12){const o=sz===30?6:8;const r=new DataView(b.buffer,b.byteOffset,b.byteLength).getUint16(o+2,true);top.cell=[];(top.rows[r]=top.rows[r]||[]).push(top.cell);continue}
+  if(tag===72&&top&&lv===top.lv+1&&b.length>=12){const o=sz===30?6:8,cv=new DataView(b.buffer,b.byteOffset,b.byteLength),r=cv.getUint16(o+2,true);top.cell=[];
+   if(b.length>=o+8){top.cell.c=cv.getUint16(o,true);top.cell.r=r;top.cell.cs=cv.getUint16(o+4,true)||1;top.cell.rs=cv.getUint16(o+6,true)||1}
+   (top.rows[r]=top.rows[r]||[]).push(top.cell);continue}
   if(tag===67){const x=hwpParaText(b);if(!x)continue;if(top&&top.cell)top.cell.push(x);else if(!top)out.push([x])}}}
-async function hwpRows(buf){const c=cfb(buf),fh=c.get('FileHeader');if(!fh||!/HWP Document File/.test(new TextDecoder().decode(fh.subarray(0,32))))throw new Error('한글 hwp 파일이 아니에요');
+// 칸 자리(c·r·cs·rs)가 적힌 표를 줄마다 칸 수가 같은 표로 편다. 세로로 합친 칸은 걸친 줄마다 같은 값을 넣어
+// 부서 칸이 여러 줄에 걸친 업무분장표에서도 이름과 업무가 제 칸에 온다. 자리가 없는 표는 null.
+function gridCells(list){
+ if(!list.length||list.some(x=>!Number.isInteger(x.c)||!Number.isInteger(x.r)||x.c>200||x.r>5000))return null;
+ const R=Math.max(...list.map(x=>x.r+(x.rs||1))),C=Math.max(...list.map(x=>x.c+1));
+ if(R*C>60000)return null;
+ const T=Array.from({length:R},()=>Array(C).fill(''));
+ for(const x of list)for(let r=x.r;r<x.r+(x.rs||1);r++)if(!T[r][x.c])T[r][x.c]=x.t;
+ const used=[...Array(C).keys()].filter(c=>T.some(row=>row[c]));
+ return T.filter(row=>row.some(Boolean)).map(row=>used.map(c=>row[c]));
+}
+async function hwpRows(buf,grid){const c=cfb(buf),fh=c.get('FileHeader');if(!fh||!/HWP Document File/.test(new TextDecoder().decode(fh.subarray(0,32))))throw new Error('한글 hwp 파일이 아니에요');
  const fl=new DataView(fh.buffer,fh.byteOffset,fh.byteLength).getUint32(36,true);if(fl&2)throw new Error('암호가 걸린 한글 파일이라 읽을 수 없어요');
  const secs=Object.keys(c.files).filter(p=>/^BodyText\/Section\d+$/.test(p)).sort((a,b)=>+a.match(/\d+$/)-+b.match(/\d+$/));
  if(!secs.length)throw new Error(Object.keys(c.files).some(p=>p.startsWith('ViewText'))?'배포용(보기 전용) 한글 문서라 글을 꺼낼 수 없어요':'본문을 찾지 못했어요');
  const raw=[];for(const p of secs){let d=c.get(p);if(fl&1)d=await inflateRaw(d);hwpRecs(d,raw)}
- const rows=[];const flat=t=>{for(const r of Object.keys(t.rows).map(Number).sort((a,b)=>a-b))rows.push(t.rows[r].map(c=>c.join(' ')));(t.nested||[]).forEach(flat)};
+ const rows=[];const flat=t=>{
+  const G=grid?gridCells(Object.values(t.rows).flat().map(c=>({c:c.c,r:c.r,cs:c.cs,rs:c.rs,t:c.join(' ')}))):null;
+  if(G)rows.push(...G);else for(const r of Object.keys(t.rows).map(Number).sort((a,b)=>a-b))rows.push(t.rows[r].map(c=>c.join(' ')));
+  (t.nested||[]).forEach(flat)};
  for(const x of raw)Array.isArray(x)?rows.push(x):flat(x);return rows}
 async function pdfRows(buf){const u=new Uint8Array(buf),s=new TextDecoder('latin1').decode(u);const rows=[];let m;const re=/stream\r?\n/g;
  while((m=re.exec(s))){const st=m.index+m[0].length,en=s.indexOf('endstream',st);if(en<0)break;const dict=s.slice(Math.max(0,m.index-300),m.index);let b=u.subarray(st,en);
@@ -9692,11 +9886,19 @@ async function pdfRows(buf){const u=new Uint8Array(buf),s=new TextDecoder('latin
    if(line.trim())rows.push([line.trim()])}re.lastIndex=en}
  const txt=rows.map(r=>r[0]).join(' ');if(!/[가-힣]{4}/.test(txt))throw new Error('이 PDF는 미리보기에서 글자를 못 읽었어요. 한글 파일(hwp·hwpx)로 올리거나 글을 복사해 붙여넣어 주세요');return rows}
 const fileBuf=f=>f.arrayBuffer?f.arrayBuffer():new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsArrayBuffer(f)});
-async function readPlanFile(file){const buf=await fileBuf(file),n=file.name.toLowerCase(),u=new Uint8Array(buf.slice(0,8));
- if(u[0]===0xD0&&u[1]===0xCF)return hwpRows(buf);if(u[0]===0x50&&u[1]===0x4B)return hwpxRows(buf);
- if(/\.pdf$/.test(n)||(u[0]===0x25&&u[1]===0x50))return pdfRows(buf);
- if(/\.(txt|csv)$/.test(n))return new TextDecoder().decode(buf).split(/\r?\n/).map(l=>l.split('\t').map(x=>x.trim())).filter(r=>r.some(Boolean));
- throw new Error('한글(hwp·hwpx), PDF, 글(txt) 파일만 읽을 수 있어요')}
+async function readPlanFile(file,grid){const buf=await fileBuf(file),n=file.name.toLowerCase(),u=new Uint8Array(buf.slice(0,8));
+ if(u[0]===0x50&&u[1]===0x4B&&/\.xlsx$/.test(n))return xlsxRows(buf);
+ if(u[0]===0xD0&&u[1]===0xCF)return hwpRows(buf,grid);if(u[0]===0x50&&u[1]===0x4B)return hwpxRows(buf,grid);
+ if(/\.pdf$/.test(n)||(u[0]===0x25&&u[1]===0x50)){
+  // PDF는 이 PC의 읽기 창에서 글자와 표의 선을 함께 읽는다(스캔한 PDF는 글자 인식). 표가 필요한 곳(grid)은 이쪽을 먼저,
+  // 계획서 읽기는 지금까지 하던 빠른 읽기를 먼저 해 보고 글자가 안 나올 때만 이쪽으로 읽는다.
+  const table=async()=>{try{const r=await window.dashApp?.readPdf?.(new Uint8Array(buf));return Array.isArray(r)&&r.length?r:null}catch{return null}};
+  if(grid){const r=await table();if(r)return r}
+  try{return await pdfRows(buf)}catch(err){const r=grid?null:await table();if(r)return r;throw err}
+ }
+ if(/\.(txt|csv)$/.test(n)){const t=new TextDecoder().decode(buf).replace(/^\uFEFF/,''),sep=/\.csv$/.test(n)&&!t.includes('\t')?',':'\t';
+  return t.split(/\r?\n/).map(l=>l.split(sep).map(x=>x.trim().replace(/^"(.*)"$/,'$1'))).filter(r=>r.some(Boolean))}
+ throw new Error('한글(hwp·hwpx), 엑셀(xlsx), PDF, 글(txt) 파일만 읽을 수 있어요')}
 //PLANREAD-END
 
 /* ---------- 관련 일 연결 ---------- */
@@ -10728,6 +10930,33 @@ document.addEventListener('keydown',e=>{
 
 /* 관리자 권한은 업무 자료나 백업에 넣지 않고, 열 때마다 메인 프로세스에 확인합니다. */
 let roster=[],roleRequest=0,rolePending=null,roleBusy=false;
+// 사용 승인 예약: 아직 한 번도 로그인하지 않은 선생님은 서버가 받지 않아요. 눌러 둔 승인을 이 PC에 적어 두었다가
+// 그 선생님이 처음 로그인한 뒤에 자동으로 다시 보내요. 주소만 적어 두고, 승인 여부는 그때마다 학교 서버가 다시 확인해요.
+const LATER_KEY='wd-approve-later';
+const laterList=()=>{try{const v=JSON.parse(localStorage.getItem(LATER_KEY)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.length<200).slice(0,200):[]}catch{return[]}};
+const laterSave=list=>{try{localStorage.setItem(LATER_KEY,JSON.stringify([...new Set(list)]))}catch{}};
+let laterBusy=false;
+async function approveLater(){
+ if(laterBusy||roleBusy||!schoolChannel||!isAdmin()||!window.dashApp?.roles)return;
+ const list=laterList();if(!list.length)return;
+ laterBusy=true;
+ try{
+  let last=null;const done=[];
+  for(const email of list){
+   let r;try{r=await window.dashApp.roles('approve',email,'pending')}catch{break}
+   if(!isAdmin()||!r||r.error)break;
+   last=r.members;
+   if(r.notYet!==email)done.push(email);
+  }
+  if(done.length){
+   laterSave(laterList().filter(x=>!done.includes(x)));
+   const ok=done.filter(e=>last?.some(m=>m.email===e&&m.role!=='pending'));
+   if(ok.length)toastMsg(ok.join(', ')+' 선생님이 로그인해서 사용을 승인했어요.');
+  }
+  if(last&&roster.length){const order=new Map(roster.map((m,i)=>[m.email,i]));roster=last.sort((a,b)=>(order.get(a.email)??Infinity)-(order.get(b.email)??Infinity));paintRoster()}
+ }finally{laterBusy=false}
+}
+setInterval(approveLater,60000);
 const roleDialog=$('roleDialog');
 function clearRoster(){
  roleRequest++;
@@ -10738,7 +10967,7 @@ function clearRoster(){
  $('roleTarget').textContent='';
 }
 function paintRoster(){
- const q=$('roleQuery').value.toLowerCase().trim(),list=$('roleList');
+ const q=$('roleQuery').value.toLowerCase().trim(),list=$('roleList'),reserved=new Set(laterList());
  const count=roster.filter(m=>m.role==='admin').length;
  if(schoolChannel){
   const hints=$('adminRoster').querySelectorAll('.role-hint');
@@ -10749,18 +10978,21 @@ function paintRoster(){
  list.replaceChildren();
  for(const {email,role} of roster){
   if(!email.includes(q))continue;
-  const me=loginContext.email===email,admin=role==='admin',waiting=role==='pending';
+  const me=loginContext.email===email,admin=role==='admin',waiting=role==='pending',later=waiting&&reserved.has(email);
   const row=document.createElement('li');row.className='role-entry';
-  row.innerHTML='<div class="role-id"><span class="role-label'+(admin?' manages':'')+'">'+(waiting?'승인 대기':admin?'관리자':'교사')+'</span><b></b></div>';
+  row.innerHTML='<div class="role-id"><span class="role-label'+(admin?' manages':'')+'">'+(later?'승인 예약 · 첫 로그인 뒤 자동 승인':waiting?'승인 대기':admin?'관리자':'교사')+'</span><b></b></div>';
   row.querySelector('b').textContent=email+(me?' (나)':'');
   if(!me){
    const buttons=document.createElement('div');buttons.className='role-tools';
-   for(const op of waiting?['approve']:[admin?'revoke':'grant','transfer',...(schoolChannel&&!admin?['suspend']:[])]){
+   for(const op of later?['unreserve']:waiting?['approve']:[admin?'revoke':'grant','transfer',...(schoolChannel&&!admin?['suspend']:[])]){
     const b=document.createElement('button');
     b.type='button';b.dataset.op=op;
-    b.textContent=op==='approve'?'사용 승인':op==='suspend'?'사용 중지':op==='grant'?'권한 주기':op==='revoke'?'권한 회수':'내 권한 넘기기';
+    b.textContent=op==='unreserve'?'예약 취소':op==='approve'?'사용 승인':op==='suspend'?'사용 중지':op==='grant'?'권한 주기':op==='revoke'?'권한 회수':'내 권한 넘기기';
     b.setAttribute('aria-label',email+' '+b.textContent);
-    b.onclick=()=>askRole(op,email,role);
+    b.onclick=()=>{
+     if(op!=='unreserve')return askRole(op,email,role);
+     laterSave(laterList().filter(x=>x!==email));paintRoster();$('roleNotice').textContent=email+' 계정의 승인 예약을 취소했어요.';
+    };
     buttons.append(b);
    }
    row.append(buttons);
@@ -10779,7 +11011,9 @@ async function loadRoster(){
   if(result.error){$('roleNotice').textContent=result.error;return}
   roster=result.members;
   roster.sort((a,b)=>Number(b.email===loginContext.email)-Number(a.email===loginContext.email)||Number(b.role==='admin')-Number(a.role==='admin')||a.email.localeCompare(b.email));
-  $('roleNotice').textContent='';paintRoster();
+  // 이미 승인된 사람은 예약에서 뺀다.
+  laterSave(laterList().filter(e=>roster.some(m=>m.email===e&&m.role==='pending')));
+  $('roleNotice').textContent='';paintRoster();approveLater();
  }catch{if(request===roleRequest)$('roleNotice').textContent='명단을 읽지 못했어요. 다시 로그인해 주세요.'}
 }
 $('roleQuery').oninput=paintRoster;
@@ -10822,8 +11056,12 @@ $('roleConfirm').onclick=async()=>{
  if(result.error){$('roleNotice').textContent=result.error;return}
  const order=new Map(roster.map((m,i)=>[m.email,i]));
  roster=result.members.sort((a,b)=>(order.get(a.email)??Infinity)-(order.get(b.email)??Infinity));
+ if(op==='approve'&&result.notYet===email)laterSave([...laterList(),email]);
+ const now=roster.find(m=>m.email===email)?.role;
  paintRoster();
- $('roleNotice').textContent=email+(op==='grant'?' 계정에 관리자 권한을 줬어요.':' 계정의 관리자 권한을 회수했어요.');
+ $('roleNotice').textContent=op==='approve'?(result.notYet===email?email+' 선생님은 아직 학교 구글 계정으로 로그인한 적이 없어 지금은 넣을 수 없어요. 승인을 예약해 두었어요. 선생님이 자기 PC에서 한 번 로그인하면 자동으로 승인돼요(이 프로그램이 켜져 있을 때).':
+   now==='pending'?email+' 계정을 승인하지 못했어요. 잠시 뒤 다시 눌러 주세요.':email+' 계정의 사용을 승인했어요.'):
+  op==='suspend'?email+' 계정의 사용을 중지했어요.':email+(op==='grant'?' 계정에 관리자 권한을 줬어요.':' 계정의 관리자 권한을 회수했어요.');
  const button=[...$('roleList').querySelectorAll('[data-op]')].find(b=>b.getAttribute('aria-label').startsWith(email+' '));
  if(button)button.focus();
 };

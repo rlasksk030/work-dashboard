@@ -6,15 +6,17 @@ const {schoolSheets}=require('../app/school-sheets.cjs');
 const folder='fixtureSchoolFolder',id='fixtureSchoolFile',driveId='fixtureSharedDrive';
 const user={email:'one@school.example',clientId:'example',school:'test',expires:Date.now()+60000};
 const data=()=>({folder,key:randomUUID(),bytes:new Uint8Array([0,1,255,2]),name:'협의 자료.hwpx',confirmed:true});
-function fixture(){
- const cfg={...user,sheets:true,sharedFolder:folder,members:new Map([[user.email,{}]])};
+// shared=false면 학교 폴더가 '공유 드라이브'가 아니라 일반 드라이브(내 드라이브)에 있는 경우를 흉내 낸다.
+function fixture(shared=true,extra={}){
+ const drive=shared?driveId:undefined;
+ const cfg={...user,sheets:true,sharedFolder:folder,members:new Map([[user.email,{}]]),...extra};
  const x={ids:0,writes:0,acl:[{type:'user',role:'writer',emailAddress:user.email}]};
  const ok=result=>({ok:true,status:200,json:async()=>result});
  async function send(url,opts){
   const route=url.pathname;
   if(route.endsWith('/generateIds')){x.ids++;return ok({ids:[id]})}
   if(route.endsWith('/permissions'))return ok({permissions:x.acl});
-  if(route.endsWith('/'+folder))return ok({id:folder,driveId,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}});
+  if(route.endsWith('/'+folder))return ok({id:folder,...(drive?{driveId:drive}:{}),mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}});
   if(route.startsWith('/upload/')){
    x.writes++;
    if(x.saved)return {status:409,ok:false};
@@ -23,13 +25,23 @@ function fixture(){
    const parts=opts.body.toString('latin1').split('--'+boundary);
    const meta=JSON.parse(Buffer.from(parts[1].split('\r\n\r\n')[1],'latin1').toString());
    x.binary=Buffer.from(parts[2].split('\r\n\r\n')[1].slice(0,-2),'latin1');
-   x.saved={...meta,driveId,size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),
+   x.saved={...meta,...(drive?{driveId:drive}:{}),size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),
     capabilities:{canRename:true,canTrash:true,canUntrash:true},...x.override};
    if(x.lose)throw Error('lost response');
    return ok({id});
   }
   if(route.endsWith('/'+id)){if(opts.method==='PATCH')Object.assign(x.saved,JSON.parse(opts.body));return ok(x.saved)}
-  if(route.endsWith('/files'))return ok({files:[x.saved,{...x.saved,id:'unrelatedFile',parents:['elsewhere']},{...x.saved,appProperties:{}}]});
+  if(route.endsWith('/files')&&opts.method==='POST'){
+   // 폴더 만들기: 구글이 번호를 붙여 돌려준다.
+   x.made={id:'fixtureMadeFolder01',...JSON.parse(opts.body),...(drive?{driveId:drive}:{})};
+   return ok(x.made);
+  }
+  if(route.endsWith('/fixtureMadeFolder01')){if(opts.method==='PATCH')Object.assign(x.made,JSON.parse(opts.body));return ok({...x.made,capabilities:{canRename:true,canTrash:true,canUntrash:true}})}
+  if(route.endsWith('/files')){
+   x.lists=(x.lists||0)+1;x.query=url.searchParams;
+   return ok({files:[...(x.made&&!x.made.trashed?[x.made]:[]),...(x.saved?[x.saved,{...x.saved,id:'unrelatedFile',parents:['elsewhere']},{...x.saved,appProperties:{}}]:[])]});
+  }
+  if(false)return ok({files:[x.saved,{...x.saved,id:'unrelatedFile',parents:['elsewhere']},{...x.saved,appProperties:{}}]});
   throw Error('unknown');
  }
  const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+5000})};
@@ -217,4 +229,50 @@ test('지우기는 확인을 거친 휴지통 이동만 하고, 학교 공유 �
  assert.equal((await run('trashItem',at)).error,'missing');
  assert.equal((await run('restoreItem',at)).file.driveId,id);
  assert.equal(x.saved.trashed,false);
+});
+
+test('학교 공유 폴더가 일반 드라이브(내 드라이브)의 폴더여도 폴더를 만들고, 올리고, 이름을 바꾸고, 휴지통으로 옮긴다',async()=>{
+ const x=fixture(false),d=data();
+ // 폴더 만들기: 드라이브에 실제로 만들고 그 번호를 돌려준다. 다시 눌러도 하나만 만든다.
+ const input={folder,name:'졸업식',key:randomUUID(),confirmed:true};
+ const made=await x.run('makeFolder',input);
+ assert.deepEqual(made,{folder:{fid:'fixtureMadeFolder01',name:'졸업식'}});
+ assert.deepEqual(x.made.parents,[folder]);assert.equal(x.made.appProperties.wdKind,'folder');
+ // 일반 드라이브에서는 '공유 드라이브' 번호 없이, 연결한 계정이 볼 수 있는 곳에서 찾는다.
+ assert.equal(x.query.get('corpora'),'user');assert.equal(x.query.get('driveId'),null);
+ assert.deepEqual(await x.run('makeFolder',input),made);
+ assert.equal((await x.run('makeFolder',{...input,key:randomUUID()})).error,'exists');
+ assert.deepEqual((await x.run('folderFiles',{folder})).folders,[{fid:'fixtureMadeFolder01',name:'졸업식'}]);
+ // 올리기, 이름 바꾸기, 휴지통, 되돌리기
+ const {file}=await x.upload(d);
+ assert.equal(file?.driveId,id);
+ assert.deepEqual((await x.run('folderFiles',{folder})).files,[file]);
+ const at={folder,id,kind:'file',confirmed:true};
+ assert.equal((await x.run('renameItem',{...at,name:'고침.hwpx'})).file.name,'고침.hwpx');
+ assert.deepEqual(await x.run('trashItem',at),{trashed:true});assert.equal(x.saved.trashed,true);
+ assert.equal((await x.run('restoreItem',at)).file.name,'고침.hwpx');
+ // 만든 폴더도 휴지통으로 옮긴다(영구 삭제가 아니다).
+ assert.deepEqual(await x.run('trashItem',{folder,id:'fixtureMadeFolder01',kind:'folder',confirmed:true}),{trashed:true});
+ assert.equal(x.made.trashed,true);
+});
+test('일반 드라이브의 학교 폴더도 명단 밖 사람·전체 공개가 있으면 막고, 공용 계정은 주인이거나 편집자여야 한다',async()=>{
+ const x=fixture(false);
+ x.acl.push({type:'anyone',role:'reader'});
+ assert.equal((await x.upload(data())).error,'outsider');
+ x.acl.pop();x.acl.push({type:'user',role:'writer',emailAddress:'stranger@other.example'});
+ assert.equal((await x.run('makeFolder',{folder,name:'자료',key:randomUUID(),confirmed:true})).error,'outsider');
+ // 공용 계정을 쓰는 학교: 공용 계정이 폴더에 없으면 막고, 뷰어이면 막고, 주인·편집자이면 된다.
+ const manager='drive@school.example';
+ for(const [acl,error] of [[[],'manager'],[[{type:'user',role:'reader',emailAddress:manager}],'manager'],
+   [[{type:'user',role:'owner',emailAddress:manager}],undefined],[[{type:'user',role:'writer',emailAddress:manager}],undefined]]){
+  const y=fixture(false,{sharedDriveManager:manager});
+  y.acl.push(...acl);
+  assert.equal((await y.run('folderFiles',{folder})).error,error);
+ }
+ // 공유 드라이브에서는 전과 같이 공용 계정이 '관리자'여야 한다.
+ const z=fixture(true,{sharedDriveManager:manager});
+ z.acl.push({type:'user',role:'writer',emailAddress:manager});
+ assert.equal((await z.run('folderFiles',{folder})).error,'manager');
+ z.acl.pop();z.acl.push({type:'user',role:'organizer',emailAddress:manager});
+ assert.equal((await z.run('folderFiles',{folder})).error,undefined);
 });
