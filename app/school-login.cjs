@@ -503,4 +503,4 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   }
   return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
 }
-module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };
+module.exports = { createLogin, privateFile, explain, temporary, messages, policy, authorize, verify, receiveCode };

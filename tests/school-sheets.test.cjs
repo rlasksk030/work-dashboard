@@ -673,3 +673,27 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
  assert.ok((await teacher.run('weeklyLink',choose)).error);
  assert.ok((await teacher.run('weeklyPick',choose)).error);
 });
+test('인터넷이 잠깐 안 되어 연결을 확인하지 못한 것과 연결이 해제된 것을 나눈다',async()=>{
+ // 앞의 것은 보관한 연결이 그대로다. 화면이 ‘연결 안 됨’으로 굳히지 않고 다시 확인하도록 waiting으로 알린다.
+ const {messages}=require('../app/school-login.cjs');
+ let mode;
+ const login={readConfig:()=>cfg,fileToken:async()=>{
+  if(mode==='network')throw Error(messages.network);
+  if(mode==='keys')throw Error(messages.keys);
+  if(mode==='grant')throw Error(messages.grant);
+  if(mode==='none')return null;
+  return {key:'test',until:Date.now()+60000};
+ }};
+ const run=schoolSheets({login,user,signal:new AbortController().signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const state=async m=>{mode=m;const s=await run('status',{});return [s.connected,s.waiting]};
+ assert.deepEqual(await state('network'),[false,true]);
+ assert.deepEqual(await state('keys'),[false,true]);
+ // 연결을 확인하지 못한 채 파일을 쓰려 하면 ‘다시 연결’이 아니라 ‘잠시 뒤 다시’로 답한다.
+ mode='network';assert.equal((await run('list',{})).error,'network');
+ assert.deepEqual(await state('grant'),[false,false]);
+ mode='grant';assert.equal((await run('list',{})).error,'connect');
+ assert.deepEqual(await state('none'),[false,false]);
+ // 인터넷이 돌아오면 다시 물었을 때 바로 연결된다.
+ assert.deepEqual(await state('network'),[false,true]);
+ assert.deepEqual(await state('ok'),[true,false]);
+});

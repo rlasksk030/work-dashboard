@@ -5,6 +5,7 @@ const {launchWorkspace}=require('./sheet-workspace.cjs');
 const {schoolFiles}=require('./school-files.cjs');
 const {schoolSurveys}=require('./school-surveys.cjs');
 const {sheetView,inputMode,cellText,range:viewRange,FIELDS:VIEWFIELDS}=require('./sheet-view.cjs');
+const {temporary}=require('./school-login.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const MIME = 'application/vnd.google-apps.spreadsheet';
@@ -141,7 +142,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if (!connect && access?.until>Date.now()) return access;
     if (!pending) {
       pending=login.fileToken(user,connect,signal,manager).then(t=>{check();access=t;return t;})
-        .catch(()=>fail('connect')).finally(()=>{pending=null;});
+        // 인터넷이 잠깐 안 되는 것(network)과 연결이 해제된 것(connect)을 나눈다. 앞의 것은 보관한 연결이 그대로다.
+        .catch(e=>fail(temporary(e)?'network':'connect')).finally(()=>{pending=null;});
     }
     return pending;
   }
@@ -379,8 +381,13 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   }
   async function dispatch(op,x) {
     const cfg=check();
-    if(op==='status')return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
-      connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
+    if(op==='status'){
+      // waiting: 인터넷이 잠깐 안 되어 확인하지 못했다. 화면은 ‘연결 안 됨’으로 굳히지 않고 다시 확인한다.
+      let connected=false,waiting=false;
+      if(cfg.sheets)try{connected=!!await token()}catch(e){waiting=e?.code==='network'}
+      return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
+        connected,waiting,staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
+    }
     if(op==='connect'){
       if(managerMode(cfg)!==(x.managerMode===true))fail('confirm');
       return {connected:!!await token(true)};
