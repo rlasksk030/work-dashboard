@@ -2594,7 +2594,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 .origEdit{display:flex;gap:6px;align-items:flex-start}.origEdit label{flex:none;min-width:44px;padding:8px 0;font-weight:700;color:var(--ink);text-align:center}
 .origEdit textarea{flex:1;min-width:0;resize:vertical;min-height:38px;max-height:160px;font:inherit;padding:7px 9px}
 #origGrid{overflow:auto;max-height:min(72vh,900px);border:1px solid var(--rule2,#d5dfe8);background:#fff;min-width:0;-webkit-overflow-scrolling:touch}
-#sheetWide #origGrid{max-height:calc(100vh - 190px)}
+#sheetWide #bookPane.orig{display:flex;flex-direction:column;height:100%;min-height:0}#sheetWide #bookPane.orig #origBox{display:flex;flex-direction:column;flex:1;min-height:0}#sheetWide #origGrid{flex:0 1 auto;max-height:none;min-height:0}
 #origGrid table.origTbl{display:table;max-width:none;overflow:visible}
 .origTbl{border-collapse:collapse;table-layout:fixed;font:13px/1.35 Arial,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#000;background:#fff}
 .origTbl th{position:sticky;background:#f6f8fa;color:#5f6b7a;font-weight:400;font-size:11px;border:1px solid #d9dde3;text-align:center;padding:0 4px;user-select:none}
@@ -3411,7 +3411,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <div id="bookTree"></div><div class="small" id="bookMsg" role="status"></div>
     </nav>
     <div id="bookPane">
-     <div class="sheetTopline"><div id="bookPath"></div><button type="button" id="sheetZoom" class="sm" aria-pressed="false" title="창 전체로 보기">확대</button></div>
+     <div class="sheetTopline"><div id="bookPath"></div><button type="button" id="sheetZoom" class="sm" aria-pressed="false" title="창 전체로 보기">크게 보기</button></div>
      <div id="origBox" hidden>
       <div class="origBar"><span id="origState" class="small" role="status"></span><button type="button" class="sm" id="origUndo" hidden>되돌리기</button><button type="button" class="sm" id="origReload">새로 고침</button><button type="button" class="sm" id="origAdd" hidden>＋ 새 탭</button><button type="button" class="sm" id="origOpen">원본으로 가기 ↗</button></div>
       <form id="origEdit" class="origEdit" hidden><label for="origInput" id="origCell"></label><textarea id="origInput" rows="1" maxlength="2000" spellcheck="false"></textarea><button class="pri sm" id="origSave">저장</button></form>
@@ -7811,12 +7811,23 @@ function drawOriginal(){
  if(!v){grid.innerHTML='';$('origEdit').hidden=true;return}
  const x=grid.scrollLeft,y=grid.scrollTop,focused=grid.contains(document.activeElement);
  grid.innerHTML=origTable(v);
+ origFit();
  // 고정한 머리 줄은 실제 높이에 맞춰 위에 붙입니다.
  for(const cell of grid.querySelectorAll('.froz'))cell.style.top=cell.parentNode.offsetTop+'px';
  grid.scrollLeft=x;grid.scrollTop=y;
  if(focused)grid.querySelector('td[tabindex="0"]')?.focus({preventScroll:true});
  drawOrigEdit();
 }
+// 크게 보기에서는 창보다 좁은 시트를 창 너비에 맞춰 키웁니다(1.5배까지). 원래 크기에서는 원본 크기 그대로 둡니다.
+function origFit(){
+ const grid=$('origGrid'),t=grid.querySelector('table');
+ if(!t)return;
+ t.style.zoom='';
+ if(!$('sheetWide').open)return;
+ const k=Math.min(1.5,(grid.clientWidth-2)/t.offsetWidth);
+ if(k>1.05)t.style.zoom=k.toFixed(2);
+}
+window.addEventListener('resize',origFit);
 function drawOrigEdit(keep){
  const o=orig,form=$('origEdit'),v=o?.view;
  if(!v||!o.sel){form.hidden=true;return}
@@ -8293,8 +8304,9 @@ function sheetExpanded(yes){
  if(yes){box.append(pane);box.showModal()}
  else{if(box.open)box.close();paneHome.append(pane)}
  if($('mini-toast'))(yes?box:document.body).append($('mini-toast'));
- btn.textContent=yes?'축소':'확대';btn.setAttribute('aria-pressed',String(yes));
+ btn.textContent=yes?'원래 크기':'크게 보기';btn.setAttribute('aria-pressed',String(yes));
  btn.title=yes?'원래 크기로 돌아가기':'창 전체로 보기';
+ origFit();
  btn.focus({preventScroll:true});
 }
 $('sheetZoom').onclick=()=>sheetExpanded(!$('sheetWide').open);

@@ -201,6 +201,23 @@ async function check(width,online=true,linksOnly=false){
   await run('(()=>{const td=document.querySelector(\'#origGrid td[data-r="2"][data-c="2"]\');td.focus();td.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));return true})()');
   assert.equal(await run('document.getElementById("origCell").textContent'),'E3');
   // ‘원본으로 가기’를 눌렀을 때만 구글 원본 창을 연다.
+  // 크게 보기: 창 전체로 펼쳐도 같은 시트가 보이고 거기서 고칠 수 있다.
+  const small=await run('document.getElementById("origGrid").getBoundingClientRect().height');
+  await click('#sheetZoom');await until('document.getElementById("sheetWide").open');
+  const wide=await run('(()=>{const g=document.getElementById("origGrid").getBoundingClientRect(),z=document.getElementById("sheetZoom");return {in:!!document.querySelector("#sheetWide #origGrid td[data-r]"),zoom:+document.querySelector("#origGrid table").style.zoom||1,text:z.textContent,h:g.height,bottom:g.bottom,win:innerHeight,w:g.width,ww:innerWidth}})()');
+  assert.ok(wide.in);assert.equal(wide.text,'원래 크기');
+  assert.ok(wide.bottom<=wide.win+1&&wide.w>wide.ww*.85,JSON.stringify(wide));
+  assert.ok(wide.h>=small-1,JSON.stringify([small,wide]));
+  // 넓은 창에서는 좁은 시트를 키워 보여 주고(1.5배까지), 좁은 폰 폭에서는 원본 크기 그대로 둔다.
+  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small*1.2,JSON.stringify([small,wide]));
+  if(width<=400)assert.equal(wide.zoom,1);
+  const before=edits.length;await pick(5,1);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="크게 보며 고침";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("원본에 저장했어요")');
+  assert.equal(edits.length,before+1);
+  await shot('wide');
+  await click('#sheetZoom');await until('!document.getElementById("sheetWide").open');
+  assert.ok(await run('document.getElementById("sheetZoom").textContent==="크게 보기"&&!!document.querySelector("#bookPane #origGrid td[data-r]")&&!document.querySelector("#origGrid table").style.zoom'));
   await click('#origOpen');await until('!document.getElementById("origOpen").disabled');
   assert.equal(opened.length,1);assert.equal(opened[0].id,id);assert.equal(opened[0].tab,61);
   assert.equal(opened[0].folders.length,120);
