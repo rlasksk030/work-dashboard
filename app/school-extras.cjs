@@ -40,6 +40,55 @@ async function schedule(config,year,key,send=fetch){
  }
  throw Error('partial');
 }
+// 학교 이름으로 교육청 코드와 표준학교코드를 찾습니다. 나이스의 공개 학교 기본정보만 읽습니다.
+// 인증키가 없으면 나이스가 5곳까지만 알려 주므로 교육청으로 좁혀 찾습니다.
+async function findSchools(input,key,send=fetch){
+ const name=typeof input?.name==='string'?input.name.trim().replace(/\s+/g,' '):'';
+ const office=input?.office||'';
+ if(name.length<2||name.length>30||/[^가-힣A-Za-z0-9 ()·.-]/.test(name))throw Error('name');
+ if(office&&(typeof office!=='string'||!/^[A-Z]\d{2}$/.test(office)))throw Error('office');
+ const keyed=typeof key==='string'&&/^[a-zA-Z0-9]{12,100}$/.test(key);
+ const query=new URLSearchParams({Type:'json',pIndex:'1',pSize:keyed?'50':'5',SCHUL_NM:name});
+ if(keyed)query.set('KEY',key);
+ if(office)query.set('ATPT_OFCDC_SC_CODE',office);
+ const response=await send('https://open.neis.go.kr/hub/schoolInfo?'+query,
+  {redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error('network');
+ const body=await response.json();
+ if(body?.RESULT?.CODE==='INFO-200')return {schools:[],total:0};
+ const head=body?.schoolInfo?.[0]?.head,rows=body?.schoolInfo?.[1]?.row;
+ const total=Number(head?.find(x=>x.list_total_count!=null)?.list_total_count);
+ if(!Number.isInteger(total)||total<1||!Array.isArray(rows)||!rows.length||rows.length>50||
+   !head.some(x=>x.RESULT?.CODE==='INFO-000'))throw Error('partial');
+ const text=(v,max)=>typeof v==='string'?v.replace(/[\x00-\x1f]/g,' ').trim().slice(0,max):'';
+ const schools=[],seen=new Set();
+ for(const row of rows){
+  const item={office:text(row?.ATPT_OFCDC_SC_CODE,3),code:text(String(row?.SD_SCHUL_CODE??''),7),name:text(row?.SCHUL_NM,60),
+   officeName:text(row?.ATPT_OFCDC_SC_NM,40),kind:text(row?.SCHUL_KND_SC_NM,20),address:text(row?.ORG_RDNMA,120)};
+  // 요청과 다른 교육청이나 형식이 틀린 코드가 섞이면 결과 전체를 쓰지 않습니다.
+  if(!/^[A-Z]\d{2}$/.test(item.office)||!/^\d{7}$/.test(item.code)||!item.name||(office&&item.office!==office))throw Error('wrong data');
+  if(seen.has(item.office+item.code))continue;
+  seen.add(item.office+item.code);schools.push(item);
+ }
+ return {schools,total:Math.max(total,schools.length)};
+}
+function schoolFinder({dir,send}){
+ let busy=false,last=0;
+ return async input=>{
+  if(busy)return {error:'busy'};
+  busy=true;
+  try{
+   // 연속 검색은 1초 간격으로 보냅니다.
+   const wait=last+1000-Date.now();
+   if(wait>0)await new Promise(r=>setTimeout(r,wait));
+   last=Date.now();
+   let key='';
+   try{key=fs.readFileSync(path.join(dir,'neis-key.txt'),'utf8').trim()}catch{}
+   return await findSchools(input,key,send);
+  }catch(e){return {error:['name','office'].includes(e?.message)?e.message:'network'}}
+  finally{busy=false}
+ };
+}
 // 인증키는 담당자가 PC에 설치합니다. 화면과 백업에는 보내지 않습니다.
 function neisService({dir,cache,readConfig,send}){
  let busy=false;
@@ -75,4 +124,4 @@ function notifier({show,clock=Date.now}){
   return ok;
  };
 }
-module.exports={codes,schedule,neisService,notifier};
+module.exports={codes,schedule,neisService,notifier,findSchools,schoolFinder};

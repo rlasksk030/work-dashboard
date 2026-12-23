@@ -24,7 +24,8 @@ async function checkWeek(w,js,width){
   input('자율 점검');
   const rows=[...document.querySelectorAll('#wkedit .wer2')];
   const find=t=>rows.find(r=>r.querySelector('.event-name').textContent===t);
-  for(const [title,detail] of [[name,'11:10~12:20 · 회의실 · 가람 · 교직원 · 이 PC'],[long,'14:00 · 나래 · 이 PC'],['자율 점검','이 PC']]){
+  // 주간업무 줄은 되풀이되는 ‘이 PC’를 적지 않는다(v0.1.39). 적을 것이 없으면 둘째 줄도 없다.
+  for(const [title,detail] of [[name,'11:10~12:20 · 회의실 · 가람 · 교직원'],[long,'14:00 · 나래'],['자율 점검','']]){
    const r=find(title),top=r.querySelector('.event-name'),sub=r.querySelector('.event-info');
    if((sub?.textContent||'')!==detail||(!detail&&sub))throw Error('상세 순서 또는 빈 줄');
    if(sub){
@@ -156,7 +157,9 @@ app.whenReady().then(async()=>{
   if(r.overflow>1||r.clip.length||r.overlap.length)throw Error(key+' 레이아웃 점검 필요');
   if(key.startsWith('1366-'))continue;
   for(const [sel,boxes] of Object.entries(r.rows)){
-   if(boxes.some(b=>b[4]||b[3]<44||b[1]!==boxes[0][1]))throw Error(key+' '+sel+' 한 줄·터치 크기 확인');
+   // 주간업무 도구는 ‘내 것만’이 더해져 320 폭에서 두 줄이 된다(v0.1.38). 나머지는 한 줄이어야 한다.
+   const lines=new Set(boxes.map(b=>b[1])).size;
+   if(boxes.some(b=>b[4]||b[3]<44)||lines>(sel==='.wktools>*'&&key.startsWith('320-')?2:1))throw Error(key+' '+sel+' 한 줄·터치 크기 확인');
   }
  }
  app.exit(0);

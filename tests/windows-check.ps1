@@ -26,7 +26,10 @@ if ($Published) {
   $setup=Join-Path $env:RUNNER_TEMP $asset
   Invoke-WebRequest "https://github.com/rlasksk030/work-dashboard/releases/download/v$version/$asset" -OutFile $setup
   if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne '0e92be43ee5acbac46b6d451f4dbf08490f761b85862288ee02fcff7ab6d9236') {throw '설치 파일 검증 실패'}
-  $latest=(Invoke-RestMethod 'https://api.github.com/repos/rlasksk030/work-dashboard/releases/latest').tag_name.TrimStart('v')
+  # 이름 없이 물으면 러너가 함께 쓰는 주소의 요청 한도에 걸려 가끔 실패한다. 작업 토큰이 있으면 함께 보낸다.
+  $headers=@{}
+  if ($env:GITHUB_TOKEN) {$headers['Authorization']="Bearer $($env:GITHUB_TOKEN)"}
+  $latest=(Invoke-RestMethod 'https://api.github.com/repos/rlasksk030/work-dashboard/releases/latest' -Headers $headers).tag_name.TrimStart('v')
   if ([version]$latest -le [version]$version) {throw '새 공개 버전 없음'}
 } else {
   $version=(Get-Content package.json -Raw | ConvertFrom-Json).version

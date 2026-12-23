@@ -19,7 +19,18 @@ ipcMain.handle('school:sheets',()=>({enabled:false}));
 ipcMain.handle('school:roles',(_,op,email)=>{if(op==='approve')roster.find(r=>r.email===email).role='teacher';return {members:roster}});
 ipcMain.handle('school:neis',()=>({enabled:true,year:2026,at:Date.now(),items:[{date,title:'예시 학사 행사'}]}));
 ipcMain.handle('school:notify',(_,count)=>{alerts.push(count);return true});
+let searches=[];
+ipcMain.handle('school:find-school',(_,x)=>{
+ searches.push(x);
+ if(x.name==='없는학교')return {schools:[],total:0};
+ return {total:7,schools:[{office:'Z00',code:'0000001',name:'예시초등학교',officeName:'예시교육청',kind:'초등학교',address:'예시시 예시로 1'},
+  {office:'Z00',code:'0000002',name:'예시중앙초등학교 아주 긴 이름의 분교장',officeName:'예시교육청',kind:'초등학교',address:'예시시 예시구 아주 긴 도로 이름이 이어지는 예시대로 123번길 45'}]};
+});
 ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
+// 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
+let applied=null,drafted=null;
+ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
+  op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -71,19 +82,12 @@ async function check(width){
    if(!root||root.offsetWidth===0)return ['영역 안 보임'];
    if(document.documentElement.scrollWidth>vw+1||root.scrollWidth>root.clientWidth+2)bad.push('가로 넘침');
    const controls=[...root.querySelectorAll('button,select,textarea,input,summary,a')].filter(x=>x.offsetWidth);
-   // 내부 스크롤 밖에 가려지는 영역은 푸터와 동시에 노출되지 않는다.
-   const visible=el=>{
-    const r=el.getBoundingClientRect(),body=el.closest('#sfBody');
-    if(!body)return r;
-    const b=body.getBoundingClientRect();
-    return {left:r.left,right:r.right,top:Math.max(b.top,r.top),bottom:Math.min(b.bottom,r.bottom)};
-   };
    for(const [i,el] of controls.entries()){
-    const r=visible(el),name=el.id||el.innerText;
+    const r=el.getBoundingClientRect(),name=el.id||el.innerText;
     if(r.left<-1||r.right>vw+1)bad.push('화면 밖 '+name);
     if(el.tagName==='BUTTON'&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2))bad.push('글자 잘림 '+name);
     for(const other of controls.slice(i+1)){
-     const z=visible(other);
+     const z=other.getBoundingClientRect();
      if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+name);
     }
    }
@@ -113,7 +117,17 @@ async function check(width){
  const home=width<701?'#mapp':'#homeX';
  const goHome=async()=>{if(width<701){await click('#mback');await click('[data-mtab=today]')}else await nav('home');await wait(150)};
  await until('!!document.querySelector("'+home+' [data-reply=yes]")');
- await tap(home+' [data-reply=yes]');
+ if(width===1366){
+  // 퇴근 전 확인 창 안에서 답하면 창 안의 요청 줄과 건수도 바로 바뀐다.
+  await click('[data-eod]');await until('document.querySelector("#eod").open');
+  const left=()=>js('document.querySelector("#eod p").textContent');
+  const before=+(await left()).match(/(\d+)건/)[1];
+  assert.equal(await js('document.querySelectorAll("#eod .teamrequest").length'),1);
+  await click('#eod [data-reply=yes]');
+  await until('!document.querySelector("#eod [data-reply]")');
+  assert.equal(before>1?+(await left()).match(/(\d+)건/)[1]:/모두 마쳤어요/.test(await left())?0:-1,before-1);
+  await click('#eod [data-eodx]');assert.equal(await js('document.querySelector("#eod").open'),false);
+ }else await tap(home+' [data-reply=yes]');
  await until('!document.querySelector("'+home+' [data-reply=yes]")');
  assert.equal(data.answers[0].answer,'yes');
  await nav('req-poll');
@@ -137,6 +151,16 @@ async function check(width){
  assert.equal(data.requests.length,2);
  await goHome();
  await until('!!document.querySelector("'+home+' [data-reply=done]")');
+ if(width===1366){
+  // 창 안에서 ‘제목·마감 수정’을 누르면 창이 닫히고 수정 칸이 가려지지 않는다.
+  await click('[data-eod]');await until('document.querySelector("#eod").open');
+  await js('document.querySelector("#eod details").open=true');await click('#eod [data-requestedit]');
+  await until('location.hash==="#req-team"&&!document.querySelector("#teamForm").hidden');
+  assert.equal(await js('document.querySelector("#eod").open'),false);
+  assert.ok(await js('(()=>{const f=document.querySelector("#tfTitle"),r=f.getBoundingClientRect();return f.contains(document.elementFromPoint(r.x+8,r.y+8))})()'),'수정 칸이 가려짐');
+  await click('#tfCancel');await goHome();
+  await until('!!document.querySelector("'+home+' [data-reply=done]")');
+ }
  await tap(home+' [data-reply=done]');
  await until('!document.querySelector("'+home+' [data-reply=done]")');
  assert.ok(data.answers.some(a=>a.answer==='done'&&a.respondent_id===actor));
@@ -182,28 +206,65 @@ async function check(width){
  await shot('admin','#adminRoster');await click('[data-op=approve]');await shot('approval','#roleDialog');await click('#roleConfirm');
  await until('!document.querySelector("[data-op=approve]")');
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
- await click('#sfStart');await click('#sfReady');await click('#sfNext');
- assert.ok(await js("document.getElementById('sfClose').offsetWidth>0"));
- await shot('school','#sfWizard');
- await js('document.getElementById("sfBody").scrollTop=2000;true');
- await shot('school-bottom','#sfWizard');
+ await click('#schoolSetup summary');
+ await js('document.getElementById("schoolSetup").scrollIntoView();true');
+ await shot('school','#schoolSetup');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
- await click('#sfNext');await click('#sfSheets');await value('sfDriveManager','drive@school.example');
- await click('#sfNext');
+ // 학교 이름으로 나이스 코드를 찾아 두 칸을 채운다.
+ searches=[];
+ await value('sfFindName','없는학교');await click('#sfFindGo');
+ await until('document.getElementById("sfFindNote").textContent.includes("찾는 학교가 없어요")');
+ await value('sfFindName','예시');await js('document.getElementById("sfFindOffice").value="Z00";true');
+ await js('document.getElementById("sfFindName").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));true');
+ await until('document.querySelectorAll("#sfFindList .sfpick").length===2');
+ assert.ok(await js('document.getElementById("sfFindNote").textContent.includes("7곳 중 2곳")'));
+ assert.equal(exported,null);
+ await shot('find','#schoolSetup');
+ await click('#sfFindList .sfpick');
+ assert.deepEqual(await js('["sfOffice","sfCode","sfName"].map(id=>document.getElementById(id).value)'),['Z00','0000001','연습 학교']);
+ assert.ok(await js('!document.querySelector("#sfFindList .sfpick")&&document.getElementById("sfFindNote").textContent.includes("채웠어요")'));
+ assert.deepEqual(searches.map(x=>x.name),['없는학교','예시']);
+ // 복사한 명단을 붙여넣으면 주소만 골라 넣고, 가려진 주소도 표시해 함께 넣는다.
+ await js(`(()=>{const el=document.getElementById('sfStaff'),dt=new DataTransfer();
+  dt.setData('text','이름\\t아이디\\n가나다\\tthird.teacher@school.example\\n라*마\\tfo***@school.example\\n바사아\\t'+el.value+'\\n자차카\\tout@other.example');
+  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
+ assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email+'\nthird.teacher@school.example\nfo***@school.example');
+ assert.ok(await js('(()=>{const t=document.getElementById("sfRosterNote").textContent;return t.includes("2명의 주소")&&t.includes("가려진 주소 1개도 그대로")&&t.includes("다른 주소 1개")})()'));
+ assert.equal(await js('document.getElementById("sfRosterList").innerText.trim()'),'가나다 · third.teacher@school.example\nfo***@school.example · 가려진 주소(나중에 고치기)');
+ // 캡처를 복사해 서식의 다른 칸에서 붙여넣어도 명단으로 읽는다(주소 칸이 아니어도 된다).
+ assert.ok(await js('document.getElementById("sfRosterPaste").offsetWidth>0'));
+ await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([137,80,78,71])],'capture.png',{type:'image/png'}));
+  const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});
+  document.getElementById('sfName').dispatchEvent(e);window.__rosterPaste=e.defaultPrevented;return true})()`);
+ assert.equal(await js('window.__rosterPaste'),true);
+ await shot('roster','#schoolSetup');
+ await value('sfStaff',people[1].email);
+ await click('#sfSheets');await value('sfDriveManager','drive@school.example');
+ await click('#schoolForm button.pri');
  assert.ok(await js('document.activeElement.id==="sfFolder"&&document.getElementById("sfStatus").textContent.includes("업무 폴더")'));
  await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');
  await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
- await click('#sfNext');
+ await click('#schoolForm button.pri');
  assert.ok(await js('document.activeElement.id==="sfSchool"'));
- await click('#sfServer');await click('#sfNext');
- existing=true;await click('#sfNext');
+ await click('#sfServer');
+ existing=true;await click('#sfExport');
  await until('document.getElementById("sfStatus").innerText.includes("보호했어요")');
  assert.equal(exported,null);assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
  existing=false;
- await click('#sfNext');await until('document.getElementById("sfStatus").innerText.includes("저장했어요")');
+ await click('#sfExport');await until('document.getElementById("sfStatus").innerText.includes("파일로 저장했어요")');
+ // 다른 PC용 파일로 내보내도 적어 둔 칸은 비우지 않는다.
+ assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
+ // '이 PC에 저장'은 파일로 내보내지 않고 프로그램 안에 보관한다. 저장한 뒤에도 칸은 그대로다.
+ exported=null;applied=null;
+ await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
+ assert.equal(exported,null);assert.equal(applied.members.length,2);assert.equal(applied.sheets.sharedFolderId,'fixtureFolder01');
+ assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email);
+ assert.equal(await js('!document.getElementById("sfUndo").hidden'),true);
+ exported={name:'school-login.json',cfg:applied};
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);
+ assert.deepEqual(exported.cfg.neis,{office:'Z00',code:'0000001'});
  assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 공동 업무, 응답, 등록, 대기, 달력, 승인, 설정 · '+width);
 }
 app.on('window-all-closed',()=>{});

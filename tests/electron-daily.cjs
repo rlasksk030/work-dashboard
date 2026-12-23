@@ -31,8 +31,12 @@ exercise('daily',async({width,js,load,wait,until,value,click,goto,shot,data,seen
  await click('#tfAll');await click('#tfSafe');await click('#tfSend');
  await until('!!document.querySelector("#teamRequests [data-reply=done]")');
  assert.equal(data.requests.length,1);assert.equal(data.events.length,0);
- await click('#teamRequests [data-reply=done]');await wait(250);
- assert.equal(data.answers.find(a=>a.respondent_id===actor).answer,'done');
+ // 동기화가 도는 순간에 누르면 화면이 ‘잠시 후 응답해 주세요’라며 받지 않는다. 받을 때까지 0.5초마다 다시 누른다.
+ for(let i=0;i<40&&!data.answers.some(a=>a.respondent_id===actor&&a.answer);i++){
+  if(i%5===0)await click('#teamRequests [data-reply=done]');
+  await wait(100);
+ }
+ assert.equal(data.answers.find(a=>a.respondent_id===actor)?.answer,'done');
  await goto('more');await click('#resumeMenu');await goto('data-sheet');
  await js('(()=>{const k="work-dash-v2",v=JSON.parse(localStorage.getItem(k)),y=new Date().getFullYear()-(new Date().getMonth()<2?1:0);v.events.push({cal:"me",title:"이월 예시",date:(y-1)+"-12-31",id:"testcarry",src:"복사 금지"});v.sheets.push({id:"fixture",name:"빈 양식",own:true,rows:[["제목"],["본문 복사 금지"]]});localStorage.setItem(k,JSON.stringify(v))})()');
  await load();await wait(270);
@@ -60,7 +64,10 @@ exercise('daily',async({width,js,load,wait,until,value,click,goto,shot,data,seen
   await click('#yearPanel summary');await wait(80);
   assert.deepEqual(await js('Array.from([+document.querySelector("#workYear").value,+document.querySelector("#workYear option").value])'),[selected,last]);
  }
- await js('window.Date=realDate;window.confirm=()=>false;true');await goto('data-sheet');await click('[data-scope=all]');await click('[data-original]');await wait(200);
+ await js('window.Date=realDate;window.confirm=()=>false;true');await goto('data-sheet');await click('[data-scope=all]');await click('[data-original]');
+ // 대시보드 안에서 볼 때는 구글 창이 열리지 않는다. ‘원본으로 가기’로 연 뒤에는 로그아웃 전에 한 번 더 묻는다.
+ await until('!!document.querySelector("#origGrid td[data-r]")');assert.equal(data.opened,undefined);
+ await click('#origOpen');await wait(200);assert.equal(data.opened.length,1);
  await click('#logout');assert.equal(getLogout(),0);
  await js('window.confirm=()=>true;true');await click('#logout');await wait(130);assert.equal(getLogout(),1);
  console.log('PASS daily',width,'교사 첫 로그인·검색·즐겨찾기·공통 폴더·오프라인·제출·이월·로그아웃');

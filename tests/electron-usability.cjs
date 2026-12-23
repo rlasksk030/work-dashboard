@@ -7,11 +7,52 @@ exercise('usability',async({js,load,until,width,goto,wait,click,value,shot,today
  const log=msg=>console.log('PASS',width,msg);
  const date=n=>{const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
  await load();await until('document.getElementById("intro").open');await click('#introOK');await wait(220);
+ // 칸 손잡이는 마우스를 올리기 전에도 눌린다. 다른 단추를 덮으면 그 단추를 누를 수 없다.
+ assert.deepEqual(await js('('+function(){
+  return [...document.querySelectorAll('#homeX [data-hk] .hgrip')].filter(g=>g.offsetWidth).flatMap(g=>{
+   const q=g.getBoundingClientRect();
+   return [...g.closest('[data-hk]').querySelectorAll('button,a,input,textarea,select,summary')].filter(o=>o!==g&&o.offsetWidth).filter(o=>{
+    const z=o.getBoundingClientRect();
+    return Math.min(q.right,z.right)-Math.max(q.left,z.left)>2&&Math.min(q.bottom,z.bottom)-Math.max(q.top,z.top)>2
+   }).map(o=>g.dataset.hgrip+' 손잡이가 '+o.textContent.trim().slice(0,8)+' 덮음')
+  })
+ }.toString()+')()'),[]);
+ // 알림 띠의 되돌리기 단추는 글자가 바탕과 구별되어야 한다.
+ const undo=await js('actionToast("확인 문구","되돌리기","undo-later",()=>{});(()=>{const bar=document.getElementById("mini-toast"),b=bar.querySelector("button"),c=getComputedStyle(b),bg=c.backgroundColor;bar.hidden=true;return [c.color,/rgba\\(.*, 0\\)|transparent/.test(bg)?getComputedStyle(bar).backgroundColor:bg]})()');
+ assert.notEqual(undo[0],undo[1]);
+ // 채운 단추(새로 만들기 등)의 글자가 바탕색에 묻히지 않는다.
+ const dim='('+function(){
+  const lum=c=>{const m=c.match(/[\d.]+/g).map(Number),f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
+  return [...document.querySelectorAll('button.pri')].filter(e=>e.offsetWidth&&e.textContent.trim()&&!/rgba\(.*, 0\)|transparent/.test(getComputedStyle(e).backgroundColor)).filter(e=>{
+   const c=getComputedStyle(e),a=lum(c.color),b=lum(c.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)<3
+  }).map(e=>e.textContent.trim())
+ }.toString()+')()';
+ assert.deepEqual(await js(dim),[]);
+ // 내가 올린 참여 조사의 ‘취합 보기’도 채운 단추다. 끝나는 시각 없이 ‘11:10~’로 적은 일정도 시간 칸을 따로 가진다.
+ const open={events:[{cal:'school',date:today,kind:'일정',time:'11:10~',id:'open-end',title:'끝나는 시각 없는 협의',place:'회의실'},
+   {cal:'school',date:today,kind:'일정',time:'',ttxt:'1~2교시',id:'slot-range',title:'교시로 적은 연수',place:'강당'}],
+  polls:[{id:'own-poll',title:'합성 참여 조사',type:'회의',date:date(3),time:'14:00',place:'회의실',deadline:date(1),targets:['나'],answers:{},owner:'나'}],ui:{emptyStart:1,design:'P'}};
+ await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(open))+');true');await load();await wait(350);
+ if(width>=700){
+  const row=await js('(()=>{const n=[...document.querySelectorAll("#homeX .planner .ev2 .event-name")].find(e=>e.textContent==="끝나는 시각 없는 협의");if(!n)return null;const l=n.closest(".event-lines");const at=l.querySelector(".evT");return [at?.textContent||"",!!at&&at.getBoundingClientRect().height<30&&n.getBoundingClientRect().height<40,l.querySelector(".event-info")?.textContent||""]})()');
+  assert.deepEqual(row,['11:10~',true,'회의실'],'끝나는 시각 없는 일정 줄 '+JSON.stringify(row));
+  // ‘1~2교시’는 시간 칸에 통째로 나오고 업무명과 겹치지 않는다.
+  const slot=await js('(()=>{const n=[...document.querySelectorAll("#homeX .planner .ev2 .event-name")].find(e=>e.textContent==="교시로 적은 연수");if(!n)return null;const l=n.closest(".event-lines"),at=l.querySelector(".evT");return [at?.textContent||"",!!at&&at.getBoundingClientRect().right<=n.getBoundingClientRect().left,l.querySelector(".event-info")?.textContent||""]})()');
+  assert.deepEqual(slot,['1~2교시',true,'강당'],'교시 구간 일정 줄 '+JSON.stringify(slot));
+ }
+ await goto('req-poll');
+ assert.ok(await js('!!document.querySelector("#polls .polltools button[data-sum]")'),'내가 올린 조사의 취합 단추');
+ assert.deepEqual(await js(dim),[]);
+ await goto('home');
  const task={cal:'me',date:today,kind:'마감',done:false,time:'14:00',id:'target',title:'보고서 작성'};
  const seed={events:[task,...Array.from({length:17},(_,i)=>({...task,kind:'일정',date:date(i-15),id:'case'+i,title:'교육과정 협의 '+i}))],
   sheets:[{id:'ownTest',own:true,owner:'나',name:'내 표',live:false,rows:[['제목','장소'],['','']]},{id:'staff',name:'업무분장표',own:true,rows:[['이름','직위','부서','업무'],['예시담당','교사','교원','도서']]}],ui:{emptyStart:1,design:'P'}};
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(seed))+');true');await load();await wait(350);
  const mobile=width<700;
+ if(mobile){
+  const [ink,paper]=await js('(()=>{const s=getComputedStyle(document.querySelector("[data-mnew]"));return [s.color,s.backgroundColor]})()');
+  assert.ok(paper==='rgba(0, 0, 0, 0)'||paper==='rgb(255, 255, 255)','새로 만들기 바탕 '+paper);assert.notEqual(ink,'rgb(255, 255, 255)');
+ }
  await click(mobile?'[data-mnew]':'#newbtn');
  await value('#mft','2월 30일 3시 회의');
  assert.equal(await js('document.querySelector("#mgo").disabled'),true);

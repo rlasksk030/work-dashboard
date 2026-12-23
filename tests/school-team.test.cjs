@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {schoolTeam,command,serverPolicy}=require('../app/school-team.cjs');
-const {notifier,schedule}=require('../app/school-extras.cjs');
+const {notifier,schedule,findSchools}=require('../app/school-extras.cjs');
 const {receiveCode}=require('../app/school-login.cjs');
 const a=randomUUID(),b=randomUUID(),sid=randomUUID();
 const mail='teacher@school.example',other='other@school.example';
@@ -110,6 +110,27 @@ test('나이스는 지정 학교·해당 학년도만, 중복 제거, 불완전�
  assert.deepEqual(await schedule(codes,2026,fixture,send([row,row])),[{title:'예시 행사',date:'2027-02-28'}]);
  for(const bad of [{SD_SCHUL_CODE:'1111111'},{AA_YMD:'20270229'},{EVENT_NM:''}])await assert.rejects(schedule(codes,2026,fixture,send([row,{...row,...bad}])));
  await assert.rejects(schedule(codes,2026,fixture,send([])));
+});
+test('학교 이름으로 나이스 코드를 찾되 공개 기본정보만 읽고 어긋난 응답은 거절',async()=>{
+ const row={ATPT_OFCDC_SC_CODE:'Z00',ATPT_OFCDC_SC_NM:'예시교육청',SD_SCHUL_CODE:'0000001',SCHUL_NM:'예시초등학교',SCHUL_KND_SC_NM:'초등학교',ORG_RDNMA:'예시시 예시로 1',ORG_TELNO:'000'};
+ let seen;
+ const send=(rows,total=rows?.length)=>async(url,opts)=>{
+  seen=new URL(url);assert.equal(seen.origin+seen.pathname,'https://open.neis.go.kr/hub/schoolInfo');assert.equal(opts.redirect,'error');
+  return {ok:true,json:async()=>rows?{schoolInfo:[{head:[{list_total_count:total},{RESULT:{CODE:'INFO-000'}}]},{row:rows}]}:{RESULT:{CODE:'INFO-200'}}};
+ };
+ const found=await findSchools({name:' 예시  초 '},'',send([row,row,{...row,SD_SCHUL_CODE:'0000002',SCHUL_NM:'예시중앙초등학교'}],7));
+ assert.deepEqual(found.schools[0],{office:'Z00',code:'0000001',name:'예시초등학교',officeName:'예시교육청',kind:'초등학교',address:'예시시 예시로 1'});
+ assert.equal(found.schools.length,2);assert.equal(found.total,7);
+ assert.equal(seen.searchParams.get('SCHUL_NM'),'예시 초');assert.equal(seen.searchParams.get('pSize'),'5');
+ assert.equal(seen.searchParams.has('KEY'),false);assert.equal(seen.searchParams.has('ATPT_OFCDC_SC_CODE'),false);
+ await findSchools({name:'예시',office:'Z00'},'x'.repeat(20),send([row]));
+ assert.equal(seen.searchParams.get('KEY'),'x'.repeat(20));assert.equal(seen.searchParams.get('pSize'),'50');
+ assert.equal(seen.searchParams.get('ATPT_OFCDC_SC_CODE'),'Z00');
+ assert.deepEqual(await findSchools({name:'없는학교'},'',send(null)),{schools:[],total:0});
+ for(const bad of [{name:'예'},{name:'예시<b>'},{name:'예시',office:'z0'},{name:'가'.repeat(31)},{}])await assert.rejects(findSchools(bad,'',send([row])));
+ for(const bad of [{SD_SCHUL_CODE:'12'},{ATPT_OFCDC_SC_CODE:'zz'},{SCHUL_NM:''}])await assert.rejects(findSchools({name:'예시'},'',send([{...row,...bad}])));
+ await assert.rejects(findSchools({name:'예시',office:'Y00'},'',send([row])));
+ await assert.rejects(findSchools({name:'예시'},'',async()=>({ok:false})));
 });
 test('윈도우 알림에는 숫자만 포함하며 연속 알림은 제한',()=>{
  let now=60000;const seen=[];const notify=notifier({show:v=>!!seen.push(v),clock:()=>now});

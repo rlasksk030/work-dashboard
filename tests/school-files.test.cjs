@@ -23,11 +23,12 @@ function fixture(){
    const parts=opts.body.toString('latin1').split('--'+boundary);
    const meta=JSON.parse(Buffer.from(parts[1].split('\r\n\r\n')[1],'latin1').toString());
    x.binary=Buffer.from(parts[2].split('\r\n\r\n')[1].slice(0,-2),'latin1');
-   x.saved={...meta,driveId,size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),...x.override};
+   x.saved={...meta,driveId,size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),
+    capabilities:{canRename:true,canTrash:true,canUntrash:true},...x.override};
    if(x.lose)throw Error('lost response');
    return ok({id});
   }
-  if(route.endsWith('/'+id))return ok(x.saved);
+  if(route.endsWith('/'+id)){if(opts.method==='PATCH')Object.assign(x.saved,JSON.parse(opts.body));return ok(x.saved)}
   if(route.endsWith('/files'))return ok({files:[x.saved,{...x.saved,id:'unrelatedFile',parents:['elsewhere']},{...x.saved,appProperties:{}}]});
   throw Error('unknown');
  }
@@ -43,7 +44,7 @@ test('교사 본인 동의와 학교 설정, 파일 크기, 이름을 확인하�
   assert.equal((await x.upload({...data(),...arg})).error,code);
  assert.equal(x.ids,0);
  x.acl.push({type:'anyone',role:'reader'});
- assert.equal((await x.upload(data())).error,'folder');
+ assert.equal((await x.upload(data())).error,'outsider');
  x.inactive=true;assert.equal((await x.upload(data())).error,'account');
  assert.equal(x.writes,0);
 });
@@ -166,5 +167,54 @@ test('권한 변경과 잘못된 조각 길이는 저장 전에 차단',async()=
  assert.equal((await x.put(0,new Uint8Array(8))).error,'fileSize');
  assert.equal((await x.put(0)).next,part);
  x.acl.push({type:'anyone',role:'reader'});
- assert.equal((await x.put(part)).error,'folder');assert.equal(x.calls,1);
+ assert.equal((await x.put(part)).error,'outsider');assert.equal(x.calls,1);
+});
+
+test('올린 파일의 이름을 바꾸고 휴지통으로 옮긴 뒤 되돌린다',async()=>{
+ const x=fixture(),d=data();
+ await x.upload(d);
+ const at={folder,id,kind:'file',confirmed:true};
+ assert.equal((await x.run('renameItem',{...at,name:'새 이름/협의.hwpx'})).error,'filename');
+ assert.equal((await x.run('renameItem',{...at,kind:'folder',name:'협의'})).error,'missing');
+ const renamed=await x.run('renameItem',{...at,name:'협의 자료 고침.hwpx'});
+ assert.equal(renamed.file.name,'협의 자료 고침.hwpx');assert.equal(renamed.file.driveId,id);
+ assert.deepEqual(await x.run('trashItem',at),{trashed:true});
+ assert.equal(x.saved.trashed,true);
+ assert.equal((await x.run('renameItem',{...at,name:'다시.hwpx'})).error,'missing');
+ assert.equal((await x.run('restoreItem',at)).file.name,'협의 자료 고침.hwpx');
+ assert.equal(x.saved.trashed,false);
+ assert.equal(x.writes,1);
+});
+
+test('지우기는 확인을 거친 휴지통 이동만 하고, 학교 공유 폴더 자체나 다른 곳의 파일·권한 없는 파일은 지우지 못한다',async()=>{
+ const x=fixture(),d=data();
+ await x.upload(d);
+ const at={folder,id,kind:'file',confirmed:true};
+ const run=x.run;
+ // 확인 없이, 또는 종류를 틀리게 보내면 받지 않는다.
+ assert.equal((await run('trashItem',{...at,confirmed:false})).error,'confirm');
+ assert.equal((await run('trashItem',{...at,kind:'drive'})).error,'confirm');
+ // 학교 공유 폴더 자체는 지울 대상이 될 수 없다(화면에 단추가 없고, 본체도 받지 않는다).
+ assert.ok((await run('trashItem',{folder,id:folder,kind:'folder',confirmed:true})).error);
+ // 화면이 다른 폴더를 건네면 받지 않는다.
+ assert.equal((await run('trashItem',{...at,folder:'someOtherFolder01'})).error,'folder');
+ assert.ok((await run('trashItem',{...at,path:['notInsideRoot0001'],folder:'notInsideRoot0001'})).error);
+ assert.equal(x.saved.trashed,undefined);
+ // 다른 폴더에 있거나 이 앱이 만들지 않은 파일, 구글이 지우기를 허락하지 않는 파일은 그대로 둔다.
+ const real=x.saved.parents;x.saved.parents=['elsewhere'];
+ assert.equal((await run('trashItem',at)).error,'missing');
+ x.saved.parents=real;
+ const props=x.saved.appProperties;x.saved.appProperties={};
+ assert.equal((await run('trashItem',at)).error,'missing');
+ x.saved.appProperties=props;
+ x.saved.capabilities.canTrash=false;
+ assert.equal((await run('trashItem',at)).error,'noTrash');
+ assert.ok(!x.saved.trashed);
+ x.saved.capabilities.canTrash=true;
+ // 지우기는 trashed 표시만 바꾼다. 영구 삭제 요청은 보내지 않는다.
+ assert.deepEqual(await run('trashItem',at),{trashed:true});
+ assert.equal(x.saved.trashed,true);
+ assert.equal((await run('trashItem',at)).error,'missing');
+ assert.equal((await run('restoreItem',at)).file.driveId,id);
+ assert.equal(x.saved.trashed,false);
 });

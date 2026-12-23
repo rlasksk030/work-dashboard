@@ -3,7 +3,6 @@
 const { app, BrowserWindow, shell, ipcMain, Menu, safeStorage } = require('electron');
 const path = require('node:path');
 const setupUpdates = require('./updates.cjs');
-const standalone=app.isPackaged&&require('../package.json').schoolWizard===true;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
@@ -52,8 +51,8 @@ ipcMain.handle('school:team',async(e,op,input)=>{
     return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'};
   }
 });
-const {neisService,notifier}=require('./school-extras.cjs');
-let neis, desktopAlert;
+const {neisService,notifier,schoolFinder}=require('./school-extras.cjs');
+let neis, findSchool, desktopAlert;
 if(process.platform==='win32')app.setAppUserModelId('kr.school.workdashboard');
 const notify=notifier({show:options=>{
   const {Notification}=require('electron');
@@ -68,18 +67,30 @@ const notify=notifier({show:options=>{
   desktopAlert.show();return true;
 }});
 ipcMain.handle('school:notify',(e,count)=>canUse(e)&&notify(count));
+// 학교 설정을 준비하는 화면에서 학교 이름으로 나이스 코드를 찾습니다. 로그인 전 준비 단계와 관리자만 씁니다.
+ipcMain.handle('school:find-school',async(e,input)=>{
+  if(!canUse(e)||!findSchool||(account.mode==='school'&&account.role!=='admin'))return {error:'denied'};
+  const result=await findSchool({name:input?.name,office:input?.office});
+  return senderOK(e)?result:{error:'denied'};
+});
 ipcMain.handle('school:neis',async(e,refresh)=>{
   if(!canUse(e)||account.mode!=='school')return {enabled:false};
   const result=await neis(refresh===true);
   return senderOK(e)?result:{enabled:false};
 });
-// Windows 휴대용 실행 파일의 임시 폴더에는 짧은 경로가 쓰일 수 있다.
-// 화면 로드와 IPC 발신자 확인에는 같은 실제 경로를 쓴다.
-const appDir = standalone && process.platform==='win32'
-  ? path.join(require('original-fs').realpathSync.native(app.getAppPath()),'app') : __dirname;
-const indexFile = path.join(appDir, 'index.html');
-const home = require('node:url').pathToFileURL(indexFile).href;
-let configDir;
+const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+// 창 안의 구글 시트. 구글 로그인은 대시보드와 따로, 계정별 저장 공간에만 남깁니다.
+const sheetSpace=who=>who?.mode==='school'&&typeof who.partition==='string'&&who.partition.startsWith('persist:school-')?
+  'persist:school-sheets-'+who.partition.slice('persist:school-'.length):who?.mode==='local'?'persist:local-sheets':'';
+const sheetEmbed=require('./sheet-workspace.cjs').embedSheets({
+  View:require('electron').WebContentsView,window:()=>win,partition:()=>sheetSpace(account),
+  openExternal:url=>shell.openExternal(url),
+  notify:state=>{if(win&&!win.isDestroyed())win.webContents.send('sheet:embed-state',state)}
+});
+ipcMain.handle('sheet:embed',async(e,op,input)=>{
+  if(!canUse(e)||typeof op!=='string')return {error:'account'};
+  try{return await sheetEmbed.handle(op,input&&typeof input==='object'?input:{})}catch{return {error:'failed'}}
+});
 let login, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
@@ -133,17 +144,58 @@ ipcMain.handle('dash:snip',async e=>{
     return true;
   }catch{return false}
 });
-ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
+ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   if(!canUse(e))return '';
   const owner=account;
-  const text=await require('./read-capture.cjs').readCapture(pixels,width,height);
+  const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+// 품의 화면이나 예산 명세서 캡처: 이 PC에서만 읽어 건명·사업·금액·날짜를 뽑아 돌려줍니다.
+// 표가 든 캡처(업무배정표, 비상연락망, 계정 안내)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
+ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{
+  if(!canUse(e))return null;
+  const owner=account;
+  const table=await require('./read-capture.cjs').readGrid(pixels,width,height);
+  if(!table||!canUse(e)||account!==owner)return null;
+  return table.slice(0,400).map(row=>row.slice(0,30).map(cell=>String(cell).slice(0,600)));
+});
+// 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
+let carry,carrying;
+function readSpace(partition){
+  const {WebContentsView}=require('electron');
+  const view=new WebContentsView({webPreferences:{...(partition?{partition}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  const page=view.webContents;
+  const limit=require('./carry.cjs').LIMIT;
+  const read=`(()=>{const g=k=>{try{const v=localStorage.getItem(k);return typeof v==='string'&&v.length<=${limit}?v:null}catch{return null}};`+
+    `return {space:g('work-dash-space-v1'),live:g('work-dash-live-v1'),base:g('work-dash-v2')}})()`;
+  page.setWindowOpenHandler(()=>({action:'deny'}));
+  return Promise.race([
+    page.loadFile(path.join(__dirname,'blank.html')).then(()=>page.executeJavaScript(read)),
+    new Promise(resolve=>setTimeout(resolve,8000,null).unref())
+  ]).catch(()=>null).finally(()=>{try{page.close()}catch{}});
+}
+ipcMain.handle('dash:carry',async e=>{
+  if(!canUse(e)||account.mode!=='school'||!carry||carrying)return [];
+  const owner=account;
+  carrying=true;
+  try{
+    const found=await carry.find(owner);
+    return canUse(e)&&account===owner?found:[];
+  }catch{return []}finally{carrying=false}
+});
+ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
+  if(!canUse(e))return null;
+  const owner=account;
+  const table=await require('./read-capture.cjs').readTable(pixels,width,height);
+  if(!table||!canUse(e)||account!==owner)return null;
+  return require('./budget-capture.cjs').budgetFromTable(table);
+});
+const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
-    mode:account.mode, standalone, setup:account.setup===true, role:account.role, email:account.email, message:account.message,
+    mode:account.mode, role:account.role, email:account.email, message:account.message,
     readUntil:account.mode==='offline'?account.expires:undefined,
-    setupDrive:account.setupDrive===true, retry:account.retry, team:!!account.team, resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
+    retry:account.retry, team:!!account.team, kept:account.mode==='gate'&&keptSetup(), resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });
 ipcMain.handle('school:desktop-settings',async e=>{
@@ -179,9 +231,8 @@ ipcMain.handle('school:login', async (e, restore) => {
       fallback='internal';
       if(request.signal.aborted||!senderOK(e)){next.team?.close();return {}}
       try{login.remember(next)}catch(e){next.team?.close();throw e}
+      login.setup.markUsed();
       if(!validDraft(next))draft=null;
-      if(pendingDrive&&next.role==='admin'&&login.readConfig()?.sharedDriveManager)next.setupDrive=true;
-      pendingDrive=false;
       createWindow(next);
     }
     return {};
@@ -203,7 +254,12 @@ ipcMain.on('school:cancel', e => {
 ipcMain.handle('school:logout', e => {
   if (!canUse(e) || account.mode !== 'school') return false;
   attempt?.abort();
+  // 로그아웃하면 창 안 구글 시트에 남은 그 계정의 구글 로그인도 이 PC에서 지웁니다.
+  // (학교 공용 계정의 파일 연결은 따로 보관하며 로그아웃해도 남습니다.)
+  const space=sheetSpace(account);
   try { login.logout();draft=null; } catch { return false; }
+  sheetEmbed.close();
+  if(space)require('electron').session.fromPartition(space).clearStorageData().catch(()=>{});
   createWindow({mode:'gate', retry:false});
   return true;
 });
@@ -218,6 +274,19 @@ ipcMain.handle('school:lock', async (e, op, input) => {
   } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
 });
 
+// 학교 기본 자료: 잠금 정보와 같은 조건으로만 열고, 파일마다 따로 암호화해 둡니다.
+ipcMain.handle('school:docs', async (e, op, input) => {
+  try {
+    if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
+    const who=account;
+    const current=who.team?await who.team.verify():rights(who).role;
+    if (who!==account||!senderOK(e)||current!==who.role) throw Error();
+    const base = path.join(app.getPath('userData'), 'school-docs-' + account.school);
+    return require('./school-docs.cjs').docs({index:privateFile(base+'.bin', safeStorage),
+      file:(slot,gen)=>privateFile(base+'-'+slot+'-'+gen+'.bin', safeStorage)}, account, String(op), input&&typeof input==='object'?input:{});
+  } catch (err) { return { error:['size','kind','name'].includes(err?.message)?err.message:'failed' }; }
+});
+
 ipcMain.handle('school:sheets', async (e,op,input) => {
   if(!canUse(e) || account.mode!=='school' || !sheetSession || account.expires<=Date.now())
     return {error:'account'};
@@ -230,156 +299,86 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
   }
   return sheetSession(op,input);
 });
-// 미설정 Windows 설치판에서만 학교 담당자가 지정한 파일을 설치할 수 있다.
-let setupBusy=false;
-let setupJob,completedSetup;
-ipcMain.on('school:setup-stop',e=>{if(senderOK(e))setupJob?.abort()});
-ipcMain.handle('school:provision',async(e,input)=>{
-  const owner=account;
-  if(setupBusy||!senderOK(e)||owner.mode!=='local'||owner.setup!==true)return {ok:false};
-  const {dialog}=require('electron');
-  const {available,installData}=require('./school-setup.cjs');
-  const {provision}=require('./school-cloud.cjs');
-  const {readToken}=require('./school-token.cjs');
-  const request=setupJob=new AbortController();
-  const active=()=>senderOK(e)&&account===owner&&!request.signal.aborted;
-  const parent=win;
-  const abort=()=>request.abort();
-  parent.once('closed',abort);
-  setupBusy=true;
-  const blocked={ok:false,message:'기존 학교 설정과 Windows 저장 권한을 확인하세요. 다른 설정은 덮어쓰지 않아요.'};
-  try{
-    const userData=app.getPath('userData');
-    if(login.readConfig()||!safeStorage.isEncryptionAvailable()||!active())return blocked;
-    const target=path.join(userData,'school-profile');
-    await require('node:fs/promises').mkdir(target,{recursive:true,mode:0o700});
-    if(await available(target)!=='ready'||!['ready','missing'].includes(await available(configDir)))return blocked;
-    const store=privateFile(path.join(userData,'setup-progress.bin'),safeStorage);
-    const result=await provision(input,{
-      store,signal:request.signal,active,
-      progress:label=>{if(active())parent.webContents.send('school:setup-step',label)},
-      open:url=>shell.openExternal(url),
-      pick:async()=>{
-        const r=await dialog.showOpenDialog(parent,{title:'같은 Google 프로젝트의 데스크톱·웹 앱 파일 2개 선택',
-          properties:['openFile','multiSelections','dontAddToRecent'],filters:[{name:'Google JSON',extensions:['json']}]});
-        return r.canceled?null:r.filePaths;
-      },
-      secret:()=>readToken(parent,BrowserWindow,request.signal),
-      choose:async names=>{
-        if(!names.length||names.length>8)return -1;
-        const r=await dialog.showMessageBox(parent,{message:'학교 전용 무료 조직을 고르세요.',
-          buttons:['취소',...names.map(s=>s.replace(/[\p{C}&]/gu,' ').slice(0,60))],noLink:true,defaultId:0,cancelId:0});
-        return r.response-1;
-      },
-      confirm:async p=>{
-        const r=await dialog.showMessageBox(parent,{type:'question',message:p.continuing?'이 학교의 설정을 이어서 할까요?':'학교 무료 서버를 만들까요?',
-          detail:[p.school+' · '+p.admin+' 한 명만 최초 관리자', 'Google 프로젝트 '+p.google,
-            'Supabase '+p.org.replace(/[\p{C}]/gu,' ')+' / '+p.project+' · 서울 Free · 추가 결제 없음',
-            '학교 표와 접근 규칙, Google 로그인과 관리자 권한을 설정해요. 로그인에 필요한 계정 정보가 학교 서버로 전송돼요.',
-            '교직원 '+(p.count-1)+'명은 별도 승인 전까지 접근할 수 없어요.',
-            '이 Windows 사용자에게만 적용해요. '+(p.manager?'다음 단계에서 공용 계정으로 드라이브 사용을 승인해요.':'드라이브는 나중에 연결해요.'),
-            'DB 비밀번호는 자동 생성 후 보관하지 않아요. 필요하면 Supabase에서 재설정하세요. 중단해도 만든 서버는 남아요.'].join('\n'),
-          buttons:['취소',p.continuing?'계속 설정':'무료 서버 만들고 연결'],noLink:true,defaultId:0,cancelId:0});
-        return r.response===1;
-      },
-      install:async(data,installed,proof)=>{
-        if(login.readConfig()||!active()||!['ready','missing'].includes(await available(configDir)))return 'blocked';
-        const rollback=login.stageSchool(data,installed,proof);
-        let r;
-        try{r=await installData(target,data,active);return r}
-        finally{if(r!=='installed')rollback()}
-      }
-    });
-    if(result.ok)completedSetup={owner,drive:result.drive};
-    return result;
-  }catch{return blocked}
-  finally{parent.removeListener('closed',abort);setupBusy=false;setupJob=null}
-});
-ipcMain.handle('school:teacher-pc',async e=>{
-  const owner=account;
-  const active=()=>senderOK(e)&&account===owner&&owner.mode==='local'&&owner.setup===true&&!login.readConfig();
-  if(setupBusy||!active())return 'blocked';
-  setupBusy=true;
-  try{
-    const {dialog}=require('electron');
-    const {bindTeacher,available}=require('./school-setup.cjs');
-    if(!['missing','ready'].includes(await available(configDir)))return 'blocked';
-    const folder=path.join(app.getPath('userData'),'school-profile');
-    await require('node:fs/promises').mkdir(folder,{recursive:true,mode:0o700});
-    const files=[];
-    for(const title of ['학교 담당자 전용 · school-login.json 선택','학교 담당자 전용 · 등록한 Google 데스크톱 앱 JSON 선택']){
-      if(!active())return 'blocked';
-      const r=await dialog.showOpenDialog(win,{title,properties:['openFile','dontAddToRecent'],filters:[{name:'JSON',extensions:['json']}]});
-      if(r.canceled)return 'cancel';
-      files.push(r.filePaths[0]);
-    }
-    const r=await bindTeacher(files,folder,login,async detail=>(await dialog.showMessageBox(win,{type:'question',
-      message:'학교 담당자가 이 Windows 사용자에게 로그인을 준비할까요?',detail:detail+'\n서버 사용 권한은 학교 관리자가 별도로 승인해요. 학교나 앱이 다르면 중단하세요.',
-      buttons:['취소','이 사용자에게 설치'],defaultId:0,cancelId:0,noLink:true})).response===1,active);
-    if(r==='installed')completedSetup={owner,drive:false};
-    return r;
-  }catch{return 'blocked'}finally{setupBusy=false}
-});
-ipcMain.handle('school:add-teachers',async(e,emails)=>{
-  const user=account;
-  const active=()=>senderOK(e)&&account===user&&user.mode==='school'&&user.team&&
-    user.role==='admin'&&user.expires>Date.now()&&!user.locking;
-  if(setupBusy||!active()||configDir!==path.join(app.getPath('userData'),'school-profile'))return 'blocked';
-  setupBusy=true;
-  try{
-    return await require('./school-setup.cjs').appendTeachers(configDir,emails,
-     async()=>active()&&await user.team.verify()==='admin'&&active()&&login.readConfig().school===user.school,
-     async list=>active()&&(await require('electron').dialog.showMessageBox(win,{type:'question',message:'이 학교 명단에 교직원 '+list.length+'명을 추가할까요?',
-      detail:list.join('\n')+'\n\n이 PC에 이전 명단을 보호해 둬요. 서버 승인은 첫 로그인 후 따로 진행합니다.',
-      buttons:['취소','명단에 추가'],defaultId:0,cancelId:0,noLink:true})).response===1);
-  }catch{return 'blocked'}finally{setupBusy=false}
-});
-ipcMain.handle('school:open-configured',async e=>{
-  if(!senderOK(e)||setupBusy||completedSetup?.owner!==account)return false;
-  const drive=completedSetup.drive;
-  completedSetup=null;
-  if(!startSchoolProfile())return false;
-  pendingDrive=drive;
-  createWindow({mode:'gate',retry:true});
-  return true;
-});
-
-ipcMain.handle('school:install', async (e,action)=>{
-  const owner=account;
-  const active=()=>senderOK(e) && account===owner && owner.mode==='local' && owner.setup===true;
-  if(!active()||setupBusy||!['folder','install'].includes(action))return 'blocked';
-  setupBusy=true;
-  try{
-    const {dialog}=require('electron');
-    const {available,installSchool}=require('./school-setup.cjs');
-    if(action==='folder'){
-      const state=await available(configDir);
-      if(!active()||state==='folder')return 'folder';
-      return await shell.openPath(state==='missing'?path.dirname(configDir):configDir)?'folder':state;
-    }
-    return await installSchool(configDir,async()=>{
-      if(!active())return null;
-      const r=await dialog.showOpenDialog(win,{title:'학교에서 받은 school-login.json 선택',
-        filters:[{name:'학교 설정 파일',extensions:['json']}],properties:['openFile','dontAddToRecent']});
-      return r.canceled?null:r.filePaths[0];
-    },async review=>{
-      const r=await dialog.showMessageBox(win,{
-        type:'question',title:'학교 설정 확인',message:'이 PC의 모든 Windows 사용자에게 학교 로그인을 적용할까요?',
-        detail:review+'\n\n학교에서 승인한 파일과 위 내용이 일치하고 2단계 인증을 마쳤는지 확인하세요. 기존 업무 자료는 옮기지 않습니다.',
-        buttons:['취소','이 PC에 적용'],cancelId:0,defaultId:0,noLink:true});
-      return r.response===1;
-    },active);
-  }catch{return 'folder'}
-  finally{setupBusy=false}
-});
 ipcMain.handle('school:setup-fields',async e=>{
   try{
     const user=account;
     if(!canUse(e)||user.mode!=='school'||user.role!=='admin'||!(user.expires>Date.now()))return null;
     const role=user.team?await user.team.verify():rights(user).role;
     if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
-    return {...login.setupFields(user),managedProfile:!!user.team&&configDir===path.join(app.getPath('userData'),'school-profile')};
+    return login.setupFields(user);
   }catch{return null}
+});
+// 학교 설정을 프로그램 안에 보관하고 바꿉니다. 로그인한 관리자, 또는 아직 로그인 전인 이 PC에서만 받습니다.
+// 적다 만 칸도 이 Windows 사용자만 풀 수 있게 따로 보관해, 다시 켜거나 업데이트해도 남습니다.
+const SETUP_IDS=['sfName','sfId','sfDomain','sfClient','sfAdmin','sfStaff','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
+const setupDraft=()=>privateFile(path.join(app.getPath('userData'),'school-setup-draft.bin'),safeStorage);
+async function setupActor(e){
+  const user=account;
+  if(!canUse(e))return null;
+  if(user.mode==='local')return {user:null,owner:'local'};
+  if(user.mode!=='school'||user.role!=='admin')return null;
+  const role=user.team?await user.team.verify():rights(user).role;
+  if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+  return {user,owner:user.id};
+}
+ipcMain.handle('school:setup',async(e,op,input)=>{
+  try{
+    const actor=await setupActor(e);
+    if(!actor)return {error:'denied'};
+    const {user,owner}=actor,store=login.setup;
+    if(op==='fields'){
+      const now=store.current();
+      let draft=null;
+      try{const saved=setupDraft().read();if(saved?.owner===owner)draft=saved.values}catch{}
+      return {fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
+        previous:!!store.previous(),draft};
+    }
+    if(op==='draft'){
+      const file=setupDraft();
+      if(input===null){try{if(file.read()?.owner===owner)file.clear()}catch{}return {ok:true}}
+      const values={};
+      for(const id of SETUP_IDS){const v=input?.[id];if(typeof v==='string'&&v.length<=60000)values[id]=v}
+      for(const id of ['sfSheets','sfServer'])if(typeof input?.[id]==='boolean')values[id]=input[id];
+      file.write({owner,values,at:Date.now()});
+      return {ok:true};
+    }
+    if(op==='apply'||op==='restore'){
+      const first=!user&&!store.current().doc;
+      const done=op==='apply'?store.apply(input,user):store.restore(user);
+      try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
+      // 처음 적용했거나 연결 정보가 바뀌면 로그인 화면부터 다시 엽니다. 명단만 바뀌면 그대로 둡니다.
+      if(first)setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
+      else if(user&&done.reload)setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});
+      return {ok:true,same:done.same===true,reload:first||(!!user&&done.reload)};
+    }
+    if(op==='import'){
+      if(user)return {error:'denied'};
+      const {dialog}=require('electron');
+      const choice=await dialog.showOpenDialog(win,{title:'학교 설정 파일 선택',defaultPath:app.getPath('downloads'),
+        properties:['openFile','dontAddToRecent'],filters:[{name:'학교 설정',extensions:['json']}]});
+      if(!canUse(e)||account.mode!=='local')return {error:'denied'};
+      if(choice.canceled||choice.filePaths.length!==1)return {cancel:true};
+      store.importFile(choice.filePaths[0]);
+      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
+      return {ok:true,reload:true};
+    }
+    if(op==='login'){
+      // 로그인 없이 쓰던 화면에서 학교 로그인 화면으로 갑니다.
+      if(user||!login.readConfig())return {error:'denied'};
+      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:true})});
+      return {ok:true};
+    }
+    return {error:'failed'};
+  }catch(err){return {error:typeof err?.setup==='string'?err.setup:'failed'}}
+});
+// 프로그램 안에 넣은 학교 설정으로 아직 로그인하지 못할 때, 이 PC 자료만 쓰는 화면으로 갑니다.
+// 학교 담당자가 설치한 설정 파일이 있는 PC에서는 열지 않습니다.
+ipcMain.handle('school:work-local',e=>{
+  try{
+    if(!senderOK(e)||account.mode!=='gate'||attempt||login.setup.current().source!=='app')return false;
+    createWindow({mode:'local'});
+    return true;
+  }catch{return false}
 });
 ipcMain.handle('school:roles', async (e, op, target, expected) => {
   try {
@@ -410,31 +409,47 @@ async function expire(user){
     delete user.takeDraft;
   }
   if(account!==user||previous.isDestroyed())return;
-  createWindow({mode:'gate',retry:false,message:validDraft(user)?
-    '로그인 시간이 끝났어요. 같은 계정으로 10분 안에 다시 로그인하면 일정·메모·쪽지와 새 체크리스트·조사 등의 입력을 불러와요. 대상은 다시 확인해 주세요. 미저장 표·첨부는 복구되지 않아요.':
-    '로그인 시간이 끝났어요. 학교 계정으로 다시 로그인해 주세요. 저장하지 않은 입력은 복구되지 않아요.'});
+  // PC가 잠들었다 깨거나 인터넷이 잠깐 끊겨 확인 시간을 넘긴 것만으로 로그인을 풀지 않는다.
+  // 저장된 로그인으로 구글과 명단을 다시 확인하고, 확인되면 쓰던 화면으로 돌아간다.
+  createWindow({mode:'gate',retry:true,message:'학교 계정을 다시 확인하고 있어요.'});
 }
-function scheduleRenewal(user,delay){
-  clearTimeout(renewal);clearTimeout(expiresTimer);
+// 혼자 쓰는 PC에서 로그인이 저절로 풀리지 않게 한다(2026-12-23 나나 결정).
+// 구글에 닿지 못해 확인만 못 한 동안에는 쓰던 화면을 그대로 두고 계속 다시 확인한다.
+// 구글이나 학교 명단이 거절하면 전처럼 바로 잠근다. 마지막 확인 뒤 30일이 지나면 로그인 화면으로 간다.
+const graceFor=()=>Number.isFinite(login?.grace)?login.grace:30*24*3600000;
+function hold(user){
+  if(user.mode!=='school'||Date.now()-(user.checked||0)>=graceFor())return false;
+  user.expires=Math.max(user.expires,Date.now()+120000);
+  clearTimeout(expiresTimer);
+  expiresTimer=setTimeout(()=>due(user),Math.max(1,user.expires-Date.now())).unref();
+  return true;
+}
+function due(user){
+  if(user!==account||user.locking)return;
+  if(!hold(user))return expire(user);
+  if(!attempt&&!renewal)scheduleRenewal(user,1000,true);
+}
+function scheduleRenewal(user,delay,quiet){
+  clearTimeout(renewal);clearTimeout(expiresTimer);renewal=null;
   if(!['school','offline'].includes(user.mode))return;
   const remaining=user.expires-Date.now();
-  expiresTimer=setTimeout(()=>expire(user),Math.max(1,remaining)).unref();
-  if(user.mode==='offline'||remaining<1200)return;
+  expiresTimer=setTimeout(()=>due(user),Math.max(1,remaining)).unref();
+  if(user.mode==='offline'||remaining<1200&&!delay)return;
   renewal=setTimeout(async()=>{
+    renewal=null;
     if(account!==user||user.locking||!win)return;
-    if(user.expires<=Date.now())return expire(user);
+    // PC가 잠들었다 깨면 확인 시간이 이미 지나 있다. 풀지 않고 먼저 다시 확인해 본다.
+    if(user.expires<=Date.now()+5000&&!hold(user))return expire(user);
     const request=attempt=new AbortController();
     const current=()=>user===account&&!request.signal.aborted&&!user.locking&&win&&!win.isDestroyed();
     try{
       const next=await login.signIn(true,request.signal);
       if(!current())return;
-      if(user.expires<=Date.now())return expire(user);
       if(!next||next.partition!==user.partition||next.email!==user.email||next.id!==user.id||
          !!user.team!==!!next.proof)throw Error('denied');
       if(user.team){
         const role=await user.team.renew(next.proof);
         if(!current())return;
-        if(user.expires<=Date.now())return expire(user);
         user.role=role;
       }else{
         const role=rights(next).role;
@@ -445,16 +460,16 @@ function scheduleRenewal(user,delay){
         }
       }
       login.remember({...user,expires:next.expires});
-      user.expires=next.expires;
-      if(delay)win.webContents.send('school:session','ready');
+      user.expires=next.expires;user.checked=Date.now();
+      if(delay&&!quiet)win.webContents.send('school:session','ready');
       if(user.team)win.webContents.send('school:changed');
       scheduleRenewal(user);
     }catch(error){
       if(!current())return;
       if(temporary(error)){
-        if(user.expires<=Date.now())return expire(user);
+        if(user.expires<=Date.now()+60000&&!hold(user))return expire(user);
         if(!delay)win.webContents.send('school:session','retry');
-        scheduleRenewal(user,Math.min(15000,(delay||1500)*2));
+        scheduleRenewal(user,Math.min(60000,(delay||1500)*2),quiet&&!!delay);
       }else{
         forgetApproval();draft=null;
         createWindow({mode:'gate',message:explain(error),retry:false});
@@ -472,7 +487,10 @@ function createWindow(next) {
   sheetAbort = new AbortController();
   account?.team?.close();
   desktopAlert?.close();
+  sheetEmbed.close();
   account = next;
+  if(next.mode==='school'&&!next.checked)next.checked=Date.now();
+  if(next.mode==='school')try{carry?.note(next)}catch{}
   sheetSession = next.mode==='school' ? schoolSheets({
     login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
     openExternal:url=>shell.openExternal(url),
@@ -488,7 +506,7 @@ function createWindow(next) {
     autoHideMenuBar: true,
     webPreferences: {
       ...(partition ? { partition } : {}),
-      preload: path.join(appDir, 'preload.cjs'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -499,7 +517,7 @@ function createWindow(next) {
   if(next.team)next.team.watch(()=>{if(win===current&&!current.isDestroyed())current.webContents.send('school:changed')});
   if (previous) previous.destroy();
   Menu.setApplicationMenu(null);
-  win.loadFile(indexFile);
+  win.loadFile(path.join(__dirname, 'index.html'));
   // 바깥 링크(구글 시트, 나이스, 에듀파인 등)는 기본 브라우저로 엽니다.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
@@ -587,39 +605,27 @@ ipcMain.handle('dash:open-ai', async (e, url) => {
   return '';
 });
 
-let pendingDrive=false;
-function startSchoolProfile(){
-  const userData=app.getPath('userData');
-  // Windows 관리자가 적용한 전체 PC 설정을 우선한다.
-  const profile=path.join(userData,'school-profile');
-  if(process.platform==='win32'&&app.isPackaged){
-    const fs=require('node:fs');
-    const present=dir=>{
-      try{fs.lstatSync(path.join(dir,'school-login.json'));return true}
-      catch(e){return e.code!=='ENOENT'}
-    };
-    if(!present(configDir)&&present(profile))configDir=profile;
-  }
-  login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
-    storage:safeStorage, openExternal:url => shell.openExternal(url) });
-  neis=neisService({dir:configDir,readConfig:login.readConfig,
-    cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
-  return configDir===profile;
-}
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
-  configDir = process.platform === 'win32' && app.isPackaged
+  const configDir = process.platform === 'win32' && app.isPackaged
     ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'WorkDashboard') : userData;
-  startSchoolProfile();
+  login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
+    storage:safeStorage, openExternal:url => shell.openExternal(url) });
+  findSchool=schoolFinder({dir:configDir});
+  neis=neisService({dir:configDir,readConfig:login.readConfig,
+    cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
+  const spaces=path.join(app.getPath('sessionData'),'Partitions');
+  carry=require('./carry.cjs').create({ledger:privateFile(path.join(userData,'spaces.bin'),safeStorage),
+    exists:name=>require('node:fs').existsSync(path.join(spaces,name.slice('persist:'.length).toLowerCase())),open:readSpace});
+  // PC가 잠들었다 깨거나 잠금을 풀면 기다리지 않고 바로 학교 계정을 다시 확인한다.
+  const {powerMonitor}=require('electron');
+  for(const woke of ['resume','unlock-screen'])powerMonitor.on(woke,()=>{
+    if(account?.mode==='school'&&!account.locking&&!attempt&&win&&!win.isDestroyed())scheduleRenewal(account,1500,true);
+  });
   let initial;
-  try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local',setup:process.platform==='win32' && app.isPackaged}; }
+  try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }
   createWindow(initial);
-  if(standalone){
-    ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:app.getVersion()}));
-    ipcMain.handle('update:check',()=>({phase:'dev',currentVersion:app.getVersion()}));
-    return;
-  }
   setupUpdates(getMain, () => ['gate','offline'].includes(account.mode) ? null : account.partition?.slice('persist:'.length) || '');
 });
 app.on('window-all-closed', () => app.quit());

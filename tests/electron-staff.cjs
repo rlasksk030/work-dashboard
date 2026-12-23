@@ -10,14 +10,21 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',fid='fixtureChildFolder',errors=[];
-let folders,items,files;
+let folders,items,files,linked,gone;
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='status')return {enabled:true,connected:true,folderId,staff:['second@school.example'],schoolOnly:true,team:true};
+ // 드라이브에서 직접 만든 폴더는 구글에서 한 번 연결하기 전까지 열리지 않는다.
+ if(op==='pickFolder'){if(x.confirmed!==true||x.managerMode!==false)return {error:'confirm'};linked=true;return {verified:true}}
+ if(!linked&&['folderFiles','makeFolder','uploadFile'].includes(op))return {error:'pickFolder'};
  if(op==='folderFiles')return x.folder===fid?{files,folders:[]}:{files:[],folders};
+ const at=x?.folder===fid&&x.path?.join('/')===fid&&x.confirmed===true&&x.kind==='file'&&x.id==='fixtureFile';
+ if(op==='renameItem'&&at&&files[0]){files[0].name=x.name;return {file:files[0]}}
+ if(op==='trashItem'&&at&&files[0]){gone=files.pop();return {trashed:true}}
+ if(op==='restoreItem'&&at&&gone){files.push(gone);gone=null;return {file:files[0]}}
  if(op==='makeFolder'&&x.folder===folderId&&x.confirmed){
   const folder={fid,name:x.name};folders.push(folder);return {folder};
  }
@@ -38,7 +45,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  errors.push('unknown '+op);return {error:'failed'};
 });
 async function check(width){
- folders=[];items=[];files=[];
+ folders=[];items=[];files=[];linked=false;gone=null;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:870,webPreferences:{contextIsolation:true,
   sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'staff-test-'+width}});
  const js=s=>w.webContents.executeJavaScript(s);
@@ -85,7 +92,14 @@ async function check(width){
  await js('document.querySelector("#fnewn").value="공동 연수 자료";true');
  await shot('folder','[data-p=fview]');
  await click('#fnewf button');await click('#sheetAccept');
+ await until('!!document.querySelector("#sheetDialog [data-folderlink]")?.offsetWidth&&document.querySelector("#sheetError").textContent.includes("한 번 연결")');
+ await shot('link','#sheetDialog');
+ assert.equal(folders.length,0);
+ await click('#sheetDialog [data-folderlink]');
+ await until('!document.querySelector("#sheetDialog [data-folderlink]")&&document.querySelector("#sheetError").textContent.includes("연결했어요")');
+ await click('#sheetAccept');
  await until('!document.querySelector("#sheetDialog").open&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
+ assert.ok(await js('document.getElementById("folderLink").hidden'));
  await js('const dt=new DataTransfer();dt.items.add(new File(["test"],"연수.hwpx"));const picker=document.getElementById("fup");picker.files=dt.files;picker.dispatchEvent(new Event("change"));true');
  await click('#sheetAccept');await until('!document.querySelector("#sheetDialog").open');
  assert.equal(files.length,1);
@@ -94,6 +108,22 @@ async function check(width){
  await click('#files [data-fin]');await click('#freload');
  await until('document.querySelector("#files").innerText.includes("연수.hwpx")&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
  await shot('uploaded','[data-p=fview]');
+ // 올린 파일의 이름을 바꾸고, 휴지통으로 옮긴 뒤 되돌린다.
+ await click('#files [data-sedit]');await until('!!document.querySelector("[data-sform] input")?.offsetWidth');
+ await shot('edit','[data-p=fview]');
+ await js('document.querySelector("[data-sform] input").value="연수 계획.hwpx";true');
+ await click('[data-sform] button.pri');
+ await until('document.querySelector("#files").innerText.includes("연수 계획.hwpx")&&!document.querySelector("[data-sform]")');
+ assert.equal(files[0].name,'연수 계획.hwpx');
+ await click('#files [data-strash]');await until('document.querySelector("#sheetDialog").open');
+ assert.ok(await js('document.querySelector("#sheetForm").innerText.includes("30일")'));
+ await shot('trash','#sheetDialog');await click('#sheetAccept');
+ await until('!document.querySelector("#sheetDialog").open&&!document.querySelector("#files").innerText.includes("연수 계획")&&!document.getElementById("folderUndo").hidden');
+ assert.equal(files.length,0);
+ await shot('undo','[data-p=fview]');
+ await click('#folderUndo');
+ await until('document.querySelector("#files").innerText.includes("연수 계획.hwpx")&&document.getElementById("folderUndo").hidden');
+ assert.equal(files.length,1);
  await quick('surveyNew');await until('!!document.getElementById("surveyChoices")?.offsetWidth');
  await js('document.querySelector("#sheetForm [name=title]").value="공동 연수 희망 시간";document.querySelector("#surveyChoices").value="오전\\n오후";true');
  await shot('survey-new','#sheetDialog');

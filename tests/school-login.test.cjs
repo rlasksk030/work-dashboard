@@ -22,8 +22,17 @@ test('학교 조직, 검증된 주소, 정확한 승인 명단을 모두 요구�
   for (const patch of [{hd:undefined},{hd:'other.example'},{email_verified:false},{sub:''},
     {email:'stranger@school.example'}, {email:'teacher@example.com'}])
     assert.throws(()=>authorize(cfg,{...claims,...patch}));
+  // 가려진 주소만 있는 명단, 가려진 관리자 주소, 다른 도메인의 가려진 주소는 받지 않는다.
   for (const members of [[{email:'te***r@school.example',role:'teacher'}], [...config.members,...config.members],
+    [...config.members,{email:'ad***@school.example',role:'admin'}],[...config.members,{email:'te***@other.example',role:'teacher'}],
+    [...config.members,{email:'te***@sch*ol.example',role:'teacher'}],
     [{email:address,role:'other'}]]) assert.throws(()=>policy({...config,members}));
+  // 가려진 교사 주소는 설정에 적어만 두고 로그인·공유 명단에는 넣지 않는다.
+  const kept=policy({...config,members:[...config.members,{email:'Te***r@school.example',role:'teacher'},{email:'te***r@school.example',role:'teacher'}]});
+  assert.deepEqual(kept.masked,['te***r@school.example']);
+  assert.deepEqual([...kept.members.keys()],[address,'admin@school.example']);
+  assert.throws(()=>authorize(kept,{...claims,email:'te***r@school.example'}));
+  assert.equal(authorize(kept,claims).role,'teacher');
   assert.throws(()=>authorize(policy({...config,members:[{...config.members[0],subject:'test-2'}]}),claims));
 });
 test('학교, Google 사용자, 권한에 따라 저장 공간을 나눈다', () => {
@@ -241,6 +250,9 @@ test('양식은 설치된 공개 설정만 표시하고 추가 인증 설정은 
  const form=api.setupFields(actor);
  assert.equal(form.sfName,'연습');assert.equal(form.sfId,'demo');assert.equal(form.sfFolder,'exampleFolder');
  assert.equal(form.sfCode,'1234567');assert.equal(form.sfStaff,address);
+ // 가려진 주소는 서식에 다시 보여 주어 관리자가 고쳐 적을 수 있게 한다.
+ fs.writeFileSync(configFile,JSON.stringify({...original,members:[...original.members,{email:'ne***w@school.example',role:'teacher'}]}));
+ assert.equal(api.setupFields(actor).sfStaff,address+'\nne***w@school.example');
  assert.throws(()=>api.setupFields({...actor,school:'other'}));
  fs.writeFileSync(configFile,JSON.stringify({...original,clientSecret:'example-only'}));
  assert.deepEqual(api.setupFields(actor),{custom:true});
@@ -268,6 +280,19 @@ test('파일 선택은 drive.file과 단일 문서로 한정하고 다른 파일
   assert.equal(q.get('mimetypes'),'application/vnd.google-apps.spreadsheet');
   assert.equal(q.get('code_challenge_method'),'S256');
   for(const ids of [[],[id,id],['wrongDocument01'],[id+',anotherFile']])await assert.rejects(pick(ids));
+  // 학교 공유 폴더는 폴더 선택을 켜고 종류 제한 없이 지정한 폴더만 받는다.
+  const dir='fixtureFolder01';
+  const pickDir=ids=>receiveCode(cfg,async url=>{
+    q=new URL(url).searchParams;
+    const back=new URL(q.get('redirect_uri'));
+    back.searchParams.set('state',q.get('state'));back.searchParams.set('code','fixture');
+    for(const value of ids)back.searchParams.append('picked_file_ids',value);
+    await fetch(back);
+  },new AbortController().signal,4000,true,{id:dir,account,folder:true});
+  assert.equal((await pickDir([dir])).code,'fixture');
+  assert.equal(q.get('allow_folder_selection'),'true');assert.equal(q.has('mimetypes'),false);
+  assert.equal(q.get('file_ids'),dir);assert.equal(q.get('scope'),'https://www.googleapis.com/auth/drive.file');
+  await assert.rejects(pickDir([id]));
 });
 
 test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 범위가 달라지면 거절한다',async t=>{
@@ -290,10 +315,12 @@ test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 
  user.team={role:'admin'};
  const before=fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n)));
  assert.deepEqual(await api.pickFile(user,ac.signal,id),{key:'temporary',account});
+ assert.deepEqual(await api.pickFile(user,ac.signal,'fixtureFolder01',true),{key:'temporary',account});
+ await assert.rejects(api.pickFile(user,ac.signal,'anotherFolder01',true));
  permissions+=' extra';
  await assert.rejects(api.pickFile(user,ac.signal,id));
  user.team.role='teacher';
  await assert.rejects(api.pickFile(user,ac.signal,id));
- assert.equal(opens,2);
+ assert.equal(opens,3);
  assert.deepEqual(fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n))),before);
 });

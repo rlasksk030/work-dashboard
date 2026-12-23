@@ -51,4 +51,4 @@
 
 ## 선택 기능
 
-[나이스 학사일정](https://open.neis.go.kr/portal/data/service/selectServicePage.do?infId=OPEN17220190722175038389180&infSeq=2)은 교육청·학교 코드와 담당자가 별도로 준비한 `neis-key.txt`를 설정 폴더에서 읽습니다. 학년도별로 최근 조회 자료를 보관합니다. [Windows 알림](https://www.electronjs.org/docs/latest/tutorial/notifications)은 알림 설정에서 켠 경우 실행 중에 건수만 표시합니다. 실제 학교와 Windows 설치 환경에서 승인·알림·업데이트를 별도로 확인합니다.
+[나이스 학사일정](https://open.neis.go.kr/portal/data/service/selectServicePage.do?infId=OPEN17220190722175038389180&infSeq=2)은 교육청·학교 코드와 담당자가 별도로 준비한 `neis-key.txt`를 설정 폴더에서 읽습니다. 학년도별로 최근 조회 자료를 보관합니다. [Windows 알림](https://www.electronjs.org/docs/latest/tutorial/notifications)은 알림 설정에서 켠 경우 실행 중에 건수만 표시합니다. 실제 학교와 Windows 설치 환경에서 승인·알림·업데이트를 별도로 확인합니다. 두 코드는 관리자 설정의 **학교 이름으로 코드 찾기**에서 찾아 채울 수 있습니다. 인증키가 없으면 나이스가 다섯 곳까지만 알려 주므로 교육청을 함께 고릅니다.

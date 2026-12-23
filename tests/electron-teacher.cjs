@@ -38,7 +38,10 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='list')return {files:[...(data.extraFiles||[]),{id:common,name:'공통 서식',team:true},{id:'otherNotTeam00',name:'개인 서식',team:false}]};
  if(op==='tabs'&&x.id===common)return {book:{id:common,name:'공통 서식',tabs:[{tab:0,name:'공유 양식'}]}};
  if(op==='linkedTabs'&&x.id===id)return {book:{id,name:'담당 업무',externalOnly:true,tabs:[{tab:3,name:'자료 확인표'},{tab:7,name:'교내 워크숍'}]}};
- if(op==='original'){assert.equal(x.id,id);seen.push(x.tab);return {opened:true}}
+ // 탭을 누르면 대시보드 안에서 원본 모양으로 보고, 구글 창은 ‘원본으로 가기’에서만 연다.
+ if(op==='view'){assert.equal(x.id,id);seen.push(x.tab);return {view:{tab:x.tab,name:x.tab===7?'교내 워크숍':'자료 확인표',editable:false,more:false,total:[100,10],frozen:0,
+  widths:[120,160],heights:[21,21],hiddenRows:[],hiddenCols:[],styles:[],merges:[],cells:[[['항목',0,'s'],['확인',0,'s']],[['자료',0,'s']]]}}}
+ if(op==='original'){assert.equal(x.id,id);(data.opened??=[]).push(x.tab);return {opened:true}}
  return {error:'permission'};
 });
 async function run(width,tag,scenario){

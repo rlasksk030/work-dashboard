@@ -169,8 +169,9 @@ async function exercise(width){
    await swap('day','cal');
    await js('window.scrollTo(0,0);true');
    await js('document.querySelector("'+root+'[data-hgrip=cal]").dispatchEvent(new KeyboardEvent("keydown",{key:"'+(width===1920?'ArrowRight':'ArrowDown')+'",bubbles:true}));true');
-   assert.notDeepEqual(await order(),orig);
-   await swap('day','cal');
+   const moved=await order();assert.notDeepEqual(moved,orig);
+   // 폰은 달력 다음이 챙길 일이다(v0.1.38). 자리를 바꾼 칸과 되돌린다.
+   await swap(orig[moved.indexOf('cal')],'cal');
    assert.deepEqual(await order(),orig);
   }
  }
@@ -198,7 +199,8 @@ async function exercise(width){
     ['교육지원청 출장: 담당자 연수',null,'','me'],
     ['출장 신청서 정리',null,'','me']
    ];
-   s.events=rows.map(([title,sec,owner,cal],i)=>({id:'example-'+i,date:dates[i],time:'09:00',kind:'일정',title,sec,owner,cal}));
+   // 오늘 일정이 ‘지난 일정’(회색)으로 바뀌면 구분색을 볼 수 없으므로, 하루 중 언제 돌려도 지나지 않은 시각을 쓴다.
+   s.events=rows.map(([title,sec,owner,cal],i)=>({id:'example-'+i,date:dates[i],time:'23:59',kind:'일정',title,sec,owner,cal}));
    s.repeats=[];s.ui.fontScale='100';s.ui.design='P';s.ui.planMode='week';
    localStorage.setItem('work-dash-v2',JSON.stringify(s));
   }.toString()+')()');
@@ -214,7 +216,8 @@ async function exercise(width){
     const line=host.querySelector('.plan-agenda .event-lines,.mev .event-lines');
     const tag=preview.querySelector('.preview-tag'),own=line.querySelector('.personal-note');
     const css=n=>getComputedStyle(n);
-    return {c:css(line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
+    // PC 오늘 화면은 구분색을 시간 글자에 두고 이름은 먹색이다(v0.1.38).
+    return {c:css(line.querySelector('.evT')||line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
      pc:css(preview).color,tag:tag.textContent,mark:css(tag).backgroundImage.includes('gradient'),
      row:css(preview).backgroundImage,filter:host.querySelector('[data-htog=hm]')&&css(host.querySelector('[data-htog=hm]')).color};
    }.toString()+')()');
