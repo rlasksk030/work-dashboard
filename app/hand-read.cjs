@@ -90,6 +90,8 @@ function findLines(prob,nw,nh,width,height,{thresh=0.3,keep=0.5,grow=1.6}={}){
 // 기운 네모 하나를 반듯하게 펴서 글자 읽기 모델이 받는 높이 48의 그림 값으로 만든다.
 function forRead(pixels,width,height,box,{tall=48,max=2400}={}){
   const scale=box.h/tall,W=Math.max(tall,Math.min(max,Math.round(box.w/scale)));
+  // 가로가 세로의 50배를 넘는 줄은 오른쪽을 자르지 않고 가로로 눌러 담는다.
+  const wide=box.w/scale>max?box.w/W:scale;
   const data=new Float32Array(3*W*tall),n=W*tall,vx=-box.uy,vy=box.ux;
   // 줄이면서 옮길 때는 한 점 대신 네 점을 고르게 떠서 가는 획이 사라지지 않게 한다.
   const sub=scale>1.5?[0.25,0.75]:[0.5];
@@ -101,7 +103,7 @@ function forRead(pixels,width,height,box,{tall=48,max=2400}={}){
   for(let j=0;j<tall;j++)for(let i=0;i<W;i++){
     let g=0;
     for(const b of sub)for(const a of sub){
-      const s=(i+a)*scale-box.w/2,t=(j+b)*scale-box.h/2;
+      const s=(i+a)*wide-box.w/2,t=(j+b)*scale-box.h/2;
       g+=at(box.cx+box.ux*s+vx*t-0.5,box.cy+box.uy*s+vy*t-0.5);
     }
     const v=(g/(sub.length*sub.length)/255-0.5)/0.5,k=j*W+i;
@@ -127,10 +129,14 @@ function decode(probs,steps,classes,chars){
 function inRows(boxes){
   const list=boxes.slice().sort((a,b)=>a.cy-b.cy),rows=[];
   for(const b of list){
-    const row=rows[rows.length-1];
-    // 기운 쪽지에서는 같은 줄의 조각도 높이가 다르다. 줄 방향으로 본 어긋남으로 가른다.
-    if(row){const p=row[row.length-1],off=Math.abs(-(b.cx-p.cx)*p.uy+(b.cy-p.cy)*p.ux);if(off<Math.min(p.h,b.h)*0.5){row.push(b);continue}}
-    rows.push([b]);
+    // 기운 쪽지에서는 같은 줄의 조각도 높이가 다르고, 오른쪽 조각이 다음 줄의 왼쪽 조각보다 아래에 놓이기도 한다.
+    // 그래서 마지막 줄만이 아니라 가까운 몇 줄을 보고, 줄 방향으로 본 어긋남이 가장 작은 줄에 붙인다.
+    let home=null,least=Infinity;
+    for(let k=rows.length-1;k>=0&&k>=rows.length-4;k--)for(const p of rows[k]){
+      const off=Math.abs(-(b.cx-p.cx)*p.uy+(b.cy-p.cy)*p.ux);
+      if(off<Math.min(p.h,b.h)*0.5&&off<least){least=off;home=rows[k]}
+    }
+    if(home)home.push(b);else rows.push([b]);
   }
   for(const row of rows)row.sort((a,b)=>a.cx-b.cx);
   return rows;
@@ -177,8 +183,9 @@ function mendLine(hand,print){
   same.forEach(([i,j],k)=>{
     const range=UNIT[P.c[i]];
     if(!range||P.c[i]==='교'&&P.c[i+1]!=='시')return;
+    // 단위 바로 앞의 숫자를 모은다. 원문에서 띄어 쓴 숫자(번호 ‘1 5일’)는 한 수로 잇지 않는다.
     let a=j;
-    while(a>0&&/\d/.test(T.c[a-1]))a--;
+    while(a>0&&/\d/.test(T.c[a-1])&&(a===j||T.at[a-1]===T.at[a]-1))a--;
     if(a===j)return;
     // 숫자가 시작하기 전에 마지막으로 맞은 자리. 그 사이가 손글씨 쪽에서 숫자가 있어야 할 자리다.
     let q=k-1;
@@ -186,13 +193,17 @@ function mendLine(hand,print){
     const i0=q<0?-1:same[q][0],j0=q<0?-1:same[q][1];
     const digits=T.c.slice(a,j).join(''),mine=P.c.slice(i0+1,i).join('');
     // 인쇄 쪽에서 숫자 앞에 다른 글자가 남아 있으면(줄이 어긋났으면) 손대지 않는다. 괄호나 세로줄 같은 부스러기는 봐준다.
+    // ‘1월 5일’을 인쇄 쪽이 ‘얼15일’로 읽은 것과 ‘3월 12일’을 ‘잘12일’로 읽은 것은 꼴이 같아 가릴 수 없다. 틀린 날짜를 만드느니 비워 둔다.
     if(/[가-힣A-Za-z0-9]/.test(T.c.slice(j0+1,a).join('')))return;
     if(mine===digits||digits.length>2||+digits<range[0]||+digits>range[1])return;
     // 손글씨 쪽이 이미 같은 길이의 숫자를 읽었으면 그쪽을 믿는다. 숫자를 빠뜨렸거나 한 글자로 잘못 읽은 때만 채운다.
     if(/^\d+$/.test(mine)&&mine.length>=digits.length)return;
-    // 한글 한 글자를 숫자로 바꾸는 것은 두 자리 숫자가 한 글자로 뭉쳐 읽힌 때(‘21’→‘리’)뿐이다. ‘수요일’의 ‘요’ 같은 글자는 건드리지 않는다.
+    // 한글 한 글자를 숫자로 바꾸는 것은 두 자리 숫자가 숫자처럼 생긴 한 글자로 뭉쳐 읽힌 때(‘21’→‘리’)뿐이다.
+    // ‘수요일’의 ‘요’, ‘체험 일’의 ‘험’, ‘5시 시’의 앞 ‘시’ 같은 글자는 건드리지 않는다.
     const odd=mine.replace(/\d/g,'');
-    if(odd.length>1||mine.length>digits.length+1||odd&&(digits.length<2||mine.length>1||P.c[i]==='일'&&odd==='요'))return;
+    if(odd.length>1||mine.length>digits.length+1||odd&&(digits.length<2||mine.length>1||!'리이기니'.includes(odd)))return;
+    // 바로 앞 글자가 숫자면 채운 숫자가 거기에 붙어 다른 수가 된다(‘5’+‘13’).
+    if(i0>=0&&/\d/.test(P.c[i0]))return;
     edits.push({from:i0+1,to:i,digits});
   });
   // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.
@@ -202,13 +213,19 @@ function mendLine(hand,print){
   }
   return src.join('');
 }
-// 줄의 자리로 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
+// 손글씨 쪽 줄마다, 세로로 겹치는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
+// 사진에서는 인쇄 글자 인식기의 줄 네모가 배경까지 끌어안아 자리만으로는 옆줄과 짝지어지기 쉽다.
 function mendDigits(hand,print){
+  const bare=t=>String(t).replace(/[\s\d]/g,'');
   return hand.map(line=>{
-    const cy=line.y+line.h/2;
-    let best=null,gap=Infinity;
-    for(const p of print){const g=Math.abs(p.y+p.h/2-cy);if(g<gap){gap=g;best=p}}
-    if(!best||gap>Math.max(line.h,best.h)*0.6||!/\d/.test(best.text))return line;
+    let best=null,top=0;
+    for(const p of print){
+      if(!p||!/\d/.test(p.text))continue;
+      if(Math.min(line.y+line.h,p.y+p.h)-Math.max(line.y,p.y)<Math.min(line.h,p.h)*0.3)continue;
+      const score=alike(bare(line.text),bare(p.text));
+      if(score>top){top=score;best=p}
+    }
+    if(!best||top<0.3)return line;
     const text=mendLine(line.text,best.text);
     return text===line.text?line:{...line,text,mended:true};
   });

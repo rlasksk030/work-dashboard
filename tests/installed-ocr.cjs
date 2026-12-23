@@ -34,6 +34,10 @@ app.whenReady().then(async()=>{
  assert.equal(read.hand,true);assert.ok(read.text.replace(/\s/g,'').includes('결과보고서'));
  // 또렷한 인쇄 글자는 지금까지의 읽기를 그대로 쓴다.
  assert.equal((await readNote(new Uint8Array(result.pixels),result.width,result.height)).hand,false);
+ // 쪽지 두 장을 겹쳐 넣어도 한 번에 하나씩 읽는다. 겹치면 한쪽 인식기만 돌아 인쇄 글자가 손글씨로(또는 그 반대로) 갈리던 것을 막는다.
+ const both=await Promise.all([readNote(new Uint8Array(shot.pixels),shot.width,shot.height),readNote(new Uint8Array(result.pixels),result.width,result.height)]);
+ assert.equal(both[0].hand,true);assert.equal(both[0].text,read.text);
+ assert.equal(both[1].hand,false);assert.match(both[1].text.replace(/\s/g,''),/125,000/);
  console.log('OCR PASS',process.argv[2]?'installed':'source');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

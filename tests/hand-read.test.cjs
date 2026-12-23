@@ -81,6 +81,40 @@ test('빠뜨린 날짜·시각 숫자는 같은 줄을 읽은 인쇄 글자 인�
   assert.equal(mendLine('내일 교시 후 교무실로 와 주세요','내일 2 교시 후 교무실론 와 쥬 세요'),'내일 2교시 후 교무실로 와 주세요');
 });
 
+test('기운 쪽지: 한 줄의 오른쪽 조각이 다음 줄의 왼쪽 조각보다 아래에 있어도 같은 줄로 묶는다',()=>{
+  const t=5*Math.PI/180,ux=Math.cos(t),uy=Math.sin(t);
+  // 오른쪽으로 갈수록 내려가는 쪽지. 줄 간격 30, 오른쪽 조각은 400만큼 떨어져 35 아래에 있다.
+  const piece=(name,x,line)=>({name,cx:x,cy:100+line*30+(x-100)*Math.tan(t),ux,uy,w:120,h:30});
+  const rows=inRows([piece('1왼',100,0),piece('2왼',100,1),piece('1오',500,0),piece('2오',500,1),piece('3왼',100,2)]);
+  assert.deepEqual(rows.map(r=>r.map(b=>b.name).join('+')),['1왼+1오','2왼+2오','3왼']);
+});
+test('아주 긴 줄은 오른쪽을 자르지 않고 가로로 눌러 담는다',()=>{
+  // 가로 6000, 세로 40짜리 줄의 맨 오른쪽에만 검은 막대가 있다. 높이 48로 옮기면 가로가 7200이라 한도(2400)를 넘는다.
+  const w=6100,h=60,px=new Uint8Array(w*h).fill(255);
+  for(let y=10;y<50;y++)for(let x=5900;x<6040;x++)px[y*w+x]=0;
+  const {data,W,tall}=forRead(px,w,h,{cx:3050,cy:30,ux:1,uy:0,w:6000,h:40});
+  assert.equal(W,2400);
+  const dark=x=>data[Math.floor(tall/2)*W+x]<0;
+  assert.ok(dark(W-40),'줄의 오른쪽 끝이 담겨야 한다');assert.ok(!dark(100));
+  // 보통 줄은 전과 같이 비율 그대로 옮긴다
+  assert.equal(forRead(px,w,h,{cx:500,cy:30,ux:1,uy:0,w:800,h:40}).W,960);
+});
+test('숫자 채우기는 자리가 아니라 글이 닮은 줄과 짝을 짓는다(사진에서는 인쇄 쪽 줄 네모가 커져 옆줄과 겹친다)',()=>{
+  const hand=[{text:'내일 교시 후 교무실로 와 주세요',x:895,y:725,w:583,h:91},{text:'체험학습 결과보고서 금요일까지',x:907,y:822,w:589,h:91}];
+  const print=[
+    {text:"내일 2교시 후 2 무닐으 와 주서 '행개 소.'앰",x:910,y:583,w:2110,h:236},
+    {text:"니험학습 결 과보고서금요일까지 '거반반랑 하다 3",x:922,y:677,w:2052,h:240},
+  ];
+  // 가운데 높이만 보면 첫 줄(771)은 둘째 인쇄 줄(797)에 더 가깝다
+  const out=mendDigits(hand,print);
+  assert.equal(out[0].text,'내일 2교시 후 교무실로 와 주세요');assert.equal(out[0].mended,true);
+  assert.equal(out[1].text,'체험학습 결과보고서 금요일까지');
+  // 세로로 겹치지 않거나 글이 닮지 않은 줄의 숫자는 가져오지 않는다
+  assert.equal(mendDigits([{text:'내일 교시 후 교무실로',x:0,y:0,w:500,h:80}],[{text:'내일 2교시 후 교무실로',x:0,y:400,w:500,h:80}])[0].text,'내일 교시 후 교무실로');
+  assert.equal(mendDigits([{text:'월 일 회의',x:0,y:0,w:500,h:80}],[{text:'3월 12일 운동장 체육 대회 안내문 배부',x:0,y:0,w:900,h:80}])[0].text,'월 일 회의');
+  assert.deepEqual(mendDigits([],[{text:'3월',x:0,y:0,w:9,h:9}]),[]);
+  assert.equal(mendDigits([{text:'월 일',x:0,y:0,w:9,h:9}],[])[0].text,'월 일');
+});
 test('숫자를 채울 때 지키는 선: 같은 길이로 읽은 숫자, 범위를 벗어난 숫자, 어긋난 줄은 건드리지 않는다',()=>{
   // 둘 다 두 자리로 읽었으면 손글씨 쪽을 둔다
   assert.equal(mendLine('6월 30일까지 제출','6월 36일까지 제출'),'6월 30일까지 제출');
@@ -95,6 +129,24 @@ test('숫자를 채울 때 지키는 선: 같은 길이로 읽은 숫자, 범위
   // ‘수요일’을 인쇄 쪽이 ‘수6일’로 잘못 읽어도 한글을 숫자로 바꾸지 않는다
   assert.equal(mendLine('수요일 5시 도서실에서 협의회','수6일 15시 도서실에서 협의회'),'수요일 15시 도서실에서 협의회');
   assert.equal(mendLine('금요일까지 제출','금12일까지 제출'),'금요일까지 제출');
+  // 숫자처럼 생기지 않은 한글은 숫자로 바꾸지 않는다(인쇄 쪽이 그 글자를 빠뜨렸을 뿐이다)
+  assert.equal(mendLine('수요조사 체험 일','수요조사 체  23일'),'수요조사 체험 일');
+  assert.equal(mendLine('시 3일 오후 시','11시이3일오)15시'),'11시 3일 오후 시');
+  assert.equal(mendLine('30일 일','730)24일'),'30일 일');
+  // 앞의 숫자에 붙어 다른 수가 되면 안 된다
+  assert.equal(mendLine('9시 월 5시 시','9시 17월 5| 13시'),'9시 월 5시 시');
+  assert.equal(mendLine('1월 시','1|23시'),'1월 시');
+  assert.equal(mendLine('4월 리일 13시','4월 21일 13시'),'4월 21일 13시');
+  // 인쇄 쪽에서 띄어 쓴 숫자(목록 번호 ‘1 5일’)를 한 수로 잇지 않는다. 숫자와 단위 사이의 빈칸은 괜찮다.
+  assert.equal(mendLine('5일까지 제출','1 5일까지 제출'),'5일까지 제출');
+  assert.equal(mendLine('2월 3일','1 2월 3일'),'2월 3일');
+  assert.equal(mendLine('3시 회의','1 3시 회의'),'3시 회의');
+  assert.equal(mendLine('회의 5일','회의 1 5일'),'회의 5일');
+  assert.equal(mendLine('인원 월 5일까지 회신','인원 1 월 5일까지 회신'),'인원 1월 5일까지 회신');
+  // 바르게 읽은 ‘내일’, ‘매일’, ‘즉시’를 숫자로 바꾸지 않는다
+  assert.equal(mendLine('내일 3시 회의','11일 3시 회의'),'내일 3시 회의');
+  assert.equal(mendLine('매일 점검','12일 점검'),'매일 점검');
+  assert.equal(mendLine('즉시 제출','12시 제출'),'즉시 제출');
   assert.equal(mendLine('',''),'');
 });
 
