@@ -199,7 +199,8 @@ async function exercise(width){
     ['교육지원청 출장: 담당자 연수',null,'','me'],
     ['출장 신청서 정리',null,'','me']
    ];
-   s.events=rows.map(([title,sec,owner,cal],i)=>({id:'example-'+i,date:dates[i],time:'09:00',kind:'일정',title,sec,owner,cal}));
+   // 오늘 일정이 ‘지난 일정’(회색)으로 바뀌면 구분색을 볼 수 없으므로, 하루 중 언제 돌려도 지나지 않은 시각을 쓴다.
+   s.events=rows.map(([title,sec,owner,cal],i)=>({id:'example-'+i,date:dates[i],time:'23:59',kind:'일정',title,sec,owner,cal}));
    s.repeats=[];s.ui.fontScale='100';s.ui.design='P';s.ui.planMode='week';
    localStorage.setItem('work-dash-v2',JSON.stringify(s));
   }.toString()+')()');
