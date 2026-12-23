@@ -31,8 +31,12 @@ exercise('daily',async({width,js,load,wait,until,value,click,goto,shot,data,seen
  await click('#tfAll');await click('#tfSafe');await click('#tfSend');
  await until('!!document.querySelector("#teamRequests [data-reply=done]")');
  assert.equal(data.requests.length,1);assert.equal(data.events.length,0);
- await click('#teamRequests [data-reply=done]');await wait(250);
- assert.equal(data.answers.find(a=>a.respondent_id===actor).answer,'done');
+ // 동기화가 도는 순간에 누르면 화면이 ‘잠시 후 응답해 주세요’라며 받지 않는다. 받을 때까지 0.5초마다 다시 누른다.
+ for(let i=0;i<40&&!data.answers.some(a=>a.respondent_id===actor&&a.answer);i++){
+  if(i%5===0)await click('#teamRequests [data-reply=done]');
+  await wait(100);
+ }
+ assert.equal(data.answers.find(a=>a.respondent_id===actor)?.answer,'done');
  await goto('more');await click('#resumeMenu');await goto('data-sheet');
  await js('(()=>{const k="work-dash-v2",v=JSON.parse(localStorage.getItem(k)),y=new Date().getFullYear()-(new Date().getMonth()<2?1:0);v.events.push({cal:"me",title:"이월 예시",date:(y-1)+"-12-31",id:"testcarry",src:"복사 금지"});v.sheets.push({id:"fixture",name:"빈 양식",own:true,rows:[["제목"],["본문 복사 금지"]]});localStorage.setItem(k,JSON.stringify(v))})()');
  await load();await wait(270);
