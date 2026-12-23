@@ -106,8 +106,8 @@ async function test(width,view){
  assert.ok((await js("document.getElementById('drop').value")).replace(/\s/g,'').includes('운영회의'));
  assert.equal((await state()).events.length,kept,'손글씨 글이 섞인 칸은 알아서 등록하지 않는다');
  // 날짜가 빠진 줄을 알리는 규칙: 빠진 것만 알리고, 날짜가 아닌 말은 건드리지 않는다.
- assert.deepEqual(await js(`['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','3월 12일 회의','매월 2일 점검','12월 일정 안내','3월 말일까지','3월 첫째 일요일','월요일 3월 일 협의'].filter(l=>handDoubt(l).length)`),
-  ['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월요일 3월 일 협의']);
+ assert.deepEqual(await js(`['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월 모일금까지 제출','3월 12일 회의','매월 2일 점검','12월 일정 안내','3월 말일까지','3월 당일 접수','3월 첫째 일요일','월요일 3월 일 협의'].filter(l=>handDoubt(l).length)`),
+  ['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월 모일금까지 제출','월요일 3월 일 협의']);
  await click('#clear');
  assert.ok(await js('document.querySelector("#handsrc").hidden'));
 
