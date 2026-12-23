@@ -13,7 +13,22 @@ const actor='00000000-0000-4000-8000-000000000001',people=[{id:actor,email:'teac
 const id='fixtureBookNumber0123456789',baseUrl='https://docs.google.com/spreadsheets/d/'+id+'/edit';
 const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연구] 연수 신청':tab===61?'협의 일정':tab===62?'행사 준비물':tab===80?'3월 업무 인수인계 및 학년별 공통 사항 <예시>':'업무 자료 '+(tab+1)}));
 const book={id,name:'학교 업무 자료',tabs};
-let connected=true,reads=[],errors=[],external=false,picked=0,opened=[];
+let connected=true,reads=[],errors=[],external=false,picked=0,opened=[],views=[],edits=[],grid,gridOld=false,refuse=false,added=[];
+// 원본 그대로 보기에 쓰는 가상 탭. 색·병합·숨긴 칸·수식·긴 글이 섞여 있다.
+function freshGrid(){
+ const cells=Array.from({length:14},()=>[]);
+ cells[0]=[['3월 주간 업무 계획',1,'s']];
+ cells[1]=[['날짜',2,'s'],['교육활동',2,'s'],['장소',2,'s'],null,['비고 및 준비물 안내',2,'s']];
+ cells[2]=[['3. 2.',0,'n','46083'],['입학식 및 시업식',0,'s'],['강당',3,'s'],null,['학년별 안내장을 미리 준비하고 방송 장비를 점검합니다',4,'s']];
+ cells[3]=[['3. 3.',0,'n','46084'],['교직원 협의회',0,'s'],['회의실',3,'s']];
+ cells[4]=[['합계',0,'s'],['2',0,'f']];
+ cells[5]=[null,['아주 긴 안내 문장이 옆 칸으로 넘어가는 모습을 그대로 보여 주는 줄입니다',0,'s']];
+ return {tab:61,name:'협의 일정',editable:true,more:false,total:[1000,26],frozen:2,
+  widths:[70,180,90,100,260],heights:[34,24,24,24,24,24,21,21,21,21,21,21,21,21],hiddenRows:[],hiddenCols:[3],
+  styles:[{bg:'#d9ead3',b:1,fs:14,ha:'C',va:'M'},{bg:'#f3f3f3',b:1,ha:'C',bb:2},{ha:'C'},{w:1,fg:'#990000'}],
+  merges:[[0,0,1,5]],cells};
+}
+const cellAt=(r,c)=>grid.cells[r]?.[c]||null,shown=cell=>cell?(cell[3]??cell[0]):'';
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin',email:people[0].email}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:roles',()=>({members:people}));
@@ -33,6 +48,22 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
   reads.push(x.tab);return {rows:[['구분','1'],['교육활동','교내 회의 / 2시 반 / 강당']]};
  }
  if(op==='original'){opened.push(x);return {opened:true}}
+ if(op==='view'){assert.equal(x.id,id);views.push(x.tab);return {view:{...structuredClone(grid),tab:x.tab,name:tabs.find(t=>t.tab===x.tab)?.name||'새 탭'}}}
+ if(op==='cell'){
+  assert.equal(x.id,id);assert.equal(x.confirmed,true);
+  const {row,col,value,before}=x;
+  if(refuse)return {error:'rejected'};
+  if(gridOld){gridOld=false;grid.cells[row][col]=['다른 분이 고친 내용',0,'s'];return {changed:true,view:structuredClone(grid)}}
+  assert.equal(shown(cellAt(row,col)),before);
+  edits.push({row,col,value,before,text:x.text===true});
+  grid.cells[row][col]=value?[value,cellAt(row,col)?.[1]||0,'s']:null;
+  return {view:structuredClone(grid)};
+ }
+ if(op==='addTab'){
+  assert.deepEqual(x,{id,name:'4월 계획',confirmed:true});added.push(x.name);
+  tabs.push({tab:500,name:x.name});
+  return {book:{...book,name:'2026학년도 주간업무계획',tabs:tabs.map(t=>t.tab===8?{tab:8,name:'내년(2월)'}:t),externalOnly:true},tab:500};
+ }
  if(op==='tabs'||op==='linkedTabs')return {book};
  if(op==='list')return {files:[{id,name:book.name}]};
  if(op==='read'){
@@ -43,7 +74,8 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  return {error:'disabled'};
 });
 async function check(width,online=true,linksOnly=false){
- external=linksOnly;picked=0;opened=[];
+ external=linksOnly;picked=0;opened=[];views=[];edits=[];added=[];grid=freshGrid();gridOld=false;
+ if(tabs.at(-1).tab===500)tabs.pop();
  connected=online;reads=[];
  const height=width===1366?860:844;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
@@ -116,12 +148,89 @@ async function check(width,online=true,linksOnly=false){
   assert.equal(picked,1);assert.deepEqual(reads,[]);
   assert.equal(await run(layout+'.querySelectorAll("[data-pick],[data-open^=g]").length'),0);
   await shot('external');
-  await click('[data-original]');await until('!document.querySelector("[aria-busy=true][data-original]")');
-  assert.equal(opened[0].id,id);assert.equal(opened[0].tab,61);
+  // 탭을 누르면 브라우저로 넘어가지 않고 대시보드 안에서 원본 모양 그대로 보인다.
+  await click('[data-original]');await until('document.querySelector("#origGrid td[data-r]")');
+  assert.deepEqual(opened,[]);assert.deepEqual(views,[61]);
+  const look=await run('('+function(){
+   const g=document.getElementById('origGrid'),td=(r,c)=>g.querySelector('td[data-r="'+r+'"][data-c="'+c+'"]');
+   const head=td(0,0),s=getComputedStyle(head),pane=document.getElementById('bookPane');
+   return {title:head.textContent,span:head.colSpan,bg:s.backgroundColor,bold:s.fontWeight,align:s.textAlign,
+    hiddenCol:!td(2,3)&&![...g.querySelectorAll('thead th')].some(th=>th.textContent==='D'),
+    number:getComputedStyle(td(2,0)).textAlign,wrap:td(2,4).classList.contains("wrap"),color:getComputedStyle(td(2,4)).color,
+    line:getComputedStyle(td(1,1)).borderBottomWidth+' '+getComputedStyle(td(1,1)).borderBottomColor,
+    width:td(2,1).offsetWidth,rows:g.querySelectorAll('tbody tr').length,
+    old:[...pane.children].filter(el=>!el.matches('.sheetTopline,#origBox')).every(el=>!el.offsetWidth),
+    path:document.getElementById('bookPath').textContent,current:document.querySelector('#bookTree [aria-current=true] .bookLabel')?.textContent,
+    stored:JSON.stringify(localStorage).includes('입학식'),inside:g.scrollWidth>=g.clientWidth&&g.getBoundingClientRect().right<=innerWidth+1};
+  }.toString()+')()');
+  assert.deepEqual(look,{title:'3월 주간 업무 계획',span:4,bg:'rgb(217, 234, 211)',bold:'700',align:'center',hiddenCol:true,
+   number:'right',wrap:true,color:'rgb(153, 0, 0)',line:'2px rgb(0, 0, 0)',width:180,rows:14,old:true,path:'2026학년도 주간업무계획 › 협의 일정',current:'협의 일정',stored:false,inside:true});
+  await shot('original');
+  // 칸을 눌러 고치면 원본에 저장되고, 되돌리기로 한 번 되돌린다.
+  const pick=(r,c)=>run('(()=>{const td=document.querySelector(\'#origGrid td[data-r="'+r+'"][data-c="'+c+'"]\');td.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));return true})()');
+  const state=()=>run('document.getElementById("origState").textContent');
+  await pick(3,1);
+  assert.deepEqual(await run('[document.getElementById("origCell").textContent,document.getElementById("origInput").value,document.activeElement.id]'),['B4','교직원 협의회','origInput']);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="교직원 연수";i.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));return true})()');
+  await until('document.getElementById("origState").textContent.includes("원본에 저장했어요")');
+  assert.deepEqual(edits,[{row:3,col:1,value:'교직원 연수',before:'교직원 협의회',text:false}]);
+  assert.equal(await run('document.querySelector(\'#origGrid td[data-r="3"][data-c="1"]\').textContent'),'교직원 연수');
+  await shot('edited');
+  await click('#origUndo');await until('document.getElementById("origState").textContent.includes("되돌렸어요")');
+  assert.deepEqual(edits[1],{row:3,col:1,value:'교직원 협의회',before:'교직원 연수',text:true});
+  assert.ok(await run('document.getElementById("origUndo").hidden'));
+  // 날짜 칸은 화면에서 본 원래 값으로 대조하고, 수식 칸은 고칠 수 없다.
+  await pick(2,0);await run('(()=>{const i=document.getElementById("origInput");i.value="3. 4.";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("원본에 저장했어요")');
+  assert.deepEqual(edits[2],{row:2,col:0,value:'3. 4.',before:'46083',text:false});
+  await pick(4,1);
+  assert.ok(await run('document.getElementById("origInput").readOnly&&document.getElementById("origSave").hidden&&document.activeElement.matches(\'td[data-r="4"][data-c="1"]\')'));
+  // 구글이 저장을 거절하면 적던 글을 남기고 까닭을 알린다.
+  refuse=true;await pick(5,1);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="고친 안내";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("저장을 받지 않았어요")');
+  assert.deepEqual(await run('[document.getElementById("origInput").value,document.activeElement.id]'),['고친 안내','origInput']);
+  assert.equal(edits.length,3);refuse=false;
+  // 그 사이 원본이 바뀌었으면 덮어쓰지 않고 지금 내용을 보여 준다.
+  gridOld=true;await pick(3,2);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="교무실";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("그 사이 원본에서")');
+  assert.equal(edits.length,3);
+  assert.equal(await run('document.querySelector(\'#origGrid td[data-r="3"][data-c="2"]\').textContent'),'다른 분이 고친 내용');
+  // 화살표 키로 칸을 옮긴다. 숨긴 칸(D)은 건너뛴다.
+  await run('(()=>{const td=document.querySelector(\'#origGrid td[data-r="2"][data-c="2"]\');td.focus();td.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));return true})()');
+  assert.equal(await run('document.getElementById("origCell").textContent'),'E3');
+  // ‘원본으로 가기’를 눌렀을 때만 구글 원본 창을 연다.
+  // 크게 보기: 창 전체로 펼쳐도 같은 시트가 보이고 거기서 고칠 수 있다.
+  const small=await run('document.getElementById("origGrid").getBoundingClientRect().height');
+  await click('#sheetZoom');await until('document.getElementById("sheetWide").open');
+  const wide=await run('(()=>{const g=document.getElementById("origGrid").getBoundingClientRect(),z=document.getElementById("sheetZoom");return {in:!!document.querySelector("#sheetWide #origGrid td[data-r]"),zoom:+document.querySelector("#origGrid table").style.zoom||1,text:z.textContent,h:g.height,bottom:g.bottom,win:innerHeight,w:g.width,ww:innerWidth}})()');
+  assert.ok(wide.in);assert.equal(wide.text,'원래 크기');
+  assert.ok(wide.bottom<=wide.win+1&&wide.w>wide.ww*.85,JSON.stringify(wide));
+  assert.ok(wide.h>=small-1,JSON.stringify([small,wide]));
+  // 넓은 창에서는 좁은 시트를 키워 보여 주고(1.5배까지), 좁은 폰 폭에서는 원본 크기 그대로 둔다.
+  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small*1.2,JSON.stringify([small,wide]));
+  if(width<=400)assert.equal(wide.zoom,1);
+  const before=edits.length;await pick(5,1);
+  await run('(()=>{const i=document.getElementById("origInput");i.value="크게 보며 고침";document.getElementById("origEdit").requestSubmit();return true})()');
+  await until('document.getElementById("origState").textContent.includes("원본에 저장했어요")');
+  assert.equal(edits.length,before+1);
+  await shot('wide');
+  await click('#sheetZoom');await until('!document.getElementById("sheetWide").open');
+  assert.ok(await run('document.getElementById("sheetZoom").textContent==="크게 보기"&&!!document.querySelector("#bookPane #origGrid td[data-r]")&&!document.querySelector("#origGrid table").style.zoom'));
+  await click('#origOpen');await until('!document.getElementById("origOpen").disabled');
+  assert.equal(opened.length,1);assert.equal(opened[0].id,id);assert.equal(opened[0].tab,61);
   assert.equal(opened[0].folders.length,120);
+  // 새 탭을 만들면 목록에 생기고 바로 그 탭을 보여 준다.
+  await click('#origAdd');await until('document.getElementById("sheetDialog").open');
+  await run('(()=>{document.querySelector("#sheetForm [name=tabName]").value="4월 계획";return true})()');
+  await shot('newtab');
+  await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  await until('document.getElementById("bookPath").textContent.endsWith("4월 계획")');
+  assert.deepEqual(added,['4월 계획']);assert.equal(views.at(-1),500);
   await value('#bookFind','행사 준비물');
-  await click('[data-original]');await until('!document.querySelector("[aria-busy=true][data-original]")');
-  assert.equal(opened[1].tab,62);
+  await click('[data-original]');await until('document.getElementById("bookPath").textContent.endsWith("행사 준비물")');
+  assert.equal(views.at(-1),62);assert.equal(opened.length,1);
   assert.deepEqual(reads,[]);
   if(width>=701)await run('location.hash="sched-week";true');
   else {await click('[data-mtab="all"]');await click('[data-mgo="sched-week"]')}

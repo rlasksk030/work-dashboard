@@ -14,7 +14,7 @@ const id='fixtureBookNumber0123456789';
 const docs=[15,15,19].map((n,i)=>({id:id+'abc'[i],name:['업무 예시 공통','2026. 교육과정 분석','2027. 교육과정 분석'][i],externalOnly:true,
  tabs:Array.from({length:n},(_,tab)=>({tab,name:tab===6?'6학년':tab===5?'5학년':'공통 자료 '+String(tab+1).padStart(2,'0')}))}));
 const links=docs.map((d,i)=>({id:d.id,tab:i*3+1}));
-let reads=[],errors=[],opened=[];
+let reads=[],errors=[],opened=[],viewed=[];
 const extra={id:id+'d',name:'공유 예시',tabs:[{tab:0,name:'기본 탭'}]};
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'admin',email:people[0].email}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
@@ -27,12 +27,14 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='linkedTabs')return {book:docs.find(d=>d.id===x.id)};
  if(op==='list')return {files:[{id:extra.id,name:extra.name,team:true}]};
  if(op==='tabs'&&x.id===extra.id)return {book:extra};
+ if(op==='view'){viewed.push(x);return {view:{tab:x.tab,name:docs.find(d=>d.id===x.id).tabs.find(t=>t.tab===x.tab).name,editable:true,more:false,total:[100,10],frozen:0,
+  widths:[120,160],heights:[21,21],hiddenRows:[],hiddenCols:[],styles:[],merges:[],cells:[[['항목',0,'s'],['확인',0,'s']],[['자료',0,'s']]]}}}
  if(op==='original'){opened.push(x);return {opened:true}}
  if(op==='read')reads.push(x);
  return {error:'disabled'};
 });
 async function check(width){
- opened=[];reads=[];
+ opened=[];reads=[];viewed=[];
  const height=width===1366?860:844;
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'fixture-'+width}});
@@ -105,8 +107,14 @@ async function check(width){
  for(const [i,d] of docs.entries()){
   await value('#bookFind',d.name);
   await until(layout+'.querySelectorAll("[data-original]").length==='+d.tabs.length);
+  // 탭을 누르면 대시보드 안에서 보이고, ‘원본으로 가기’를 눌러야 구글 창이 열린다.
   await click('[data-original]');
-  await until('!document.querySelector("[aria-busy=true][data-original]")');
+  await until('!!document.querySelector("#origGrid td[data-r]")&&!document.getElementById("origReload").disabled');
+  assert.equal(viewed.at(-1).id,d.id);
+  assert.equal(viewed.at(-1).tab,links[i].tab);
+  assert.equal(opened.length,i);
+  await click('#origOpen');
+  await until('!document.getElementById("origOpen").disabled');
   assert.equal(opened.at(-1).id,d.id);
   assert.equal(opened.at(-1).tab,links[i].tab);
   assert.equal(opened.at(-1).folders.length,d.tabs.length);
@@ -118,8 +126,8 @@ async function check(width){
  await value('#bookFind','2027 공통 자료 19');
  await until(layout+'.querySelectorAll("[data-original]").length===1');
  await click('[data-original]');
- await until('!document.querySelector("[aria-busy=true][data-original]")');
- assert.equal(opened.at(-1).id,docs[2].id);assert.equal(opened.at(-1).tab,18);
+ await until('document.getElementById("bookPath").textContent.endsWith("공통 자료 19")&&!document.getElementById("origReload").disabled');
+ assert.equal(viewed.at(-1).id,docs[2].id);assert.equal(viewed.at(-1).tab,18);assert.equal(opened.length,docs.length);
  const state=()=>run('JSON.parse(localStorage.getItem("work-dash-v2"))');
  const today=new Date().toLocaleDateString('sv-SE');
  const go=async hash=>{await run('location.hash='+JSON.stringify(hash));await wait(250)};
@@ -169,14 +177,20 @@ async function check(width){
  const write='[data-write-tab="e:'+saved.id+'"]';
  const visible='[...document.querySelectorAll('+JSON.stringify(write)+')].find(x=>x.offsetWidth)';
  await until('!!'+visible);
- await run(visible+'.click();true');await wait(160);
- assert.equal(opened.at(-1).id,docs[2].id);assert.equal(opened.at(-1).tab,6);
- assert.equal((await state()).events.at(-1).done,false);
+ // ‘작성하러 가기’는 구글 창을 열지 않고 업무 시트 화면에서 그 탭을 보여 준다.
+ const shown=async()=>{for(let i=0;i<60&&viewed.at(-1)?.tab!==6;i++)await wait(40);return viewed.at(-1)};
+ const before=opened.length;
  await shot('today');
+ await run(visible+'.click();true');
+ assert.equal((await shown()).id,docs[2].id);
+ await until('location.hash==="#data-sheet"&&!!document.querySelector("#origGrid td[data-r]")');
+ assert.equal(opened.length,before);
+ assert.equal((await state()).events.at(-1).done,false);
  await w.reload();await wait(700);
+ await go('home');viewed=[];
  await until('!!'+visible);
- await run(visible+'.click();true');await wait(120);
- assert.equal(opened.at(-1).tab,6);
+ await run(visible+'.click();true');
+ assert.equal((await shown()).tab,6);assert.equal(opened.length,before);
  await go('sched-cal');
  await drop('기한 없이 시트에 작성 부탁합니다.\n'+url);
  await click('[data-undated]');

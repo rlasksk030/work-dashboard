@@ -268,6 +268,19 @@ test('파일 선택은 drive.file과 단일 문서로 한정하고 다른 파일
   assert.equal(q.get('mimetypes'),'application/vnd.google-apps.spreadsheet');
   assert.equal(q.get('code_challenge_method'),'S256');
   for(const ids of [[],[id,id],['wrongDocument01'],[id+',anotherFile']])await assert.rejects(pick(ids));
+  // 학교 공유 폴더는 폴더 선택을 켜고 종류 제한 없이 지정한 폴더만 받는다.
+  const dir='fixtureFolder01';
+  const pickDir=ids=>receiveCode(cfg,async url=>{
+    q=new URL(url).searchParams;
+    const back=new URL(q.get('redirect_uri'));
+    back.searchParams.set('state',q.get('state'));back.searchParams.set('code','fixture');
+    for(const value of ids)back.searchParams.append('picked_file_ids',value);
+    await fetch(back);
+  },new AbortController().signal,4000,true,{id:dir,account,folder:true});
+  assert.equal((await pickDir([dir])).code,'fixture');
+  assert.equal(q.get('allow_folder_selection'),'true');assert.equal(q.has('mimetypes'),false);
+  assert.equal(q.get('file_ids'),dir);assert.equal(q.get('scope'),'https://www.googleapis.com/auth/drive.file');
+  await assert.rejects(pickDir([id]));
 });
 
 test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 범위가 달라지면 거절한다',async t=>{
@@ -290,10 +303,12 @@ test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 
  user.team={role:'admin'};
  const before=fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n)));
  assert.deepEqual(await api.pickFile(user,ac.signal,id),{key:'temporary',account});
+ assert.deepEqual(await api.pickFile(user,ac.signal,'fixtureFolder01',true),{key:'temporary',account});
+ await assert.rejects(api.pickFile(user,ac.signal,'anotherFolder01',true));
  permissions+=' extra';
  await assert.rejects(api.pickFile(user,ac.signal,id));
  user.team.role='teacher';
  await assert.rejects(api.pickFile(user,ac.signal,id));
- assert.equal(opens,2);
+ assert.equal(opens,3);
  assert.deepEqual(fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n))),before);
 });

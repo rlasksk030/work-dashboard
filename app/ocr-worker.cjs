@@ -5,12 +5,14 @@ const {readFileSync}=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const Tesseract=require('tesseract.js-core/tesseract-core-lstm.wasm.js');
 async function read(){
-  const {pixels,width,height}=workerData;
+  const {pixels,width,height,latin}=workerData;
   const T=await Tesseract({print:()=>{},printErr:()=>{}});
   const data=readFileSync(require.resolve('@tesseract.js-data/kor/4.0.0/kor.traineddata.gz'));
   T.FS.writeFile('/kor.traineddata',gunzipSync(data));
+  // 이메일 주소처럼 영문이 섞인 명단을 읽을 때만 영문 자료를 함께 쓴다.
+  if(latin)T.FS.writeFile('/eng.traineddata',gunzipSync(readFileSync(require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'))));
   const api=new T.TessBaseAPI();
-  if(api.Init('/', 'kor', 1)!==0)throw Error('lang');
+  if(api.Init('/', latin?'kor+eng':'kor', 1)!==0)throw Error('lang');
   const ptr=T._malloc(pixels.length);
   try{
     T.HEAPU8.set(pixels,ptr);
