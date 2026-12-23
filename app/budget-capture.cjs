@@ -90,7 +90,9 @@ function statement(rows,all){
   const lines=top.filter(r=>!isSum(r)&&inRow(all,r).length&&!textCells(r).length);
   // 사업·과목 줄은 금액 칸보다 왼쪽에 글자만 있는 줄입니다. 머리칸이 틀리게 읽혀 남더라도,
   // 금액 줄이 하나인 명세서에서는 합계 바로 위의 두 줄이 사업 줄과 과목 줄입니다.
-  const edge=money.length?Math.min(...money.map(m=>m.x)):Infinity;
+  // 머리칸의 ‘목’ 같은 글자가 숫자 한두 자리로 읽히기도 한다. 금액 칸의 자리는 세 자리가 넘는 금액으로만 잡는다.
+  const sums=money.filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
+  const edge=sums.length?Math.min(...sums.map(m=>m.x)):Infinity;
   const names=top.filter(r=>!isSum(r)&&textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head)&&Math.max(...r.map(c=>c.x))<edge);
   const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
   const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
