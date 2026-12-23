@@ -180,20 +180,25 @@ test('학교 로그인에는 파일 권한이 없고, 파일 동의에서 다른
  login.logout();await assert.rejects(login.fileToken(u,false,signal));
 });
 
-test('공유 폴더는 전체 공유에만 사용하고 상속 대상이 명단과 다르면 만들지 않는다',async()=>{
+test('공유 폴더는 전체 공유에만 사용하고 명단 밖의 사람이나 그룹 권한이 있으면 만들지 않는다',async()=>{
  const folder='sharedFolder10',x={choice:all,key:randomUUID(),team:true,rows:base.rows,name:'예시',confirmed:true};
  const group=mock({folder,file:{driveId:'teamDrive01',ownedByMe:false}});
  group.permissions.push({type:'domain',role:'writer'});
- assert.equal((await group.run('create',x)).error,'folder');
+ assert.equal((await group.run('create',x)).error,'outsider');
  group.permissions.splice(0,1,...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
- group.permissions.pop();assert.equal((await group.run('create',x)).error,'folder');
+ group.permissions.push({type:'user',role:'writer',emailAddress:'guest@outside.example'});
+ assert.equal((await group.run('create',x)).error,'outsider');
+ group.permissions.pop();group.permissions[0].role='reader';
+ assert.equal((await group.run('create',x)).error,'staffRole');
+ group.permissions[0].role='writer';
  assert.equal(group.calls.some(c=>c.method==='POST'),false);
- group.permissions.push({type:'user',role:'organizer',emailAddress:emails[2]});
+ // 명단의 선생님 한 명이 아직 드라이브에 없어도 막지 않는다. 밖으로 새는 것이 아니다.
+ group.permissions.pop();
  const result=await group.run('create',x);
  assert.ok(result.file.team);assert.equal(result.file.managed,false);
  assert.deepEqual(group.file.parents,[folder]);
  group.permissions.push({type:'anyone',role:'reader'});
- assert.equal((await group.run('read',{id})).error,'folder');
+ assert.equal((await group.run('read',{id})).error,'outsider');
  for (const choice of [privateOnly,{scope:'some',people:[emails[1]]}]){
   const other=mock({folder});
   assert.equal((await other.run('create',{...x,choice,team:false})).file.team,false);
@@ -282,8 +287,9 @@ test('승인 교사가 한 명이어도 학교 공용 계정과 지정 폴더의
  const x={choice:{scope:'all',people:[]},key:randomUUID(),team:true,schoolOnly:true,folderId:folder,rows:base.rows,name:'업무 시트',confirmed:true};
  assert.deepEqual((await m.run('status')).staff,[]);
  assert.equal((await m.run('connect',{managerMode:true})).connected,true);
- m.permissions.push({type:'user',role:'organizer',emailAddress:manager});
- assert.equal((await m.run('create',x)).error,'folder');
+ m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[0]});
+ assert.equal((await m.run('create',x)).error,'outsider');
+ m.permissions.pop();
  m.permissions.push({type:'user',role:'writer',emailAddress:emails[2]});
  Object.assign(m.file,{driveId:'teamDrive01',ownedByMe:false});
  assert.ok((await m.run('create',x)).file.team);
@@ -306,13 +312,18 @@ test('저장 위치 확인은 조회만 수행하고 공용 관리자와 편집 
  assert.equal((await m.run('status')).schoolOnly,true);
  assert.equal((await m.run('status')).staff.includes(manager),false);
  m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
- assert.equal((await m.run('checkFolder')).error,'folder');
+ assert.equal((await m.run('checkFolder')).error,'manager');
  m.permissions.push({type:'user',role:'writer',emailAddress:manager});
- assert.equal((await m.run('checkFolder')).error,'folder');
+ assert.equal((await m.run('checkFolder')).error,'manager');
  m.permissions.at(-1).role='organizer';
  assert.deepEqual(await m.run('checkFolder'),{verified:true});
+ // 아직 드라이브에 들어오지 않은 선생님은 막지 않고 몇 명인지만 알린다.
+ const first=m.permissions.shift();
+ const waiting=(await m.run('checkFolder')).waiting;
+ assert.ok(waiting===1||waiting.length===1&&waiting[0]===first.emailAddress);
+ m.permissions.unshift(first);
  m.permissions.push({type:'anyone',role:'reader'});
- assert.equal((await m.run('checkFolder')).error,'folder');
+ assert.equal((await m.run('checkFolder')).error,'outsider');
  assert.ok(m.calls.every(c=>c.method==='GET'&&c.path.includes('/files/'+folder)));
 });
 test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전환 금지, 일반 교사는 승인 폴더에 생성 가능',async()=>{
@@ -334,7 +345,7 @@ test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전�
  assert.ok(created.file.team);assert.equal(created.file.managed,false);
  assert.deepEqual(m.file.parents,[folder]);assert.equal(m.calls.filter(c=>c.method==='POST').length,1);
  m.permissions.pop();
- assert.equal((await m.run('read',{id})).error,'folder');
+ assert.equal((await m.run('read',{id})).error,'manager');
 });
 
 test('보이는 탭 이름만 가져오고 탭을 열기 전에는 셀을 요청하지 않는다',async()=>{

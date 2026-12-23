@@ -44,7 +44,7 @@ test('교사 본인 동의와 학교 설정, 파일 크기, 이름을 확인하�
   assert.equal((await x.upload({...data(),...arg})).error,code);
  assert.equal(x.ids,0);
  x.acl.push({type:'anyone',role:'reader'});
- assert.equal((await x.upload(data())).error,'folder');
+ assert.equal((await x.upload(data())).error,'outsider');
  x.inactive=true;assert.equal((await x.upload(data())).error,'account');
  assert.equal(x.writes,0);
 });
@@ -167,7 +167,7 @@ test('권한 변경과 잘못된 조각 길이는 저장 전에 차단',async()=
  assert.equal((await x.put(0,new Uint8Array(8))).error,'fileSize');
  assert.equal((await x.put(0)).next,part);
  x.acl.push({type:'anyone',role:'reader'});
- assert.equal((await x.put(part)).error,'folder');assert.equal(x.calls,1);
+ assert.equal((await x.put(part)).error,'outsider');assert.equal(x.calls,1);
 });
 
 test('올린 파일의 이름을 바꾸고 휴지통으로 옮긴 뒤 되돌린다',async()=>{

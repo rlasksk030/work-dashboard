@@ -97,3 +97,21 @@ test('바꾸거나 지워도 바로 앞의 파일은 남아 되돌릴 수 있다
   assert.throws(()=>x.run(admin,'restore',{slot:'duty',confirmed:true}));
   assert.deepEqual(x.run(admin,'list').log.map(l=>l.act).filter(a=>a!=='보기'),['되돌리기','지우기','되돌리기','넣기','넣기']);
 });
+test('캡처에서 읽은 내용은 관리자만 고쳐 둘 수 있고, 파일은 그대로다',()=>{
+  const kept=new Map(),cell=k=>({read:()=>kept.has(k)?structuredClone(kept.get(k)):null,write:v=>kept.set(k,structuredClone(v)),clear:()=>kept.delete(k)});
+  const stores={index:cell('index'),file:(slot,gen)=>cell(slot+':'+gen)};
+  const admin={role:'admin',email:'admin@school.example'},teacher={role:'teacher',email:'teacher@school.example'};
+  const png=new Uint8Array([137,80,78,71,13,10,26,10,1,2,3]);
+  docs(stores,admin,'save',{slot:'accounts',name:'학교 계정 안내.png',bytes:png,text:'사이트\t아이디\n누리집\tfixture-web',confirmed:true});
+  assert.throws(()=>docs(stores,teacher,'text',{slot:'accounts',text:'x',confirmed:true}));
+  assert.throws(()=>docs(stores,admin,'text',{slot:'accounts',text:'x'}),'확인 없이 고치지 않는다');
+  assert.throws(()=>docs(stores,admin,'text',{slot:'duty',text:'x',confirmed:true}),'넣은 파일이 없으면 고치지 않는다');
+  docs(stores,admin,'text',{slot:'accounts',text:'사이트\t아이디\n누리집\tfixture-web2',confirmed:true});
+  const got=docs(stores,teacher,'open',{slot:'accounts'});
+  assert.equal(got.text,'사이트\t아이디\n누리집\tfixture-web2');
+  assert.deepEqual([...got.bytes],[...png]);
+  const list=docs(stores,admin,'list');
+  assert.deepEqual(list.log.map(x=>x.act),['보기','읽은 내용 고침','넣기']);
+  // 목록에는 읽은 내용이 담기지 않는다.
+  assert.equal(JSON.stringify(list).includes('fixture-web'),false);
+});

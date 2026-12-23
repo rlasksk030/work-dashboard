@@ -267,6 +267,13 @@ body:not(.admin) [data-p=accounts]{display:none!important}
 .docHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}.docHead b{min-width:0;overflow-wrap:anywhere}
 #docBody{padding:14px;overflow:auto;min-height:0}#docBody img{display:block;max-width:100%;height:auto;margin:0 auto}
 #docBody pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;tab-size:8}
+#docFacts{margin-bottom:14px}#docFacts>p{margin:0 0 8px}#docFacts .docScroll{overflow:auto;max-width:100%}
+.docTable{border-collapse:collapse;width:100%;font-size:14px;line-height:1.45}.docTable th,.docTable td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:break-word;min-width:3.6em}
+.docTable th{background:var(--soft);font-weight:700;white-space:nowrap}.docTable td.one{font-weight:700}.docTable [contenteditable]{background:var(--accbg);outline-offset:-2px}
+#docFacts .docTools{margin-top:8px}.docPut{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.docPut>p{margin:0 0 8px}
+.docRow{display:grid;gap:4px;margin-bottom:4px;align-items:start}.docRow input{min-width:0;width:100%}
+.docRow.duty{grid-template-columns:5.5em 5.5em 6.5em minmax(0,1fr) 6em auto}.docRow.lock{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto}
+@media(max-width:700px){.docRow.duty{grid-template-columns:1fr 1fr 1fr}.docRow.duty input[name=work]{grid-column:1/-1}.docRow.lock{grid-template-columns:1fr}}
 #adminDocs .docAsk{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .lock .nm{flex:1 1 160px}.lock code{font-size:0.9375rem;background:var(--bg);padding:4px 8px;border-radius:6px;border:1px solid var(--line);min-width:110px;display:inline-block}
 .extbox{border:1px dashed var(--rule2);border-radius:12px;padding:10px 12px;display:grid;gap:6px}.chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -3492,7 +3499,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div id="fmeta" class="sheetmeta"></div>
     <nav id="fcrumb" class="fcrumb" aria-label="폴더 위치"></nav>
     <input id="fq" type="search" placeholder="이 폴더와 안쪽 폴더에서 파일 찾기" aria-label="파일 찾기">
-    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
+    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><button class="sm" type="button" id="folderSetup" hidden>설정에서 공유 폴더 정하기</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
     <div id="files"></div>
     <div class="row"><button class="sm" id="freload" hidden>드라이브에서 다시 불러오기</button><button class="sm" id="fdel">이 폴더 목록에서 빼기</button></div>
     <div class="box" style="background:var(--accbg);border-radius:10px;padding:10px 12px;font-size:0.875rem"><b>공유 폴더 쓰는 조건</b> (교육부 학교 인터넷 보안 가이드라인의 교육망 기준)
@@ -6076,17 +6083,25 @@ function register(withEvents,submit=false){
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
 /* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
-async function captureText(f,note=false,latin=false){
- if(!window.dashApp?.readCapture||f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return '';
+async function capturePixels(f){
+ if(f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return null;
  let bmp;
  try{
   bmp=await createImageBitmap(f);
-  if(!bmp.width||!bmp.height||bmp.width*bmp.height>24000000)return '';
+  if(!bmp.width||!bmp.height||bmp.width*bmp.height>24000000)return null;
   const factor=Math.min(2,4100/Math.max(bmp.width,bmp.height),Math.sqrt(7800000/(bmp.width*bmp.height)));
   const canvas=document.createElement('canvas'),w=canvas.width=Math.round(bmp.width*factor),h=canvas.height=Math.round(bmp.height*factor);
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
   const rgba=ctx.getImageData(0,0,w,h).data,pixels=new Uint8Array(w*h);
   for(let i=0,j=0;i<pixels.length;i++,j+=4)pixels[i]=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2])>>8;
+  return {pixels,w,h};
+ }catch{return null}finally{bmp?.close()}
+}
+async function captureText(f,note=false,latin=false){
+ if(!window.dashApp?.readCapture)return '';
+ try{
+  const shot=await capturePixels(f);if(!shot)return '';
+  const {pixels,w,h}=shot;
   const text=await window.dashApp.readCapture(pixels,w,h,latin);
   if(!note||!text)return text;
   const head=noteHead(text);
@@ -6098,7 +6113,7 @@ async function captureText(f,note=false,latin=false){
    if(header.screen&&header.stamp)head.stamp=header.stamp;
   }
   return ((head.stamp?'보낸 시각: '+head.stamp+'\n':head.screen?'보낸 시각: 확인 필요\n':'')+head.body).trim();
- }catch{return ''}finally{bmp?.close()}
+ }catch{return ''}
 }
 let capSequence=0;
 $('capimg').onchange=async e=>{
@@ -6414,8 +6429,14 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const undo=here&&lastTrash&&lastTrash.n===currentShared()?lastTrash:null;
  if(!undo)lastTrash=null;
  $('folderUndo').hidden=!undo;$('folderLink').hidden=!(here&&drive.needFolder);
+ // 공유 폴더를 만들 수 없을 때는 무엇이 빠졌는지 알려 준다(전에는 단추만 숨겨졌다).
+ const missing=!schoolMode||shared?'':!drive.enabled||!drive.folderId?'setup':!drive.connected?'connect':'';
+ $('folderSetup').hidden=missing!=='setup'||!isAdmin();
  $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
-   shared?'파일은 학교 공유 폴더에만 올릴 수 있어요.':'학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
+   shared?'공유 폴더는 위 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
+   missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 ‘공유 드라이브’에 만든 폴더의 주소를 설정에 넣어 주세요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
+   missing==='connect'?(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
+   '학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
  $('fnewbtn').hidden=!f||schoolMode&&!here;
  $('fnewbtn').textContent=here?'＋ 공유 폴더':'＋ 새 폴더';
  $('fnewf').querySelector('button').textContent=here?'교직원과 공유할 폴더 만들기':'만들기';
@@ -6464,6 +6485,11 @@ $('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v
  if(schoolMode)return noUpload();
  const n=fNode();n.subs=n.subs||[];if(n.subs.some(x=>x.name===v)){toastMsg('같은 이름의 폴더가 이미 있어요.');return}if(!saveFields([n,'subs',n.subs.concat({id:uid(),name:v,files:[],subs:[]})]))return;$('fnewf').reset();$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false');drawFolders();toastMsg(`'${v}' 폴더를 만들었어요.${fRoot().live?'':' 미리보기라 이 컴퓨터에만 만들어져요.'}`)};
 $('ftabs').onchange=()=>{fSel=$('ftabs').value;fPath=[];$('fq').value='';drawFolders();refreshFolder()};
+// 관리자를 공유 폴더 주소 칸으로 바로 데려간다.
+$('folderSetup').onclick=()=>{
+ location.hash=isAdmin()?'set-accounts':'more';
+ setTimeout(()=>{const box=$('schoolSetup'),field=$('sfFolder');if(box)box.open=true;field.scrollIntoView({block:'center'});field.focus()},160)
+};
 $('fq').oninput=drawFolders;
 function currentShared(){
  const root=driveFolder();if(!root||root!==fRoot())return null;
@@ -6901,7 +6927,12 @@ const sErrors={
  fileSize:'빈 파일이나 500MB가 넘는 파일은 올릴 수 없어요.',filename:'파일 이름을 200자 이내로 확인해 주세요.',
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
  tooMany:'파일이 많아 전체 목록을 읽지 못했어요. 학교 드라이브에서 확인해 주세요.',
- folder:'학교 공유 폴더의 편집 권한과 승인 명단이 일치해야 해요. 담당자에게 확인해 주세요.',
+ folder:'학교 공유 폴더를 확인하지 못했어요. 폴더가 지워졌거나 주소가 바뀌었는지 설정에서 확인해 주세요.',
+ outsider:'이 공유 드라이브에 교직원 명단에 없는 사람이나 그룹·전체 공개 권한이 있어요. 구글 드라이브의 ‘구성원 관리’에서 빼거나, 설정의 교직원 명단에 그 선생님을 넣어 주세요.',
+ manager:'학교 공용 계정이 이 공유 드라이브의 ‘관리자’여야 해요. 구글 드라이브의 ‘구성원 관리’에서 공용 계정을 관리자로 바꿔 주세요.',
+ staffRole:'이 공유 드라이브에 ‘뷰어’나 ‘댓글 작성자’로만 들어 있는 선생님이 있어요. ‘구성원 관리’에서 ‘콘텐츠 관리자’로 바꿔 주세요.',
+ notShared:'이 폴더는 구글 ‘공유 드라이브’ 안에 있지 않아요. 구글 드라이브 왼쪽의 ‘공유 드라이브’에서 만든 폴더의 주소를 설정에 넣어 주세요.',
+ noAdd:'지금 연결한 계정은 이 폴더에 넣을 권한이 없어요. 공유 드라이브의 ‘구성원 관리’에서 ‘콘텐츠 관리자’ 이상으로 바꿔 주세요.',
  pickFolder:'학교 공유 폴더를 이 앱에 한 번 연결해야 해요. ‘구글에서 공유 폴더 연결’을 눌러 주세요.',
  folderAccess:'구글에서 폴더를 골랐지만 아직 열 수 없어요. 고른 계정이 이 공유 드라이브에 들어 있는지 담당자에게 확인해 주세요.',
  missing:'파일이나 폴더가 바뀌었거나 이 앱으로 올린 것이 아니에요. 다시 불러와 주세요.',
@@ -6924,7 +6955,7 @@ async function sheetCall(op,input){
  const result=await sheetApi(op,input).catch(()=>({error:'failed'}));
  if(!result || result.error){
   if(result?.error==='connect'||result?.error==='account'){drive.connected=false;closeOriginal();sheetNotice();drawFolders()}
-  if(['permission','folder','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
+  if(['permission','folder','outsider','manager','staffRole','notShared','noAdd','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
   if(result?.error==='pickFolder')offerFolderLink(true);
   const pickError=op==='pickFolder'&&result?.error==='picker'&&'연결을 마치지 못했어요. 브라우저에서 학교 공유 폴더를 골랐는지, 계정이 맞는지 확인해 주세요.';
   const fileError=pickError||['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 이 창에서 다시 시도하면 저장된 부분부터 이어 올려요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
@@ -6979,7 +7010,9 @@ $('sheetCheck').onclick=async()=>{
  btn.disabled=true;note.hidden=false;note.textContent='공유 폴더와 편집 권한을 확인하고 있어요.';
  try{
   const r=await sheetCall('checkFolder');
-  note.textContent=r.verified?'학교 공유 폴더와 편집 권한을 확인했어요. 파일은 만들지 않았어요.':sErrors.folder;
+  const wait=Array.isArray(r.waiting)?r.waiting:[];
+  note.textContent=!r.verified?sErrors.folder:'학교 공유 폴더와 편집 권한을 확인했어요. 파일은 만들지 않았어요.'+
+   (r.waiting?' 명단의 선생님 '+(wait.length||r.waiting)+'명은 아직 이 공유 드라이브에 없어 폴더를 볼 수 없어요'+(wait.length?' ('+wait.join(', ')+')':'')+'. 구글 드라이브의 ‘구성원 관리’에서 넣어 주세요.':'');
   if(r.verified)offerFolderLink(false);
  }catch(err){
   note.textContent=err.message;
@@ -9163,16 +9196,137 @@ async function docPut(slot,file,sure){
  // 이미 넣어 둔 파일을 바꿀 때는 한 번 더 묻는다.
  if(row.file&&!sure){docAsk={slot,file};docArm='';note.textContent='';paintDocs();return}
  docAsk=null;docBusy=slot;paintDocs();note.textContent='‘'+file.name+'’을 넣고 있어요.';
+ let opened=false;
  try{
   const bytes=new Uint8Array(await file.arrayBuffer());
   // 한글·PDF는 화면에서 바로 읽을 수 있게 글자도 함께 뽑아 둔다. 못 뽑아도 파일은 넣는다.
   let text='';
   if(!/\.(png|jpe?g)$/i.test(file.name)){try{text=(await readPlanFile(file)).map(r=>Array.isArray(r)?r.join('\t'):String(r)).join('\n')}catch{}}
+  // 캡처와 사진은 이 PC에서 표를 읽어 줄과 칸으로 정리해 둔다. 밖으로 보내지 않는다.
+  else{note.textContent='‘'+file.name+'’에서 내용을 읽고 있어요. 표가 크면 20초쯤 걸려요.';text=await docRead(file)}
   await docCall('save',{slot,name:file.name,bytes,text,confirmed:true});
-  note.textContent=row.title+'에 ‘'+file.name+'’을 넣었어요.'+(row.file?' 앞의 파일은 되돌리기로 살릴 수 있어요.':'');
+  note.textContent=row.title+'에 ‘'+file.name+'’을 넣었어요.'+(row.file?' 앞의 파일은 되돌리기로 살릴 수 있어요.':'')+(text?' ‘보기’를 누르면 정리된 내용이 보여요.':'');
+  opened=!!text&&slot==='duty';
  }catch(err){note.textContent=err.message}
  finally{docBusy='';await drawDocs()}
+ // 업무배정표는 읽은 내용을 바로 보여 주어 업무분장표로 옮길 수 있게 한다.
+ if(opened)docView(slot);
 }
+/* 넣어 둔 자료에서 뽑은 내용: 표는 줄마다 탭으로 칸을 나눈 글로 보관한다. */
+const docIsImage=t=>/^image\//.test(t||'');
+const docRows=text=>String(text||'').split('\n').map(l=>l.split('\t').map(c=>c.trim())).filter(r=>r.some(Boolean));
+async function docRead(file){
+ if(!window.dashApp?.readTable)return '';
+ const p=await capturePixels(file);if(!p)return '';
+ let rows=null;try{rows=await window.dashApp.readTable(p.pixels,p.w,p.h)}catch{}
+ return Array.isArray(rows)?rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ').trim()).join('\t')).join('\n'):'';
+}
+function docTableHtml(rows,edit){
+ const C=Math.max(...rows.map(r=>r.length)),ed=edit?' contenteditable="plaintext-only"':'';let head=false;
+ return '<table class="docTable"><tbody>'+rows.map(r=>{
+  if(r.length===1&&C>1)return '<tr><td class="one" colspan="'+C+'"'+ed+'>'+esc(r[0])+'</td></tr>';
+  const tag=head?'td':'th';head=true;
+  return '<tr>'+Array.from({length:C},(_,i)=>'<'+tag+ed+'>'+esc(r[i]||'')+'</'+tag+'>').join('')+'</tr>'}).join('')+'</tbody></table>';
+}
+// 업무배정표에서 사람별 업무를 뽑는다. 머리줄(성명·담당 업무…)이 있으면 그 칸을, 없으면 이름처럼 생긴 칸이 많은 열을 이름으로 본다.
+function dutyFromRows(rows){
+ const T=rows.filter(r=>r.length>1),flat=c=>String(c||'').replace(/\s/g,'');if(!T.length)return[];
+ const hi=T.findIndex(r=>r.some(c=>/성명|이름|담당자/.test(flat(c)))&&r.some(c=>/업무|분장|사무/.test(flat(c))));
+ let col,body=T;
+ if(hi>=0){const h=T[hi].map(flat),ci=re=>h.findIndex(c=>re.test(c));
+  col={n:ci(/성명|이름|담당자/),pos:ci(/직위|직급|직책/),g:ci(/부서|구분|분과/),work:ci(/담당업무|업무|분장|사무/),room:ci(/장소|위치|비고/)};body=T.slice(hi+1)}
+ else{const C=Math.max(...T.map(r=>r.length)),name=c=>/^[가-힣]{2,4}$/.test(flat(c)),best=f=>{let k=-1,v=0;for(let i=0;i<C;i++){const x=f(i);if(x>v){v=x;k=i}}return[k,v]};
+  const [n,hits]=best(i=>T.filter(r=>name(r[i])).length);if(hits<2)return[];
+  col={n,pos:-1,g:-1,work:best(i=>i===n?0:T.reduce((a,r)=>a+String(r[i]||'').length,0))[0],room:-1}}
+ const out=[];
+ for(const r of body){const v=i=>i>=0?String(r[i]||'').trim():'',n=flat(v(col.n));
+  if(!/^[가-힣]{2,5}$/.test(n)||/^(성명|이름|합계|계|담당자)$/.test(n))continue;
+  const old=out.find(x=>x.n===n),work=v(col.work);
+  if(old){if(work&&!old.work.includes(work))old.work+=(old.work?', ':'')+work;continue}
+  out.push({n,pos:v(col.pos),g:v(col.g),work,room:v(col.room)})}
+ return out;
+}
+// 학교 계정 안내에서 이름·아이디·비밀번호 칸을 찾아 잠금 정보에 넣을 줄로 바꾼다.
+function accountsFromRows(rows){
+ const T=rows.filter(r=>r.length>1),flat=c=>String(c||'').replace(/\s/g,'');
+ const hi=T.findIndex(r=>r.some(c=>/아이디|계정|^ID$/i.test(flat(c)))||r.some(c=>/비밀번호|비번|암호|패스워드|^PW$/i.test(flat(c))));
+ if(hi<0)return[];
+ const h=T[hi].map(flat),ci=re=>h.findIndex(c=>re.test(c)),id=ci(/아이디|계정|^ID$/i),pw=ci(/비밀번호|비번|암호|패스워드|^PW$/i);
+ let name=ci(/사이트|이름|구분|서비스|항목|용도|프로그램|장소|명칭/);if(name<0)name=h.findIndex((_,i)=>i!==id&&i!==pw);
+ return T.slice(hi+1).map(r=>{const v=i=>i>=0?String(r[i]||'').trim():'';
+  return{name:v(name),value:[v(id)&&'아이디 '+v(id),v(pw)&&'비밀번호 '+v(pw)].filter(Boolean).join(' / ')}}).filter(x=>x.name&&x.value);
+}
+let dutyUndo=null;
+function docFacts(){
+ const d=docShown,box=$('docFacts');if(!d||!box)return;
+ if(d.reading){box.innerHTML='<p class="small" role="status">이 PC에서 내용을 읽고 있어요. 표가 크면 20초쯤 걸려요.</p>';return}
+ const rows=docRows(d.text),table=rows.some(r=>r.length>1),image=docIsImage(d.type),admin=isAdmin()&&!!docApi;
+ if(!rows.length){box.innerHTML=image?'<p class="small muted">이 캡처에서는 글자를 읽지 못했어요. 아래 원본을 봐 주세요.</p>':'';return}
+ box.innerHTML='<p class="small muted">'+(image?'캡처에서 읽은 내용이에요. 틀리게 읽힌 글자가 있을 수 있으니 아래 원본과 대조해 주세요.':'파일에서 뽑은 내용이에요. 표 모양 그대로 보려면 ‘파일로 저장’을 눌러 열어 주세요.')+
+   (image&&d.slot==='accounts'?' 아이디·비밀번호는 0과 O, 1과 l처럼 비슷한 글자를 꼭 확인해 주세요.':'')+'</p>'+
+  (table?'<div class="docScroll">'+docTableHtml(rows,d.edit)+'</div>':'<pre>'+esc(d.text)+'</pre>')+
+  (admin&&table?'<div class="row docTools">'+(d.edit?'<button type="button" class="sm pri" id="docFixSave">고친 내용 저장</button><button type="button" class="sm" id="docFixNo">그만두기</button>':
+    '<button type="button" class="sm" id="docFix">읽은 내용 고치기</button>'+
+    (d.slot==='duty'?'<button type="button" class="sm pri" id="docToDuty">업무분장표에 넣기</button>':'')+
+    (d.slot==='accounts'?'<button type="button" class="sm pri" id="docToLock">잠금 정보에 하나씩 넣기</button>':''))+'</div>':'')+
+  '<div id="docForm"></div><p class="small" id="docFactNote" role="status"></p>';
+}
+function docFormRows(kind,list){
+ const f=(k,v,label,type)=>'<input name="'+k+'" value="'+esc(v||'')+'" aria-label="'+label+'" placeholder="'+label+'"'+(type?' type="'+type+'"':'')+' autocomplete="off" spellcheck="false">';
+ return list.map(x=>'<div class="docRow '+kind+'">'+(kind==='duty'?f('n',x.n,'이름')+f('pos',x.pos,'직위')+f('g',x.g,'부서')+f('work',x.work,'담당 업무')+f('room',x.room,'장소'):f('name',x.name,'이름')+f('value',x.value,'값'))+
+  '<button type="button" class="sm" data-rowdrop>빼기</button></div>').join('');
+}
+$('docBody').addEventListener('click',async e=>{
+ const d=docShown;if(!d||!isAdmin()||!docApi)return;
+ const note=t=>{const n=$('docFactNote');if(n)n.textContent=t};
+ if(e.target.id==='docFix'||e.target.id==='docFixNo'){d.edit=e.target.id==='docFix';docFacts();return}
+ if(e.target.id==='docFixSave'){
+  const text=[...$('docFacts').querySelectorAll('.docTable tr')].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/[\t\n]/g,' ').trim()).join('\t')).join('\n');
+  try{await docCall('text',{slot:d.slot,text,confirmed:true})}catch(err){note(err.message);return}
+  if(docShown!==d)return;d.text=text;d.edit=false;docFacts();note('고친 내용을 저장했어요.');drawDocs();return}
+ if(e.target.id==='docToDuty'){
+  const people=dutyFromRows(docRows(d.text));
+  if(!people.length){note('이름과 담당 업무가 든 표를 찾지 못했어요. ‘읽은 내용 고치기’로 표의 첫 줄에 성명·담당 업무처럼 칸 이름을 적은 뒤 다시 눌러 주세요.');return}
+  $('docForm').innerHTML='<form id="dutyPutF" class="docPut"><p class="small"><b>'+people.length+'명</b>을 읽었어요. 원본과 대조해 고친 뒤 넣어 주세요. 업무분장표에 이름이 같은 사람이 있으면 읽은 내용으로 바꾸고, 없으면 새로 더해요.</p>'+
+   docFormRows('duty',people)+'<div class="row"><button class="pri">업무분장표에 넣기</button><button type="button" id="docFormNo">그만두기</button></div></form>';note('');return}
+ if(e.target.id==='docToLock'){
+  const items=accountsFromRows(docRows(d.text));
+  if(!items.length){note('아이디·비밀번호 칸이 든 표를 찾지 못했어요. ‘읽은 내용 고치기’로 표의 첫 줄에 이름·아이디·비밀번호처럼 칸 이름을 적은 뒤 다시 눌러 주세요.');return}
+  $('docForm').innerHTML='<form id="lockPutF" class="docPut"><p class="small"><b>'+items.length+'개</b>를 읽었어요. 원본과 한 글자씩 대조해 고친 뒤 넣어 주세요. 넣은 값은 잠금 정보에 가려서 보이고, 볼 때마다 기록돼요. 나이스·K-에듀파인 등 개인 계정 비밀번호는 빼 주세요.</p>'+
+   docFormRows('lock',items)+'<div class="row"><button class="pri">잠금 정보에 넣기</button><button type="button" id="docFormNo">그만두기</button></div></form>';note('');return}
+ if(e.target.id==='docFormNo'){$('docForm').innerHTML='';return}
+ const drop=e.target.closest('[data-rowdrop]');if(drop){drop.closest('.docRow').remove();return}
+ if(e.target.id==='dutyUndo'&&dutyUndo){
+  const u=dutyUndo;dutyUndo=null;
+  if(commitRows(u.sh,u.before)){drawDuty();note('업무분장표를 넣기 전으로 되돌렸어요.')}else note('되돌리지 못했어요. 업무분장표에서 직접 고쳐 주세요.');
+  e.target.remove()}
+});
+$('docBody').addEventListener('submit',async e=>{
+ const d=docShown;e.preventDefault();if(!d||!isAdmin()||!docApi)return;
+ const note=$('docFactNote'),rows=[...e.target.querySelectorAll('.docRow')].map(r=>Object.fromEntries([...r.querySelectorAll('input')].map(i=>[i.name,i.value.trim()])));
+ if(e.target.id==='dutyPutF'){
+  const people=rows.filter(x=>x.n);if(!people.length){note.textContent='넣을 사람이 없어요.';return}
+  const sh=dutySheet(),C=dutyCols(sh);if(sh.gsId&&!sh.editable){note.textContent='업무분장표가 보기 전용 시트예요. 원본 시트에서 고쳐 주세요.';return}
+  const before=sh.rows,next=before.map(r=>r.slice()),w=next[0].length,key=x=>String(x||'').replace(/\s/g,'');let added=0,changed=0;
+  for(const x of people){
+   let r=next.find((row,i)=>i>0&&key(row[0])===key(x.n));
+   if(r)changed++;else{r=Array(w).fill('');r[0]=x.n;next.push(r);added++}
+   for(const k of ['pos','g','work','room'])if(C[k]>=0&&x[k])r[C[k]]=x[k];
+  }
+  if(!commitRows(sh,next)){note.textContent='업무분장표에 저장하지 못했어요. 다시 시도해 주세요.';return}
+  dutyUndo={sh,before};$('docForm').innerHTML='';drawDuty();
+  note.innerHTML='업무분장표에 '+[added&&'새로 '+added+'명을 더하고',changed&&changed+'명을 읽은 내용으로 바꾸고'].filter(Boolean).join(' ')+' 넣었어요. 업무 정보 → 업무분장에서 볼 수 있어요. <button type="button" class="sm" id="dutyUndo">되돌리기</button>';
+  return}
+ if(e.target.id==='lockPutF'){
+  const items=rows.filter(x=>x.name&&x.value);if(!items.length){note.textContent='넣을 것이 없어요.';return}
+  const b=e.target.querySelector('button.pri');if(b.disabled)return;b.disabled=true;
+  const have=new Set((lockRows||[]).map(x=>x.name));let put=0,skip=0;
+  for(const x of items){if(have.has(x.name)){skip++;continue}if(await lockRequest('save',{name:x.name,kind:'공용 아이디',value:x.value}))put++;else break}
+  if(docShown!==d)return;
+  $('docForm').innerHTML='';drawLocks();
+  note.textContent='잠금 정보에 '+put+'개를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+(put+skip<items.length?' 나머지는 넣지 못했어요. 다시 시도해 주세요.':'')+' 업무 정보 → 잠금 정보에 가려서 보여요.';
+ }
+});
 async function docView(slot){
  const row=docState?.slots.find(s=>s.slot===slot);if(!row?.file||docBusy)return;
  docBusy=slot;paintDocs();
@@ -9180,22 +9334,31 @@ async function docView(slot){
   const got=await docCall('open',{slot});
   docClear();
   const blob=new Blob([got.bytes],{type:got.type}),body=$('docBody');
-  docShown={slot,name:got.name,url:URL.createObjectURL(blob)};
+  const shown=docShown={slot,name:got.name,url:URL.createObjectURL(blob),type:got.type,text:got.text||'',edit:false,reading:false};
   $('docViewName').textContent=row.title+' · '+got.name;
-  if(/^image\//.test(got.type)){const img=new Image();img.alt=row.title;img.src=docShown.url;body.replaceChildren(img)}
-  else{
-   const pre=document.createElement(got.text?'pre':'p');
-   pre.textContent=got.text||'이 파일은 화면에 바로 보여 줄 수 없어요. ‘파일로 저장’을 눌러 한글이나 PDF 프로그램으로 열어 주세요.';
-   const note=document.createElement('p');note.className='muted small';note.textContent='글자만 뽑아 보여 줘요. 표 모양 그대로 보려면 ‘파일로 저장’을 눌러 열어 주세요.';
-   body.replaceChildren(...(got.text?[note,pre]:[pre]));
+  // 뽑아 정리한 내용을 먼저 보여 주고, 그 아래에 원본을 둔다.
+  const facts=document.createElement('div'),image=docIsImage(got.type);facts.id='docFacts';
+  let orig;
+  if(image){orig=new Image();orig.alt=row.title+' 원본';orig.src=shown.url}
+  else{orig=document.createElement('p');orig.className='muted small';orig.hidden=!!got.text;orig.textContent='이 파일은 화면에 바로 보여 줄 수 없어요. ‘파일로 저장’을 눌러 한글이나 PDF 프로그램으로 열어 주세요.'}
+  body.replaceChildren(facts,orig);
+  // 전에 넣어 둔 캡처는 지금 읽는다. 관리자가 열었을 때는 읽은 내용을 함께 보관해 다음부터 바로 보여 준다.
+  if(image&&!got.text&&window.dashApp?.readTable){
+   shown.reading=true;
+   docRead(new File([got.bytes],got.name,{type:got.type})).then(async text=>{
+    if(docShown!==shown)return;shown.reading=false;shown.text=text;docFacts();
+    if(text&&isAdmin()){try{await docCall('text',{slot,text,confirmed:true})}catch{}}
+   });
   }
+  docFacts();
   $('docView').showModal();
  }catch(err){toastMsg(err.message)}
  finally{docBusy='';await drawDocs()}
 }
 // 창을 닫으면 받아 둔 내용을 화면에서 지운다.
 function docClear(){if(docShown){URL.revokeObjectURL(docShown.url);docShown=null}$('docBody').replaceChildren();$('docViewName').textContent=''}
-$('docView').addEventListener('close',docClear);
+// 닫자마자 다시 열면 닫힘 알림이 늦게 와서 새로 연 내용을 지울 수 있다. 닫혀 있을 때만 지운다.
+$('docView').addEventListener('close',()=>{if(!$('docView').open)docClear()});
 $('docClose').onclick=()=>$('docView').close();
 $('docSave').onclick=async()=>{
  const shown=docShown;if(!shown)return;
@@ -10447,12 +10610,28 @@ function parseSpend(text){
  const help=[raw.length?'읽은 금액 '+raw.map(v=>v.endsWith('원')?v:v+'원').join(' / '):'',!amt?'금액을 직접 확인해 주세요.':'',...dates.map(d=>d.label+' '+d.date)].filter(Boolean).join(' · ');
  return{title,biz:matches.length===1?matches[0]:'',bizTxt,amt,date,help,dates}
 }
+// 캡처에 적힌 사업 이름을 이 PC의 예산 사업과 잇는다. 전에 선생님이 고른 짝을 먼저 쓴다.
+const spKey=t=>String(t||'').replace(/\s/g,'');
+function matchSpendBiz(names){
+ const N=spNames(),list=(names||[]).map(spKey).filter(Boolean);
+ for(const k of list){const kept=S.ui?.spBiz?.[k];if(kept&&N.includes(kept))return kept}
+ for(const k of list){const hit=N.filter(n=>spKey(n.split('|')[1])===k);if(hit.length===1)return hit[0]}
+ for(const k of list){if(k.length<3)continue;const hit=N.filter(n=>{const name=spKey(n.split('|')[1]);return name.length>=3&&(name.includes(k)||k.includes(name))});if(hit.length===1)return hit[0]}
+ return '';
+}
+function spendFromCapture(fields){
+ // 명세서에는 날짜가 적혀 있지 않다. 직접 적을 때처럼 오늘 날짜를 넣어 두고 알린다.
+ const today=fields.kind==='명세서'&&!fields.date;
+ return {title:fields.title||'',biz:matchSpendBiz(fields.bizNames),bizTxt:fields.bizTxt||'',bizNames:fields.bizNames||[],amt:fields.amt||0,
+  choices:fields.amt?[]:(fields.choices||[]),date:today?ymd(TODAY):fields.date||'',dates:fields.dates||[],
+  help:(fields.help||'')+(today?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
+}
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,...parts]=String(D.biz||'').split('|'),dn=parts.join('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
  const opt=k=>P[k].items.length?`<optgroup label="${BK[k]}">${P[k].items.map(i=>`<option value="${esc(k+'|'+i.name)}" ${k+'|'+i.name===D.biz?'selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`:'';
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'이렇게 넣을까요? 고칠 게 있으면 고쳐 주세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
   <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${opt('work')}${opt('cls')}</select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizTxt)}</small>`:''}</label>
-  <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}"></label>
+  <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
   <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>
  </div>
  ${it?`<p class="small spbalance" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b data-balance="${it.b-it.x}">${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
@@ -10475,11 +10654,18 @@ $('spconf').addEventListener('change',e=>{
   checkSpendFields();if(!date.value)date.focus();return
  }
  const k=e.target.dataset.sp;if(k==='biz'||k==='date'){spDraft[k]=e.target.value;drawSpConf()}});
-$('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spDraft=null;drawSpConf();$('spimg').innerHTML='';return}if(e.target.id!=='spgo')return;const D=spDraft,sh=budgetSheet();if(!D.amt||!D.biz||!D.date||!D.title.trim()||!spNames().includes(D.biz)){
+$('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spDraft=null;drawSpConf();$('spimg').innerHTML='';return}
+ // 금액이 두 가지로 읽혔을 때 원본과 맞는 쪽을 한 번 눌러 고른다.
+ const pick=e.target.closest('[data-spamt]');if(pick&&spDraft){spDraft.amt=Number(pick.dataset.spamt);delete spDraft.amtText;spDraft.choices=[];drawSpConf();return}
+ if(e.target.id!=='spgo')return;const D=spDraft,sh=budgetSheet();if(!D.amt||!D.biz||!D.date||!D.title.trim()||!spNames().includes(D.biz)){
  checkSpendFields();$('spconf').querySelector('[aria-invalid=true]')?.focus();$('spmsg').textContent='건명, 사업, 금액과 날짜를 확인해 주세요. 예산이 없으면 아래에서 먼저 적어 주세요.';return}
  const [k,...names]=D.biz.split('|'),n=names.join('|');
  if(duplicateSpend({kind:k,biz:n,title:D.title,amt:D.amt,date:D.date}))return;
- S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});if(!save()){S.spends.shift();$('spmsg').textContent='저장 공간을 확인하고 다시 시도해 주세요.';return}spDraft=null;drawSpConf();$('spimg').innerHTML='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`});
+ S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});
+ // 캡처에 적힌 사업 이름과 선생님이 고른 사업을 짝지어 기억한다. 다음에는 사업 칸이 미리 골라진다.
+ const learned=D.how!=='직접'&&spKey(D.bizTxt)&&S.ui?{k:spKey(D.bizTxt),old:S.ui.spBiz?.[spKey(D.bizTxt)]}:null;
+ if(learned)(S.ui.spBiz??={})[learned.k]=D.biz;
+ if(!save()){S.spends.shift();if(learned){if(learned.old)S.ui.spBiz[learned.k]=learned.old;else delete S.ui.spBiz[learned.k]}$('spmsg').textContent='저장 공간을 확인하고 다시 시도해 주세요.';return}spDraft=null;drawSpConf();$('spimg').innerHTML='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`});
 function duplicateSpend(entry,ignore){
  const same=x=>x!==ignore&&(x.kind||'work')===(entry.kind||'work')&&x.biz===entry.biz&&x.date===entry.date&&x.amt===entry.amt&&
   x.title.replace(/\s/g,'')===entry.title.replace(/\s/g,'');
@@ -10495,16 +10681,22 @@ $('spfile').onchange=async e=>{
  if(!replaceSpend())return;
  const n=++spRead;$('spimg').replaceChildren();spDraft=null;drawSpConf();
  if(/^image\//.test(f.type)){
-  $('spmsg').textContent='이 PC에서 캡처를 읽고 있어요.';
-  const t=await captureText(f);if(n!==spRead)return;
-  $('spmsg').textContent=t?'원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':'글자를 읽지 못했어요. 선명한 캡처로 다시 시도하거나 아래에 직접 입력해 주세요.';
+  $('spmsg').textContent='이 PC에서 캡처를 읽고 있어요. 표가 큰 캡처는 20초쯤 걸려요.';
+  // 품의 화면과 예산 명세서는 표로 읽어 칸을 채운다. 다른 캡처는 전처럼 글로 읽는다.
+  let read=null;
+  if(window.dashApp?.readBudget){const shot=await capturePixels(f);if(n!==spRead)return;if(shot)read=await window.dashApp.readBudget(shot.pixels,shot.w,shot.h).catch(()=>null);if(n!==spRead)return}
+  const found=read?.fields||null;
+  const t=found?read.text:read?.text||await captureText(f);if(n!==spRead)return;
+  $('spmsg').textContent=found?(found.kind==='품의'?'에듀파인 품의 화면':'예산세부항목 명세서')+'에서 내용을 뽑았어요. 원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':
+   t?'원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':'글자를 읽지 못했어요. 선명한 캡처로 다시 시도하거나 아래에 직접 입력해 주세요.';
   $('spimg').innerHTML='<details><summary>읽은 글 확인·수정</summary><textarea id="spans" rows="5" aria-label="캡처에서 읽은 글"></textarea><button type="button" class="sm" id="spansgo">수정한 글로 다시 채우기</button></details>';
   $('spans').value=t;
   const apply=()=>{
    spDraft={...parseSpend($('spans').value),how:'캡처'};
    drawSpConf();
   };
-  $('spansgo').onclick=apply;apply();return
+  $('spansgo').onclick=apply;
+  if(found){spDraft=spendFromCapture(found);drawSpConf()}else apply();return
  }
  try{
   const rows=await readPlanFile(f);if(n!==spRead)return;

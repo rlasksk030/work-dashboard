@@ -157,8 +157,11 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(res.status===204)return {};
     return res.json();
   }
-  // 공유 드라이브의 상속 권한은 파일에서 좁힐 수 없습니다. 전체 공개용으로 지정한
-  // 폴더에서 개인별 편집 권한이 승인 명단과 정확히 일치하는 경우에만 만듭니다.
+  // 공유 드라이브의 상속 권한은 파일에서 좁힐 수 없습니다. 승인 명단 밖의 사람이나
+  // 그룹·도메인·전체 공개 권한이 하나라도 있으면 만들지 않습니다(outsider).
+  // 명단의 선생님이 아직 드라이브에 들어오지 않은 것은 막지 않습니다. 그 선생님만 못 볼 뿐
+  // 밖으로 새는 것이 아니고, 한 명이 빠졌다고 모두가 못 쓰게 되던 것을 풀었습니다(v0.1.48).
+  let rootWaiting=[];
   const teamFile=f=>!!(f.driveId && check().sharedFolder && f.parents?.includes(check().sharedFolder));
   async function teamAccess(id){
     if(!validId(id))fail('folder');
@@ -169,24 +172,30 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(nextPageToken||!permissions?.length)fail('folder');
     for(const row of permissions){
       const email=row.emailAddress?.toLowerCase();
-      if(row.deleted||row.type!=='user'||!email)fail('folder');
+      if(row.deleted||row.type!=='user'||!email)fail('outsider');
       if(email===cfg.sharedDriveManager){
-        if(row.role!=='organizer'||managerFound)fail('folder');
+        if(row.role!=='organizer'||managerFound)fail('manager');
         managerFound=true;
         continue;
       }
-      if(!['writer','fileOrganizer','organizer'].includes(row.role)||!cfg.members.has(email))fail('folder');
+      if(!cfg.members.has(email))fail('outsider');
+      if(!['writer','fileOrganizer','organizer'].includes(row.role))fail('staffRole');
       staff.add(email);
     }
-    if(staff.size!==cfg.members.size||(cfg.sharedDriveManager&&!managerFound))fail('folder');
+    if(cfg.sharedDriveManager&&!managerFound)fail('manager');
+    // 아직 드라이브에 들어오지 않은 명단의 선생님(주소는 관리자에게만 돌려줍니다).
+    const waiting=[...cfg.members.keys()].filter(email=>!staff.has(email));
+    if(id===cfg.sharedFolder)rootWaiting=waiting;
+    return waiting;
   }
   async function checkDestination(id) {
     // 앱은 이 앱으로 만들거나 고른 파일만 봅니다. 드라이브에서 직접 만든 학교 폴더는
     // 구글 선택 창에서 한 번 연결해야 보입니다. 그 전의 거절은 연결 안내로 바꿉니다.
     const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'})
       .catch(e=>{if(e?.code==='permission'&&id===check().sharedFolder)fail('pickFolder');throw e;});
-    if(folder.id!==id||!folder.driveId||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder'||
-       !folder.capabilities?.canAddChildren)fail('folder');
+    if(folder.id!==id||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder')fail('folder');
+    if(!folder.driveId)fail('notShared');
+    if(!folder.capabilities?.canAddChildren)fail('noAdd');
     await teamAccess(id);
     return folder.driveId;
   }
@@ -457,7 +466,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
-      return {verified:true};
+      const waiting=rootWaiting;
+      return waiting.length?{verified:true,waiting:user.role==='admin'?waiting:waiting.length}:{verified:true};
     }
     if(['surveys','makeSurvey','readSurvey','respondSurvey'].includes(op))return surveys(op,x);
     if(folderOps.includes(op))return files(op,x);
@@ -512,7 +522,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
       'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyFolder','name','size','people','tab','acl','folder',
-      'pickFolder','folderAccess','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
+      'pickFolder','folderAccess','outsider','manager','staffRole','notShared','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }
