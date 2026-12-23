@@ -199,10 +199,17 @@ function mendLine(hand,print){
     // ‘1월 5일’을 인쇄 쪽이 ‘얼15일’로 읽은 것과 ‘3월 12일’을 ‘잘12일’로 읽은 것은 꼴이 같아 가릴 수 없다. 틀린 날짜를 만드느니 비워 둔다.
     // 하나만 봐준다: 인쇄 쪽이 앞 단위 글자만 틀리게 읽었고(‘3훨 12일’) 그 앞의 숫자는 두 쪽이 같게 읽은 때.
     // 그러면 인쇄 쪽 숫자는 앞 단위(월)의 것이 아니라 이 단위(일)의 것이다.
-    const stray=T.c.slice(j0+1,a).join('').replace(/[^가-힣A-Za-z0-9]/g,'');
+    const gap=T.c.slice(j0+1,a).join('');
+    // 숫자 앞의 물결·줄표·빗금은 부스러기가 아니라 기간이나 날짜의 일부다(‘3월 1~15일’, ‘3/15’). 앞쪽을 모르는 채로 뒤 숫자만 옮기지 않는다.
+    if(/[~∼〜\-–—\/]/.test(gap))return;
+    const stray=gap.replace(/[^가-힣A-Za-z0-9]/g,'');
     if(stray){
       const before={일:'월',분:'시'}[P.c[i]];
       if(!before||!/^[가-힣A-Za-z]$/.test(stray)||mine[0]!==before||i0<0||!/\d/.test(P.c[i0]))return;
+      // 인쇄 쪽이 다른 단위로 또렷이 읽은 글자(‘3년 25일’, ‘2반 5일’)는 ‘월’을 잘못 읽은 것으로 보지 않는다.
+      if('년반층호번명개차회주'.includes(stray))return;
+      // 틀리게 읽힌 글자와 숫자가 붙어 있으면(‘1얼15일’) 글자 하나가 둘로 갈라져 숫자가 생겼을 수 있다. 띄어 읽힌 때만 믿는다.
+      if(T.at[a]-T.at[a-1]<2)return;
       from++;mine=mine.slice(1);
     }
     if(mine===digits||digits.length>2||+digits<range[0]||+digits>range[1])return;
@@ -212,6 +219,8 @@ function mendLine(hand,print){
     // ‘수요일’의 ‘요’, ‘체험 일’의 ‘험’, ‘5시 시’의 앞 ‘시’ 같은 글자는 건드리지 않는다.
     const odd=mine.replace(/\d/g,'');
     if(odd.length>1||mine.length>digits.length+1||odd&&(digits.length<2||mine.length>1||!'리이기니'.includes(odd)))return;
+    // 그것도 앞 단위 바로 뒤일 때만 한다(‘4월 리일’, ‘13시 리분’). ‘정리 일까지’, ‘어린이 일’, ‘이 일 처리’의 글자는 숫자가 아니다.
+    if(odd&&(from<1||P.c[from-1]!=={일:'월',분:'시'}[P.c[i]]))return;
     // 바로 앞 글자가 숫자면 채운 숫자가 거기에 붙어 다른 수가 된다(‘5’+‘13’).
     if(from>0&&/\d/.test(P.c[from-1]))return;
     edits.push({from,to:i,digits});
@@ -223,20 +232,44 @@ function mendLine(hand,print){
   }
   return src.join('');
 }
-// 손글씨 쪽 줄마다, 세로로 겹치는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
+// 손글씨 쪽 줄마다, 겹쳐 있는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
 // 사진에서는 인쇄 글자 인식기의 줄 네모가 배경까지 끌어안아 자리만으로는 옆줄과 짝지어지기 쉽다.
+// 짝이 분명하지 않으면 채우지 않는다: 글이 똑같이 닮은 줄이 둘이면 더 가까운 쪽, 거리도 비슷하면 건너뛴다.
+// 인쇄 쪽 한 줄의 숫자는 손글씨 쪽 한 줄에만 준다(같은 글이 두 줄 있을 때 한 줄의 날짜가 두 줄에 들어가지 않게).
 function mendDigits(hand,print){
   const bare=t=>String(t).replace(/[\s\d]/g,'');
-  return hand.map(line=>{
-    let best=null,top=0;
-    for(const p of print){
-      if(!p||!/\d/.test(p.text))continue;
-      if(Math.min(line.y+line.h,p.y+p.h)-Math.max(line.y,p.y)<Math.min(line.h,p.h)*0.3)continue;
+  const over=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0);
+  const picks=hand.map(line=>{
+    const found=[];
+    print.forEach((p,k)=>{
+      if(!p||!/\d/.test(p.text))return;
+      if(over(line.y,line.y+line.h,p.y,p.y+p.h)<Math.min(line.h,p.h)*0.3)return;
+      // 좌우로 나눠 쓴 쪽지에서 옆 단의 줄과 짝짓지 않는다.
+      if(line.w>0&&p.w>0&&over(line.x,line.x+line.w,p.x,p.x+p.w)<=0)return;
       const score=alike(bare(line.text),bare(p.text));
-      if(score>top){top=score;best=p}
-    }
-    if(!best||top<0.3)return line;
-    const text=mendLine(line.text,best.text);
+      if(score<0.3)return;
+      const far=Math.hypot((p.y+p.h/2)-(line.y+line.h/2),line.w>0&&p.w>0?((p.x+p.w/2)-(line.x+line.w/2))*0.25:0);
+      found.push({k,score,far});
+    });
+    if(!found.length)return null;
+    found.sort((a,b)=>b.score-a.score||a.far-b.far);
+    const top=found[0],rivals=found.filter(f=>f!==top&&top.score-f.score<0.05&&print[f.k].text.replace(/\D/g,'')!==print[top.k].text.replace(/\D/g,''));
+    if(!rivals.length)return top;
+    // 숫자가 다른 줄이 똑같이 닮았다. 뚜렷이 더 가까운 줄이 있을 때만 그 줄을 쓴다.
+    const near=[top,...rivals].sort((a,b)=>a.far-b.far);
+    return near[1].far-near[0].far>=line.h*0.25?near[0]:null;
+  });
+  // 한 인쇄 줄을 여러 손글씨 줄이 골랐으면 가장 닮은(같으면 가까운) 줄만 남긴다.
+  const owner=new Map();
+  picks.forEach((pick,i)=>{
+    if(!pick)return;
+    const held=owner.get(pick.k);
+    if(held===undefined||pick.score>picks[held].score||pick.score===picks[held].score&&pick.far<picks[held].far)owner.set(pick.k,i);
+  });
+  return hand.map((line,i)=>{
+    const pick=picks[i];
+    if(!pick||owner.get(pick.k)!==i)return line;
+    const text=mendLine(line.text,print[pick.k].text);
     return text===line.text?line:{...line,text,mended:true};
   });
 }

@@ -51,6 +51,10 @@ jobs:
           npx --no-install electron tests/electron-usability.cjs
           npx --no-install electron tests/electron-learning.cjs
           npx --no-install electron tests/electron-pdfread.cjs
+          npx --no-install electron tests/electron-handnote.cjs
+          npx --no-install electron tests/electron-embed.cjs
+          npx --no-install electron tests/electron-files.cjs
+          npx --no-install electron tests/electron-budget.cjs
       - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
         if: steps.ver.outputs.skip == 'false'
         shell: bash
@@ -61,6 +65,13 @@ jobs:
       - name: 설치 파일 만들기
         if: steps.ver.outputs.skip == 'false'
         run: npx electron-builder --win nsis --x64 --publish never
+      # 올리기 전에, 방금 만든 설치판에 글자 읽기 부품(인쇄·손글씨 모델, PDF 읽기)이 다 들어가 도는지 본다. 실패하면 올리지 않는다.
+      - name: 만든 설치판에서 글자 읽기 부품 확인
+        if: steps.ver.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       # electron-builder가 직접 올리면 Release가 두 개 생기는 일이 있어서(v0.1.1), 올리기는 한 번에 직접 합니다.
       - name: Release에 올리기
         if: steps.ver.outputs.skip == 'false'

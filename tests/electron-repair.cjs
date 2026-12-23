@@ -85,6 +85,16 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  assert.equal((await state()).events[0].id,'event0');
  assert.equal(await preview(fixture),true);await click('#brok');
  assert.equal((await state()).events[0].id,'prior');
+ // 백업에는 어느 계정·업무 공간에서 만들었는지 짧은 표시가 들어간다(주소 자체는 넣지 않는다). 다른 곳의 백업이면 바꾸기 전에 알린다.
+ const mine=JSON.parse(await js('backupJSON()'));
+ assert.match(mine.backupOf,/^[0-9a-z]{1,8}$/);assert.ok(!JSON.stringify(mine).includes('@'),'백업에 계정 주소를 넣지 않는다');
+ const warned=()=>js('document.querySelector("#bmsg").textContent.includes("다른 계정이나 다른 업무 공간에서 만든 백업")');
+ assert.equal(await preview(mine),true);assert.equal(await warned(),false,'같은 공간의 백업');
+ assert.equal(await preview(fixture),true);assert.equal(await warned(),false,'표시가 없는 예전 백업은 알 수 없다');
+ assert.equal(await preview({...mine,backupOf:'other1'}),true);assert.equal(await warned(),true,'다른 공간의 백업');
+ await click('#brok');
+ const swapped=await state();
+ assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');
  if(width===1366){
   const pending=structuredClone(fixture);
   pending.sheets.push({id:'wait',name:'저장 대기',owner:'나',gsId:'personalSheet1234',gsBase:{tab:0},pending:true,cuts:[],rows:[['제목'],['내용']]});

@@ -19,7 +19,9 @@ ipcMain.handle('school:roles',()=>({members:[{email:'staff@school.example',role:
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',()=>({enabled:false}));
 ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,latin===true));
-ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const note=await readNote(pixels,w,h);notes.push(note);return {text:note.text,hand:note.hand===true}});
+// fake에 값을 두면 다음 한 번은 읽지 않고 그 값을 돌려준다(읽기 실패·대기처럼 일부러 만들기 어려운 결과를 화면에 넣어 본다).
+let fake=null;
+ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const note=fake||await readNote(pixels,w,h);fake=null;notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fixture=fs.readFileSync(path.join(__dirname,'fixture-hand.png')).toString('base64');
 async function test(width,view){
@@ -91,11 +93,28 @@ async function test(width,view){
  const saved=await state();
  assert.ok(saved.events.some(e=>e.date.endsWith('-03-12')&&e.title.includes('수요조사')),JSON.stringify(saved.events.map(e=>[e.date,e.title])));
  assert.equal(await js('document.querySelector("#handsrc").offsetWidth'),0);
- assert.equal(await js('document.querySelector("#handimg").getAttribute("src")'),null);
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),0);
+ // 등록을 취소하면 글과 함께 원본도 돌아온다. 원본 없이 글만 돌아오면 숫자를 견줘 볼 수 없다.
+ await js('window.confirm=()=>true;true');
+ await click('#undoNote');await wait(200);
+ assert.ok(!(await state()).events.some(e=>e.date.endsWith('-03-12')),'등록 취소');
+ assert.ok((await js("document.getElementById('drop').value")).includes('수요조사'));
+ assert.equal(await js('document.querySelector("#handsrc").hidden'),false,'등록을 취소하면 원본도 돌아와야 한다');
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),1);
+ await until('document.querySelector("#handimg").naturalWidth>0');
+ await click('#reg');await wait(150);
+ assert.ok((await state()).events.some(e=>e.date.endsWith('-03-12')&&e.title.includes('수요조사')));
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),0);
 
  // 2. 다시 넣고 비우면 원본도 치워진다.
  await feed(fixture,'쪽지.png');await until(done);
  assert.equal(await js('document.querySelector("#handsrc").hidden'),false);
+ // 손글씨 쪽지를 한 장 더 넣으면 두 원본이 넣은 차례대로 다 보인다(첫 장의 글이 칸에 남아 있으므로).
+ await feed(fixture,'쪽지2.png');await wait(150);await until(done);
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),2);
+ await until('[...document.querySelectorAll("#handimgs img")].every(i=>i.naturalWidth>0)');
+ assert.deepEqual(await js('[...document.querySelectorAll("#handimgs img")].map(i=>i.alt)'),['넣은 쪽지 원본 1','넣은 쪽지 원본 2']);
+ assert.deepEqual(await js(`[...document.querySelectorAll('html,#handsrc,#cands')].filter(x=>x.offsetWidth&&x.scrollWidth>x.clientWidth+2).map(x=>x.id||x.tagName)`),[]);
  // 손글씨 글이 칸에 남아 있는 채로 인쇄 캡처를 더 넣어도, 손글씨 원본은 계속 보이고 알아서 등록하지 않는다.
  const kept=(await state()).events.length;
  await pastePrint();await wait(150);
@@ -106,10 +125,39 @@ async function test(width,view){
  assert.ok((await js("document.getElementById('drop').value")).replace(/\s/g,'').includes('운영회의'));
  assert.equal((await state()).events.length,kept,'손글씨 글이 섞인 칸은 알아서 등록하지 않는다');
  // 날짜가 빠진 줄을 알리는 규칙: 빠진 것만 알리고, 날짜가 아닌 말은 건드리지 않는다.
- assert.deepEqual(await js(`['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월 모일금까지 제출','3월 12일 회의','매월 2일 점검','12월 일정 안내','3월 말일까지','3월 당일 접수','3월 첫째 일요일','월요일 3월 일 협의'].filter(l=>handDoubt(l).length)`),
-  ['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월 모일금까지 제출','월요일 3월 일 협의']);
+ // 날짜·시각이 빠진 줄을 알리는 규칙: 빠진 것은 한 줄에 여럿이어도 알리고, 날짜가 아닌 말은 건드리지 않는다.
+ const missing=['월 2일(금)까지 제출','인원 월 5일까지','3월 일 회의','4월 리일 13시','월 모일금까지 제출','월요일 3월 일 협의','3월 12일 회의, 4월 일 연수','5월 1일 행사, 월 8일 제출','14시 분 도서실 협의회','내일 교시 후 교무실','4/ 회의','수요일 시 도서실에서 협의회','월 일 회의'];
+ const whole=['3월 12일 회의','매월 2일 점검','12월 일정 안내','3월 말일까지','3월 당일 접수','3월 첫째 일요일','3월 일괄 제출 안내','4월 일시 변경 안내','5월 일지 작성','3월 일반 회계 정산','4월 반일 출장','월요일 15시 회의','3월 2일 월요일 1교시','학교시설 점검 3월 5일','시 낭송 대회 5월 3일','4/15 회의','1~2교시 후 4월 21일 13시 30분','2월 일일 점검'];
+ assert.deepEqual(await js(`${JSON.stringify([...missing,...whole])}.filter(l=>handDoubt(l).length)`),missing);
  await click('#clear');
  assert.ok(await js('document.querySelector("#handsrc").hidden'));
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),0);
+
+ // 손글씨 읽기가 실패해 또렷하지 않은 글만 돌아온 그림: 알아서 등록하지 않고 원본을 보여 주며 확인을 받는다.
+ const before=(await state()).events.length;
+ fake={text:'2027. 04. 15. 14:00 운영 회의',hand:false,check:true};
+ await pastePrint();await wait(150);await until(done);
+ assert.equal(await js('document.querySelector("#handsrc").hidden'),false);
+ assert.ok(await js('document.querySelector("#handnote").textContent.includes("또렷하게 읽히지 않았어요")'));
+ assert.equal((await state()).events.length,before,'또렷하지 않게 읽힌 글은 알아서 등록하지 않는다');
+ assert.ok(await js('[...document.querySelectorAll("#cands [data-k=date]")].some(i=>i.value==="2027-04-15")'),'후보로는 보여 준다');
+ await click('#clear');
+ // 다른 그림을 읽느라 못 읽은 것은 ‘글자가 없다’고 하지 않고 그렇게 알린다.
+ fake={text:'',hand:false,busy:true};
+ await pastePrint();await wait(150);await until(done);
+ assert.ok(await js('document.getElementById("cands").textContent.includes("다른 그림을 읽고 있어서")'),await js('document.getElementById("cands").textContent'));
+ // 아주 큰 사진의 원본은 줄여서 보여 준다(그대로 띄우면 그림 하나에 수백 MB가 든다).
+ fake={text:'3월 12일 회의',hand:true};
+ await js(`(async()=>{
+  const c=document.createElement('canvas');c.width=5000;c.height=3000;
+  const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,5000,3000);t.fillStyle='#171717';t.fillRect(400,400,900,60);
+  const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r,'image/jpeg',0.8))],'큰사진.jpg',{type:'image/jpeg'}));
+  const input=document.getElementById('capimg');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;
+ })()`);
+ await wait(200);await until(done);
+ await until('document.querySelector("#handimg")?.naturalWidth>0');
+ assert.deepEqual(await js('[document.querySelector("#handimg").naturalWidth,document.querySelector("#handimg").naturalHeight]'),[2000,1200]);
+ await click('#clear');
 
  // 3. 화면을 찍은 또렷한 글자는 지금까지처럼 읽고 알아서 등록한다(손글씨 읽기를 거치지 않는다).
  const count=(await state()).events.length;

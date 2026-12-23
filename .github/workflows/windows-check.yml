@@ -43,6 +43,9 @@ jobs:
           npx --no-install electron tests/electron-pdfread.cjs
           npx --no-install electron tests/electron-docfile.cjs
           npx --no-install electron tests/electron-handnote.cjs
+          npx --no-install electron tests/electron-embed.cjs
+          npx --no-install electron tests/electron-files.cjs
+          npx --no-install electron tests/electron-budget.cjs
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
@@ -53,6 +56,13 @@ jobs:
         id: build
         if: ${{ !cancelled() && steps.released.outcome != 'skipped' }}
         run: npx electron-builder --win nsis --x64 --publish never
+      # 배포 작업(release.yml)이 올리기 전에 돌리는 것과 같은 확인이다. 여기서 먼저 돌려 그 단계가 Windows에서 도는지 본다.
+      - name: 만든 설치판(풀린 폴더)에서 글자 읽기 부품 확인
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 새 설치판 시작과 윈도우 알림 호출
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

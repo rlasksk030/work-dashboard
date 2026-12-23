@@ -8,6 +8,9 @@ const hangul=t=>(String(t).match(/[가-힣]/g)||[]).length;
 function amountOf(t){
   const all=flat(t);
   if(/[가-힣a-zA-Z]/.test(all))return null;
+  // 감액·반납처럼 빼는 금액(-120,000, △50,000, (30,000))은 보통 금액으로 받지 않습니다.
+  // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
+  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(all)||/^[(（][\d.,]+[)）]$/.test(all))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
   // 쉼표 하나가 빠져 읽힌 것(1864,600)은 받되, 뒤쪽 묶음이 세 자리가 아니면 버립니다.
   if(!/^\d+([.,]\d{3})*$/.test(s))return null;
