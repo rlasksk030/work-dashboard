@@ -6590,7 +6590,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
    shared?'공유 폴더는 위 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
    missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 드라이브에 만든 학교 업무 폴더의 주소를 설정에 넣어 주세요. 그 뒤로는 여기에서 바로 폴더를 만들고 지울 수 있어요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
-   missing==='connect'?(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
+   missing==='connect'?drive.waiting?WAITING:(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
    '학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
  $('fnewbtn').hidden=!f||schoolMode&&!here;
  $('fnewbtn').textContent=here?'＋ 공유 폴더':'＋ 새 폴더';
@@ -7139,7 +7139,7 @@ function sheetNotice(){
  if(admin){
   if(!$('adminDrive').contains($('schoolSetup')))$('adminDrive').append($('schoolSetup'));
   $('adminDriveNote').textContent=managed?
-   (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 프로그램을 다시 열거나 로그아웃해도 연결이 이어져요.':'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
+   (drive.connected?'학교 공용 AIEP에 연결했어요. 이 PC에서는 프로그램을 다시 열거나 로그아웃해도 연결이 이어져요.':drive.waiting?WAITING:'대시보드 로그인은 그대로 두고, 학교 공용 AIEP로 파일 사용만 승인해 주세요.')+
     ' 일반 교사는 각자 AIEP로 같은 학교 공유 폴더를 사용해요.':
    drive.schoolOnly?'학교 공용 AIEP 연결은 학교 설정에서 지정한 관리자가 진행해요.':'아래 초기 설정에서 업무 시트 사용을 켜고 학교 공유 폴더 주소와 학교 공용 AIEP 이메일을 지정한 뒤 ‘이 PC에 저장’을 눌러 주세요. 저장하면 바로 연결할 수 있어요.';
  }
@@ -7151,11 +7151,11 @@ function sheetNotice(){
   tools.append($('sheetConnect'),$('sheetCheck'));
   if(managed)tools.after($('folderCheck'));else $('sheetNote').after($('folderCheck'));
  }
- $('sheetConnect').hidden=!drive.enabled||drive.connected||(managed&&!admin);
+ $('sheetConnect').hidden=!drive.enabled||drive.connected||drive.waiting||(managed&&!admin);
  $('sheetConnect').textContent=managed?'학교 공용 AIEP 연결':drive.schoolOnly?'내 AIEP 파일 사용 승인':'학교 드라이브 연결';
  $('sheetCheck').hidden=!drive.connected||!drive.team||(managed&&!admin);
  if($('sheetCheck').hidden)$('folderCheck').hidden=true;
- $('sheetNote').textContent=managed&&!drive.connected?'설정 → 관리자 설정에서 학교 공용 AIEP를 연결해 주세요. 지금은 이 PC에만 저장해요.':(drive.connected?(drive.schoolOnly?'전체 공유는 학교 공유 폴더에 자동 저장해요. 나만 보는 표는 이 PC에 남아요. ':'연결된 시트는 자동 저장돼요. ')+'학생 개인정보나 비공개 자료는 입력하지 마세요.':
+ $('sheetNote').textContent=drive.waiting&&!drive.connected?WAITING+' 지금은 이 PC에만 저장해요.':managed&&!drive.connected?'설정 → 관리자 설정에서 학교 공용 AIEP를 연결해 주세요. 지금은 이 PC에만 저장해요.':(drive.connected?(drive.schoolOnly?'전체 공유는 학교 공유 폴더에 자동 저장해요. 나만 보는 표는 이 PC에 남아요. ':'연결된 시트는 자동 저장돼요. ')+'학생 개인정보나 비공개 자료는 입력하지 마세요.':
   drive.enabled?'학교 드라이브에 연결하면 구글 시트를 만들고 함께 편집할 수 있어요. 지금은 이 PC에만 저장해요.':
   '학교 드라이브 연결 전 · 지금은 이 PC에만 저장돼요. 공유 대상도 실제로 적용되지 않아요.');
 }
@@ -7279,8 +7279,16 @@ $('surveyNew').onclick=()=>{
  $('surveyMode').onchange=toggle;toggle();
 };
 
-async function sheetStatus(){
- if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false}
+// 인터넷이 잠깐 안 되어 연결을 확인하지 못한 것(waiting)은 ‘연결 안 됨’으로 굳히지 않는다.
+// 보관한 연결은 그대로이므로, 인터넷이 돌아오거나 조금 지나면 저절로 다시 확인한다(전에는 프로그램을 다시 켜야 했다).
+let statusTries=0,statusTimer=0;
+const WAITING='인터넷 연결을 확인하고 있어요. 학교 드라이브 연결은 이 PC에 그대로 있어서, 인터넷이 이어지면 저절로 다시 돼요.';
+async function sheetStatus(again){
+ clearTimeout(statusTimer);
+ if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false;drive.waiting=false}
+ if(drive.waiting)statusTimer=setTimeout(()=>sheetStatus(true),[5,15,30,60][Math.min(statusTries++,3)]*1000);
+ else statusTries=0;
+ if(again&&drive.waiting)return;
  sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();
 }
 function sForm(heading,body,action,submit,discard){
@@ -7616,7 +7624,7 @@ function removeFile(sh){
    });
   });
 }
-window.addEventListener('online',()=>{sheetNotice();scheduleFiles();if(schoolChannel&&!teamBusy)teamSync()});
+window.addEventListener('online',()=>{if(drive.waiting)sheetStatus(true);sheetNotice();scheduleFiles();if(schoolChannel&&!teamBusy)teamSync()});
 window.addEventListener('offline',()=>{syncWarning();const sh=ownGet();if(sh)paintFile(sh)});
 setInterval(()=>{if(!document.hidden)scheduleFiles()},30000);
 
@@ -10549,6 +10557,7 @@ function setupDriveFolder(){
  drawFolders();
 }
 function noUpload(){
+ if(drive.waiting){toastMsg(WAITING+' 아직 보낸 파일은 없어요.');sheetStatus(true);return}
  if(drive.managerMode&&!drive.connected){
   toastMsg('관리자 설정에서 학교 공용 계정을 연결해 주세요. 아직 보낸 파일은 없어요.');return;
  }

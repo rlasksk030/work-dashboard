@@ -74,7 +74,9 @@ function vote(list){
   const ranked=[...count].sort((a,b)=>b[1]-a[1]);
   if(!ranked.length)return {amt:0,choices:[]};
   const sure=ranked[0][1]>=2&&(ranked.length===1||ranked[0][1]>ranked[1][1]);
-  return {amt:sure?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4)};
+  // rival: 고른 금액과 다른데도 두 번 넘게 읽힌 금액. 한 번만 나온 것은 틀리게 읽힌 숫자로 보고 알리지 않는다.
+  const rival=sure&&ranked[1]&&ranked[1][1]>=2?ranked[1][0]:0;
+  return {amt:sure?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }
 const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);
 const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ');
@@ -112,10 +114,11 @@ function statement(rows,all){
     if(t.length>=2){people.push({who:tidy(t[t.length-2].t),what:tidy(t[t.length-1].t)});paid.push(...rightmost(n))}
   }
   const single=lines.length<=1;
-  const picked=vote([...rightmost(sumRow?inRow(all,sumRow):[]),...(single?money:[]),...(single||people.length===1?paid:[])]);
+  const {rival,...picked}=vote([...rightmost(sumRow?inRow(all,sumRow):[]),...(single?money:[]),...(single||people.length===1?paid:[])]);
   const title=people.length?people[0].what+(people.length>1?' 외 '+(people.length-1)+'건':''):'';
   const help=['예산세부항목 명세서',biz.length?'사업 '+biz.filter(Boolean).join(' › '):'',item.length?'과목 '+item.filter(Boolean).join(' › '):'',
-    people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':''].filter(Boolean);
+    people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':'',
+    rival?'표 안에 '+comma(rival)+'원으로 읽힌 금액도 있어요. 합계와 금액이 서로 맞는지 원본과 대조해 주세요.':''].filter(Boolean);
   return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:[...biz].reverse().concat(item),...picked,date:'',dates:[],help};
 }
 

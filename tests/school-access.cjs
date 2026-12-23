@@ -113,6 +113,19 @@ const run=async()=>{
  await db.exec('reset role;set role anon');await deny('select * from wd_sheet_links');
  await login(b);await act('suspend',c,'teacher');
  await login(c);await rows('requests',0);await rows('signal',0);await rows('sheet_links',0);
+ // 점검 SQL이 시트 링크 표도 확인한다. 권한이 느슨해지면 PASS를 내지 않는다.
+ const checkSql=readFileSync(join(__dirname,'..','tools/check-school-access.sql'),'utf8');
+ await db.exec('reset role;reset test.claims;');
+ await db.exec(checkSql);
+ for(const loose of ['grant update on public.wd_sheet_links to authenticated','grant select on public.wd_sheet_links to anon',
+   'alter table public.wd_sheet_links disable row level security',
+   'create policy wd_all_sheet_links on public.wd_sheet_links for select to authenticated using (true)']){
+  await db.exec('reset role;begin;'+loose);
+  await assert.rejects(db.exec(checkSql),/sheet link|Unapproved/,loose);
+  await db.exec('rollback;reset role;');
+ }
+ await db.exec(checkSql);
+ console.log('PASS · 점검 SQL이 시트 링크 표의 느슨한 권한 4가지를 잡음');
  console.log('PASS · 시트 링크는 본인만 읽고 다른 교사·관리자·다른 학교·익명·정지 계정은 읽지 못함');
  console.log('PASS · 학교 관리자 승인, 해제, 인계, 원자적 요청 등록, 변경 알림 격리');
  console.log('PASS · 임시 PostgreSQL · 4개 표 RLS · 소속 학교와 대상자 격리 · 익명, 미승인, 해제, 다른 로그인 방식 거절 · 응답·수정 충돌');

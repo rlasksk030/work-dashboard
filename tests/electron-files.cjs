@@ -10,13 +10,14 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',errors=[];
-let history,stored,offline,mode,received,parts,stopAtSecond,forgot,trashed;
+let history,stored,offline,mode,received,parts,stopAtSecond,forgot,trashed,down=false;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
- if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
+ // down: 인터넷이 잠깐 안 되어 연결을 확인하지 못했다(보관한 연결은 그대로).
+ if(op==='status')return down?{enabled:true,connected:false,waiting:true,folderId,staff:[]}:{enabled:true,connected:true,folderId,staff:[]};
  if(op==='folderFiles')return {files:[...stored.values()]};
  if(op==='forgetUpload'){forgot.push(x.key);return {}}
  if(op==='trashItem'){
@@ -84,6 +85,22 @@ async function check(width,local=false){
    localStorage.setItem(key,JSON.stringify(s));return true;
   })()`);
   await new Promise(resolve=>{w.webContents.once('did-finish-load',resolve);w.reload()});
+ }
+ if(!local&&width===1366){
+  // 켤 때 인터넷이 잠깐 안 되어도 ‘연결 안 됨’으로 굳지 않는다. 다시 켜지 않아도 저절로 이어진다(전에는 다시 켜야 했다).
+  const reload=()=>new Promise(resolve=>{w.webContents.once('did-finish-load',resolve);w.reload()});
+  const note="document.querySelector('#sheetNote').textContent.includes('인터넷 연결을 확인하고 있어요')";
+  down=true;await reload();
+  await until(note);
+  assert.ok(await run("document.querySelector('#sheetConnect').hidden&&document.querySelector('#teamSheetNew').hidden"),'다시 연결하라고 하지 않는다');
+  await click('#pickFolderFiles');
+  assert.ok(await run("!document.querySelector('#sheetDialog').open&&document.querySelector('#mini-toast')?.textContent.includes('인터넷 연결을 확인하고 있어요')"),'연결 창을 띄우지 않고 기다린다고 알린다');
+  down=false;                       // 조금 지나 스스로 다시 확인한다
+  await until('!'+note+"&&!document.querySelector('#teamSheetNew').hidden");
+  down=true;await reload();await until(note);
+  down=false;await run("window.dispatchEvent(new Event('online'));true");   // 인터넷이 돌아온 순간에도 다시 확인한다
+  await until('!'+note+"&&!document.querySelector('#teamSheetNew').hidden");
+  console.log('PASS files 1366 인터넷이 잠깐 끊겨도 연결이 저절로 이어짐');
  }
  if(width<701){
   await until(`document.querySelector('[data-mtab="all"]')?.offsetWidth>0`);
