@@ -240,7 +240,7 @@ async function refreshIdentity(tokens, signal) {
       signal:AbortSignal.any([signal, AbortSignal.timeout(15000)])
     });
   } catch { fail(signal.aborted ? 'cancel' : 'network'); }
-  if (!res.ok) fail(res.status >= 500 ? 'network' : res.status === 401 ? 'grant' : 'verify');
+  if (!res.ok) fail(res.status >= 500 || res.status === 429 || res.status === 408 ? 'network' : res.status === 401 ? 'grant' : 'verify');
   const profile = await res.json();
   return { ...profile, exp:Math.floor(Date.now()/1000) + Math.min(tokens.expires_in,3600) };
 }
@@ -368,6 +368,9 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       return { ...user, ...(latest.server?{proof:{ token:tokens.id_token, nonce:flow?.rawNonce }}:{}), school:cfg.school, clientId:cfg.clientId, subject:claims.sub, expires:claims.exp * 1000 };
     } catch (e) {
       if (signal.aborted) fail('cancel');
+      // 저장된 로그인을 되살릴 때 학교 망(접속 안내 화면, 차단 장비)이 구글 대신 엉뚱한 답을 준 것은
+      // 승인이 취소된 것이 아니므로 잠깐 끊긴 것으로 보고 다시 시도하게 한다. 저장된 로그인은 그대로 둔다.
+      if (restore && e?.message === messages.exchange) fail('network');
       if (restore && [messages.verify, messages.denied, messages.personal, messages.grant].includes(explain(e))) session.clear();
       throw e;
     }

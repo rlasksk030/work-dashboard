@@ -159,6 +159,30 @@ ipcMain.handle('dash:read-table',async(e,pixels,width,height)=>{
   if(!table||!canUse(e)||account!==owner)return null;
   return table.slice(0,400).map(row=>row.slice(0,30).map(cell=>String(cell).slice(0,600)));
 });
+// 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
+let carry,carrying;
+function readSpace(partition){
+  const {WebContentsView}=require('electron');
+  const view=new WebContentsView({webPreferences:{...(partition?{partition}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  const page=view.webContents;
+  const limit=require('./carry.cjs').LIMIT;
+  const read=`(()=>{const g=k=>{try{const v=localStorage.getItem(k);return typeof v==='string'&&v.length<=${limit}?v:null}catch{return null}};`+
+    `return {space:g('work-dash-space-v1'),live:g('work-dash-live-v1'),base:g('work-dash-v2')}})()`;
+  page.setWindowOpenHandler(()=>({action:'deny'}));
+  return Promise.race([
+    page.loadFile(path.join(__dirname,'blank.html')).then(()=>page.executeJavaScript(read)),
+    new Promise(resolve=>setTimeout(resolve,8000,null).unref())
+  ]).catch(()=>null).finally(()=>{try{page.close()}catch{}});
+}
+ipcMain.handle('dash:carry',async e=>{
+  if(!canUse(e)||account.mode!=='school'||!carry||carrying)return [];
+  const owner=account;
+  carrying=true;
+  try{
+    const found=await carry.find(owner);
+    return canUse(e)&&account===owner?found:[];
+  }catch{return []}finally{carrying=false}
+});
 ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
   if(!canUse(e))return null;
   const owner=account;
@@ -385,31 +409,47 @@ async function expire(user){
     delete user.takeDraft;
   }
   if(account!==user||previous.isDestroyed())return;
-  createWindow({mode:'gate',retry:false,message:validDraft(user)?
-    '로그인 시간이 끝났어요. 같은 계정으로 10분 안에 다시 로그인하면 일정·메모·쪽지와 새 체크리스트·조사 등의 입력을 불러와요. 대상은 다시 확인해 주세요. 미저장 표·첨부는 복구되지 않아요.':
-    '로그인 시간이 끝났어요. 학교 계정으로 다시 로그인해 주세요. 저장하지 않은 입력은 복구되지 않아요.'});
+  // PC가 잠들었다 깨거나 인터넷이 잠깐 끊겨 확인 시간을 넘긴 것만으로 로그인을 풀지 않는다.
+  // 저장된 로그인으로 구글과 명단을 다시 확인하고, 확인되면 쓰던 화면으로 돌아간다.
+  createWindow({mode:'gate',retry:true,message:'학교 계정을 다시 확인하고 있어요.'});
 }
-function scheduleRenewal(user,delay){
-  clearTimeout(renewal);clearTimeout(expiresTimer);
+// 혼자 쓰는 PC에서 로그인이 저절로 풀리지 않게 한다(2026-12-23 나나 결정).
+// 구글에 닿지 못해 확인만 못 한 동안에는 쓰던 화면을 그대로 두고 계속 다시 확인한다.
+// 구글이나 학교 명단이 거절하면 전처럼 바로 잠근다. 마지막 확인 뒤 30일이 지나면 로그인 화면으로 간다.
+const graceFor=()=>Number.isFinite(login?.grace)?login.grace:30*24*3600000;
+function hold(user){
+  if(user.mode!=='school'||Date.now()-(user.checked||0)>=graceFor())return false;
+  user.expires=Math.max(user.expires,Date.now()+120000);
+  clearTimeout(expiresTimer);
+  expiresTimer=setTimeout(()=>due(user),Math.max(1,user.expires-Date.now())).unref();
+  return true;
+}
+function due(user){
+  if(user!==account||user.locking)return;
+  if(!hold(user))return expire(user);
+  if(!attempt&&!renewal)scheduleRenewal(user,1000,true);
+}
+function scheduleRenewal(user,delay,quiet){
+  clearTimeout(renewal);clearTimeout(expiresTimer);renewal=null;
   if(!['school','offline'].includes(user.mode))return;
   const remaining=user.expires-Date.now();
-  expiresTimer=setTimeout(()=>expire(user),Math.max(1,remaining)).unref();
-  if(user.mode==='offline'||remaining<1200)return;
+  expiresTimer=setTimeout(()=>due(user),Math.max(1,remaining)).unref();
+  if(user.mode==='offline'||remaining<1200&&!delay)return;
   renewal=setTimeout(async()=>{
+    renewal=null;
     if(account!==user||user.locking||!win)return;
-    if(user.expires<=Date.now())return expire(user);
+    // PC가 잠들었다 깨면 확인 시간이 이미 지나 있다. 풀지 않고 먼저 다시 확인해 본다.
+    if(user.expires<=Date.now()+5000&&!hold(user))return expire(user);
     const request=attempt=new AbortController();
     const current=()=>user===account&&!request.signal.aborted&&!user.locking&&win&&!win.isDestroyed();
     try{
       const next=await login.signIn(true,request.signal);
       if(!current())return;
-      if(user.expires<=Date.now())return expire(user);
       if(!next||next.partition!==user.partition||next.email!==user.email||next.id!==user.id||
          !!user.team!==!!next.proof)throw Error('denied');
       if(user.team){
         const role=await user.team.renew(next.proof);
         if(!current())return;
-        if(user.expires<=Date.now())return expire(user);
         user.role=role;
       }else{
         const role=rights(next).role;
@@ -420,16 +460,16 @@ function scheduleRenewal(user,delay){
         }
       }
       login.remember({...user,expires:next.expires});
-      user.expires=next.expires;
-      if(delay)win.webContents.send('school:session','ready');
+      user.expires=next.expires;user.checked=Date.now();
+      if(delay&&!quiet)win.webContents.send('school:session','ready');
       if(user.team)win.webContents.send('school:changed');
       scheduleRenewal(user);
     }catch(error){
       if(!current())return;
       if(temporary(error)){
-        if(user.expires<=Date.now())return expire(user);
+        if(user.expires<=Date.now()+60000&&!hold(user))return expire(user);
         if(!delay)win.webContents.send('school:session','retry');
-        scheduleRenewal(user,Math.min(15000,(delay||1500)*2));
+        scheduleRenewal(user,Math.min(60000,(delay||1500)*2),quiet&&!!delay);
       }else{
         forgetApproval();draft=null;
         createWindow({mode:'gate',message:explain(error),retry:false});
@@ -449,6 +489,8 @@ function createWindow(next) {
   desktopAlert?.close();
   sheetEmbed.close();
   account = next;
+  if(next.mode==='school'&&!next.checked)next.checked=Date.now();
+  if(next.mode==='school')try{carry?.note(next)}catch{}
   sheetSession = next.mode==='school' ? schoolSheets({
     login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
     openExternal:url=>shell.openExternal(url),
@@ -572,6 +614,14 @@ app.whenReady().then(() => {
   findSchool=schoolFinder({dir:configDir});
   neis=neisService({dir:configDir,readConfig:login.readConfig,
     cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
+  const spaces=path.join(app.getPath('sessionData'),'Partitions');
+  carry=require('./carry.cjs').create({ledger:privateFile(path.join(userData,'spaces.bin'),safeStorage),
+    exists:name=>require('node:fs').existsSync(path.join(spaces,name.slice('persist:'.length).toLowerCase())),open:readSpace});
+  // PC가 잠들었다 깨거나 잠금을 풀면 기다리지 않고 바로 학교 계정을 다시 확인한다.
+  const {powerMonitor}=require('electron');
+  for(const woke of ['resume','unlock-screen'])powerMonitor.on(woke,()=>{
+    if(account?.mode==='school'&&!account.locking&&!attempt&&win&&!win.isDestroyed())scheduleRenewal(account,1500,true);
+  });
   let initial;
   try { initial = login.readConfig() ? {mode:'gate', retry:true} : {mode:'local'}; }
   catch (e) { initial = {mode:'gate', message:explain(e), retry:false}; }
