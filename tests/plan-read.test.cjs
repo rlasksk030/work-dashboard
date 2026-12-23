@@ -31,6 +31,15 @@ test('보통 파일은 전과 같이 풀린다',async()=>{
   assert.equal(new TextDecoder().decode(await inflateRaw(new Uint8Array(piece))),'가상 본문');
   assert.equal(new TextDecoder().decode(await inflateZ(new Uint8Array(zlib.deflateSync(Buffer.from('가상 PDF 글'))))),'가상 PDF 글');
 });
+test('PDF는 조각마다가 아니라 파일 하나를 통틀어 푼 크기를 센다',async()=>{
+  const {pdfRows}=new Function(html.slice(from,html.indexOf('const fileBuf=',from))+';return {pdfRows}')();
+  const piece=zlib.deflateSync(Buffer.alloc(50*1024*1024)),parts=[Buffer.from('%PDF-1.4\n')];
+  for(let i=0;i<4;i++)parts.push(Buffer.from('<< /Filter /FlateDecode /Length '+piece.length+' >>\nstream\n'),piece,Buffer.from('\nendstream\n'));
+  const pdf=Buffer.concat(parts);
+  assert.ok(pdf.length<1024*1024,'눌린 크기는 1MB도 안 된다');
+  // 조각 하나는 50MB라 조각 한도(64MB) 안이지만 넷을 합치면 200MB로 파일 한도(160MB)를 넘는다.
+  await assert.rejects(pdfRows(pdf.buffer.slice(pdf.byteOffset,pdf.byteOffset+pdf.length)),e=>e.tooBig===true);
+});
 test('풀면 아주 커지는 조각은 한도에서 그만둔다(끝을 잘라 다시 풀어 보지도 않는다)',async()=>{
   const bomb=new Uint8Array(zlib.deflateRawSync(Buffer.alloc(200*1024*1024)));
   assert.ok(bomb.length<1024*1024,'눌린 크기는 1MB도 안 된다');

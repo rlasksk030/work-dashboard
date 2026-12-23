@@ -4222,7 +4222,7 @@ function noteStatus(s){
  if(/(?:기한|기간|마감|일정|까지|로)(?:이|가|을|를|은|는)?연장(?!돌봄|교육|수업|근무|선)|앞당[겨긴기]|(?:까지|로|일정을|회의를|협의회를|연수를|행사를)(?:미[루뤄뤘룹룰]|늦[추춰췄출])/.test(t))return 'change';
  // ‘회의 없음’, ‘회의 불참’처럼 일정이 없거나 가지 않는다는 글은 일정으로 알아서 넣지 않는다. ‘준비물 없음’처럼 다른 것이 없다는 말은 그대로 둔다.
  // ‘불참자 명단 제출’, ‘불참 사유서’처럼 가지 않는 사람에 관한 일을 시키는 글은 취소가 아니다.
- if(/불참(?!자|사유|여부|인원|명단|신청|시(?![가-힣])|하는|할경우)|참석(?:이|은)?(?:어렵|불가|못)/.test(t))return 'cancel';
+ if(/불참(?!자|시|학생|교사|교직원|직원|대상|사유|여부|인원|명단|신청|하는|할경우|하실|하시는)|참석(?:이|은)?(?:어렵|불가|못)/.test(t))return 'cancel';
  // ‘회의는 안 합니다’, ‘협의회는 없을 예정입니다’도 열리지 않는다는 말이다(‘회의 안내’의 ‘안’은 아니다).
  if(/(?:회의|협의회|협의|간담회|설명회|위원회|연수|행사|수업|모임|훈련|교육|점검|일정|방문|면담|상담|발표|공연|대회|조회|종례|워크숍|워크샵|평가|시험|출장|근무|활동|체험|학습|(?:졸업|입학|개학|방학|종업|시상|기념)식)(?:은|는|이|가|도)?(?:없(?:음|습니다|어요|다(?![가-힣])|으니|으며|을|겠|기로)|안(?:합니다|함|해요|해(?![가-힣])|한다|하기로|열[려리립]|엽니다|모[입여]))/.test(t))return 'cancel';
  return ''
@@ -10181,11 +10181,13 @@ async function hwpRows(buf,grid){const c=cfb(buf),fh=c.get('FileHeader');if(!fh|
   (t.nested||[]).forEach(flat)};
  for(const x of raw)Array.isArray(x)?rows.push(x):flat(x);return rows}
 async function pdfRows(buf){const u=new Uint8Array(buf),s=new TextDecoder('latin1').decode(u);const rows=[];let m;const re=/stream\r?\n/g;
+ // 푼 크기는 파일 하나를 통틀어 센다(조각마다 0으로 되돌리면 파일 전체 한도가 듣지 않는다). 한도를 넘으면 거기서 멈춘다.
+ inflated=0;
  while((m=re.exec(s))){const st=m.index+m[0].length,en=s.indexOf('endstream',st);if(en<0)break;const dict=s.slice(Math.max(0,m.index-300),m.index);let b=u.subarray(st,en);
-  if(/FlateDecode/.test(dict)){inflated=0;try{b=await inflateZ(b)}catch{continue}}const t=new TextDecoder('latin1').decode(b);
+  if(/FlateDecode/.test(dict)){try{b=await inflateZ(b)}catch(err){if(err?.tooBig)throw err;continue}}const t=new TextDecoder('latin1').decode(b);
   for(const bt of t.split(/\bBT\b/).slice(1)){const seg=bt.split(/\bET\b/)[0];let line='';
    seg.replace(/\(((?:\\.|[^\\)])*)\)\s*Tj|\[((?:[^\]])*)\]\s*TJ/g,(x,a,arr)=>{const lits=a!=null?[a]:(arr.match(/\(((?:\\.|[^\\)])*)\)/g)||[]).map(y=>y.slice(1,-1));line+=lits.map(l=>l.replace(/\\([nrt()\\])/g,'$1')).join('');return''});
-   if(line.trim())rows.push([line.trim()])}re.lastIndex=en}
+   if(line.trim())rows.push([line.trim()])}re.lastIndex=en+9}
  const txt=rows.map(r=>r[0]).join(' ');if(!/[가-힣]{4}/.test(txt))throw new Error('이 PDF는 미리보기에서 글자를 못 읽었어요. 한글 파일(hwp·hwpx)로 올리거나 글을 복사해 붙여넣어 주세요');return rows}
 const fileBuf=f=>f.arrayBuffer?f.arrayBuffer():new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsArrayBuffer(f)});
 // 쉼표로 나눈 글(CSV). 따옴표 안의 쉼표와 줄바꿈은 한 칸으로, 겹따옴표는 따옴표 하나로 읽는다.
