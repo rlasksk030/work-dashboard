@@ -1,0 +1,2 @@
+app/ocr-models/*.onnx binary
+app/ocr-models/ko-dict.txt text eol=lf

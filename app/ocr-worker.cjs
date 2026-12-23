@@ -5,7 +5,7 @@ const {readFileSync}=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const Tesseract=require('tesseract.js-core/tesseract-core-lstm.wasm.js');
 async function read(){
-  const {pixels,width,height,latin,table}=workerData;
+  const {pixels,width,height,latin,table,detail}=workerData;
   const T=await Tesseract({print:()=>{},printErr:()=>{}});
   const data=readFileSync(require.resolve('@tesseract.js-data/kor/4.0.0/kor.traineddata.gz'));
   T.FS.writeFile('/kor.traineddata',gunzipSync(data));
@@ -99,6 +99,15 @@ async function read(){
     }
     if(table)return JSON.stringify({kor:pass('kor',api=>api.GetTSVText(0)),eng:pass('eng',api=>api.GetTSVText(0))});
     const {words,prose}=require('./capture-table.cjs');
+    if(!latin&&detail){
+      // 쪽지를 읽을 때는 글과 함께 줄의 자리, 얼마나 또렷이 읽혔는지도 돌려준다. 손글씨인지 가리고 숫자를 맞춰 보는 데 쓴다.
+      const lines=words(pass('kor',api=>api.GetTSVText(0))).map(l=>{
+        const x=Math.min(...l.map(w=>w.x)),y=Math.min(...l.map(w=>w.y));
+        return {t:prose.line(l),x,y,w:Math.max(...l.map(w=>w.x+w.w))-x,h:Math.max(...l.map(w=>w.y+w.h))-y,c:l.reduce((n,w)=>n+w.c*w.t.length,0),n:l.reduce((n,w)=>n+w.t.length,0)};
+      }).filter(l=>l.t);
+      const n=lines.reduce((k,l)=>k+l.n,0);
+      return JSON.stringify({text:lines.map(l=>l.t).join('\n').slice(0,12000),sure:n?Math.round(lines.reduce((k,l)=>k+l.c,0)/n):0,lines:lines.slice(0,400).map(({t,x,y,w,h})=>({t,x,y,w,h}))});
+    }
     if(!latin)return prose(pass('kor',api=>api.GetTSVText(0))).slice(0,12000);
     // 영문이 섞인 글(이메일 주소, 아이디·비밀번호)은 두 자료를 함께 써서 읽는다. 영문·숫자 사이에 다른 글자가 끼어 읽힌 낱말은
     // 영문 자료만으로 그 자리를 다시 읽어, 깨끗하게 읽히면 바꾼다.

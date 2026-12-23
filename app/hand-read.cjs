@@ -1,0 +1,243 @@
+'use strict';
+// 손으로 쓴 쪽지를 읽을 때 쓰는 그림 계산입니다. 모델을 돌리는 일은 hand-worker.cjs가 합니다.
+// 여기 함수는 모두 메모리 안의 숫자만 다룹니다. 파일도 망도 쓰지 않습니다.
+
+// 회색 그림을 줄 찾기 모델이 받는 크기(32의 배수)와 값으로 바꾼다.
+function forDetect(pixels,width,height,limit=1280){
+  const r=Math.min(1,limit/Math.max(width,height));
+  const nw=Math.max(32,Math.round(width*r/32)*32),nh=Math.max(32,Math.round(height*r/32)*32);
+  const data=new Float32Array(3*nw*nh),sx=width/nw,sy=height/nh,n=nw*nh;
+  const mean=[0.485,0.456,0.406],std=[0.229,0.224,0.225];
+  for(let y=0;y<nh;y++){
+    const fy=Math.min(height-1,Math.max(0,(y+0.5)*sy-0.5)),y0=Math.floor(fy),y1=Math.min(height-1,y0+1),wy=fy-y0;
+    for(let x=0;x<nw;x++){
+      const fx=Math.min(width-1,Math.max(0,(x+0.5)*sx-0.5)),x0=Math.floor(fx),x1=Math.min(width-1,x0+1),wx=fx-x0;
+      const g=((pixels[y0*width+x0]*(1-wx)+pixels[y0*width+x1]*wx)*(1-wy)+(pixels[y1*width+x0]*(1-wx)+pixels[y1*width+x1]*wx)*wy)/255;
+      const i=y*nw+x;
+      data[i]=(g-mean[0])/std[0];data[n+i]=(g-mean[1])/std[1];data[2*n+i]=(g-mean[2])/std[2];
+    }
+  }
+  return {data,nw,nh};
+}
+
+// 점 묶음을 감싸는 가장 작은 기운 네모. {cx,cy,ux,uy,w,h}: (ux,uy)는 글 줄이 뻗는 쪽, w는 그쪽 길이.
+function tightBox(points){
+  const pts=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lower=[],upper=[];
+  for(const p of pts){while(lower.length>1&&cross(lower[lower.length-2],lower[lower.length-1],p)<=0)lower.pop();lower.push(p)}
+  for(let i=pts.length-1;i>=0;i--){const p=pts[i];while(upper.length>1&&cross(upper[upper.length-2],upper[upper.length-1],p)<=0)upper.pop();upper.push(p)}
+  const hull=lower.slice(0,-1).concat(upper.slice(0,-1));
+  if(hull.length<3){
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    return {cx:(x0+x1)/2,cy:(y0+y1)/2,ux:1,uy:0,w:x1-x0+1,h:y1-y0+1};
+  }
+  let best=null;
+  for(let i=0;i<hull.length;i++){
+    const a=hull[i],b=hull[(i+1)%hull.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(!len)continue;
+    const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+    let lo=Infinity,hi=-Infinity,lo2=Infinity,hi2=-Infinity;
+    for(const p of hull){const s=p[0]*ux+p[1]*uy,t=-p[0]*uy+p[1]*ux;if(s<lo)lo=s;if(s>hi)hi=s;if(t<lo2)lo2=t;if(t>hi2)hi2=t}
+    const area=(hi-lo)*(hi2-lo2);
+    if(!best||area<best.area)best={area,ux,uy,lo,hi,lo2,hi2};
+  }
+  let {ux,uy,lo,hi,lo2,hi2}=best;
+  const s=(lo+hi)/2,t=(lo2+hi2)/2,cx=s*ux-t*uy,cy=s*uy+t*ux;
+  let w=hi-lo+1,h=hi2-lo2+1;
+  // 가로에 가까운 쪽을 글 줄 방향으로 삼고, 왼쪽에서 오른쪽으로 보게 한다.
+  if(Math.abs(ux)<Math.abs(uy)){[ux,uy]=[-uy,ux];[w,h]=[h,w]}
+  if(ux<0){ux=-ux;uy=-uy}
+  return {cx,cy,ux,uy,w,h};
+}
+
+// 줄 찾기 모델이 낸 확률 그림에서 글 줄 네모를 찾는다. 돌려주는 값은 원래 그림의 자리다.
+function findLines(prob,nw,nh,width,height,{thresh=0.3,keep=0.5,grow=1.6}={}){
+  const seen=new Uint8Array(nw*nh),stack=new Int32Array(nw*nh),out=[];
+  for(let start=0;start<nw*nh;start++){
+    if(seen[start]||prob[start]<=thresh)continue;
+    let top=0,sum=0,count=0;const edge=[];
+    stack[top++]=start;seen[start]=1;
+    while(top){
+      const i=stack[--top],x=i%nw,y=(i-x)/nw;
+      sum+=prob[i];count++;
+      let inner=true;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy)continue;
+        const X=x+dx,Y=y+dy;
+        if(X<0||Y<0||X>=nw||Y>=nh){inner=false;continue}
+        const j=Y*nw+X;
+        if(prob[j]<=thresh){inner=false;continue}
+        if(!seen[j]){seen[j]=1;stack[top++]=j}
+      }
+      if(!inner)edge.push([x,y]);
+    }
+    if(count<9||sum/count<keep)continue;
+    const b=tightBox(edge);
+    if(Math.min(b.w,b.h)<3)continue;
+    // 모델은 글자보다 조금 안쪽만 칠한다. 넓이와 둘레에 맞춰 바깥으로 넓힌다.
+    const d=b.w*b.h*grow/(2*(b.w+b.h));
+    b.w+=2*d;b.h+=2*d;
+    if(Math.min(b.w,b.h)<5)continue;
+    const kx=width/nw,ky=height/nh;
+    // 가로·세로 비율이 달라도 방향과 길이가 맞게 옮긴다.
+    const ax=b.ux*kx,ay=b.uy*ky,al=Math.hypot(ax,ay),bx=-b.uy*kx,by=b.ux*ky,bl=Math.hypot(bx,by);
+    out.push({cx:b.cx*kx,cy:b.cy*ky,ux:ax/al,uy:ay/al,w:b.w*al,h:b.h*bl,score:sum/count});
+  }
+  return out;
+}
+
+// 기운 네모 하나를 반듯하게 펴서 글자 읽기 모델이 받는 높이 48의 그림 값으로 만든다.
+function forRead(pixels,width,height,box,{tall=48,max=2400}={}){
+  const scale=box.h/tall,W=Math.max(tall,Math.min(max,Math.round(box.w/scale)));
+  // 가로가 세로의 50배를 넘는 줄은 오른쪽을 자르지 않고 가로로 눌러 담는다.
+  const wide=box.w/scale>max?box.w/W:scale;
+  const data=new Float32Array(3*W*tall),n=W*tall,vx=-box.uy,vy=box.ux;
+  // 줄이면서 옮길 때는 한 점 대신 네 점을 고르게 떠서 가는 획이 사라지지 않게 한다.
+  const sub=scale>1.5?[0.25,0.75]:[0.5];
+  const at=(fx,fy)=>{
+    fx=Math.min(width-1,Math.max(0,fx));fy=Math.min(height-1,Math.max(0,fy));
+    const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(width-1,x0+1),y1=Math.min(height-1,y0+1),wx=fx-x0,wy=fy-y0;
+    return (pixels[y0*width+x0]*(1-wx)+pixels[y0*width+x1]*wx)*(1-wy)+(pixels[y1*width+x0]*(1-wx)+pixels[y1*width+x1]*wx)*wy;
+  };
+  for(let j=0;j<tall;j++)for(let i=0;i<W;i++){
+    let g=0;
+    for(const b of sub)for(const a of sub){
+      const s=(i+a)*wide-box.w/2,t=(j+b)*scale-box.h/2;
+      g+=at(box.cx+box.ux*s+vx*t-0.5,box.cy+box.uy*s+vy*t-0.5);
+    }
+    const v=(g/(sub.length*sub.length)/255-0.5)/0.5,k=j*W+i;
+    data[k]=v;data[n+k]=v;data[2*n+k]=v;
+  }
+  return {data,W,tall};
+}
+
+// 글자 읽기 모델의 결과(칸마다 글자별 확률)를 글로 바꾼다. 0번은 빈칸, 같은 글자가 이어지면 하나로 친다.
+function decode(probs,steps,classes,chars){
+  let text='',last=0,sum=0,count=0;
+  for(let t=0;t<steps;t++){
+    let best=0,value=-Infinity;
+    const base=t*classes;
+    for(let c=0;c<classes;c++)if(probs[base+c]>value){value=probs[base+c];best=c}
+    if(best&&best!==last){text+=best-1<chars.length?chars[best-1]:' ';sum+=value;count++}
+    last=best;
+  }
+  return {text:text.replace(/\s+/g,' ').trim(),sure:count?sum/count:0};
+}
+
+// 찾은 네모를 위에서 아래로, 같은 줄이면 왼쪽에서 오른쪽으로 늘어놓는다.
+function inRows(boxes){
+  const list=boxes.slice().sort((a,b)=>a.cy-b.cy),rows=[];
+  for(const b of list){
+    // 기운 쪽지에서는 같은 줄의 조각도 높이가 다르고, 오른쪽 조각이 다음 줄의 왼쪽 조각보다 아래에 놓이기도 한다.
+    // 그래서 마지막 줄만이 아니라 가까운 몇 줄을 보고, 줄 방향으로 본 어긋남이 가장 작은 줄에 붙인다.
+    let home=null,least=Infinity;
+    for(let k=rows.length-1;k>=0&&k>=rows.length-4;k--)for(const p of rows[k]){
+      const off=Math.abs(-(b.cx-p.cx)*p.uy+(b.cy-p.cy)*p.ux);
+      if(off<Math.min(p.h,b.h)*0.5&&off<least){least=off;home=rows[k]}
+    }
+    if(home)home.push(b);else rows.push([b]);
+  }
+  for(const row of rows)row.sort((a,b)=>a.cx-b.cx);
+  return rows;
+}
+
+// 두 글이 얼마나 같은지(0~1). 띄어쓰기는 보지 않는다. 인쇄 글자인지 손글씨인지 가를 때 쓴다.
+function alike(a,b){
+  a=String(a||'').replace(/\s/g,'');b=String(b||'').replace(/\s/g,'');
+  if(!a.length||!b.length)return 0;
+  if(a.length>4000)a=a.slice(0,4000);
+  if(b.length>4000)b=b.slice(0,4000);
+  let prev=new Uint16Array(b.length+1),row=new Uint16Array(b.length+1);
+  for(let j=0;j<=b.length;j++)prev[j]=j;
+  for(let i=1;i<=a.length;i++){
+    row[0]=i;
+    for(let j=1;j<=b.length;j++)row[j]=Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    [prev,row]=[row,prev];
+  }
+  return 1-prev[b.length]/Math.max(a.length,b.length);
+}
+
+
+// 손글씨 인식기는 한글은 잘 읽지만 가는 획의 숫자(특히 1)를 자주 빠뜨린다. 인쇄 글자 인식기는 반대로 숫자를 더 잘 본다.
+// 같은 줄을 두 인식기가 읽은 글을 글자끼리 맞춰 보고, ‘월·일·시·분·교시’ 바로 앞의 숫자만 인쇄 글자 인식기 것으로 채운다.
+const UNIT={월:[1,12],일:[1,31],시:[0,24],분:[0,59],교:[1,9]};
+function mendLine(hand,print){
+  const strip=text=>{const c=[],at=[];[...text].forEach((ch,i)=>{if(!/\s/.test(ch)){c.push(ch);at.push(i)}});return {c,at}};
+  const src=[...hand],P=strip(hand),T=strip(print),n=P.c.length,m=T.c.length;
+  if(!n||!m||n>200||m>200)return hand;
+  const d=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=0;i<=n;i++)d[i][0]=i;
+  for(let j=0;j<=m;j++)d[0][j]=j;
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(P.c[i-1]===T.c[j-1]?0:1));
+  // 같은 글자로 맞은 자리만 모은다.
+  const same=[];
+  for(let i=n,j=m;i>0&&j>0;){
+    if(P.c[i-1]===T.c[j-1]&&d[i][j]===d[i-1][j-1]){same.push([i-1,j-1]);i--;j--}
+    // 길이 같은 맞춤이 여럿이면, 인쇄 쪽에만 있는 숫자는 끼어든 것으로 본다(‘13시 분’과 ‘13서 30분’에서 13의 3을 30의 3과 맞추지 않게).
+    else if(/\d/.test(T.c[j-1])&&d[i][j]===d[i][j-1]+1)j--;
+    else if(d[i][j]===d[i-1][j-1]+1){i--;j--}
+    else if(d[i][j]===d[i-1][j]+1)i--;
+    else j--;
+  }
+  same.reverse();
+  const edits=[];
+  same.forEach(([i,j],k)=>{
+    const range=UNIT[P.c[i]];
+    if(!range||P.c[i]==='교'&&P.c[i+1]!=='시')return;
+    // 단위 바로 앞의 숫자를 모은다. 원문에서 띄어 쓴 숫자(번호 ‘1 5일’)는 한 수로 잇지 않는다.
+    let a=j;
+    while(a>0&&/\d/.test(T.c[a-1])&&(a===j||T.at[a-1]===T.at[a]-1))a--;
+    if(a===j)return;
+    // 숫자가 시작하기 전에 마지막으로 맞은 자리. 그 사이가 손글씨 쪽에서 숫자가 있어야 할 자리다.
+    let q=k-1;
+    while(q>=0&&same[q][1]>=a)q--;
+    const i0=q<0?-1:same[q][0],j0=q<0?-1:same[q][1];
+    const digits=T.c.slice(a,j).join('');
+    let from=i0+1,mine=P.c.slice(from,i).join('');
+    // 인쇄 쪽에서 숫자 앞에 다른 글자가 남아 있으면(줄이 어긋났으면) 손대지 않는다. 괄호나 세로줄 같은 부스러기는 봐준다.
+    // ‘1월 5일’을 인쇄 쪽이 ‘얼15일’로 읽은 것과 ‘3월 12일’을 ‘잘12일’로 읽은 것은 꼴이 같아 가릴 수 없다. 틀린 날짜를 만드느니 비워 둔다.
+    // 하나만 봐준다: 인쇄 쪽이 앞 단위 글자만 틀리게 읽었고(‘3훨 12일’) 그 앞의 숫자는 두 쪽이 같게 읽은 때.
+    // 그러면 인쇄 쪽 숫자는 앞 단위(월)의 것이 아니라 이 단위(일)의 것이다.
+    const stray=T.c.slice(j0+1,a).join('').replace(/[^가-힣A-Za-z0-9]/g,'');
+    if(stray){
+      const before={일:'월',분:'시'}[P.c[i]];
+      if(!before||!/^[가-힣A-Za-z]$/.test(stray)||mine[0]!==before||i0<0||!/\d/.test(P.c[i0]))return;
+      from++;mine=mine.slice(1);
+    }
+    if(mine===digits||digits.length>2||+digits<range[0]||+digits>range[1])return;
+    // 손글씨 쪽이 이미 같은 길이의 숫자를 읽었으면 그쪽을 믿는다. 숫자를 빠뜨렸거나 한 글자로 잘못 읽은 때만 채운다.
+    if(/^\d+$/.test(mine)&&mine.length>=digits.length)return;
+    // 한글 한 글자를 숫자로 바꾸는 것은 두 자리 숫자가 숫자처럼 생긴 한 글자로 뭉쳐 읽힌 때(‘21’→‘리’)뿐이다.
+    // ‘수요일’의 ‘요’, ‘체험 일’의 ‘험’, ‘5시 시’의 앞 ‘시’ 같은 글자는 건드리지 않는다.
+    const odd=mine.replace(/\d/g,'');
+    if(odd.length>1||mine.length>digits.length+1||odd&&(digits.length<2||mine.length>1||!'리이기니'.includes(odd)))return;
+    // 바로 앞 글자가 숫자면 채운 숫자가 거기에 붙어 다른 수가 된다(‘5’+‘13’).
+    if(from>0&&/\d/.test(P.c[from-1]))return;
+    edits.push({from,to:i,digits});
+  });
+  // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.
+  for(const e of edits.reverse()){
+    if(e.from<e.to)src.splice(P.at[e.from],P.at[e.to-1]-P.at[e.from]+1,...e.digits);
+    else src.splice(P.at[e.to],0,...e.digits);
+  }
+  return src.join('');
+}
+// 손글씨 쪽 줄마다, 세로로 겹치는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
+// 사진에서는 인쇄 글자 인식기의 줄 네모가 배경까지 끌어안아 자리만으로는 옆줄과 짝지어지기 쉽다.
+function mendDigits(hand,print){
+  const bare=t=>String(t).replace(/[\s\d]/g,'');
+  return hand.map(line=>{
+    let best=null,top=0;
+    for(const p of print){
+      if(!p||!/\d/.test(p.text))continue;
+      if(Math.min(line.y+line.h,p.y+p.h)-Math.max(line.y,p.y)<Math.min(line.h,p.h)*0.3)continue;
+      const score=alike(bare(line.text),bare(p.text));
+      if(score>top){top=score;best=p}
+    }
+    if(!best||top<0.3)return line;
+    const text=mendLine(line.text,best.text);
+    return text===line.text?line:{...line,text,mended:true};
+  });
+}
+module.exports={forDetect,tightBox,findLines,forRead,decode,inRows,alike,mendLine,mendDigits};
