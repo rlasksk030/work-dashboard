@@ -51,8 +51,8 @@ ipcMain.handle('school:team',async(e,op,input)=>{
     return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'};
   }
 });
-const {neisService,notifier}=require('./school-extras.cjs');
-let neis, desktopAlert;
+const {neisService,notifier,schoolFinder}=require('./school-extras.cjs');
+let neis, findSchool, desktopAlert;
 if(process.platform==='win32')app.setAppUserModelId('kr.school.workdashboard');
 const notify=notifier({show:options=>{
   const {Notification}=require('electron');
@@ -67,6 +67,12 @@ const notify=notifier({show:options=>{
   desktopAlert.show();return true;
 }});
 ipcMain.handle('school:notify',(e,count)=>canUse(e)&&notify(count));
+// 학교 설정을 준비하는 화면에서 학교 이름으로 나이스 코드를 찾습니다. 로그인 전 준비 단계와 관리자만 씁니다.
+ipcMain.handle('school:find-school',async(e,input)=>{
+  if(!canUse(e)||!findSchool||(account.mode==='school'&&account.role!=='admin'))return {error:'denied'};
+  const result=await findSchool({name:input?.name,office:input?.office});
+  return senderOK(e)?result:{error:'denied'};
+});
 ipcMain.handle('school:neis',async(e,refresh)=>{
   if(!canUse(e)||account.mode!=='school')return {enabled:false};
   const result=await neis(refresh===true);
@@ -126,10 +132,10 @@ ipcMain.handle('dash:snip',async e=>{
     return true;
   }catch{return false}
 });
-ipcMain.handle('dash:read-capture',async(e,pixels,width,height)=>{
+ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   if(!canUse(e))return '';
   const owner=account;
-  const text=await require('./read-capture.cjs').readCapture(pixels,width,height);
+  const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
 ipcMain.on('school:state', e => {
@@ -442,6 +448,7 @@ app.whenReady().then(() => {
     ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'WorkDashboard') : userData;
   login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
     storage:safeStorage, openExternal:url => shell.openExternal(url) });
+  findSchool=schoolFinder({dir:configDir});
   neis=neisService({dir:configDir,readConfig:login.readConfig,
     cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});
   let initial;

@@ -8,7 +8,7 @@ function section(a,b){
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
 const fixtures=[];
-const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit}=vm.runInNewContext([
+const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit,rosterRows}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
  section('const HOL=','const wd='),
@@ -16,7 +16,7 @@ const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,d
  section('function spendWon(','function drawSpConf('),
  section('function mParse(','function previewQuick('),
  section('// DATE-MODEL-START','// DATE-MODEL-END'),
- '({parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit})'
+ '({parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit,rosterRows})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
@@ -480,4 +480,18 @@ test('한 줄 넣기는 요일 한 글자와 문장 끝말을 쪽지처럼 읽�
  assert.equal(mParse('내일 회의 취소 안내문 작성').title,'회의 취소 안내문 작성');
  assert.equal(mParse('내일 3시 학부모 상담').title,'학부모 상담');
  assert.match(mParse('1월 21일까지 제출하지 않아도 됩니다.').error,/취소·변경 안내/);
+});
+
+test('교직원 명단에서 이름과 주소를 뽑고 가려진 주소와 다른 도메인은 넣지 않는다',()=>{
+ const text=['이름 아이디','가나다 one.teacher@school.example','라마바\t교사\tTwo_T2 @ school. example','사*아 thr***@school.example',
+  '교사 자차카 four@other.example','가나다 one.teacher@school.example','5 타파하 | five5@school.example','six@school.example'].join('\n');
+ const r=rosterRows(text,'School.Example');
+ assert.deepEqual(Array.from(r.rows,x=>[x.name,x.email]),[['가나다','one.teacher@school.example'],['라마바','two_t2@school.example'],
+  ['타파하','five5@school.example'],['','six@school.example']]);
+ assert.equal(r.masked,1);assert.equal(r.other,1);
+ const all=rosterRows('가나다 a1@school.example, 라마바 b2@other.example','');
+ assert.deepEqual(Array.from(all.rows,x=>x.email),['a1@school.example','b2@other.example']);
+ assert.deepEqual(Array.from(rosterRows('주소 없음\n@\n가*다 ***@school.example').rows),[]);
+ // 글자 읽기가 이름 글자 사이를 띄워도 붙여서 읽는다.
+ assert.deepEqual(Array.from(rosterRows("차 카타 nsh3000@school.example\n하 가 나 'nan1@school.example").rows,x=>x.name),['차카타','하가나']);
 });

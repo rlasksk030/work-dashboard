@@ -14,6 +14,9 @@ app.whenReady().then(async()=>{
  const result=await w.webContents.executeJavaScript('('+asyncPixels.toString()+')('+JSON.stringify(image)+')');
  const text=await readCapture(new Uint8Array(result.pixels),result.width,result.height);
  assert.match(text.replace(/\s/g,''),/도서구입[\s\S]*125,000/);
+ // 교직원 명단처럼 영문이 섞인 화면을 읽을 때 쓰는 영문 자료도 함께 들어 있는지 본다.
+ const mixed=await readCapture(new Uint8Array(result.pixels),result.width,result.height,true);
+ assert.match(mixed.replace(/\s/g,''),/125,000/);
  console.log('OCR PASS',process.argv[2]?'installed':'source');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

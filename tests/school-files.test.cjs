@@ -23,11 +23,12 @@ function fixture(){
    const parts=opts.body.toString('latin1').split('--'+boundary);
    const meta=JSON.parse(Buffer.from(parts[1].split('\r\n\r\n')[1],'latin1').toString());
    x.binary=Buffer.from(parts[2].split('\r\n\r\n')[1].slice(0,-2),'latin1');
-   x.saved={...meta,driveId,size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),...x.override};
+   x.saved={...meta,driveId,size:String(x.binary.length),sha256Checksum:createHash('sha256').update(x.binary).digest('hex'),
+    capabilities:{canRename:true,canTrash:true,canUntrash:true},...x.override};
    if(x.lose)throw Error('lost response');
    return ok({id});
   }
-  if(route.endsWith('/'+id))return ok(x.saved);
+  if(route.endsWith('/'+id)){if(opts.method==='PATCH')Object.assign(x.saved,JSON.parse(opts.body));return ok(x.saved)}
   if(route.endsWith('/files'))return ok({files:[x.saved,{...x.saved,id:'unrelatedFile',parents:['elsewhere']},{...x.saved,appProperties:{}}]});
   throw Error('unknown');
  }
@@ -167,4 +168,20 @@ test('권한 변경과 잘못된 조각 길이는 저장 전에 차단',async()=
  assert.equal((await x.put(0)).next,part);
  x.acl.push({type:'anyone',role:'reader'});
  assert.equal((await x.put(part)).error,'folder');assert.equal(x.calls,1);
+});
+
+test('올린 파일의 이름을 바꾸고 휴지통으로 옮긴 뒤 되돌린다',async()=>{
+ const x=fixture(),d=data();
+ await x.upload(d);
+ const at={folder,id,kind:'file',confirmed:true};
+ assert.equal((await x.run('renameItem',{...at,name:'새 이름/협의.hwpx'})).error,'filename');
+ assert.equal((await x.run('renameItem',{...at,kind:'folder',name:'협의'})).error,'missing');
+ const renamed=await x.run('renameItem',{...at,name:'협의 자료 고침.hwpx'});
+ assert.equal(renamed.file.name,'협의 자료 고침.hwpx');assert.equal(renamed.file.driveId,id);
+ assert.deepEqual(await x.run('trashItem',at),{trashed:true});
+ assert.equal(x.saved.trashed,true);
+ assert.equal((await x.run('renameItem',{...at,name:'다시.hwpx'})).error,'missing');
+ assert.equal((await x.run('restoreItem',at)).file.name,'협의 자료 고침.hwpx');
+ assert.equal(x.saved.trashed,false);
+ assert.equal(x.writes,1);
 });

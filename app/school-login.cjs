@@ -174,7 +174,9 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
         query.delete('nonce');
         for(const [k,v] of Object.entries({scope:fileScope,access_type:'online',prompt:'consent',
           trigger_onepick:'true',login_hint:picker.account,file_ids:picker.id,
-          mimetypes:'application/vnd.google-apps.spreadsheet',include_granted_scopes:'false'}))query.set(k,v);
+          // 학교 공유 폴더는 폴더 선택을 켜고 종류 제한을 두지 않습니다.
+          ...(picker.folder?{allow_folder_selection:'true'}:{mimetypes:'application/vnd.google-apps.spreadsheet'}),
+          include_granted_scopes:'false'}))query.set(k,v);
       }
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
       catch { stop(new Error(messages.browser)); }
@@ -393,15 +395,16 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     session.write({...now, files});
     return {key:tokens.access_token, until:Date.now()+(tokens.expires_in-60)*1000};
   }
-  async function pickFile(user,signal,id){
-    const permitted=c=>!!c?.sharedDriveManager&&['admin','teacher'].includes(user.role)&&
-      user.role===user.team?.role&&c.members.get(user.email)?.role===user.role;
+  async function pickFile(user,signal,id,folder=false){
+    // 폴더 연결은 설정 파일에 적힌 학교 공유 폴더 하나만, 공용 계정이 없는 학교에서도 씁니다.
+    const permitted=c=>(folder?id===c?.sharedFolder:!!c?.sharedDriveManager)&&['admin','teacher'].includes(user.role)&&
+      (folder&&!user.team||user.role===user.team?.role)&&c.members.get(user.email)?.role===user.role;
     const cfg=readConfig(),saved=session.read();
     if(!cfg?.sheets||!cfg.members.has(user.email)||cfg.school!==user.school||cfg.clientId!==user.clientId||
        user.expires<=Date.now()||saved?.id!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
        !permitted(cfg))fail('denied');
-    const account=user.role==='admin'?cfg.sharedDriveManager:user.email;
-    const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account});
+    const account=user.role==='admin'&&cfg.sharedDriveManager||user.email;
+    const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account,folder:folder===true});
     const tokens=await request(credentials(cfg),{grant_type:'authorization_code',code:flow.code,
       redirect_uri:flow.redirect,code_verifier:flow.verifier},signal);
     const current=readConfig(),now=session.read();

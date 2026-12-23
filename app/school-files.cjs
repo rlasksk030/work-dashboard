@@ -126,6 +126,39 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,base}){
       await teamAccess(created.id);guard();
       return {folder:describe(created)};
     }
+    if(op==='renameItem'||op==='trashItem'||op==='restoreItem'){
+      // 이 앱으로 만든 파일과 폴더만, 지금 열어 둔 폴더 안에서만 바꾼다. 지우기는 드라이브 휴지통으로 옮긴다.
+      const dir=x.kind==='folder',back=op==='restoreItem';
+      if(x.confirmed!==true||!valid(x.id)||!['file','folder'].includes(x.kind))fail('confirm');
+      const name=typeof x.name==='string'?x.name.trim():'';
+      if(op==='renameItem'&&(!name||name.length>(dir?100:200)||/[\x00-\x1f/\\]/.test(name)||/^\.{1,2}$/.test(name)))fail('filename');
+      const driveId=await destination();
+      const item=await api(base+'/'+x.id,{...params,fields:fields+',capabilities(canRename,canTrash,canUntrash)'})
+        .catch(e=>{if(e?.code==='permission')fail('missing');throw e});
+      const ours=f=>f?.id===x.id&&f.driveId===driveId&&f.parents?.length===1&&f.parents[0]===folder&&
+        typeof f.name==='string'&&f.appProperties?.wdSchool===school&&
+        f.appProperties.wdKind===(dir?'folder':'submission')&&(f.mimeType===DIR)===dir;
+      if(!ours(item)||!!item.trashed!==back)fail('missing');
+      const describe=f=>dir?{folder:{fid:f.id,name:f.name}}:{file:entry(f)};
+      if(op==='renameItem'){
+        if(item.name===name)return describe(item);
+        if(!item.capabilities?.canRename)fail('noEdit');
+        if(dir){
+          const same=await api(base,{...params,corpora:'drive',driveId,includeItemsFromAllDrives:true,pageSize:10,
+            q:"'"+folder+"' in parents and trashed = false and name = '"+name.replace(/[\\']/g,'\\$&')+"' and appProperties has { key='wdKind' and value='folder' }",
+            fields:'incompleteSearch,files('+fields+')'});
+          if(same.incompleteSearch||!Array.isArray(same.files))fail('network');
+          if(same.files.some(f=>f.id!==x.id&&child(f,folder,driveId)&&f.name.trim()===name))fail('exists');
+        }
+      }else if(!item.capabilities?.[back?'canUntrash':'canTrash'])fail('noTrash');
+      guard();
+      const saved=await api(base+'/'+x.id,{...params,fields},'PATCH',
+        op==='renameItem'?{name}:{trashed:!back},undefined,guard);
+      if(!ours(saved)||(op==='renameItem'?saved.name!==name||saved.trashed:!!saved.trashed===back))fail('unverified');
+      if(op==='trashItem')return {trashed:true};
+      await teamAccess(x.id);guard();
+      return describe(saved);
+    }
     if(op==='forgetUpload'){attempts.delete(x.key);return {}}
     if(op!=='uploadFile'||x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
     if(typeof x.name!=='string'||!x.name.trim()||x.name.length>200||/[\x00-\x1f/\\]/.test(x.name))fail('filename');

@@ -96,6 +96,7 @@ function plan(base, local, remote, deletes=[]) {
   if (requests.length>3000) fail('size');
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
+const folderOps=['folderFiles','makeFolder','uploadFile','forgetUpload','renameItem','trashItem','restoreItem'];
 function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor=0,send=fetch}) {
   let access, pending, storagePolicy;
   const locks=new Set();
@@ -180,7 +181,10 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(staff.size!==cfg.members.size||(cfg.sharedDriveManager&&!managerFound))fail('folder');
   }
   async function checkDestination(id) {
-    const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'});
+    // 앱은 이 앱으로 만들거나 고른 파일만 봅니다. 드라이브에서 직접 만든 학교 폴더는
+    // 구글 선택 창에서 한 번 연결해야 보입니다. 그 전의 거절은 연결 안내로 바꿉니다.
+    const folder=await api(DRIVE+'/'+id,{...driveParams,fields:'id,driveId,mimeType,trashed,capabilities(canAddChildren)'})
+      .catch(e=>{if(e?.code==='permission'&&id===check().sharedFolder)fail('pickFolder');throw e;});
     if(folder.id!==id||!folder.driveId||folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder'||
        !folder.capabilities?.canAddChildren)fail('folder');
     await teamAccess(id);
@@ -342,15 +346,17 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
           }});
       }catch{fail('workspace')}
     }
-    if(op==='pickSheet'){
-      if(x.confirmed!==true||!validId(x.id))fail('confirm');
-      await requireAssignment(x.id);
+    if(op==='pickSheet'||op==='pickFolder'){
+      const dir=op==='pickFolder',target=dir?cfg.sharedFolder:x.id;
+      if(dir&&!cfg.sharedFolder)fail('folder');
+      if(x.confirmed!==true||!validId(target))fail('confirm');
+      if(!dir)await requireAssignment(x.id);
       if(x.managerMode!==managerMode(cfg))fail('confirm');
       // 기존 학교 인증이 살아 있고 사용자와 선택 계정이 같을 때만 원래 세션으로 다시 조회합니다.
       const original=await token();
       if(!original)fail('connect');
       let picked;
-      try{picked=await login.pickFile(user,signal,x.id)}catch{fail('picker')}
+      try{picked=await login.pickFile(user,signal,target,dir)}catch{fail('picker')}
       check();
       const account=managerMode(cfg)?cfg.sharedDriveManager:user.email;
       if(picked.account!==account||!picked.key)fail('account');
@@ -364,6 +370,11 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       }catch{fail('picker')}
       if(about?.user?.emailAddress?.toLowerCase()!==account||access!==original||original.until<=Date.now())fail('account');
       check();
+      if(dir){
+        // 골랐는데도 보이지 않으면 같은 안내를 되풀이하지 않고 계정·구성원 확인으로 안내합니다.
+        try{await checkDestination(target)}catch(e){if(e?.code==='pickFolder')fail('folderAccess');throw e}
+        return {verified:true};
+      }
       return linkedTabs(x.id);
     }
     if(op==='checkFolder'){
@@ -372,7 +383,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       return {verified:true};
     }
     if(['surveys','makeSurvey','readSurvey','respondSurvey'].includes(op))return surveys(op,x);
-    if(op==='folderFiles'||op==='makeFolder'||op==='uploadFile'||op==='forgetUpload')return files(op,x);
+    if(folderOps.includes(op))return files(op,x);
     if(op==='list')return {files:(await list()).map(summary)};
     if(op==='create') {
       if(x.confirmed!==true || !/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -418,12 +429,13 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   return async (op,x={})=>{
-    const lock=op==='pickSheet'?'pickSheet':['tabs','linkedTabs'].includes(op)?null:op==='create'||op==='makeSurvey'?op:op==='makeFolder'||op==='uploadFile'||op==='folderFiles'||op==='forgetUpload'?'school-folder':x?.id;
+    const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs'].includes(op)?null:op==='create'||op==='makeSurvey'?op:folderOps.includes(op)?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','name','size','people','tab','acl','folder'].includes(e?.code)?e.code:'failed'};}
+      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','name','size','people','tab','acl','folder',
+      'pickFolder','folderAccess','missing','noEdit','noTrash'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
 }

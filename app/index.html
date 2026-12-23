@@ -1926,6 +1926,10 @@ body.booting>:not(#loginx){display:none!important}
 .wdteam button[aria-pressed=true]{color:white!important;background:#3b567c!important}
 .wdteam .wdform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:#f6f8fb;padding:16px;margin-top:14px;border-block:1px solid #ced7e3}
 .wdteam .wdform h4{margin-top:0}
+.wdteam .sfpick{display:block;width:100%;text-align:left;margin-top:6px;font-weight:400}
+.wdteam #sfFind p,.wdteam #sfRosterList{margin:6px 0 0}
+.wdteam #sfFindOffice{flex:0 1 auto;min-height:42px}
+.wdteam #sfFind input{flex:1 1 200px;width:auto}
 .wdteam .wide{grid-column:1/-1}
 .wdteam label{display:grid;gap:5px;color:#384e69;font-weight:600;min-width:0}
 .wdteam input:not([type=checkbox]),.wdteam textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:42px;font:inherit;background:white}
@@ -3433,7 +3437,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div id="fmeta" class="sheetmeta"></div>
     <nav id="fcrumb" class="fcrumb" aria-label="폴더 위치"></nav>
     <input id="fq" type="search" placeholder="이 폴더와 안쪽 폴더에서 파일 찾기" aria-label="파일 찾기">
-    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm" type="button" id="pickFolderFiles">파일 올리기</button><span class="muted small" id="folderNote" role="status"></span></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
+    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
     <div id="files"></div>
     <div class="row"><button class="sm" id="freload" hidden>드라이브에서 다시 불러오기</button><button class="sm" id="fdel">이 폴더 목록에서 빼기</button></div>
     <div class="box" style="background:var(--accbg);border-radius:10px;padding:10px 12px;font-size:0.875rem"><b>공유 폴더 쓰는 조건</b> (교육부 학교 인터넷 보안 가이드라인의 교육망 기준)
@@ -3496,7 +3500,8 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
   <label>학교 계정 도메인<input id="sfDomain" required placeholder="school.example"></label>
   <label>Google 데스크톱 클라이언트 ID<input id="sfClient" required placeholder="데스크톱 앱 ID"></label>
   <label class="wide">최초 관리자 이메일<input id="sfAdmin" type="email" required></label>
-  <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3"></textarea></label>
+  <label class="wide">교직원 이메일 · 한 줄에 한 명<textarea id="sfStaff" rows="3" aria-describedby="sfRosterNote"></textarea></label>
+  <div class="wide" id="sfRosterBox"><div class="row"><input type="file" id="sfRosterFile" data-helper accept="image/png,image/jpeg,image/webp,image/bmp" hidden><button type="button" class="sm" id="sfRoster">명단 캡처에서 채우기</button><span class="small" id="sfRosterNote" role="status">명단을 복사해 위 칸에 붙여넣으면 더 정확해요.</span></div><ul id="sfRosterList" class="small" hidden></ul></div>
   <label class="tick wide"><input type="checkbox" id="sfSheets">학교 Google 드라이브의 업무 시트 사용</label>
   <label class="wide">학교 공유 드라이브 폴더 주소 또는 ID<input id="sfFolder" placeholder="폴더 주소 붙여넣기" aria-describedby="sfWhere"></label>
   <p class="wide small" id="sfWhere"><a href="https://drive.google.com/drive/shared-drives" target="_blank" rel="noopener noreferrer">공유 드라이브 열기</a>에서 학교 업무 폴더를 연 뒤 주소창 전체를 복사해 붙여넣으세요. 공용 AIEP를 쓰면 꼭 필요한 칸이에요. 내 드라이브의 폴더는 쓸 수 없어요. 공용 계정은 관리자, 승인 명단의 교직원은 각자 편집 권한이 필요해요. 명단 밖 사람이나 그룹이 있으면 연결할 수 없어요.</p>
@@ -3511,6 +3516,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
   <p id="sfServerHelp" class="wide small">세 칸을 모두 채워 주세요. 기존 학교는 ‘현재 설정 불러오기’로 같은 번호를 유지해요. 최초 설정은 담당자가 정한 학교 공통 번호(wd_members의 school_id)를 써요. 계정 번호나 나이스 학교 코드와 달라요.</p>
   </div>
   <h4 class="wide">나이스 학사일정 · 선택</h4>
+  <div class="wide" id="sfFind"><div class="row"><select id="sfFindOffice" aria-label="시도교육청"></select><input id="sfFindName" data-helper maxlength="30" placeholder="학교 이름으로 코드 찾기" aria-label="학교 이름" style="flex:1 1 200px"><button type="button" class="sm" id="sfFindGo">찾기</button></div><p class="small" id="sfFindNote" role="status"></p><div id="sfFindList"></div></div>
   <label>시도교육청 코드<input id="sfOffice" maxlength="3"></label>
   <label>표준학교코드<input id="sfCode" maxlength="7" inputmode="numeric"></label>
   <p class="wide">비밀번호·비밀 키·나이스 인증키는 이 화면에 넣지 마세요. 최초 서버 관리자는 서버 담당자가 직접 지정해요.</p>
@@ -4428,6 +4434,32 @@ function noteMatches(c){
   return S.events.filter(o=>o.cal===c.cal&&o.kind!=='학사'&&key(o.title)===key(c.title)&&o.date!==c.date&&o.date>=ymd(TODAY)&&Math.abs(pd(o.date)-pd(c.date))<=60*864e5);
  return S.events.filter(o=>o.cal===c.cal&&o.kind!=='학사'&&key(o.title)===key(c.title)&&o.date===(c.before?.date||c.date)&&(!c.before?.time||o.time===c.before.time))
 }
+// 교직원 명단 캡처나 복사한 표에서 이름과 주소를 뽑는다. *로 가려진 주소는 쓰지 않는다.
+const ROSTERSKIP=/^(?:이름|성명|아이디|계정|이메일|메일|주소|교사|교감|교장|부장|담임|전담|선생님|주무관|실무사|행정실|교무실|학년|번호)$/;
+function rosterRows(text,domain){
+ const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
+ let masked=0,other=0;
+ for(const raw of String(text||'').split(/\r?\n/)){
+  // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다.
+  const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.');
+  let last=0;
+  for(const m of line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)){
+   const before=line.slice(last,m.index);last=m.index+m[0].length;
+   if(m[1].includes('*')){masked++;continue}
+   const email=(m[1].replace(/^[._%+-]+/,'')+'@'+m[2].replace(/[.-]+$/,'')).toLowerCase();
+   if(!/^[^@]+@[^@]+\.[a-z]{2,}$/.test(email))continue;
+   if(want&&email.split('@')[1]!==want){other++;continue}
+   if(seen.has(email))continue;
+   seen.add(email);
+   // 글자 읽기가 이름 글자 사이를 띄운 경우에는 붙여서 본다.
+   const joined=before.replace(/[^가-힣]/g,'');
+   const name=/^[가-힣]{2,4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:
+    before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t))||'';
+   rows.push({email,name});
+  }
+ }
+ return {rows,masked,other};
+}
 //PARSER-END
 
 const dot=d=>`${d.getMonth()+1}.${d.getDate()}.(${WK[d.getDay()]})`;
@@ -4888,7 +4920,7 @@ function startTeam(){
  window.addEventListener('focus',queueTeam);setInterval(()=>teamSync(),60000);teamSync();
 }
 $('schoolSetup').hidden=schoolMode&&!isAdmin();
-const setupInputs=()=>[...$('schoolForm').querySelectorAll('input:not(#sfServer),textarea')];
+const setupInputs=()=>[...$('schoolForm').querySelectorAll('input:not(#sfServer):not([data-helper]),textarea')];
 function serverFields(on){
  $('sfServer').checked=on;
  $('sfServerFields').hidden=!on;
@@ -4897,6 +4929,73 @@ function serverFields(on){
 $('sfServer').onchange=e=>serverFields(e.target.checked);
 $('schoolForm').addEventListener('reset',()=>serverFields(false));
 serverFields(false);
+/* 학교 이름으로 나이스 코드를 찾는다. 검색은 본체에서 보내고 화면에는 결과만 온다. */
+const NEISOFFICES=[['B10','서울'],['C10','부산'],['D10','대구'],['E10','인천'],['F10','광주'],['G10','대전'],['H10','울산'],['I10','세종'],['J10','경기'],['K10','강원'],['M10','충북'],['N10','충남'],['P10','전북'],['Q10','전남'],['R10','경북'],['S10','경남'],['T10','제주'],['V10','재외한국학교']];
+$('sfFindOffice').innerHTML='<option value="">교육청 전체</option>'+NEISOFFICES.map(([c,n])=>`<option value="${c}">${n}</option>`).join('');
+$('sfFind').hidden=!window.dashApp?.findSchool;
+let foundSchools=[];
+async function findSchoolCode(){
+ const name=$('sfFindName').value.trim(),note=$('sfFindNote'),list=$('sfFindList'),go=$('sfFindGo');
+ if(go.disabled||(schoolMode&&!isAdmin()))return;
+ list.replaceChildren();foundSchools=[];
+ if(name.length<2){note.textContent='학교 이름을 두 글자 이상 적어 주세요.';$('sfFindName').focus();return}
+ go.disabled=true;note.textContent='나이스에서 학교를 찾고 있어요.';
+ try{
+  const r=await window.dashApp.findSchool(name,$('sfFindOffice').value);
+  if(!r||r.error){note.textContent=r?.error==='name'?'학교 이름은 한글·영문·숫자로 2~30자까지 적어 주세요.':r?.error==='denied'?'관리자만 찾을 수 있어요.':'나이스에 연결하지 못했어요. 잠시 뒤 다시 찾거나 코드를 직접 적어 주세요.';return}
+  if(!r.schools.length){note.textContent='찾는 학교가 없어요. 이름 일부만 적거나 교육청을 바꿔 보세요.';return}
+  foundSchools=r.schools;
+  note.textContent=r.total>r.schools.length?`${r.total}곳 중 ${r.schools.length}곳만 보여요. 교육청을 고르거나 이름을 더 자세히 적어 주세요.`:'학교를 누르면 두 코드를 채워요.';
+  list.innerHTML=r.schools.map((x,i)=>`<button type="button" class="sfpick" data-i="${i}"><b>${esc(x.name)}</b> <span class="small">${esc([x.officeName,x.address].filter(Boolean).join(' · '))}</span></button>`).join('');
+ }catch{note.textContent='나이스에 연결하지 못했어요. 잠시 뒤 다시 찾거나 코드를 직접 적어 주세요.'}
+ finally{go.disabled=false}
+}
+$('sfFindGo').onclick=findSchoolCode;
+$('sfFindName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();findSchoolCode()}};
+$('sfFindList').onclick=e=>{
+ const b=e.target.closest('.sfpick'),x=b&&foundSchools[+b.dataset.i];if(!x)return;
+ $('sfOffice').value=x.office;$('sfCode').value=x.code;
+ if(!$('sfName').value.trim())$('sfName').value=x.name;
+ $('sfFindList').replaceChildren();foundSchools=[];
+ $('sfFindNote').textContent=`${x.name}의 코드를 채웠어요. 교육청 ${x.office} · 학교 ${x.code}`;$('sfCode').focus();
+};
+/* 교직원 명단 캡처나 복사한 표에서 주소를 골라 넣는다. 이름은 맞는지 확인하는 데만 보여 준다. */
+function fillRoster(text){
+ const note=$('sfRosterNote'),list=$('sfRosterList'),box=$('sfStaff');
+ const admin=$('sfAdmin').value.trim().toLowerCase();
+ const {rows,masked,other}=rosterRows(text,$('sfDomain').value);
+ const now=box.value.split(/\s+/).filter(Boolean),have=new Set(now.map(a=>a.toLowerCase()));
+ const add=rows.filter(r=>r.email!==admin&&!have.has(r.email));
+ if(add.length)box.value=[...now,...add.map(r=>r.email)].join('\n');
+ const parts=[add.length?add.length+'명의 주소를 넣었어요. 1과 l, 0과 O처럼 닮은 글자는 틀릴 수 있으니 아래 명단을 원래 명단과 맞춰 보세요.':rows.length?'이미 들어 있는 주소예요.':'주소를 찾지 못했어요.'];
+ if(masked)parts.push('가운데가 *로 가려진 주소 '+masked+'개는 넣지 않았어요. 가려지지 않은 명단을 넣어 주세요.');
+ if(other)parts.push('학교 도메인과 다른 주소 '+other+'개는 뺐어요.');
+ note.textContent=parts.join(' ');
+ list.hidden=!add.length;list.innerHTML=add.map(r=>'<li>'+esc((r.name?r.name+' · ':'')+r.email)+'</li>').join('');
+}
+async function readRoster(file){
+ const b=$('sfRoster');if(b.disabled||(schoolMode&&!isAdmin()))return;
+ b.disabled=true;$('sfRosterNote').textContent='이 PC에서 명단 글자를 읽는 중이에요.';
+ try{
+  const text=await captureText(file,false,true);
+  if(text)fillRoster(text);
+  else $('sfRosterNote').textContent='글자를 읽지 못했어요. PNG·JPG 캡처를 넣거나 명단을 복사해 붙여넣어 주세요.';
+ }finally{b.disabled=false}
+}
+$('sfRoster').hidden=!window.dashApp?.readCapture;
+$('sfRoster').onclick=()=>$('sfRosterFile').click();
+$('sfRosterFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)readRoster(f)};
+$('sfStaff').addEventListener('paste',e=>{
+ const image=[...(e.clipboardData?.files||[])].find(f=>/^image\//.test(f.type));
+ if(image){e.preventDefault();if(window.dashApp?.readCapture)readRoster(image);return}
+ const text=e.clipboardData?.getData('text')||'';
+ // 주소만 있는 글은 그대로 붙이고, 이름이나 표 머리글이 섞인 명단만 골라 넣는다.
+ if(text.includes('@')&&text.split(/\s+/).some(t=>t&&!/^[^\s@*]+@[^\s@*]+$/.test(t))){e.preventDefault();fillRoster(text)}
+});
+$('schoolForm').addEventListener('reset',()=>{
+ foundSchools=[];$('sfFindList').replaceChildren();$('sfFindNote').textContent='';
+ $('sfRosterList').hidden=true;$('sfRosterList').replaceChildren();$('sfRosterNote').textContent='명단을 복사해 위 칸에 붙여넣으면 더 정확해요.';
+});
 $('sfLoad').onclick=async()=>{
  if(!isAdmin())return;
  const b=$('sfLoad'),out=$('sfLoadNote');
@@ -5769,7 +5868,7 @@ function register(withEvents,submit=false){
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
 /* PC 안에서만 글자를 읽어 등록 전 확인을 받습니다. */
-async function captureText(f,note=false){
+async function captureText(f,note=false,latin=false){
  if(!window.dashApp?.readCapture||f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(f.type))return '';
  let bmp;
  try{
@@ -5780,7 +5879,7 @@ async function captureText(f,note=false){
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
   const rgba=ctx.getImageData(0,0,w,h).data,pixels=new Uint8Array(w*h);
   for(let i=0,j=0;i<pixels.length;i++,j+=4)pixels[i]=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2])>>8;
-  const text=await window.dashApp.readCapture(pixels,w,h);
+  const text=await window.dashApp.readCapture(pixels,w,h,latin);
   if(!note||!text)return text;
   const head=noteHead(text);
   if(head.screen&&!head.stamp){
@@ -6104,7 +6203,10 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const shared=driveFolder(),here=shared&&f===shared&&!!currentShared();
  $('pickFolderFiles').hidden=!here&&!(drive.enabled&&!drive.connected);
  $('pickFolderFiles').textContent=here?'파일 올리기':'학교 드라이브 연결';
- $('folderNote').textContent=here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
+ const undo=here&&lastTrash&&lastTrash.n===currentShared()?lastTrash:null;
+ if(!undo)lastTrash=null;
+ $('folderUndo').hidden=!undo;$('folderLink').hidden=!(here&&drive.needFolder);
+ $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
    shared?'파일은 학교 공유 폴더에만 올릴 수 있어요.':'학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
  $('fnewbtn').hidden=!f||schoolMode&&!here;
  $('fnewbtn').textContent=here?'＋ 공유 폴더':'＋ 새 폴더';
@@ -6124,11 +6226,11 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  let cur=f;const crumbs=[{name:f.name,i:0}];fPath.forEach((id,k)=>{cur=cur.subs.find(x=>x.id===id);crumbs.push({name:cur.name,i:k+1})});
  $('fcrumb').innerHTML=crumbs.map((c,k)=>k===crumbs.length-1?`<b aria-current="page">${esc(c.name)}</b>`:`<button type="button" class="fcb" data-fup="${c.i}">${esc(c.name)}</button><span aria-hidden="true">›</span>`).join('');
  const q=$('fq').value.trim();
- const fileRow=(x,path)=>`<div class="file"><span class="ficon">${esc((ext(x.name)||'파일').slice(0,4).toUpperCase())}</span><span class="tt">${esc(x.name)}<br><span class="muted small">${path&&path.length?esc(path.join(' › '))+' · ':''}${esc(x.by?x.by+(x.mod?' · ':''):'')}${esc(/^\d{4}-\d\d-\d\d$/.test(x.mod||'')?md(new Date(x.mod+'T00:00')):(x.mod||''))}${x.local?' · 이름만 기록, 원본 미확인':''}${x.moved?` · ${esc(x.moved.by)}님이 ${esc(x.moved.from)}에서 옮김`:''}</span></span>${/^https:\/\//.test(x.url||'')?`<a class="small" href="${esc(x.url)}" target="_blank" rel="noopener">열기</a>`:'<span class="muted small">예시 파일</span>'}${x.driveId?'':`<button type="button" class="sm" data-fmv="${esc(fId(x))}">옮기기</button><button type="button" class="sm" data-fxdel="${esc(fId(x))}">지우기</button>`}</div>`;
+ const fileRow=(x,path)=>`<div class="file"><span class="ficon">${esc((ext(x.name)||'파일').slice(0,4).toUpperCase())}</span><span class="tt">${esc(x.name)}<br><span class="muted small">${path&&path.length?esc(path.join(' › '))+' · ':''}${esc(x.by?x.by+(x.mod?' · ':''):'')}${esc(/^\d{4}-\d\d-\d\d$/.test(x.mod||'')?md(new Date(x.mod+'T00:00')):(x.mod||''))}${x.local?' · 이름만 기록, 원본 미확인':''}${x.moved?` · ${esc(x.moved.by)}님이 ${esc(x.moved.from)}에서 옮김`:''}</span></span>${/^https:\/\//.test(x.url||'')?`<a class="small" href="${esc(x.url)}" target="_blank" rel="noopener">열기</a>`:'<span class="muted small">예시 파일</span>'}${x.driveId?(here?`<button type="button" class="sm" data-sedit="${esc(x.driveId)}">고치기</button><button type="button" class="sm" data-strash="${esc(x.driveId)}">지우기</button>`:''):`<button type="button" class="sm" data-fmv="${esc(fId(x))}">옮기기</button><button type="button" class="sm" data-fxdel="${esc(fId(x))}">지우기</button>`}</div>`;
  if(q){const L=(here?(n.files||[]).map(x=>({x})):fAll(n,[])).filter(o=>o.x.name.includes(q));$('files').innerHTML=L.length?L.map(o=>fileRow(o.x,o.path)).join(''):'<p class="muted">찾는 파일이 없어요.</p>';return}
  const subs=(n.subs||[]),files=(n.files||[]);const cnt=c=>fAll(c,[]).length;
  $('files').innerHTML=(fPath.length?`<button type="button" class="file fdir fback" data-fup="${fPath.length-1}"><span class="ficon">↑</span><span class="tt">위 폴더로</span></button>`:'')+
-  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?'':`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
+  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?(here?`<button type="button" class="sm" data-sedit="${esc(c.fid)}" data-dir="1">이름 바꾸기</button><button type="button" class="sm" data-strash="${esc(c.fid)}" data-dir="1">지우기</button>`:''):`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
   (files.length?files.map(x=>fileRow(x)).join(''):(subs.length?'':'<p class="muted">파일이 없어요.</p>'))}
 document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if(mv){const hit=fFind(mv.dataset.fmv);if(!hit)return;const row=mv.closest('.file');const nx=row.nextElementSibling;if(nx&&nx.classList.contains('fmvbox')){nx.remove();return}document.querySelectorAll('.fmvbox').forEach(b=>b.remove());
   const FA=folderList(),FL=FA.map((o,k)=>({...o,k})).filter(o=>o.node!==hit.o.node&&o.root!==driveFolder());if(!FL.length){toastMsg('옮길 다른 폴더가 없어요. 먼저 새 폴더를 만들어 주세요.');return}
@@ -6185,6 +6287,93 @@ async function createSharedFolder(name){
   save();drawFolders();toastMsg('공유 폴더를 열었어요. 바로 파일을 올릴 수 있어요.')
  })
 }
+/* 드라이브에서 직접 만든 학교 공유 폴더는 구글 선택 창에서 한 번 골라야 이 앱에서 보인다. */
+let folderLinking=false,lastTrash=null;
+function offerFolderLink(on){
+ drive.needFolder=on;
+ if(!on)document.querySelectorAll('dialog [data-folderlink],#adminFolderLink').forEach(b=>b.remove());
+ $('folderLink').hidden=!on||!currentShared();
+}
+async function linkSharedFolder(note){
+ if(folderLinking||!drive.connected||!drive.folderId)return;
+ folderLinking=true;
+ const all=on=>document.querySelectorAll('[data-folderlink]').forEach(b=>b.disabled=on);
+ const say=t=>{if(note?.isConnected)note.textContent=t;else toastMsg(t)};
+ all(true);say('기본 브라우저에서 학교 공유 폴더를 골라 주세요.');
+ try{
+  await sheetCall('pickFolder',{confirmed:true,managerMode:drive.managerMode===true});
+  offerFolderLink(false);
+  await refreshFolder();
+  say('학교 공유 폴더를 연결했어요. 하던 일을 다시 눌러 주세요.');
+ }catch(e){say(e.message)}
+ finally{folderLinking=false;all(false)}
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-folderlink]');if(!b)return;
+ linkSharedFolder(b.closest('dialog')?$('sheetError'):b.id==='adminFolderLink'?$('folderCheck'):$('folderNote'));
+});
+/* 학교 공유 폴더 안의 파일·폴더 고치기와 지우기. 지운 것은 드라이브 휴지통으로 옮겨 되돌릴 수 있다. */
+function sharedItem(dir,key){
+ const n=currentShared();if(!n)return null;
+ const x=dir?(n.subs||[]).find(c=>c.fid===key):(n.files||[]).find(f=>f.driveId===key);
+ return x?{n,x}:null;
+}
+document.addEventListener('click',e=>{
+ const ed=e.target.closest('[data-sedit]');
+ if(ed){
+  const dir=ed.dataset.dir==='1',hit=sharedItem(dir,ed.dataset.sedit);if(!hit)return;
+  const row=ed.closest('.file'),nx=row.nextElementSibling;
+  if(nx?.matches('[data-sform]')){nx.remove();return}
+  document.querySelectorAll('.fmvbox').forEach(b=>b.remove());
+  const box=document.createElement('form');box.className='fmvbox box small';box.dataset.sform=dir?'folder':'file';box.dataset.key=ed.dataset.sedit;
+  box.innerHTML=`<label class="row">이름 <input value="${esc(hit.x.name)}" maxlength="${dir?100:200}" aria-label="새 이름" style="flex:1 1 220px"></label><div class="row"><button class="sm pri">이름 바꾸기</button>${dir?'':'<button type="button" class="sm" data-sreplace>새 파일로 바꿔 올리기</button>'}<button type="button" class="sm" data-fmvno>그만두기</button></div><span class="muted" role="status"></span>`;
+  row.after(box);box.querySelector('input').focus();return;
+ }
+ const rp=e.target.closest('[data-sreplace]');
+ if(rp){
+  const box=rp.closest('[data-sform]'),hit=sharedItem(false,box.dataset.key);if(!hit)return;
+  const input=document.createElement('input');input.type='file';
+  input.onchange=()=>{if(input.files[0]&&sharedItem(false,box.dataset.key)?.x===hit.x){box.remove();requestFiles([input.files[0]],{destination:hit.n,replaces:hit.x})}};
+  input.click();return;
+ }
+ const tr=e.target.closest('[data-strash]');
+ if(tr){
+  const dir=tr.dataset.dir==='1',key=tr.dataset.strash,hit=sharedItem(dir,key);if(!hit||sheetDialog.open)return;
+  const where=folderTarget(hit.n);
+  sForm('휴지통으로 옮기기','<p>'+esc(hit.n.name)+' › <b>'+esc(hit.x.name)+'</b></p><p class="snotice">승인된 교직원 모두의 목록에서 사라져요.'+(dir?' 폴더 안의 파일과 폴더도 함께 옮겨요.':'')+' 드라이브 휴지통에 30일 동안 남아 있어 되돌릴 수 있어요.</p>','휴지통으로 옮기기',async()=>{
+   if(sharedItem(dir,key)?.x!==hit.x)throw Error(sErrors.missing);
+   await sheetCall('trashItem',{...where,id:key,kind:dir?'folder':'file',confirmed:true});
+   if(dir)hit.n.subs=hit.n.subs.filter(c=>c!==hit.x);else hit.n.files=hit.n.files.filter(f=>f!==hit.x);
+   lastTrash={n:hit.n,where,id:key,kind:dir?'folder':'file',name:hit.x.name};
+   save();drawFolders();
+  });
+ }
+});
+document.addEventListener('submit',async e=>{
+ const f=e.target.closest('[data-sform]');if(!f)return;e.preventDefault();
+ const dir=f.dataset.sform==='folder',key=f.dataset.key,hit=sharedItem(dir,key),out=f.querySelector('[role=status]');
+ const name=f.querySelector('input').value.trim();
+ if(!hit||!name)return;
+ if(name===hit.x.name){f.remove();return}
+ const lock=on=>f.querySelectorAll('button,input').forEach(b=>b.disabled=on);
+ lock(true);out.textContent='이름을 바꾸고 있어요.';
+ try{
+  const r=await sheetCall('renameItem',{...folderTarget(hit.n),id:key,kind:dir?'folder':'file',name,confirmed:true});
+  hit.x.name=(r.file||r.folder).name;
+  if(r.file){hit.x.mod=r.file.mod;S.checklists.forEach(c=>(c.items||[]).forEach(i=>{if(i.driveId===key)i.file=hit.x.name}))}
+  save();drawFolders();drawChecklists();toastMsg(`이름을 '${hit.x.name}'(으)로 바꿨어요.`);
+ }catch(err){if(f.isConnected){out.textContent=err.message;lock(false)}}
+});
+$('folderUndo').onclick=async()=>{
+ const t=lastTrash,b=$('folderUndo');if(!t||b.disabled)return;
+ b.disabled=true;$('folderNote').textContent='휴지통에서 되돌리고 있어요.';
+ try{
+  await sheetCall('restoreItem',{...t.where,id:t.id,kind:t.kind,confirmed:true});
+  if(lastTrash===t)lastTrash=null;
+  drawFolders();await refreshFolder();toastMsg(`'${t.name}'을 되돌렸어요.`);
+ }catch(err){$('folderNote').textContent=err.message}
+ finally{b.disabled=false}
+};
 async function loadFolder(f){
  const root=driveFolder(),where=folderTarget(f);
  const {files,folders=[]}=await sheetCall('folderFiles',where);
@@ -6497,6 +6686,11 @@ const sErrors={
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
  tooMany:'파일이 많아 전체 목록을 읽지 못했어요. 학교 드라이브에서 확인해 주세요.',
  folder:'학교 공유 폴더의 편집 권한과 승인 명단이 일치해야 해요. 담당자에게 확인해 주세요.',
+ pickFolder:'학교 공유 폴더를 이 앱에 한 번 연결해야 해요. ‘구글에서 공유 폴더 연결’을 눌러 주세요.',
+ folderAccess:'구글에서 폴더를 골랐지만 아직 열 수 없어요. 고른 계정이 이 공유 드라이브에 들어 있는지 담당자에게 확인해 주세요.',
+ missing:'파일이나 폴더가 바뀌었거나 이 앱으로 올린 것이 아니에요. 다시 불러와 주세요.',
+ noEdit:'이 계정에는 이름을 바꿀 권한이 없어요. 공유 드라이브 권한을 담당자에게 확인해 주세요.',
+ noTrash:'이 계정은 공유 드라이브에서 휴지통으로 옮기거나 되돌릴 수 없어요. 콘텐츠 관리자 이상 권한이 필요해요.',
  connect:'학교 드라이브를 다시 연결해 주세요.',account:'학교 계정으로 다시 로그인해 주세요.',
  permission:'학교 계정의 파일 접근 권한이나 앱 접근 허용 여부를 확인해 주세요.',
  disabled:'학교 드라이브 연결 전이에요.',busy:'이 시트를 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',
@@ -6512,7 +6706,9 @@ async function sheetCall(op,input){
  if(!result || result.error){
   if(result?.error==='connect'||result?.error==='account'){drive.connected=false;sheetNotice();drawFolders()}
   if(['permission','folder','network'].includes(result?.error)&&op!=='checkFolder')$('folderCheck').hidden=true;
-  const fileError=['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 이 창에서 다시 시도하면 저장된 부분부터 이어 올려요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
+  if(result?.error==='pickFolder')offerFolderLink(true);
+  const pickError=op==='pickFolder'&&result?.error==='picker'&&'연결을 마치지 못했어요. 브라우저에서 학교 공유 폴더를 골랐는지, 계정이 맞는지 확인해 주세요.';
+  const fileError=pickError||['uploadFile','folderFiles'].includes(op)&&({busy:'파일을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.',network:'연결이 끊겼어요. 이 창에서 다시 시도하면 저장된 부분부터 이어 올려요.',failed:'학교 드라이브 저장 결과를 확인하지 못했어요.'})[result?.error||'failed'];
   const accountError=drive.managerMode&&op==='connect'&&result?.error==='connect'?'학교 공용 AIEP 연결을 확인하지 못했어요. 지정된 공용 계정을 선택하고 파일 접근을 허용했는지 확인해 주세요.':'';
   throw Object.assign(Error(accountError||fileError||sErrors[result?.error]||'학교 드라이브 작업을 마치지 못했어요.'),{kind:result?.error});
  }
@@ -6564,7 +6760,11 @@ $('sheetCheck').onclick=async()=>{
  try{
   const r=await sheetCall('checkFolder');
   note.textContent=r.verified?'학교 공유 폴더와 편집 권한을 확인했어요. 파일은 만들지 않았어요.':sErrors.folder;
- }catch(err){note.textContent=err.message}
+  if(r.verified)offerFolderLink(false);
+ }catch(err){
+  note.textContent=err.message;
+  if(err.kind==='pickFolder'&&!$('adminFolderLink'))note.insertAdjacentHTML('afterend','<button type="button" class="sm" id="adminFolderLink" data-folderlink>구글에서 공유 폴더 연결</button>');
+ }
  finally{btn.disabled=false}
 };
 // 학교 설문은 학교 공유 폴더의 전용 시트에서만 읽고 쓴다.
@@ -6690,7 +6890,11 @@ function sForm(heading,body,action,submit,discard){
   const ok=$('sheetAccept'), back=$('sheetCancel'),error=$('sheetError');
   ok.disabled=back.disabled=true;form.ariaBusy='true';error.textContent='';
   try{await submit(form);if(form.isConnected)d.close()}
-  catch(e){if(!e.paused)error.textContent=e.message||'처리하지 못했어요.'}
+  catch(e){
+   if(!e.paused)error.textContent=e.message||'처리하지 못했어요.';
+   if(e.kind==='pickFolder'&&form.isConnected&&!form.querySelector('[data-folderlink]'))
+    ok.insertAdjacentHTML('beforebegin','<button type="button" data-folderlink>구글에서 공유 폴더 연결</button>');
+  }
   finally{ok.disabled=back.disabled=false;form.ariaBusy='false'}
  };
  (d.querySelector('[autofocus]')||$('sheetCancel')).focus();
@@ -8930,7 +9134,7 @@ async function putSchoolFile(job,folder,valid,position){
   back.onclick=cancel;back.disabled=true;back.textContent='취소';
  }
 }
-function requestFiles(files,{c,i,events,destination}={}){
+function requestFiles(files,{c,i,events,destination,replaces}={}){
  const folder=destination||driveFolder();
  if(!folder)return noUpload();
  if(sheetDialog.open||!files.length)return;
@@ -8939,16 +9143,17 @@ function requestFiles(files,{c,i,events,destination}={}){
  const where=folderTarget(folder);
  const jobs=files.map(file=>({file,key:crypto.randomUUID(),offset:0}));
  const names=files.map(f=>f.name).join(' ');
- const options=c||events||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
+ const options=c||events||replaces||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
   .flatMap(t=>t.items.filter(a=>!a.done&&a.who===V).map(a=>({c:t,i:a})));
  const pick=options.length?'<label>함께 완료할 내 제출<select id="attachCheck"><option value="">파일만 올리기</option>'+
   options.map(({c,i},k)=>'<option value="'+k+'">'+esc(c.title+' · '+i.text)+'</option>').join('')+'</select></label>':'';
- const target=c?'<p>'+esc(c.title+' · '+i.who+' · '+i.text)+'</p>'+
+ const target=replaces?'<p><b>'+esc(replaces.name)+'</b>을 새 파일로 바꿔요. 예전 파일은 드라이브 휴지통으로 옮겨 30일 동안 되돌릴 수 있어요.</p>':
+  c?'<p>'+esc(c.title+' · '+i.who+' · '+i.text)+'</p>'+
   (i.done?'<p>이전 파일명 기록을 새 제출로 바꿔요. 기존 원본은 그대로 둡니다.</p>':''):'';
  const lines=jobs.map(({file})=>'<p>'+esc(file.name)+(file.size>=MB?' · '+(file.size/MB).toFixed(1)+'MB':'')+'</p>').join('');
  const prompt='<p class="snotice">학교 공유 폴더'+(folder===driveFolder()?'':' › '+esc(folder.name))+' · 승인된 교직원 전체가 볼 수 있어요. 학생 개인정보나 비공개 자료가 없는지 파일 이름과 내용을 확인해 주세요.</p>';
- let binding=null;
- sForm(c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+prompt+pick+
+ let binding=null,lastSaved=null;
+ sForm(replaces?'새 파일로 바꿔 올리기':c?'파일 제출':'학교 공유 폴더에 올리기',target+'<div id="fileDetails">'+lines+prompt+pick+
   (events||c?'':'<div id="fuprel"></div>')+'</div><p id="uploadStatus" role="status"></p><progress id="fileProgress" aria-label="파일 전송률" hidden></progress>','확인하고 올리기',async form=>{
    if(!binding){
     const sel=$('attachCheck')?.value;
@@ -8967,7 +9172,7 @@ function requestFiles(files,{c,i,events,destination}={}){
     try{
      if(!job.saved)await putSchoolFile(job,folder,stillValid,files.length>1?(files.length-jobs.length+1)+' / '+files.length+' · ':'');
      if(!stillValid())throw Error('학교 폴더에 저장됐지만 제출 항목이 바뀌었어요.');
-     const file=job.saved;
+     const file=lastSaved=job.saved;
      folder.files=folder.files||[];
      if(!folder.files.some(a=>a.driveId===file.driveId))
       folder.files.unshift({...file,id:uid(),by:V,rel:rel.slice()});
@@ -8986,6 +9191,18 @@ function requestFiles(files,{c,i,events,destination}={}){
      $('sheetAccept').textContent=job.saved?'기록 다시 저장':err.paused||job.offset?'이어 올리기':'다시 시도';
      throw err;
     }
+   }
+   if(replaces){
+    // 새 파일을 확인한 뒤에만 예전 파일을 휴지통으로 옮긴다. 옮기지 못해도 새 파일은 남는다.
+    const fresh=lastSaved&&lastSaved.driveId!==replaces.driveId?lastSaved:null;
+    try{
+     await sheetCall('trashItem',{...where,id:replaces.driveId,kind:'file',confirmed:true});
+     folder.files=folder.files.filter(a=>a!==replaces);
+     if(fresh)S.checklists.forEach(t=>(t.items||[]).forEach(a=>{if(a.driveId===replaces.driveId)Object.assign(a,{file:fresh.name,driveId:fresh.driveId})}));
+     lastTrash={n:folder,where,id:replaces.driveId,kind:'file',name:replaces.name};
+     save();drawFolders();drawChecklists();
+    }catch(err){toastMsg('새 파일은 올렸어요. 예전 파일은 옮기지 못했어요. '+err.message);return}
+    return;
    }
    toastMsg(task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
   },()=>{

@@ -15,14 +15,20 @@ function fixture(){
  const state={files:new Map(),cells:new Map(),acl:[{type:'user',role:'organizer',emailAddress:manager},
   ...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress}))]};
  const ok=o=>({ok:true,status:200,json:async()=>structuredClone(o)});
- async function send(url,{method,body}){
+ async function send(url,{method,body,headers}){
   const route=url.pathname,query=url.searchParams,arg=body&&JSON.parse(body);
+  if(route==='/drive/v3/about'){
+   assert.equal(headers.Authorization,'Bearer temporary');
+   return ok({user:{emailAddress:state.about||state.picker}});
+  }
   if(route.endsWith('/permissions'))return ok({permissions:state.acl});
+  // 실제 구글은 앱에 연결하지 않은 폴더를 없는 파일로 답한다.
+  if(route.endsWith('/'+folder)&&state.hidden)return {ok:false,status:404};
   if(route.endsWith('/'+folder))return ok({id:folder,driveId,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}});
   if(route.endsWith('/files')){
    if(method==='POST'){
     const id='fixtureFile'+state.files.size;
-    const f={...arg,id,driveId,capabilities:{canAddChildren:true}};
+    const f={...arg,id,driveId,capabilities:{canAddChildren:true,canRename:true,canTrash:true,canUntrash:true}};
     state.files.set(id,f);state.cells.set(id,[]);return ok(f);
    }
    const q=query.get('q')||'';
@@ -42,7 +48,13 @@ function fixture(){
   if(method==='PATCH')Object.assign(f,arg);
   return ok(f);
  }
- const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+300000})};
+ const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+300000}),
+  pickFile:async(user,signal,id,dir)=>{
+   assert.equal(id,folder);assert.equal(dir,true);
+   state.picker=user.email;state.picks=(state.picks||0)+1;
+   if(!state.stay)state.hidden=false;
+   return {account:user.email,key:'temporary'};
+  }};
  state.clients=emails.map(email=>schoolSheets({login,user:{email,school:'test',clientId:'demo',role:'teacher',expires:Date.now()+60000},
   signal:new AbortController().signal,active:()=>true,send}));
  return state;
@@ -92,4 +104,54 @@ test('구글폼 응답 주소만 허용하고 미리 채운 값과 로그인 계
  assert.equal((await two('readSurvey',arg)).survey.url,published);
  acl.shift();
  assert.equal((await two('readSurvey',arg)).error,'folder');
+});
+
+test('드라이브에서 직접 만든 학교 폴더는 구글에서 한 번 연결한 뒤에만 열린다',async()=>{
+ const state=fixture(),[one]=state.clients,pick={confirmed:true,managerMode:false};
+ state.hidden=true;
+ for(const [op,input] of [['folderFiles',{folder}],['makeFolder',{...issue(),name:'졸업식'}],['checkFolder',{}]])
+  assert.equal((await one(op,input)).error,'pickFolder',op);
+ assert.equal(state.files.size,0);
+ assert.equal((await one('pickFolder',{managerMode:false})).error,'confirm');
+ assert.equal((await one('pickFolder',{...pick,managerMode:true})).error,'confirm');
+ assert.equal(state.picks,undefined);
+ state.stay=true;
+ assert.equal((await one('pickFolder',pick)).error,'folderAccess');
+ state.about='second@school.example';
+ assert.equal((await one('pickFolder',pick)).error,'account');
+ state.about=null;state.stay=false;
+ assert.deepEqual(await one('pickFolder',pick),{verified:true});
+ assert.equal((await one('makeFolder',{...issue(),name:'졸업식'})).folder.name,'졸업식');
+ // 명단과 폴더 권한이 다르면 연결한 뒤에도 만들지 않는다.
+ state.acl.push({type:'anyone',role:'reader'});
+ assert.equal((await one('pickFolder',pick)).error,'folder');
+ assert.equal(state.files.size,1);
+});
+test('공유 폴더 안의 이름 바꾸기·휴지통·되돌리기는 이 앱으로 만든 것만, 권한이 있을 때만',async()=>{
+ const state=fixture(),[one,two]=state.clients;
+ const a=(await one('makeFolder',{...issue(),name:'연수 자료'})).folder,b=(await one('makeFolder',{...issue(),name:'회의록'})).folder;
+ const at={folder,id:a.fid,kind:'folder',confirmed:true};
+ assert.equal((await two('renameItem',{...at,name:'회의록'})).error,'exists');
+ assert.equal((await two('renameItem',{...at,name:'../x'})).error,'filename');
+ assert.equal((await two('renameItem',{...at,confirmed:false,name:'새 이름'})).error,'confirm');
+ assert.equal((await two('renameItem',{...at,kind:'file',name:'새 이름'})).error,'missing');
+ assert.equal((await two('renameItem',{...at,folder:b.fid,path:[b.fid],name:'새 이름'})).error,'missing');
+ state.files.get(a.fid).capabilities.canRename=false;
+ assert.equal((await two('renameItem',{...at,name:'새 이름'})).error,'noEdit');
+ state.files.get(a.fid).capabilities.canRename=true;
+ assert.deepEqual(await two('renameItem',{...at,name:'새 이름'}),{folder:{fid:a.fid,name:'새 이름'}});
+ state.files.get(a.fid).capabilities.canTrash=false;
+ assert.equal((await two('trashItem',at)).error,'noTrash');
+ state.files.get(a.fid).capabilities.canTrash=true;
+ assert.equal((await two('restoreItem',at)).error,'missing');
+ assert.deepEqual(await two('trashItem',at),{trashed:true});
+ assert.equal((await two('trashItem',at)).error,'missing');
+ assert.deepEqual((await one('folderFiles',{folder})).folders,[b]);
+ assert.deepEqual(await one('restoreItem',at),{folder:{fid:a.fid,name:'새 이름'}});
+ assert.equal((await one('folderFiles',{folder})).folders.length,2);
+ state.files.get(a.fid).appProperties.wdSchool='other';
+ assert.equal((await one('trashItem',at)).error,'missing');
+ state.acl.push({type:'anyone',role:'reader'});
+ assert.equal((await one('trashItem',{...at,id:b.fid})).error,'folder');
+ assert.equal(state.files.get(b.fid).trashed,undefined);
 });
