@@ -33,6 +33,18 @@ exercise('workday',async({width,js,load,wait,until,value,click,goto,shot})=>{
  assert.ok(a.some(e=>e.title==='자료 확인'&&e.date==='2026-12-21'&&e.time==='14:30'&&e.place==='강당'));
  assert.ok(a.some(e=>e.sec==='참고'&&e.title==='안전 점검'));
  await open();assert.ok(await js("document.getElementById('sheetAccept').disabled"));await click('#sheetCancel');
+ // 여섯 주로 된 달(맨 아래에 다음 달 주가 한 줄 더 있음)도 읽고, 요일이 안 맞는 한 주는 빼고 알린다.
+ const month6=bad=>['\t일\t월\t화\t수\t목\t금\t토','구분\t29\t30\t1\t2\t3\t4\t5','교육활동\t\t\t1. 도서관 개방/학생/12:20~13:00/도서실/김가람','구분\t6\t7\t8\t9\t10\t11\t12','교육활동\t\t1. 2학기 협의(1차)/14:30~/회의실/이나래',
+  '구분\t13\t14\t15\t16\t17\t18\t19','구분\t'+(bad?'21\t22\t23\t24\t25\t26\t27':'20\t21\t22\t23\t24\t25\t26'),'구분\t27\t28\t29\t30\t31\t1\t2','구분\t3\t4\t5\t6\t7\t8\t9','교육활동\t\t다음 달 일정'].join('\r\n');
+ await click('#wksnow');await value('#wiMonth','2026-12');await value('#wiText',month6(true));
+ await until("document.querySelectorAll('#wiRows input').length===2");
+ assert.match(await js('document.getElementById("wiStatus").textContent'),/맞지 않는 주\(21~27일\)는 빼 두었어요/);
+ await value('#wiText',month6(false));await until("document.querySelectorAll('#wiRows input').length===2");
+ assert.equal(await js('document.getElementById("wiStatus").textContent.includes("맞지 않는 주")'),false);
+ assert.equal(await js('document.getElementById("sheetError").textContent'),'');
+ const shown=await js('document.getElementById("wiRows").textContent');
+ assert.ok(shown.includes('도서관 개방')&&shown.includes('도서실')&&shown.includes('2학기 협의(1차)')&&!shown.includes('다음 달 일정')&&!shown.includes('도서관 개방/'));
+ await click('#sheetCancel');
  await goto('data-sheet');await click('#sheetZoom');await until('document.getElementById("sheetWide").open');
  assert.ok(await js('document.querySelector("#sheetWide").offsetWidth===innerWidth'));
  await shot('sheet-wide','#sheetWide');await click('#sheetZoom');

@@ -641,6 +641,11 @@ test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월�
  const reads=calls.filter(c=>c.path.endsWith('/values:batchGetByDataFilter'));
  assert.equal(reads.length,1);
  assert.deepEqual(reads[0].body,{dataFilters:[{gridRange:{sheetId:7,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ // ‘1월’ 탭이 함께 있어도 ‘내년(1월)’을 읽고, ‘1월’을 달라는 요청은 받지 않는다.
+ const both=assigned({file,tabs:[{properties:{sheetId:3,title:'1월',sheetType:'GRID'}},...tabs]});
+ await both.run('connect',{managerMode:true});
+ assert.deepEqual((await both.run('weekly',x)).rows,[['구분','4'],['교육활동','시작']]);
+ assert.ok((await both.run('weekly',{...x,tab:3})).error);
  for(const m of [assigned({file:{name:'2026학년도 예산'},tabs}),assigned({file,tabs:[{properties:{...tabs[0].properties,hidden:true}}]}),mock({file,tabs})]){
   await m.run('connect',{managerMode:true});
   assert.ok((await m.run('weekly',x)).error);

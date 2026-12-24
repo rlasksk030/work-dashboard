@@ -452,7 +452,9 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       // ‘12월’ 탭이 하나 있으면 그것만 읽는다. 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월’) 가운데 고른 탭을 읽는다(화면의 weekTabs와 같은 규칙).
       const flatName=t=>String(t.name||'').replace(/\s+/g,'');
       const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
-      const exact=book.tabs.filter(t=>titles.includes(flatName(t)));
+      // ‘1월’과 ‘내년(1월)’이 함께 있으면 ‘내년’ 탭을 읽는다(화면의 weekTabs와 같은 규칙).
+      const every=book.tabs.filter(t=>titles.includes(flatName(t))),next=every.filter(t=>flatName(t).startsWith('내년('));
+      const exact=every.length>1&&next.length===1?next:every;
       if(exact.length>1)fail('tab');
       // 탭 이름에 해가 적혀 있으면 고른 달의 해와 같아야 한다(화면의 weekTabYearOk와 같은 규칙). ‘2026학년도’는 그 해 3월부터 이듬해 2월까지다.
       const yearOk=name=>{
