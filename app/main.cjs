@@ -87,8 +87,16 @@ const home = require('node:url').pathToFileURL(path.join(__dirname, 'index.html'
 // 창 안의 구글 시트. 구글 로그인은 대시보드와 따로, 계정별 저장 공간에만 남깁니다.
 const sheetSpace=who=>who?.mode==='school'&&typeof who.partition==='string'&&who.partition.startsWith('persist:school-')?
   'persist:school-sheets-'+who.partition.slice('persist:school-'.length):who?.mode==='local'?'persist:local-sheets':'';
+// 통합 로그인 화면에 넣을 아이디·비밀번호(나나 요청 2026-12-24). 계정별 파일에 이 PC의 OS 암호화로만 저장하고,
+// 화면(대시보드 쪽)으로는 돌려주지 않습니다. 백업·AI·학교 서버에는 들어가지 않습니다.
+const ssoKeep=who=>{
+  const space=sheetSpace(who);
+  if(!space)return null;
+  const tag=require('node:crypto').createHash('sha256').update(space).digest('hex').slice(0,24);
+  return privateFile(path.join(app.getPath('userData'),'sso-login-'+tag+'.bin'),safeStorage);
+};
 const sheetEmbed=require('./sheet-workspace.cjs').embedSheets({
-  View:require('electron').WebContentsView,window:()=>win,partition:()=>sheetSpace(account),
+  View:require('electron').WebContentsView,window:()=>win,partition:()=>sheetSpace(account),keep:()=>ssoKeep(account),
   openExternal:url=>shell.openExternal(url),
   notify:state=>{if(win&&!win.isDestroyed())win.webContents.send('sheet:embed-state',state)}
 });
@@ -281,9 +289,11 @@ ipcMain.handle('school:logout', (e, wipe) => {
   // 저장 공간이 계정마다 따로라, 같은 계정으로 대시보드에 다시 로그인해야만 그 로그인을 다시 씁니다.
   // ‘이 PC의 내 업무 자료 지우기’로 나갈 때만 함께 지웁니다.
   // (학교 공용 계정의 파일 연결은 따로 보관하며 로그아웃해도 남습니다.)
-  const space=sheetSpace(account);
+  const space=sheetSpace(account),kept=wipe===true?ssoKeep(account):null;
   try { login.logout();draft=null; } catch { return false; }
   sheetEmbed.close();
+  // 자료를 지우며 나갈 때는 저장해 둔 통합 로그인 아이디도 지웁니다.
+  try { kept?.clear(); } catch {}
   if(space){
     const kept=require('electron').session.fromPartition(space);
     if(wipe===true)kept.clearStorageData().catch(()=>{});

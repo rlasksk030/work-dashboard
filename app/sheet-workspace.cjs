@@ -222,12 +222,72 @@ function sheetUrl(id,tab){
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{10,180}$/.test(id)||!Number.isInteger(tab)||tab<0||tab>2147483647)throw Error('invalid');
   return 'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+tab;
 }
-function embedSheets({window,partition,openExternal,notify,View,trusted=googleUrl,urlFor=sheetUrl}){
+// 통합 로그인 화면에서 아이디·비밀번호 칸을 찾는 글(쪽 안에서 돈다). 비밀번호 칸이 꼭 하나 보일 때만 로그인 화면으로 본다
+// (둘이면 비밀번호 바꾸기 화면일 수 있다). 아이디 칸은 그 앞의 글 칸 가운데 가장 가까운 것이다.
+const LOGIN_FIND=`const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'&&!e.disabled&&!e.readOnly};
+const pws=[...document.querySelectorAll('input[type=password]')].filter(vis);
+const p=pws.length===1?pws[0]:null,box=p?(p.form||document):null,all=box?[...box.querySelectorAll('input')].filter(vis):[];
+const u=p?all.slice(0,all.indexOf(p)).reverse().find(e=>['text','email','tel','search',''].includes((e.getAttribute('type')||'').toLowerCase()))||null:null;`;
+const loginStep={
+  user:`(()=>{${LOGIN_FIND}if(!p)return 'form';if(!u)return 'nouser';u.focus();u.select();return document.activeElement===u?'ok':'focus'})()`,
+  pass:`(()=>{${LOGIN_FIND}if(!p)return 'form';p.focus();p.select();return document.activeElement===p?'ok':'focus'})()`,
+  // 넣은 글자 수만 돌려준다(값 자체는 쪽 밖으로 꺼내지 않는다).
+  size:which=>`(()=>{${LOGIN_FIND}const e=${which==='user'?'u':'p'};return e?e.value.length:-1})()`,
+  // 글자 넣기가 먹지 않은 화면에서는 값을 직접 넣고, 화면이 알아채게 입력 사건을 보낸다.
+  set:(which,text)=>`(()=>{${LOGIN_FIND}const e=${which==='user'?'u':'p'};if(!e)return -1;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(text)});
+    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return e.value.length})()`,
+  // 로그인 화면에 ‘로그인 유지’ 칸이 있으면 켠다(저장할 때 그렇게 고른 경우에만).
+  stay:`(()=>{${LOGIN_FIND}if(!box)return false;const word=/로그인\\s*(상태\\s*)?유지|자동\\s*로그인|keep|remember|stay/i;
+    const c=[...box.querySelectorAll('input[type=checkbox]')].find(e=>!e.disabled&&word.test([e.name,e.id,e.getAttribute('aria-label')||'',e.labels?.[0]?.textContent||'',e.closest('label')?.textContent||''].join(' ')));
+    if(!c)return false;if(!c.checked)c.click();return c.checked})()`,
+  // 로그인 단추를 한 번만 누른다. 단추를 찾지 못하면 'enter'를 돌려주고, 본체가 비밀번호 칸에서 Enter를 누른다.
+  // 본체가 누른 Enter가 닿지 않았을 때(창이 앞에 있지 않을 때)만 쪽 안에서 Enter 사건을 보낸다. 두 번 누르지 않는다.
+  enter:`(()=>{${LOGIN_FIND}if(window.__wdEnter!==false||!p)return false;window.__wdEnter=true;
+    for(const type of ['keydown','keypress','keyup'])p.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));return true})()`,
+  go:`(()=>{${LOGIN_FIND}if(!p)return 'form';const word=/로그인|login|log\\s*in|sign\\s*in/i;
+    const text=e=>(e.value||e.textContent||e.getAttribute('aria-label')||'').trim();
+    const list=[...box.querySelectorAll('button,input[type=submit],input[type=button],[role=button]')].filter(e=>vis(e));
+    const b=list.find(e=>(e.type==='submit'||e.matches('input[type=submit]'))&&p.form&&e.form===p.form)||list.find(e=>word.test(text(e))&&text(e).length<=12);
+    if(!b){
+      if(p.form&&typeof p.form.requestSubmit==='function'){p.form.requestSubmit();return 'form-submit'}
+      // 본체가 누르는 Enter가 닿았는지 알 수 있게 한 번만 듣는다.
+      p.focus();window.__wdEnter=false;p.addEventListener('keydown',e=>{if(e.key==='Enter')window.__wdEnter=true},{once:true,capture:true});
+      return 'enter'}
+    if(p.form&&b.form===p.form&&typeof p.form.requestSubmit==='function'&&(b.type==='submit')){p.form.requestSubmit(b);return 'form-submit'}
+    b.click();return 'button'})()`
+};
+function embedSheets({window,partition,openExternal,notify,View,keep,trusted=googleUrl,urlFor=sheetUrl}){
   // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
   // home: 구글 로그인 화면이 처음 넘긴 통합 로그인 화면의 기관 주소. 로그인 동안에는 이 기관 안의 이동만 창 안에서 잇는다. away: 그 밖으로 가려다 막힌 주소.
   // pops: 통합 로그인 화면이 따로 연 창. 로그인하는 동안, 그 기관 주소만 받고, 구글 화면으로 돌아오면 닫는다.
   // sent: 밖으로 가는 주소(away)를 기본 브라우저가 실제로 열었는지(true/false). 아직 모르면 null. full: 인증 창이 꽉 차 더 열지 못했다.
   let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='',sent=null,full=false,pops=[],stowed=false;
+  // 저장해 둔 통합 로그인 아이디(나나 요청 2026-12-24). meta: 저장한 화면의 주소와 가린 아이디(비밀번호는 넣을 때만 읽는다).
+  // tries: 저장한 것으로 로그인을 누른 횟수. 구글 화면으로 돌아오면(로그인이 되면) 0으로 돌린다. 두 번 안 되면 계정이 잠기지 않게 멈춘다.
+  let meta,tries=0,filling=false;
+  const vault=()=>{try{return keep?.()||null}catch{return null}};
+  const mask=user=>{const s=String(user||'');return s.slice(0,Math.min(2,Math.max(1,s.length-1)))+'***'};
+  const saved=()=>{
+    if(meta!==undefined)return meta;
+    meta=null;
+    try{const r=vault()?.read();
+      if(r&&r.v===1&&typeof r.origin==='string'&&/^https:\/\/[^/@\s]+$/.test(r.origin)&&typeof r.user==='string'&&r.user&&typeof r.secret==='string'&&r.secret)meta={origin:r.origin,user:mask(r.user)}}catch{}
+    return meta;
+  };
+  // 지금 창 안 화면의 주소(https, 계정·비밀번호가 든 주소 제외). 통합 로그인 화면이 아닐 때는 빈 글.
+  const loginAt=()=>{
+    if(!alive()||!sso)return '';
+    try{const wc=view.webContents,u=new URL(wc.getURL());
+      if(u.protocol!=='https:'||u.username||u.password||trusted(u.href))return '';
+      const frame=wc.mainFrame?.origin;
+      return frame&&frame!==u.origin?'':u.origin}catch{return ''}
+  };
+  const loginState=()=>{
+    const at=loginAt();if(!at||!vault())return {};
+    const m=saved();
+    return m&&m.origin===at?{login:'saved',loginUser:m.user,...(tries>=2?{loginStop:true}:{}),...(filling?{loginBusy:true}:{})}:{login:m?'other':'none'};
+  };
   const closePops=()=>{const list=pops;pops=[];for(const p of list){try{if(!p.isDestroyed())p.close()}catch{}}};
   // ‘sso.school.example’ → ‘school.example’, ‘login.office.go.kr’ → ‘office.go.kr’. 가릴 수 없으면 좁게(주소 전체로) 본다.
   // ‘.kr’은 둘째 자리가 공용 이름(go·co·ac·seoul…)일 때만 세 마디로 본다. ‘sso.abc.kr’과 ‘auth.abc.kr’은 같은 기관(abc.kr)이다.
@@ -238,7 +298,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
   const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
     signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away,...(sent===null?{}:{awaySent:sent})}:{}),
-    ...(alive()&&pops.length?{popup:pops.length}:{}),...(alive()&&sso&&full?{popupFull:true}:{})});
+    ...(alive()&&pops.length?{popup:pops.length}:{}),...(alive()&&sso&&full?{popupFull:true}:{}),...loginState()});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
   const tell=()=>{try{notify?.(snapshot())}catch{}};
   function hide(){
@@ -268,6 +328,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     close();
     view=new View({webPreferences:{partition:name,contextIsolation:true,nodeIntegration:false,sandbox:true,
       webSecurity:true,spellcheck:false,devTools:false}});
+    if(space!==name){meta=undefined;tries=0}
     owner=win;space=name;zoom=1;created++;
     const wc=view.webContents,mine=view;
     const current=()=>view===mine;
@@ -329,7 +390,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       try{wc.setZoomFactor(zoom)}catch{}
       // 구글 화면으로 돌아오면 통합 로그인은 끝난 것이다. 그 뒤로는 다시 구글 주소만 받는다.
       last=url;
-      if(trusted(url)){sso='';home='';away='';sent=null;full=false;closePops()}
+      if(trusted(url)){sso='';home='';away='';sent=null;full=false;tries=0;closePops()}
       else{sso=hostOf(url);home=home||siteOf(sso)}
       if(refusedUrl(url)){fail='blocked';hide()}
       else if(doc&&/^docs\./.test(hostOf(url))){
@@ -376,8 +437,72 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       }
       return snapshot();
     }
+    // 저장해 둔 통합 로그인 아이디 지우기는 화면이 닫혀 있어도 된다.
+    if(op==='loginForget'){
+      try{vault()?.clear()}catch{return {error:'storage'}}
+      meta=null;tries=0;tell();
+      return {...snapshot(),forgot:true};
+    }
     if(!alive())return {error:'closed'};
     const wc=view.webContents;
+    if(op==='loginSave'){
+      // 지금 보이는 통합 로그인 화면의 주소에 묶어 저장한다. 구글 화면이나 따로 연 창에서는 저장하지 않는다.
+      const at=loginAt(),store=vault();
+      if(!at)return {error:'origin'};
+      if(!store)return {error:'storage'};
+      const clean=v=>typeof v==='string'&&v.length>=1&&v.length<=200&&!/[\u0000-\u001f\u007f]/.test(v);
+      if(!x||typeof x!=='object'||!clean(x.user)||!clean(x.secret)||x.user!==x.user.trim())return {error:'invalid'};
+      try{store.write({v:1,origin:at,user:x.user,secret:x.secret,stay:x.stay===true})}catch{return {error:'storage'}}
+      meta={origin:at,user:mask(x.user)};tries=0;
+      if(x.go!==true){tell();return snapshot()}
+      op='loginFill';
+    }
+    if(op==='loginFill'){
+      const at=loginAt(),m=saved();
+      if(!at||!m||m.origin!==at)return {error:'origin'};
+      if(filling)return {error:'busy'};
+      if(tries>=2)return {error:'stopped'};
+      let rec;
+      try{rec=vault()?.read()}catch{return {error:'storage'}}
+      if(!rec||rec.origin!==at||typeof rec.user!=='string'||typeof rec.secret!=='string')return {error:'origin'};
+      const mine=view,still=()=>view===mine&&alive()&&loginAt()===at;
+      const run=code=>wc.executeJavaScript(code,true);
+      // 한 칸을 채운다: 칸을 고르고, 글자를 넣고, 글자 수가 맞는지 본다. 안 맞으면 값을 직접 넣는다.
+      const put=async(which,text)=>{
+        const ready=await run(loginStep[which]);
+        if(ready!=='ok')return ready;
+        try{wc.focus()}catch{}
+        try{await wc.insertText(text)}catch{}
+        if(!still())return 'moved';
+        if(await run(loginStep.size(which))!==text.length&&(!still()||await run(loginStep.set(which,text))!==text.length))return 'typing';
+        return 'ok';
+      };
+      filling=true;tell();
+      let why='';
+      try{
+        const user=await put('user',rec.user);
+        // 아이디 칸이 없는 화면(아이디가 이미 정해진 화면)은 비밀번호만 넣는다.
+        if(user!=='ok'&&user!=='nouser')why=user;
+        if(!why&&!still())why='moved';
+        if(!why){const pass=await put('pass',rec.secret);if(pass!=='ok')why=pass}
+        if(!why&&rec.stay===true)await run(loginStep.stay).catch(()=>{});
+        if(!why&&!still())why='moved';
+        if(!why){
+          tries++;
+          const how=await run(loginStep.go);
+          if(how==='form')why='form';
+          else if(how==='enter'){
+            try{for(const type of ['keyDown','char','keyUp'])wc.sendInputEvent({type,keyCode:type==='char'?'\r':'Enter'})}catch{}
+            await new Promise(r=>setTimeout(r,200));
+            if(still())await run(loginStep.enter).catch(()=>{});
+          }
+        }
+      }catch{why=why||'form'}
+      finally{filling=false}
+      tell();
+      if(why)return {error:why==='moved'?'origin':why==='typing'?'typing':'form'};
+      return {...snapshot(),filled:true};
+    }
     if(op==='bounds'){
       const n=['x','y','width','height'].map(k=>x[k]);
       if(!n.every(v=>Number.isFinite(v)&&v>=0&&v<=20000))return {error:'invalid'};

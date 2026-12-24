@@ -276,3 +276,18 @@ test('로그인을 마치고 문서 화면에 처음 들어오면 로그인 정�
  other.made[0].webContents.go(sheetUrl(id,0));
  assert.equal((await other.embed.handle('state')).error,undefined);
 });
+test('저장해 둔 통합 로그인 아이디: 보관함이 없거나 통합 로그인 화면이 아니면 저장도 넣기도 하지 않는다',async()=>{
+ const {embed,made}=fixture();
+ await embed.handle('open',{id,tab:0});
+ const wc=made[0].webContents;
+ wc.getURL=()=>wc.url;
+ wc.go(sheetUrl(id,0));
+ assert.equal(embed.snapshot().login,undefined);
+ // 보관함(keep)을 주지 않은 화면에서는 어느 주소에서도 받지 않는다.
+ wc.go('https://accounts.google.com/v3/signin/identifier');wc.go('https://sso.school.example/login');
+ assert.equal(embed.snapshot().sso,'sso.school.example');
+ assert.equal(embed.snapshot().login,undefined);
+ assert.equal((await embed.handle('loginSave',{user:'teacher01',secret:'fixture-pass'})).error,'storage');
+ assert.equal((await embed.handle('loginFill')).error,'origin');
+ assert.equal((await embed.handle('loginForget')).forgot,true);
+});

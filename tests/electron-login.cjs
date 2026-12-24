@@ -102,6 +102,16 @@ async function test() {
   const marked=async space=>(await space.cookies.get({name:'wd_keep'})).length;
   const spaceA=spaceOf(a,0);
   await mark(spaceA);assert.equal(await marked(spaceA),1);
+  // 저장해 둔 통합 로그인 아이디(계정별 파일)도 로그아웃으로는 남고, 자료를 지우며 나갈 때만 지운다.
+  const keptFile=i=>{
+    const hash=x=>require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('base64url');
+    const name='persist:school-sheets-'+hash([hash(['test','school.example']),'demo'+i])+'-'+members[i].role;
+    return path.join(profile,'sso-login-'+require('node:crypto').createHash('sha256').update(name).digest('hex').slice(0,24)+'.bin');
+  };
+  // 통합 로그인 화면이 아닐 때는 저장을 받지 않는다(본체 연결 확인). 지우기는 화면이 닫혀 있어도 된다.
+  assert.ok((await run(a,'window.dashApp.embed("loginSave",{user:"teacher01",secret:"fixture-pass",go:true})')).error);
+  assert.equal(fs.existsSync(keptFile(0)),false);
+  fs.writeFileSync(keptFile(0),'fixture');
   await go(a,'more');
   await click(a,'logout');
   index=1;
@@ -109,15 +119,18 @@ async function test() {
   assert.equal(await run(b,'localStorage.getItem("test-marker")'),null);
   await wait(300);
   assert.equal(await marked(spaceA),1,'로그아웃해도 창 안 구글 로그인은 남는다');
+  assert.equal(fs.existsSync(keptFile(0)),true,'로그아웃해도 저장한 통합 로그인 아이디는 남는다');
   // 다른 계정의 저장 공간은 따로다. 그 계정이 자료를 지우며 나가면 그 계정의 구글 로그인만 지운다.
   const spaceB=spaceOf(b,1);
   assert.notEqual(spaceB,spaceA);assert.equal(await marked(spaceB),0);
   await mark(spaceB);
+  fs.writeFileSync(keptFile(1),'fixture');
   await go(b,'more');
   // 창이 곧 닫히므로 답을 기다리지 않는다.
   await run(b,'window.dashApp.logout(true);true');
   await waitFor(async()=>await marked(spaceB)===0,'자료를 지우며 나가면 그 계정의 구글 로그인도 지움');
   assert.equal(await marked(spaceA),1);
+  assert.deepEqual([fs.existsSync(keptFile(1)),fs.existsSync(keptFile(0))],[false,true],'자료를 지우며 나간 계정의 것만 지운다');
   index=2;
   const admin=await start(await view('gate',b));
   assert.ok(await run(admin,`!document.querySelector('#side a[href="#set-accounts"]')`));

@@ -2625,6 +2625,7 @@ body .embedBar button[aria-pressed="true"]{font-weight:700;background:#eef2f7!im
 body .embedBar #embedClose{flex:none;margin-right:6px;font-weight:700}
 .embedZoom{display:inline-flex;align-items:center;margin-right:6px;padding-right:6px;border-right:1px solid var(--line)}.embedZoom output{min-width:44px;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
 #embedHost{flex:1 1 auto;min-height:0;background:#fff}#embedHost[hidden]{display:none}
+#embedLogin{gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}#embedLogin[hidden],#embedLogin [hidden]{display:none}#embedLogin form{gap:8px;flex-wrap:wrap;margin:0}#embedLogin input:not([type=checkbox]){width:170px}
 #embedFail{padding:28px 24px;max-width:640px}#embedFail p{margin:0 0 14px;color:var(--ink);line-height:1.6}#embedFail[hidden]{display:none}
 body.embedOn #mini-toast{top:10px;bottom:auto}
 #origBox{display:grid;gap:8px;min-width:0}
@@ -3458,6 +3459,16 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
       <div class="embedBar"><button type="button" id="embedClose" title="시트를 닫고 목록으로 돌아가요">‹ 시트 목록</button><b id="embedName"></b><span id="embedState" class="small" role="status"></span>
        <span class="embedZoom" role="group" aria-label="확대/축소"><button type="button" id="embedOut" aria-label="축소" title="축소">−</button><output id="embedPct" aria-label="확대 비율">100%</output><button type="button" id="embedIn" aria-label="확대" title="확대">＋</button></span>
        <button type="button" id="embedWide" aria-pressed="false">넓게 보기</button><button type="button" id="embedReload">새로고침</button><button type="button" id="embedExternal">새 창으로 열기</button></div>
+      <div id="embedLogin" class="row small" hidden>
+       <span id="embedLoginNote"></span>
+       <button type="button" class="pri sm" id="embedLoginGo" hidden></button><button type="button" class="sm" id="embedLoginEdit" hidden></button><button type="button" class="sheetText" id="embedLoginDrop" hidden>저장한 아이디 지우기</button>
+       <form id="embedLoginForm" class="row" hidden autocomplete="off">
+        <input id="embedLoginUser" aria-label="아이디" placeholder="아이디" maxlength="200" autocomplete="off" spellcheck="false" required>
+        <input id="embedLoginPass" type="password" aria-label="비밀번호" placeholder="비밀번호" maxlength="200" autocomplete="new-password" required>
+        <label class="row small"><input type="checkbox" id="embedLoginStay" checked> ‘로그인 유지’도 켜기</label>
+        <button class="pri sm">저장하고 로그인</button><button type="button" class="sm" id="embedLoginNo">그만두기</button>
+       </form>
+      </div>
       <div id="embedFail" hidden><p id="embedWhy"></p><div class="row"><button type="button" class="pri sm" id="embedBrowser">새 창(브라우저)으로 열기</button><button type="button" class="sm" id="embedDrawn">대시보드 화면으로 보기</button><button type="button" class="sm" id="embedRetry">다시 시도</button></div></div>
       <div id="embedHost" aria-label="구글 시트"></div>
      </div>
@@ -8541,17 +8552,44 @@ function drawEmbed(){
  if(!on){embedSent='';return}
  $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
  $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 로그아웃하거나 PC를 껐다 켜도 그대로예요. 구글이 보통 14일쯤마다 한 번 다시 확인해요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.popupFull?' 인증 창은 한 번에 세 개까지 열 수 있어요. 열려 있는 창을 닫고 다시 눌러 주세요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않았어요.'+(embed.awaySent===true?' 기본 브라우저로 보냈어요.':embed.awaySent===false?' 기본 브라우저도 열지 못했어요. 브라우저를 직접 열어 확인해 주세요.':''):''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ drawEmbedLogin();
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
  $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
  $('embedDrawn').hidden=!(drive.connected&&assignedBook(embed.id));
  $('embedOut').disabled=$('embedIn').disabled=!!embed.fail;
 }
+// 통합 로그인 화면에서: 저장해 둔 아이디로 한 번에 로그인하거나, 이 화면의 아이디를 저장한다.
+// 비밀번호는 본체가 이 PC에 암호화해 두고 화면으로 돌려주지 않는다. 여기서는 저장할 때 한 번 건네기만 한다.
+const EMBED_LOGIN_WHY={origin:'저장한 로그인 화면과 주소가 달라 넣지 않았어요.',form:'이 화면에서 아이디·비밀번호 칸을 찾지 못했어요. 직접 넣어 주세요.',
+ typing:'이 화면은 아이디·비밀번호를 대신 넣을 수 없어요. 직접 넣어 주세요.',storage:'이 PC에서는 안전하게 저장할 수 없어요.',invalid:'아이디와 비밀번호를 확인해 주세요.',
+ stopped:'저장한 비밀번호로 두 번 로그인하지 못했어요. 계정이 잠기지 않게 멈췄어요. 직접 넣거나 ‘아이디 고치기’로 다시 저장해 주세요.',busy:'넣고 있어요.',closed:'로그인 화면이 닫혔어요.'};
+let embedLoginOpen=false,embedLoginMsg='';
+function drawEmbedLogin(){
+ const kind=embed&&!embed.fail&&!embed.loading&&embed.sso?embed.login||'':'';
+ const box=$('embedLogin');box.hidden=!kind;
+ if(!kind){if(embedLoginOpen){embedLoginOpen=false;$('embedLoginForm').reset()}embedLoginMsg='';return}
+ const saved=kind==='saved',form=embedLoginOpen;
+ $('embedLoginForm').hidden=!form;
+ $('embedLoginGo').hidden=form||!saved;$('embedLoginGo').disabled=!!embed.loginBusy||!!embed.loginStop;
+ $('embedLoginGo').textContent='저장된 아이디로 로그인 ('+(embed.loginUser||'')+')';
+ $('embedLoginEdit').hidden=form;$('embedLoginEdit').textContent=saved?'아이디 고치기':'이 로그인 화면의 아이디 저장';
+ $('embedLoginDrop').hidden=form||kind==='none';
+ $('embedLoginNote').textContent=form?'로그인 화면에 직접 넣는 그대로 적어 주세요. 이 PC에만 암호화해 저장하고 다시 보여 주지 않아요. 백업과 AI에는 넣지 않아요.':
+  embed.loginStop?EMBED_LOGIN_WHY.stopped:embedLoginMsg||(saved?'':kind==='other'?'저장해 둔 아이디는 다른 로그인 화면의 것이에요.':'아이디와 비밀번호를 저장해 두면 다음부터 한 번에 로그인해요.');
+}
+async function embedLogin(op,input){
+ const res=await embedApi(op,input).catch(()=>({error:'failed'}));
+ if(!embed)return;
+ embedLoginMsg=res?.error?EMBED_LOGIN_WHY[res.error]||'넣지 못했어요. 직접 넣어 주세요.':res?.filled?'아이디와 비밀번호를 넣고 로그인을 눌렀어요.':res?.forgot?'저장한 아이디를 지웠어요.':'';
+ if(res&&!res.error)embedApply(res);else{drawEmbed();embedSync()}
+}
 function embedApply(s){
  if(!embed||!s||s.error)return;
  if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
  if(s.id&&s.id!==embed.id)return;
  embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';embed.away=typeof s.away==='string'?s.away.slice(0,80):'';embed.popup=Number.isInteger(s.popup)&&s.popup>0;embed.popupFull=s.popupFull===true;embed.awaySent=typeof s.awaySent==='boolean'?s.awaySent:null;
+ embed.login=['saved','other','none'].includes(s.login)?s.login:'';embed.loginUser=typeof s.loginUser==='string'?s.loginUser.slice(0,12):'';embed.loginStop=s.loginStop===true;embed.loginBusy=s.loginBusy===true;
  if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
  if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
   // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
@@ -8621,6 +8659,18 @@ if(embedApi){
  setInterval(()=>{if(embed)embedSync()},400);
  window.dashApp.onEmbed?.(embedApply);
  const zoom=dir=>async()=>{if(embed&&!embed.fail)embedApply(await embedApi('zoom',{dir}).catch(()=>null))};
+ $('embedLoginGo').onclick=()=>{embedLoginMsg='';embedLogin('loginFill')};
+ $('embedLoginEdit').onclick=()=>{embedLoginOpen=true;embedLoginMsg='';drawEmbed();embedSync();$('embedLoginUser').focus()};
+ $('embedLoginNo').onclick=()=>{embedLoginOpen=false;$('embedLoginForm').reset();drawEmbed();embedSync()};
+ $('embedLoginDrop').onclick=()=>{if(confirm('저장한 아이디와 비밀번호를 이 PC에서 지울까요?'))embedLogin('loginForget')};
+ $('embedLoginForm').onsubmit=e=>{
+  e.preventDefault();
+  const user=$('embedLoginUser').value.trim(),secret=$('embedLoginPass').value,stay=$('embedLoginStay').checked;
+  // 적은 값은 건넨 뒤 화면에 남기지 않는다.
+  $('embedLoginForm').reset();embedLoginOpen=false;
+  if(!user||!secret){embedLoginMsg=EMBED_LOGIN_WHY.invalid;drawEmbed();embedSync();return}
+  embedLogin('loginSave',{user,secret,stay,go:true});
+ };
  $('embedOut').onclick=zoom('out');$('embedIn').onclick=zoom('in');
  $('embedPct').onclick=zoom('reset');$('embedPct').title='누르면 100%로';
  $('embedWide').onclick=()=>{embedWideUser=!document.body.classList.contains('sideoff');embedSync()};
@@ -11812,7 +11862,7 @@ async function signOut(wipe){
 }
 $('logout').onclick=signOut;
 let wipeArm=false;
-$('wipeme').onclick=()=>{
+$('wipeme').onclick=async()=>{
  const m=$('wipemsg'),reason=replacementBlock(true);
  if(reason){wipeArm=false;$('wipeme').textContent='이 PC의 내 업무 자료 지우기';m.textContent=reason;return}
  if(schoolChannel&&(teamBusy||watchDrafts.length||!teamData)){
@@ -11826,6 +11876,8 @@ $('wipeme').onclick=()=>{
  }
  try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(BOOK_NAMES);bookNames={};localStorage.removeItem(dateKey());localStorage.removeItem(BASE_KEY);if(!previewMode){localStorage.removeItem(LIVE_KEY);localStorage.removeItem(SPACE_KEY)}}catch{m.textContent='지우지 못했어요.';return}
  if(schoolMode){signOut(true);return}
+ // 혼자 쓰기에서도 저장해 둔 통합 로그인 아이디를 함께 지운다.
+ try{await embedApi?.('loginForget')}catch{}
  location.hash='home';location.reload()
 };
 

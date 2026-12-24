@@ -42,7 +42,8 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  if(op==='view'){views.push(x.tab);return {view:{tab:x.tab,name:'정리',editable:true,more:false,total:[100,26],frozen:0,widths:[120],heights:[21,21],hiddenRows:[],hiddenCols:[],styles:[],merges:[],cells:[[['지난해 정리',0,'s']],[]]}}}
  return {error:'disabled'};
 });
-ipcMain.handle('sheet:embed',(_,op,x)=>embed.handle(op,x));
+const calls=[];
+ipcMain.handle('sheet:embed',(_,op,x)=>{if(/^login/.test(op))calls.push([op,x]);return embed.handle(op,x)});
 async function check(width,height){
  externals=[];views=[];
  const made=embed.snapshot().created;
@@ -205,6 +206,54 @@ async function check(width,height){
  // 돌아가는 단추는 화면 왼쪽 위에 있어 창이 좁아도 가려지지 않는다(전에는 오른쪽 끝 ‘닫기’가 화면 밖으로 밀렸다).
  assert.equal(await run('document.getElementById("embedClose").textContent'),'‹ 시트 목록');
  assert.equal(await run('(()=>{const b=document.getElementById("embedClose"),r=b.getBoundingClientRect(),bar=b.closest(".embedBar");return bar.firstElementChild===b&&r.width>0&&r.left>=0&&r.right<=document.documentElement.clientWidth})()'),true);
+ // 통합 로그인 화면일 때만 ‘아이디 저장’ 줄이 보인다(상태는 본체가 보낸 것으로 꾸민다. 실제로 넣는 길은 electron-ssofill이 본다).
+ {
+  const state=more=>{w.webContents.send('sheet:embed-state',{...embed.snapshot(),...more})};
+  const vis=q=>run('(()=>{const e=document.querySelector('+JSON.stringify(q)+');return !!e&&!e.hidden&&e.getBoundingClientRect().width>0})()');
+  assert.equal(await vis('#embedLogin'),false);
+  // 시트를 다 읽은 뒤에 꾸민 상태를 보낸다(읽는 중에 본체가 보내는 진짜 상태가 덮지 않게).
+  await until(()=>embed.snapshot().loading===false&&!embed.view().webContents.isLoading(),'시트 다 읽음');await wait(200);
+  const before=await run('document.getElementById("embedHost").getBoundingClientRect().top');
+  state({signin:true,sso:'sso.school.example',login:'none'});
+  await until('!document.getElementById("embedLogin").hidden','로그인 줄');
+  assert.deepEqual([await vis('#embedLoginEdit'),await vis('#embedLoginGo'),await vis('#embedLoginDrop'),await vis('#embedLoginForm')],[true,false,false,false]);
+  assert.equal(await run('document.getElementById("embedLoginEdit").textContent'),'이 로그인 화면의 아이디 저장');
+  // 줄이 생긴 만큼 구글 화면이 아래로 내려가 가리지 않는다.
+  await until(async()=>(await run('document.getElementById("embedHost").getBoundingClientRect().top'))>before&&embed.view().getBounds().y>=Math.round(before)+10,'로그인 줄만큼 내려감');
+  await click('#embedLoginEdit');
+  assert.equal(await vis('#embedLoginForm'),true);
+  assert.match(await run('document.getElementById("embedLoginNote").textContent'),/이 PC에만 암호화해 저장.*다시 보여 주지 않아요/);
+  assert.deepEqual(await run('[document.getElementById("embedLoginPass").type,document.getElementById("embedLoginStay").checked]'),['password',true]);
+  await run('document.getElementById("embedLoginUser").value=" teacher01 ";document.getElementById("embedLoginPass").value="fixture-Pass!1";document.getElementById("embedLoginForm").requestSubmit();true');
+  await until(()=>calls.length===1,'저장 요청');
+  assert.deepEqual(calls[0],['loginSave',{user:'teacher01',secret:'fixture-Pass!1',stay:true,go:true}]);
+  // 적은 값은 화면에 남기지 않고, 이 PC의 업무 자료에도 들어가지 않는다.
+  assert.deepEqual(await run('[document.getElementById("embedLoginUser").value,document.getElementById("embedLoginPass").value]'),['','']);
+  assert.equal(await run('Object.keys(localStorage).some(k=>String(localStorage.getItem(k)).includes("fixture-Pass!1"))||document.documentElement.innerHTML.includes("fixture-Pass!1")'),false);
+  // (이 검사의 가상 시트는 통합 로그인 화면이 아니라 본체가 받지 않는다. 받지 않은 까닭을 알린다.)
+  await until('/주소가 달라 넣지 않았어요/.test(document.getElementById("embedLoginNote").textContent)','받지 않은 까닭');
+  state({signin:true,sso:'sso.school.example',login:'saved',loginUser:'te***'});
+  await until('!document.getElementById("embedLoginGo").hidden','저장된 아이디 단추');
+  assert.equal(await run('document.getElementById("embedLoginGo").textContent'),'저장된 아이디로 로그인 (te***)');
+  assert.deepEqual([await vis('#embedLoginEdit'),await vis('#embedLoginDrop')],[true,true]);
+  assert.equal(await run('document.getElementById("embedLoginEdit").textContent'),'아이디 고치기');
+  await click('#embedLoginGo');
+  await until(()=>calls.length===2,'넣기 요청');
+  assert.deepEqual(calls[1],['loginFill',undefined]);
+  // 두 번 안 되면 단추를 잠그고 까닭을 적는다.
+  state({signin:true,sso:'sso.school.example',login:'saved',loginUser:'te***',loginStop:true});
+  await until('document.getElementById("embedLoginGo").disabled','멈춤');
+  assert.match(await run('document.getElementById("embedLoginNote").textContent'),/두 번 로그인하지 못했어요.*잠기지 않게 멈췄어요/);
+  // 지우기는 한 번 묻는다.
+  await run('window.confirm=()=>false;true');await click('#embedLoginDrop');await wait(100);assert.equal(calls.length,2);
+  await run('window.confirm=()=>true;true');await click('#embedLoginDrop');
+  await until(()=>calls.length===3,'지우기 요청');assert.equal(calls[2][0],'loginForget');
+  assert.equal(await run('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),true);
+  // 로그인 화면이 아니면 줄을 감춘다.
+  state({});
+  await until('document.getElementById("embedLogin").hidden','로그인 줄 감춤');
+  calls.length=0;
+ }
  await click('#embedClose');
  await until(()=>embed.snapshot().open===false,'닫기');
  // 시트를 보는 중에 왼쪽 메뉴의 ‘업무 시트’를 눌러도 목록으로 돌아간다.
