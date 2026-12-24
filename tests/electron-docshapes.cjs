@@ -164,6 +164,7 @@ async function check(shots){
   for(let i=0,j=0;i<p.length;i++,j+=4)p[i]=(77*d[j]+150*d[j+1]+29*d[j+2])>>8;return {w,h,p:Array.from(p)}})()`);
  n.destroy();
  const text=await readCapture(Uint8Array.from(px.p),px.w,px.h,false);
+ dump('text',Uint8Array.from(px.p),px.w,px.h,text);
  assert.match(text,/교육과정 수요조사 안내/);
  assert.match(text,/3월 12일\( ?금\) ?16:30까지/);
  assert.match(text,/15:00 도서실에서 교육과정 협의회/);
