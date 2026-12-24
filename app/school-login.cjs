@@ -273,6 +273,9 @@ function privateFile(file, storage) {
   };
 }
 
+// 학교 공용 계정을 쓰는 사람: 학교 설정에 관리자로 적혀 있으면서 지금 역할도 관리자인 사람.
+// 둘이 다르면(권한을 넘겼거나, 넘겨받고 아직 설정에 반영하지 않았으면) 교사로 다룹니다. 교사는 자기 계정만 씁니다.
+const leads=(cfg,user)=>cfg?.members?.get(user?.email)?.role==='admin'&&user.role==='admin'&&(!user.team||user.team.role==='admin');
 function createLogin({ configFile, userData, storage, openExternal, request=exchange, validate=verify, userInfo=refreshIdentity }) {
   const session = privateFile(path.join(userData,'school-session.bin'), storage);
   // 설치된 설정 파일이 없으면 프로그램 안에 보관한 학교 설정을 씁니다. 다시 켜거나 업데이트해도 남습니다.
@@ -295,13 +298,16 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     const cfg=policy(doc);
     if(user&&(cfg.school!==user.school||cfg.clientId!==user.clientId||!cfg.members.has(user.email)))fail('denied');
     const members=[...cfg.members],admins=members.filter(([,m])=>m.role==='admin');
+    // 관리자 권한을 넘겨받은 사람이 열면 관리자 칸에 그 사람 주소를 채워 둡니다. 저장해야 설정에 반영됩니다.
+    const handover=!!user&&user.role==='admin'&&admins.length===1&&admins[0][0]!==user.email;
+    const lead=handover?user.email:admins[0]?.[0];
     const keys=(v,allowed)=>Object.keys(v||{}).every(k=>allowed.includes(k));
     if(admins.length!==1||!keys(doc,['name','schoolId','domain','clientId','members','sheets','server','neis'])||
        !doc.members.every(m=>keys(m,['email','role']))||!keys(doc.sheets,['enabled','sharedFolderId','sharedDriveManager'])||
        !keys(doc.server,['schoolId','project','key'])||!keys(doc.neis,['office','code']))return {custom:true};
     return {
       sfName:typeof doc.name==='string'?doc.name:'',sfId:doc.schoolId,sfDomain:cfg.domain,sfClient:cfg.clientId,
-      sfAdmin:admins[0][0],sfStaff:[...members.filter(([,m])=>m.role==='teacher').map(([email])=>email),...cfg.masked].join('\n'),
+      sfAdmin:lead,sfStaff:[...members.map(([email])=>email).filter(email=>email!==lead),...cfg.masked].join('\n'),...(handover?{handover:true}:{}),
       sfSheets:cfg.sheets,sfFolder:cfg.sharedFolder||'',sfDriveManager:cfg.sharedDriveManager||'',
       sfUrl:cfg.server?'https://'+cfg.server.project+'.supabase.co':'',sfPublic:cfg.server?.key||'',
       sfSchool:cfg.server?.schoolId||'',sfOffice:cfg.neis?.office||'',sfCode:cfg.neis?.code||''
@@ -384,7 +390,8 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     let saved;
     try{saved=managerLink.read()}catch{return null}
     if(!saved)return null;
-    if(saved.school!==cfg.school||saved.clientId!==cfg.clientId||
+    // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않습니다(by가 없는 예전 연결은 승인한 사람을 알 수 없어 그대로 둡니다).
+    if((typeof saved.by==='string'&&saved.by!==user.email)||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
        saved.account!==cfg.sharedDriveManager||saved.folder!==cfg.sharedFolder||
        typeof saved.sub!=='string'||!saved.sub||typeof saved.refresh!=='string'||!saved.refresh){
       try{managerLink.clear()}catch{}
@@ -398,7 +405,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if (!cfg?.sheets || user.school!==cfg.school || user.clientId!==cfg.clientId ||
         saved?.id!==user.id || saved.clientId!==cfg.clientId || saved.school!==cfg.school) fail('denied');
     const member=cfg.members.get(user.email);
-    const managerOnly=!!cfg.sharedDriveManager && member?.role==='admin';
+    const managerOnly=!!cfg.sharedDriveManager && leads(cfg,user);
     if (!member || manager!==managerOnly || (manager && user.role!=='admin')) fail('denied');
     const kept=manager&&!interactive ? managerSaved(cfg,user) : null;
     if (!interactive && (manager ? !kept : !saved.files)) return null;
@@ -437,7 +444,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
       // 보관하지 못해도 이번 연결은 그대로 씁니다. 다음에 다시 연결하면 됩니다.
       if(refresh){
         try{managerLink.write({school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
-          folder:latest.sharedFolder,sub:claims.sub,refresh})}catch{}
+          folder:latest.sharedFolder,sub:claims.sub,refresh,by:user.email})}catch{}
       }
       return {key:tokens.access_token,until:Math.min(claims.exp*1000,Date.now()+tokens.expires_in*1000)-60000};
     }
@@ -451,12 +458,12 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   async function pickFile(user,signal,id,folder=false){
     // 폴더 연결은 설정 파일에 적힌 학교 공유 폴더 하나만, 공용 계정이 없는 학교에서도 씁니다.
     const permitted=c=>(folder?id===c?.sharedFolder:!!c?.sharedDriveManager)&&['admin','teacher'].includes(user.role)&&
-      (folder&&!user.team||user.role===user.team?.role)&&c.members.get(user.email)?.role===user.role;
+      (folder&&!user.team||user.role===user.team?.role)&&c.members.has(user.email);
     const cfg=readConfig(),saved=session.read();
     if(!cfg?.sheets||!cfg.members.has(user.email)||cfg.school!==user.school||cfg.clientId!==user.clientId||
        user.expires<=Date.now()||saved?.id!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
        !permitted(cfg))fail('denied');
-    const account=user.role==='admin'&&cfg.sharedDriveManager||user.email;
+    const account=leads(cfg,user)&&cfg.sharedDriveManager||user.email;
     const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account,folder:folder===true});
     const tokens=await request(credentials(cfg),{grant_type:'authorization_code',code:flow.code,
       redirect_uri:flow.redirect,code_verifier:flow.verifier},signal);
@@ -501,6 +508,8 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
-  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
+  // 학교 설정의 관리자가 바뀌면 앞 관리자가 승인해 둔 공용 계정 연결을 지웁니다. 새 관리자가 직접 승인해야 합니다.
+  const forgetManager=()=>{try{managerLink.clear()}catch{}};
+  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, forgetManager, offline, logout: session.clear };
 }
-module.exports = { createLogin, privateFile, explain, temporary, messages, policy, authorize, verify, receiveCode };
+module.exports = { createLogin, privateFile, explain, temporary, messages, policy, authorize, verify, receiveCode, leads };

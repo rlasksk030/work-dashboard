@@ -52,6 +52,29 @@ test('명단을 고치면 바로 반영되고, 바로 앞 설정으로 되돌릴
   assert.equal(api.setup.apply(linked, admin).reload, true);
 });
 
+test('관리자 권한을 넘겨받은 사람이 저장하면 설정의 관리자가 바뀌고, 넘겨준 사람은 바꾸지 못한다', () => {
+  const pc = fresh(); const api = pc.open();
+  api.setup.apply(doc(), null); api.setup.markUsed();
+  const cfg = api.readConfig(), who = (email, role) => ({ email, role, school: cfg.school, clientId: cfg.clientId });
+  const former = who('admin@school.example', 'teacher'), next = who('teacher@school.example', 'admin');
+  const swapped = doc({ members: [{ email: 'teacher@school.example', role: 'admin' }, { email: 'admin@school.example', role: 'teacher' }] });
+  // 넘겨받은 사람에게는 관리자 칸에 그 사람 주소를 채운 양식을 보여 준다.
+  const form = api.setupFields(next);
+  assert.equal(form.handover, true); assert.equal(form.sfAdmin, 'teacher@school.example'); assert.equal(form.sfStaff, 'admin@school.example');
+  assert.equal(api.setupFields(who('admin@school.example', 'admin')).handover, undefined);
+  // 넘겨준 사람(설정에는 아직 관리자)은 바꾸지 못한다. 넘겨받은 사람도 남을 관리자로 적어서는 저장하지 못한다.
+  assert.equal(code(() => api.setup.apply(swapped, former)), 'denied');
+  assert.equal(code(() => api.setup.apply(doc({ name: '바꾼 이름' }), former)), 'denied');
+  assert.equal(code(() => api.setup.apply(doc({ name: '바꾼 이름' }), next)), 'admin');
+  // 넘겨받은 사람이 자기를 관리자로 저장하면 반영되고, 로그인부터 다시 연다.
+  assert.deepEqual(api.setup.apply(swapped, next), { ok: true, reload: true, handover: true });
+  assert.equal(api.readConfig().members.get('teacher@school.example').role, 'admin');
+  assert.equal(api.readConfig().members.get('admin@school.example').role, 'teacher');
+  assert.equal(api.setupFields(next).handover, undefined);
+  // 앞 설정으로 되돌려 관리자를 도로 바꾸지는 못한다.
+  assert.equal(code(() => api.setup.restore(next)), 'admin');
+});
+
 test('로그인한 뒤에는 학교 식별자·도메인·관리자를 바꿔 자료가 갈리게 두지 않는다', () => {
   const pc = fresh(); const api = pc.open();
   api.setup.apply(doc(), null);

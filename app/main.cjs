@@ -27,6 +27,11 @@ async function schoolAccount(user,signal) {
   delete user.proof;
   return Object.assign(user,{mode:'school',team,role:team.role,serverKey:cfg.server.project+'-'+cfg.server.schoolId});
 }
+const sheetsFor=next=>schoolSheets({
+  login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
+  openExternal:url=>shell.openExternal(url),
+  active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
+});
 function forgetApproval(){
   try{login.forget()}catch{try{login.logout()}catch{}}
 }
@@ -363,6 +368,8 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
     if(op==='apply'||op==='restore'){
       const first=!user&&!store.current().doc;
       const done=op==='apply'?store.apply(input,user):store.restore(user);
+      // 학교 설정의 관리자가 바뀌었으면 앞 관리자가 승인해 둔 공용 계정 연결은 지웁니다. 새 관리자가 직접 승인합니다.
+      if(done.handover)login.forgetManager();
       try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
       // 처음 적용했거나 연결 정보가 바뀌면 로그인 화면부터 다시 엽니다. 명단만 바뀌면 그대로 둡니다.
       if(first)setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
@@ -404,7 +411,14 @@ ipcMain.handle('school:roles', async (e, op, target, expected) => {
     const who=account;
     const result = who.team?await who.team.manage(op,target,expected):rights(who).manage(op, target, expected);
     if(who!==account||!senderOK(e))throw Error();
-    if (result.transferred) account.role = 'teacher';
+    if (result.transferred) {
+      account.role = 'teacher';
+      // 관리자로 열어 둔 시트 연결(공용 계정)은 닫고 교사 자리로 새로 엽니다. 넘겨준 사람은 자기 계정으로 계속 씁니다.
+      sheetAbort?.abort();
+      sheetAbort = new AbortController();
+      sheetEmbed.close();
+      sheetSession = sheetsFor(account);
+    }
     return result;
   } catch {
     return { error:'권한을 확인하거나 저장하지 못했어요. 다시 로그인한 뒤 학교 설정과 명단을 확인해 주세요.' };
@@ -509,11 +523,7 @@ function createWindow(next) {
   account = next;
   if(next.mode==='school'&&!next.checked)next.checked=Date.now();
   if(next.mode==='school')try{carry?.note(next)}catch{}
-  sheetSession = next.mode==='school' ? schoolSheets({
-    login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
-    openExternal:url=>shell.openExternal(url),
-    active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
-  }) : null;
+  sheetSession = next.mode==='school' ? sheetsFor(next) : null;
   const partition = next.mode === 'gate' ? 'login' : next.partition;
   scheduleRenewal(account);
   if (aiWin && !aiWin.isDestroyed()) aiWin.destroy();

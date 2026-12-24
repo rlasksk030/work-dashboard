@@ -5,7 +5,7 @@ const {launchWorkspace}=require('./sheet-workspace.cjs');
 const {schoolFiles}=require('./school-files.cjs');
 const {schoolSurveys}=require('./school-surveys.cjs');
 const {sheetView,inputMode,cellText,range:viewRange,FIELDS:VIEWFIELDS}=require('./sheet-view.cjs');
-const {temporary}=require('./school-login.cjs');
+const {temporary,leads}=require('./school-login.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const MIME = 'application/vnd.google-apps.spreadsheet';
@@ -131,14 +131,17 @@ function plan(base, local, remote, deletes=[]) {
 }
 const folderOps=['folderFiles','makeFolder','uploadFile','forgetUpload','renameItem','trashItem','restoreItem'];
 function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor=0,send=fetch}) {
-  let access, pending, storagePolicy;
+  let access, pending, storagePolicy, began;
   const locks=new Set();
   function check(){
     const cfg=login.readConfig(), member=cfg?.members.get(user.email);
     if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
         cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
-    const manager=!!cfg.sharedDriveManager && member.role==='admin';
-    if(manager && (user.role!=='admin'||(user.team && user.team.role!=='admin')))fail('account');
+    // 공용 계정은 설정의 관리자이면서 지금 역할도 관리자인 사람만 씁니다. 둘이 다르면 교사로 다룹니다(자기 계정).
+    const manager=!!cfg.sharedDriveManager && leads(cfg,user);
+    // 이 연결을 연 뒤에 그 처지가 달라지면(권한을 넘겼거나 받았으면) 이어 쓰지 않습니다. 프로그램이 바뀐 역할로 연결을 새로 엽니다.
+    began??=manager;
+    if(began!==manager)fail('account');
     const policy=JSON.stringify([cfg.sharedFolder,cfg.sharedDriveManager,manager]);
     storagePolicy??=policy;
     if(storagePolicy!==policy)fail('folder');
@@ -149,7 +152,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     return cfg;
   }
-  const managerMode=cfg=>!!cfg.sharedDriveManager && cfg.members.get(user.email)?.role==='admin';
+  const managerMode=cfg=>!!cfg.sharedDriveManager && leads(cfg,user);
   async function token(connect=false) {
     const cfg=check(),manager=managerMode(cfg);
     if (!cfg.sheets) fail('disabled');
@@ -307,9 +310,10 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   }
   // 시작 링크는 렌더러가 주장한 값이 아니라 현재 계정의 서버 명단에서 대조합니다.
   async function requireAssignment(id) {
-    const cfg=check(),role=managerMode(cfg)?'admin':'teacher';
-    if(!validId(id)||!cfg.sharedDriveManager||user.role!==role||cfg.members.get(user.email)?.role!==role||
-       user.team?.role!==role||typeof user.team.dispatch!=='function')fail('permission');
+    // 계정의 역할과 서버의 역할이 같아야 합니다. 설정의 관리자와 지금 역할이 다른 사람은 교사 자리에서 자기 시작 링크만 엽니다.
+    const cfg=check();
+    if(!validId(id)||!cfg.sharedDriveManager||!['admin','teacher'].includes(user.role)||!cfg.members.has(user.email)||
+       user.team?.role!==user.role||typeof user.team.dispatch!=='function')fail('permission');
     let result;
     try{result=await user.team.dispatch('sheetLinks')}catch{fail('network')}
     check();

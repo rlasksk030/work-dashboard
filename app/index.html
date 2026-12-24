@@ -4222,7 +4222,8 @@ function noteStatus(s){
  if(/(?:기한|기간|마감|일정|까지|로)(?:이|가|을|를|은|는)?연장(?!돌봄|교육|수업|근무|선)|앞당[겨긴기]|(?:까지|로|일정을|회의를|협의회를|연수를|행사를)(?:미[루뤄뤘룹룰]|늦[추춰췄출])/.test(t))return 'change';
  // ‘회의 없음’, ‘회의 불참’처럼 일정이 없거나 가지 않는다는 글은 일정으로 알아서 넣지 않는다. ‘준비물 없음’처럼 다른 것이 없다는 말은 그대로 둔다.
  // ‘불참자 명단 제출’, ‘불참 사유서’처럼 가지 않는 사람에 관한 일을 시키는 글은 취소가 아니다.
- if(/불참(?!자|시|학생|교사|교직원|직원|대상|사유|여부|인원|명단|신청|하는|할경우|하실|하시는)|참석(?:이|은)?(?:어렵|불가|못)/.test(t))return 'cancel';
+ // ‘불참 예정자는 미리 알려 주세요’, ‘참석이 불가능한 분은 연락’처럼 못 오는 사람에게 하는 안내도 취소가 아니다.
+ if(/불참(?!자|시|학생|교사|교직원|직원|대상|사유|여부|인원|명단|신청|하는|할경우|할분|하실|하시는|하신분|예정자|예정인|예정이신)|참석(?:이|은)?(?:어렵|불가|못)(?!능?(?:(?:한|하신|하시는|하는|할|하실)?(?:분|경우|사람|선생님|교사|교직원|직원|학생|학부모|자[는의가]|시|때|인원|대상)|하면|하시면|하거나|다면|거나))/.test(t))return 'cancel';
  // ‘회의는 안 합니다’, ‘협의회는 없을 예정입니다’도 열리지 않는다는 말이다(‘회의 안내’의 ‘안’은 아니다).
  if(/(?:회의|협의회|협의|간담회|설명회|위원회|연수|행사|수업|모임|훈련|교육|점검|일정|방문|면담|상담|발표|공연|대회|조회|종례|워크숍|워크샵|평가|시험|출장|근무|활동|체험|학습|(?:졸업|입학|개학|방학|종업|시상|기념)식)(?:은|는|이|가|도)?(?:없(?:음|습니다|어요|다(?![가-힣])|으니|으며|을|겠|기로)|안(?:합니다|함|해요|해(?![가-힣])|한다|하기로|열[려리립]|엽니다|모[입여]))/.test(t))return 'cancel';
  return ''
@@ -4558,7 +4559,7 @@ function noteMatches(c){
 // 교직원 명단 캡처나 복사한 표에서 이름과 주소를 뽑는다. *로 가려진 주소도 적어 두되 가려졌다고 표시한다.
 const ROSTERSKIP=/^(?:이름|성명|아이디|계정|이메일|메일|주소|교사|교감|교장|부장|담임|전담|선생님|주무관|실무사|행정실|교무실|학년|번호)$/;
 // 이름 자리에 올 수 없는 업무·부서 말. 주소 바로 앞 칸이 이런 말이면(‘가상가 | 정보 | 주소’) 그 앞의 이름을 쓴다.
-const ROSTERDUTY=/^(?:업무|담당|부서|직위|직급|비고|교과|교무|연구|정보|체육|과학|방송|생활|안전|급식|보건|상담|도서|행정|영어|음악|미술|돌봄|기획|평가|진로|인성|특수|영양|사서|전산|총무|서무|회계|시설|환경|복지|혁신|수업|학습|교육|체험|방과후|유치원|(?:교무|연구|정보|생활|체육|과학|인성|안전|방송|환경|진로|혁신|교육|학생|기획)부)$/;
+const ROSTERDUTY=/^(?:업무|담당|부서|직위|직급|비고|교과|교무|연구|정보|체육|과학|방송|생활|안전|급식|보건|상담|도서|행정|영어|음악|미술|돌봄|기획|평가|진로|인성|특수|영양|사서|전산|총무|서무|회계|시설|환경|복지|혁신|수업|학습|교육|체험|방과후|유치원|(?:교무|연구|정보|생활|체육|과학|인성|안전|방송|환경|진로|혁신|교육|학생|기획)부장?|부장)$/;
 function rosterRows(text,domain){
  const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
  let masked=0,other=0,same=0;
@@ -5242,11 +5243,12 @@ function buildSetup(){
 const SETUP_ERR={denied:'관리자만 학교 설정을 바꿀 수 있어요.',shape:'입력한 내용을 확인해 주세요.',config:'입력한 내용을 확인해 주세요.',
  custom:'이 PC에는 양식으로 바꿀 수 없는 별도 설정 파일이 있어요. 학교 담당자가 파일을 직접 바꿔야 해요.',
  school:'학교 식별자와 도메인은 로그인한 뒤에는 바꿀 수 없어요. 바꾸면 이 PC에 쌓인 자료가 다른 학교 것으로 갈려요.',
- client:'Google 클라이언트 ID는 로그인한 채로 바꿀 수 없어요.',admin:'최초 관리자는 지금 로그인한 관리자 주소 그대로 두어야 해요.',
+ client:'Google 클라이언트 ID는 로그인한 채로 바꿀 수 없어요.',admin:'관리자 칸은 지금 로그인한 관리자 주소여야 해요.',
  locked:'이 PC의 설정 파일은 학교 담당자만 바꿀 수 있게 잠겨 있어요. ‘다른 PC용 파일로 저장’으로 파일을 만들어 담당자에게 전해 주세요.',
  storage:'이 PC에 안전하게 저장하지 못했어요. 다시 시도해 주세요.',none:'되돌릴 앞 설정이 없어요.',
  read:'설정 파일을 읽지 못했어요. 학교에서 받은 school-login.json 파일인지 확인해 주세요.'};
 // 학교 설정은 프로그램 안에 보관한다. 열 때마다 보관된 설정을 칸에 채우고, 적다 만 칸도 따로 보관해 되살린다.
+const HANDOVER='관리자 권한을 넘겨받았어요. 관리자 칸을 선생님 주소로 바꿔 두었어요. ‘이 PC에 저장’을 누르면 이 PC의 학교 설정에 반영되고, 다시 로그인한 뒤 학교 공용 계정을 한 번 승인하면 돼요.';
 let setupState={source:'',used:false,previous:false},setupDirty=false,setupTimer=0;
 const setupApi=()=>window.dashApp?.setup;
 function paintSetup(restored){
@@ -5256,7 +5258,7 @@ function paintSetup(restored){
  $('sfUndo').hidden=!st.previous;
  $('sfImport').hidden=schoolMode||st.source==='file'||!setupApi();
  $('sfToLogin').hidden=schoolMode||!has;
- $('sfKeep').textContent=!setupApi()?'':(st.custom?SETUP_ERR.custom:
+ $('sfKeep').textContent=!setupApi()?'':(st.custom?SETUP_ERR.custom:st.handover?HANDOVER:
   st.source==='file'?'이 PC에 설치된 학교 설정 파일을 쓰고 있어요. 저장하면 그 파일을 고쳐요.':
   st.source==='app'?'학교 설정을 이 프로그램 안에 보관하고 있어요. 다시 켜거나 업데이트해도 그대로예요.':
   '아직 학교 설정이 없어요. 칸을 채워 저장하면 이 프로그램 안에 보관해요.')+(restored?' 저장하지 않고 적어 둔 내용도 다시 불러왔어요.':'');
@@ -5266,8 +5268,9 @@ async function loadSetup(force){
  if(!api||(schoolMode&&!isAdmin())||(setupDirty&&!force))return;
  let r;try{r=await api('fields')}catch{return}
  if(!r||r.error||(schoolMode&&!isAdmin())||(setupDirty&&!force))return;
- const kept=r.fields&&!r.fields.custom?r.fields:null,draft=force?null:r.draft;
- setupState={source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom};
+ // 관리자 권한을 넘겨받은 사람에게는 관리자 칸에 그 사람 주소를 채운 설정을 보여 준다(적다 만 예전 내용으로 덮지 않는다).
+ const kept=r.fields&&!r.fields.custom?r.fields:null,draft=force||r.fields?.handover?null:r.draft;
+ setupState={source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom,handover:!!r.fields?.handover};
  const vals=draft?{...kept,...draft}:kept;
  if(vals){
   for(const el of setupInputs())if(Object.hasOwn(vals,el.id)){if(el.type==='checkbox')el.checked=!!vals[el.id];else el.value=vals[el.id]}
@@ -11179,11 +11182,15 @@ function parseSpend(text){
  const field=re=>(t.match(re)?.[1]||'').trim();
  const title=field(/(?:품의명|품의제목|건명|제목)[ \t]*[:：]?[ \t]*([^\n|/]{1,100}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜)|$)/);
  const bizTxt=field(/(?:세부사업|단위사업|사업명|예산과목|과목)[ \t]*[:：]?[ \t]*([^\n|/]{1,80}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜|건명)|$)/);
- const amounts=re=>Array.from(t.matchAll(re),m=>m[1].trim());
- let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g);
- if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g);
- // 이름표 없이 적힌 금액은 그 줄이 빼는 돈(-, △, 괄호, 감액·반납)이나 남은 돈(잔액)을 말하면 쓸 돈으로 받지 않는다.
+ // ‘감액 금액’, ‘잔액 합계’처럼 빼는 돈·남은 돈의 이름표가 붙은 금액은 쓸 돈으로 받지 않는다.
  let skipped=false;
+ const NOTSPEND=/(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은)[ \t]*$/;
+ const amounts=(re,strict)=>Array.from(t.matchAll(re)).filter(m=>{
+  if(!strict||!NOTSPEND.test(t.slice(t.lastIndexOf('\n',m.index)+1,m.index)))return true;
+  skipped=true;return false}).map(m=>m[1].trim());
+ let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g);
+ if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g,true);
+ // 이름표 없이 적힌 금액은 그 줄이 빼는 돈(-, △, 괄호, 감액·반납)이나 남은 돈(잔액)을 말하면 쓸 돈으로 받지 않는다.
  if(!raw.length)for(const m of t.matchAll(/(?:^|[ \t:：])((?:금[ \t]*)?\d[\d.,만천 \t]*원)/gm)){
   const at=m.index+m[0].indexOf(m[1]),line=t.slice(t.lastIndexOf('\n',at)+1,at),after=t.slice(at+m[1].length).split('\n')[0];
   if(/[-－−–—△▲▽▼(（][ \t₩￦]*$/.test(line)||/감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은/.test(line)||/^[ \t]*[-－−)）]/.test(after)){skipped=true;continue}
@@ -11425,10 +11432,10 @@ $('roleConfirm').onclick=async()=>{
  finally{roleBusy=false;$('roleConfirm').disabled=$('roleCancel').disabled=false;if(roleDialog.open)roleDialog.close()}
  if(result.transferred){
   currentRole='teacher';clearRoster();drawViewer();$('mapp').replaceChildren();
-  drive.connected=false;sheetNotice();
+  drive.connected=false;sheetNotice();sheetStatus();
   $('lockf').reset();$('lockloghd').open=false;$('locklog').replaceChildren();$('locks').replaceChildren();
   history.replaceState(null,'','#more');showTab();drawTiles();drawMapp();drawLocks();drawLogin();
-  toastMsg('권한을 넘겼어요. 이제 일반 교사로 업무를 계속할 수 있어요.');
+  toastMsg('권한을 넘겼어요. 이제 일반 교사로 업무를 계속할 수 있어요. 학교 공용 계정은 새 관리자가 다시 승인해요.');
   $('vtitle').setAttribute('tabindex','-1');$('vtitle').focus();return;
  }
  if(request!==roleRequest)return;
