@@ -109,5 +109,22 @@ app.whenReady().then(async()=>{
  await click('[data-sayfix]');await wait(200);assert.match(await text('#spconf'),/15,000원[\s\S]*3,000원/);
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'),'가로로 넘치지 않음');
  log('등록 취소, 모호한 금액은 확인 칸으로');
+ // 같은 내역을 또 적고 더 넣지 않기로 하면, 넣지 않았다고 알린다.
+ await js("location.hash='data-budget'");await wait(250);await js('window.confirm=()=>false;true');
+ await say('어제 학습 지원에서 색종이 12,000원 샀어');assert.equal((await state()).spends.length,3);
+ assert.match(await text('#sayout'),/색종이 12,000원은 넣지 않았어요/);await js('window.confirm=()=>true;true');
+ log('같은 내역을 더 넣지 않으면 그렇게 알림');
+
+ // 제목과 기한이 같은 일을 두 번 맡겨도, 하나를 끝냈다고 둘 다 완료되지 않는다.
+ const note=ko(day(9))+'까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 화분 정리 부탁드립니다.';
+ for(let n=0;n<2;n++){
+  await paste(note);await until('!!document.querySelector("#cands [data-assigngo]")','보낼 칸 '+n);
+  await js("document.querySelector('#cands details').open=true");await click('#cands [data-assigngo]');await until('!document.querySelector("#cands [data-assign]")')
+ }
+ const pots=async()=>(await state()).checklists.flatMap(c=>c.items).filter(i=>/화분/.test(i.text));
+ assert.equal(new Set((await pots()).map(i=>i.req)).size,2,'요청마다 따로 이어짐');
+ data.answers.find(a=>a.request_id===data.requests.find(r=>/화분/.test(r.title)).id).answer='done';
+ await click('#teamRefresh');await wait(600);assert.equal((await pots()).filter(i=>i.done).length,1);
+ log('같은 제목으로 두 번 맡긴 일은 끝낸 것만 완료');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

@@ -200,7 +200,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     // 보관한 연결로 사용권을 새로 받아 한 번만 다시 보내고, 그래도 거절하면 그때 연결이 풀린 것으로 본다.
     if(res.status===401){
       if(access===t)access=null;
-      if(again)fail('connect');
+      // 새 사용권으로도 401인데 답이 HTML이면 구글이 아니라 학교 망의 차단 화면이다.
+      if(again)fail(/html/i.test(res.headers?.get?.('content-type')||'')?'network':'connect');
       return driveRequest(url,method,body,headers,guard,resumable,true);
     }
     if(resumable&&method==='PUT'&&[308,404].includes(res.status))return res;

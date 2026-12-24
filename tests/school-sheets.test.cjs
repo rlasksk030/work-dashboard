@@ -806,6 +806,8 @@ test('구글이 잠깐 거절한 것(만료된 사용권, 요청 몰림, 학교 
  const denied=reason=>()=>J({error:{code:403,errors:[{reason}]}},403);
  assert.deepEqual(await ask(()=>J({},401)),[undefined,2]);
  assert.deepEqual(await ask(()=>J({},401),99),['connect',2]);
+ // 401을 단 HTML은 구글이 아니라 학교 망의 차단 화면이다.
+ assert.deepEqual(await ask(()=>J('<html>차단</html>',401,'text/html'),99),['network',2]);
  assert.deepEqual(await ask(denied('userRateLimitExceeded')),['network',1]);
  assert.deepEqual(await ask(()=>J('<html>차단</html>',403,'text/html')),['network',1]);
  // 진짜 권한 문제는 전과 같다.
