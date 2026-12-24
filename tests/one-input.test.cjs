@@ -5,7 +5,7 @@ const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
 const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j)};
 const NAMES=['work|문화·체험 지원','work|학습 지원','work|독서교육','cls|학급운영비'];
 function load({names=NAMES,ui={},spends=[],rows=[],email=''}={}){
- return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('// ONEINPUT-START','// ONEINPUT-END'),
+ return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('function nameHits(','function whoIn('),section('// ONEINPUT-START','// ONEINPUT-END'),
   '({spendSay,spendLike,noteRoles,myName,mailOf})'].join('\n'),
   {TODAY:new Date(2027,0,6),S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
    ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
@@ -62,4 +62,47 @@ test('내 이름은 계정으로 찾고, 같은 이름이 둘이면 정하지 �
  assert.equal(load({rows,ui:{mates:{'라온빛':'d@school.example'}},email:'d@school.example'}).myName(),'라온빛');
  assert.equal(load({rows,ui:{mates:{'다은결':'x@school.example'}}}).mailOf('다은결'),'');
  assert.equal(load({rows}).mailOf('나 래솔'),'b@school.example');
+});
+test('사지 않은 것, 한 개 값, 걷는 돈은 알아서 예산에 넣지 않는다',()=>{
+ const {spendSay,spendLike}=load(),one=load({names:['work|현장학습']}).spendSay;
+ for(const t of ['학습 지원에서 색종이 12,000원 안 샀어','학습 지원에서 색종이 12,000원 못 샀어','학습 지원 색종이 12,000원 사지 않았어','학습 지원 색종이 12,000원 결제 안 했어']){
+  assert.ok(!spendLike(t),t);assert.ok(spendSay(t)[0].doubt.length,t)
+ }
+ for(const t of ['학습 지원 색종이 3,000원 5개 샀어','학습 지원 색종이 3,000원 x 5 샀어','학습 지원 3,000원 공책 5권 샀어']){
+  const [x]=spendSay(t);assert.equal(x.amt,0,t);assert.deepEqual(Array.from(x.choices),[15000,3000],t)
+ }
+ assert.equal(spendSay('학습 지원 색종이 3,000원에 5개 샀어')[0].amt,3000);
+ assert.equal(spendSay('학습 지원 3,000원짜리 공책 5권 샀어')[0].title,'공책 5권');
+ // 사업이 하나뿐이면 사업이 저절로 정해지므로, 걷거나 내 달라는 글은 여기서 막아야 한다.
+ for(const t of ['체험학습비 10,000원을 금요일까지 걷어 주세요','버스비 10,000원 수합','버스비 10,000원 28일까지'])assert.ok(one(t)[0].doubt.length,t);
+ for(const t of ['안내장 인쇄 12,000원 썼어','버스비 12,000원'])assert.equal(one(t)[0].doubt.length,0,t);
+});
+test('사업 이름의 한 낱말이 물건 이름 속에 든 것은 그 사업으로 보지 않는다',()=>{
+ const {spendSay}=load();
+ for(const t of ['학습지 15,000원 샀어','문화상품권 10,000원 샀어'])assert.equal(spendSay(t)[0].biz,'',t);
+ for(const t of ['체험 버스비 250,000원 썼어','문화비로 포스터 9,000원 샀어'])assert.equal(spendSay(t)[0].biz,'work|문화·체험 지원',t);
+ const two=load({names:['work|독서','work|교구']}).spendSay;
+ assert.deepEqual(flat(two('독서대 9,000원 샀어')),['독서대/9000/2027-01-06//']);
+ assert.deepEqual(flat(two('독서 예산으로 책갈피 9,000원 샀어')),['책갈피/9000/2027-01-06/독서/']);
+});
+test('며칠 전, 이번 달 며칠, 지난달 며칠에 쓴 돈을 오늘로 넣지 않는다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const [t,want] of [['3일에 학습 지원 책 30,000원 샀어','책/30000/2027-01-03/학습 지원/'],['3일 전에 학습 지원 책 30,000원 샀어','책/30000/2027-01-03/학습 지원/'],
+  ['지난달 28일에 학습 지원 책 30,000원 결제','책/30000/2026-12-28/학습 지원/'],['28일에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],['지난달 32일에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인']])
+  assert.deepEqual(flat(spendSay(t)),[want],t);
+ assert.ok(spendLike('지난달 28일에 책 30,000원 결제'));
+});
+test('두 글자 이름은 다른 사람 이름의 한 부분에서 찾지 않는다',()=>{
+ const {noteRoles}=load(),N=['김별','김별빛'],read=t=>Array.from(noteRoles(t,N),x=>x.who+':'+x.text);
+ assert.deepEqual(read('- 사회: 김별빛'),['김별빛:사회']);
+ assert.deepEqual(read('- 사회: 김별, 김별빛 선생님'),['김별빛:사회','김별:사회']);
+ assert.deepEqual(read('- 사회: 김별하'),[]);
+ const whoIn=vm.runInNewContext(section('function gradeOwner(','// 없는 날짜는')+';whoIn',{staff:()=>[...N,'가온별'].map(n=>({n,role:''}))});
+ for(const [t,want] of [['김별빛',['김별빛']],['김별',['김별']],['김별 선생님, 김별빛',['김별','김별빛']],['김별교사',['김별']],['김별하',[]],['가온별교사',['가온별']]])assert.deepEqual(Array.from(whoIn(t)),want,t);
+});
+test('업무분장표에 없는 두 글자·네 글자 이름도 알리고, 이름이 아닌 말은 알리지 않는다',()=>{
+ const f=vm.runInNewContext([section('const ROSTERSKIP=','function rosterRows('),"const nameKey=s=>String(s||'').replace(/\\s+/g,'');const staffNames=()=>['가온별'];",section('const NOTNAME2=','function planAuto('),'planStrangers'].join('\n'),{});
+ const rows=who=>[['역할','담당자','세부 내용'],...who.map(w=>['가',w,'나'])];
+ assert.deepEqual(Array.from(f(rows(['김철','남궁별빛','박가상','가온별']))),['김철','남궁별빛','박가상']);
+ assert.deepEqual(Array.from(f(rows(['전원','강사','공동, 위원','연구부장','전담교사','교무부','안내','정보','전 교직원','조장']))),[]);
 });

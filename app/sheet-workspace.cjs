@@ -230,7 +230,11 @@ const p=pws.length===1?pws[0]:null,box=p?(p.form||document):null,all=box?[...box
 const u=p?all.slice(0,all.indexOf(p)).reverse().find(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase()))||null:null;
 const about=p?[p.name,p.id,p.placeholder,p.getAttribute('aria-label')||'',p.getAttribute('autocomplete')||'',...[...(p.labels||[])].map(e=>e.textContent)].join(' '):'';
 const other=/인증서|공동\\s*인증|간편\\s*인증|현재\\s*비밀번호|기존\\s*비밀번호|새\\s*비밀번호|비밀번호\\s*(확인|변경)|\\bpin\\b|new-password|one-time/i.test(about);
-const shows=name=>{const near=box===document?document.body:box,t=[near.innerText,...[...near.querySelectorAll('input:not([type=password])')].map(e=>e.value)].join(' ');return t.split(/[^A-Za-z0-9._@-]+/).some(x=>x===name||x.split('@')[0]===name)};`;
+// 묶음(form)이 없는 화면에서는 비밀번호 칸과 단추를 함께 담은 가장 가까운 자리만 보고, 그 단추가 로그인일 때만 받는다. 화면 위쪽에 적힌 내 아이디만으로는 넣지 않는다.
+const shows=name=>{let near=box;if(box===document){const btn='button,input[type=submit],input[type=button],[role=button]',find=e=>[...e.querySelectorAll(btn)].filter(vis);
+  near=p.parentElement;while(near&&near!==document.body&&!find(near).length)near=near.parentElement;
+  if(!near||!find(near).some(e=>/^(로그인(하기)?|login|log\\s*in|sign\\s*in|다음|next)$/i.test((e.value||e.textContent||'').trim())))return false}
+  const t=[near.innerText,...[...near.querySelectorAll('input:not([type=password])')].map(e=>e.value)].join(' ');return t.split(/[^A-Za-z0-9._@-]+/).some(x=>x===name||x.split('@')[0]===name)};`;
 const loginStep={
   // 아이디 칸이 없으면 화면에 저장한 아이디가 적혀 있을 때만 로그인 화면으로 본다(인증서 비밀번호, 현재 비밀번호 확인 화면에는 넣지 않는다).
   user:name=>`(()=>{${LOGIN_FIND}if(!p||other)return 'form';if(!u)return shows(${JSON.stringify(name)})?'nouser':'form';u.focus();u.select();return document.activeElement===u?'ok':'focus'})()`,

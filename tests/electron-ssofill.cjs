@@ -37,6 +37,9 @@ const PAGES={
  '/pin':'<form id="f"><label>인증서 비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("pin")})</script>',
  '/check':'<form id="f"><b>teacher01</b><label>현재 비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("check")})</script>',
  '/plain':'<form id="f"><label>비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("plain")})</script>',
+ // 묶음(form) 없이 비밀번호 칸만 있고, 화면 위쪽에 내 아이디가 적힌 문서 비밀번호 화면
+ '/doc-pass':'<header><b>teacher01</b> <button>로그아웃</button></header><div><label>비밀번호 <input id="p" type="password"></label><button id="go">확인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("doc")</script>',
+ '/doc-bare':'<b>teacher01</b><label>비밀번호 <input id="p" type="password"></label><script>'+SEND+'document.getElementById("p").addEventListener("keydown",e=>{if(e.key==="Enter")send("bare")})</script>',
  '/login-search':'<div><b>teacher01</b><input id="q" type="search"><label>비밀번호 <input id="p" type="password"></label><button id="go">로그인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("search:"+document.getElementById("q").value)</script>',
  '/change':'<form id="f">'+FIELDS+'<input id="p2" type="password"><button>바꾸기</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("change")})</script>'
 };
@@ -131,7 +134,7 @@ app.whenReady().then(async()=>{
  assert.equal((await embed.handle('loginFill')).error,'form');
  assert.deepEqual(await wc.executeJavaScript('[...document.querySelectorAll("input")].map(e=>e.value)'),['','','']);
  // 비밀번호 칸이 하나라도 인증서 비밀번호, 현재 비밀번호 확인, 아이디가 보이지 않는 화면에는 넣지 않는다.
- for(const p of ['/pin','/check','/plain']){
+ for(const p of ['/pin','/check','/plain','/doc-pass','/doc-bare']){
   await toLogin(p);assert.equal((await embed.handle('loginFill')).error,'form',p);
   assert.equal(await wc.executeJavaScript('document.getElementById("p").value'),'',p);
  }

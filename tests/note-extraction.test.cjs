@@ -265,6 +265,14 @@ test('요일이 똑같은 앞뒤 달의 주, 요일 줄 없는 표, 최신 주�
  assert.deepEqual(read([W,week(22,28),ev('라'),week(15,21),ev('다'),week(8,14),ev('나'),week(1,7),ev('가')],2026,3),['가 03-02,나 03-09,다 03-16,라 03-23','']);
  // 요일 줄이 없으면 이 달에 맞지 않는 주는 빼고 알린다.
  assert.deepEqual(read([week(26,30),ev('앞 달',1),week(2,6),ev('가',1),week(9,13),ev('나',1),week(16,20),ev('다',1)],2026,3),['가 03-02,나 03-09,다 03-16','26~30일']);
+ // 최신 주가 위인 두 주가 달을 걸친 표. 순서를 바꿔 적어도 같은 날짜로 읽는다.
+ const D=['','월','화','수','목','금'],one=[week(4,8),ev('가',1)],two=[['구분','28','29','30','31','1'],ev('나',5)];
+ assert.deepEqual(read([D,...one,...two],2027,1),['나 01-01,가 01-04','']);
+ assert.deepEqual(read([D,...two,...one],2027,1),['나 01-01,가 01-04','']);
+ // 3월 표를 두고 2월을 고르면, 요일이 같더라도 2월 일정으로 넣지 않는다.
+ const mar=[D,week(22,26),ev('앞 달',1),week(1,5),ev('가',1),week(8,12),ev('나',1),week(15,19),ev('다',1)];
+ assert.throws(()=>importWeekly(mar,2027,2),/연월이 달라요/);
+ assert.deepEqual(read(mar,2027,3),['가 03-01,나 03-08,다 03-15','']);
 });
 test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 줄임말·날짜·괄호 안의 빗금은 그대로 둔다',()=>{
  const one=(text,label='교육활동')=>{
@@ -297,6 +305,11 @@ const parsePlan=vm.runInNewContext([
  section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),
  section('function gradeOwner(','const PLANEX='),'parsePlan'
 ].join('\n'),{TODAY:new Date(2026,11,21),staff:()=>[]});
+test('계획서의 미정인 날짜는 고르지 않은 채 보여 주고, 장소만 미정이면 그대로 둔다',()=>{
+ const plan=parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','사전 협의 (장소 미정)','나'],['2027. 1. 6.(수)','현장 체험 (미정)','나'],['2027. 1. 7.(목)','평가회 추후 확정','나']]);
+ assert.deepEqual(Array.from(plan.events,e=>[e.on,!!e.warn].join()),['true,false','false,true','false,true']);
+ assert.deepEqual(Array.from(plan.items,e=>e.on),[true,false,false]);
+});
 test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 일에 똑같이 반영한다',()=>{
  const plan=parsePlan([['연수 계획'],['일시','내용','담당'],['2. 30.(화)','회의','나'],['4.12~4.13','실습','나'],['4월 15일','안전 점검 취소','나']]);
  assert.equal(plan.events.some(e=>e.date==='2027-03-02'),false);
