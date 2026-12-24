@@ -78,6 +78,11 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           & .\node_modules\.bin\electron.cmd tests/electron-embed.cjs
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # 표·명단·계정 캡처를 Windows 글꼴로 그려 읽는 검사. 실패하면 배포하지 않는다(v0.1.62).
+          foreach ($t in 'electron-docshapes','electron-docread') {
+            & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
       - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
         if: steps.ver.outputs.skip == 'false'
         shell: bash

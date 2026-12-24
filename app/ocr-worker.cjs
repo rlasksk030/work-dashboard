@@ -112,16 +112,78 @@ async function read(){
     }
     if(table)return JSON.stringify({kor:pass('kor',api=>api.GetTSVText(0)),eng:pass('eng',api=>api.GetTSVText(0))});
     const {words,prose}=require('./capture-table.cjs');
+    // 띄어쓰기를 정한다. 읽기 엔진이 돌려주는 낱말 틀은 글꼴에 따라 좁거나 넓게 잡혀서(Windows의 맑은 고딕에서는 글자 사이가 낱말 사이만큼 벌어져 보인다)
+    // 틀 사이의 틈만으로는 ‘선 생 님 들’처럼 틀린다. 그림에서 글자가 없는 세로 틈을 직접 재어, 넓은 틈이 있는 곳만 띄운다.
+    // 글자 사이 틈과 낱말 사이 틈은 글꼴마다 다르지만 한 그림 안에서는 두 무리로 갈린다. 모든 줄의 틈을 글자 크기에 견준 값으로 모아 그 경계를 찾는다.
+    // 그림으로 가릴 수 없는 줄(바탕과 글자의 밝기 차가 작거나 빈 틈이 없는 줄)은 예전처럼 틀 사이 틈으로 정한다.
+    const spaced=all=>{
+      const med=list=>{const a=[...list].sort((p,q)=>p-q);return a[a.length>>1]||0};
+      const seen=all.map(line=>{
+        if(line.length<2)return null;
+        const H=med(line.map(w=>w.h)),Y=med(line.map(w=>w.y));
+        if(H<8)return null;
+        const left=Math.max(0,Math.min(...line.map(w=>w.x))-1),right=Math.min(width,Math.max(...line.map(w=>w.x+w.w))+1);
+        let y0=Math.max(0,Y-2),y1=Math.min(height,Y+H+2);
+        if(right-left<H||y1-y0<8)return null;
+        const hist=new Uint32Array(256);let lo=255,hi=0;
+        for(let y=y0;y<y1;y++)for(let x=left;x<right;x++){const v=image[y*width+x];hist[v]++;if(v<lo)lo=v;if(v>hi)hi=v}
+        if(hi-lo<70)return null;
+        let bg=0;for(let v=1;v<256;v++)if(hist[v]>hist[bg])bg=v;
+        const far=(hi-lo)*0.35,ink=(x,y)=>Math.abs(image[y*width+x]-bg)>far;
+        // 낱말 틀의 높이는 믿기 어렵다. 줄 가운데에서 위아래로 글자가 이어진 데까지를 이 줄의 글자 높이로 본다(이웃 줄이 섞이지 않게).
+        const row=y=>{for(let x=left;x<right;x++)if(ink(x,y))return true;return false};
+        const mid=Math.min(height-1,Math.max(0,Math.round(Y+H/2)));
+        if(row(mid)){let a=mid,b=mid;while(a>y0&&row(a-1))a--;while(b+1<y1&&row(b+1))b++;y0=a;y1=b+1}
+        const em=y1-y0;
+        if(em<8)return null;
+        const runs=[];let open=-1,any=false;
+        for(let x=left;x<=right;x++){
+          let dark=false;
+          if(x<right)for(let y=y0;y<y1;y++)if(ink(x,y)){dark=true;break}
+          if(dark){if(open>=0&&any)runs.push({a:open,b:x});open=-1;any=true}else if(open<0)open=x;
+        }
+        return runs.length?{em,runs,right}:null;
+      });
+      // 글자 크기에 견준 틈(0.75배 미만)을 모두 모아, 가장 크게 벌어진 곳을 글자 사이와 낱말 사이의 경계로 삼는다.
+      const pool=seen.flatMap(s=>s?s.runs.map(r=>(r.b-r.a)/s.em):[]).filter(v=>v<0.75).sort((p,q)=>p-q);
+      let R=0.38,jump=0.08;
+      for(let i=1;i<pool.length;i++){const d=pool[i]-pool[i-1];if(d>jump&&pool[i-1]>=0.1&&pool[i-1]<=0.45&&pool[i]>=0.25){jump=d;R=(pool[i]+pool[i-1])/2}}
+      return all.map((line,n)=>{
+        const s=seen[n];
+        if(!s)return prose.line(line);
+        const T=R*s.em,before=new Set(),inside=new Map();
+        for(const r of s.runs){
+          if(r.b-r.a<T)continue;
+          let k=0,d=Infinity;
+          for(let i=1;i<line.length;i++){const off=Math.abs(line[i].x-r.b);if(off<d){d=off;k=i}}
+          if(d<=s.em*0.9){before.add(k);continue}
+          // 읽기 엔진이 두 낱말을 한 낱말로 붙여 돌려준 곳: 틈의 자리를 글자 너비(한글 1, 그 밖 0.55)로 어림해 그 낱말 안에서 띄운다.
+          let j=0;for(let i=0;i<line.length;i++)if(line[i].x<=r.a)j=i;
+          const t=[...line[j].t],end=j+1<line.length?line[j+1].x:s.right;
+          if(t.length<2||end<=line[j].x)continue;
+          const wide=t.map(ch=>/[가-힣]/.test(ch)?1:0.55),sum=wide.reduce((a,v)=>a+v,0),at=((r.a+r.b)/2-line[j].x)/(end-line[j].x)*sum;
+          let cut=1,miss=Infinity,run=0;
+          for(let i=0;i<t.length-1;i++){run+=wide[i];if(Math.abs(run-at)<miss){miss=Math.abs(run-at);cut=i+1}}
+          inside.set(j,[...(inside.get(j)||[]),cut]);
+        }
+        return line.map((w,i)=>{
+          let t=w.t;
+          if(inside.has(i)){const cuts=new Set(inside.get(i));t=[...t].map((ch,k)=>(cuts.has(k)?' ':'')+ch).join('')}
+          return (i&&before.has(i)?' ':'')+t;
+        }).join('');
+      });
+    };
     if(!latin&&detail){
       // 쪽지를 읽을 때는 글과 함께 줄의 자리, 얼마나 또렷이 읽혔는지도 돌려준다. 손글씨인지 가리고 숫자를 맞춰 보는 데 쓴다.
-      const lines=words(pass('kor',api=>api.GetTSVText(0))).map(l=>{
+      const read=words(pass('kor',api=>api.GetTSVText(0))),texts=spaced(read);
+      const lines=read.map((l,n)=>{
         const x=Math.min(...l.map(w=>w.x)),y=Math.min(...l.map(w=>w.y));
-        return {t:prose.line(l),x,y,w:Math.max(...l.map(w=>w.x+w.w))-x,h:Math.max(...l.map(w=>w.y+w.h))-y,c:l.reduce((n,w)=>n+w.c*w.t.length,0),n:l.reduce((n,w)=>n+w.t.length,0)};
+        return {t:texts[n],x,y,w:Math.max(...l.map(w=>w.x+w.w))-x,h:Math.max(...l.map(w=>w.y+w.h))-y,c:l.reduce((n,w)=>n+w.c*w.t.length,0),n:l.reduce((n,w)=>n+w.t.length,0)};
       }).filter(l=>l.t);
       const n=lines.reduce((k,l)=>k+l.n,0);
       return JSON.stringify({text:lines.map(l=>l.t).join('\n').slice(0,12000),sure:n?Math.round(lines.reduce((k,l)=>k+l.c,0)/n):0,lines:lines.slice(0,400).map(({t,x,y,w,h})=>({t,x,y,w,h}))});
     }
-    if(!latin)return prose(pass('kor',api=>api.GetTSVText(0))).slice(0,12000);
+    if(!latin)return spaced(words(pass('kor',api=>api.GetTSVText(0)))).filter(Boolean).join('\n').slice(0,12000);
     // 영문이 섞인 글(이메일 주소, 아이디·비밀번호)은 두 자료를 함께 써서 읽는다. 영문·숫자 사이에 다른 글자가 끼어 읽힌 낱말은
     // 영문 자료만으로 그 자리를 다시 읽어, 깨끗하게 읽히면 바꾼다.
     const tsv=pass('kor+eng',api=>api.GetTSVText(0)),swap=new Map();
@@ -156,7 +218,7 @@ async function read(){
       }
     });
     lines=lines.filter(Boolean);
-    return lines.map(line=>prose.line(line)).filter(Boolean).join('\n').slice(0,12000);
+    return spaced(lines).filter(Boolean).join('\n').slice(0,12000);
   }finally{T._free(ptr)}
 }
 read().then(text=>parentPort.postMessage(text)).catch(()=>parentPort.postMessage(''));
