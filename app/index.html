@@ -8417,7 +8417,7 @@ function drawEmbed(){
  $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
  if(!on){embedSent='';return}
  $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
- $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.'+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않고 기본 브라우저로 보냈어요.':''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않고 기본 브라우저로 보냈어요.':''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
  $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
@@ -8428,7 +8428,7 @@ function embedApply(s){
  if(!embed||!s||s.error)return;
  if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
  if(s.id&&s.id!==embed.id)return;
- embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';embed.away=typeof s.away==='string'?s.away.slice(0,80):'';
+ embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';embed.away=typeof s.away==='string'?s.away.slice(0,80):'';embed.popup=Number.isInteger(s.popup)&&s.popup>0;
  if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
  if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
   // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
