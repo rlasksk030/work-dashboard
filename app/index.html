@@ -4221,6 +4221,10 @@ function noteStatus(s){
  if(/취소(?:가|는|된것이|된게|된것은)?(?:되지|하지)?는?(?:않|아니|아닙)/.test(t))return 'change';
  if(/취소|열리지않|(?:개최|진행|실시|참석|제출|방문|신청|회신|모이)하지(?:않|마)|하지마세요|없던일|행사없음|미실시|미개최/.test(t))return 'cancel';
  if(/변경|연기|정정|재공지|기존일정대신/.test(t))return 'change';
+ // ‘연수 보류’, ‘회의 중지’, ‘행사 중단’, ‘연수 미진행’, ‘협의회 백지화’, ‘연수 철회’는 열리지 않거나 정해지지 않았다는 말이다.
+ // ‘중단 사유서 제출’, ‘보류 건 보고’처럼 그 일에 관한 다른 일을 시키는 글과 ‘중단원’은 아니다.
+ if(/(?:중지|중단|미진행|백지화|무산|철회)(?!사유|신청|요청|보고|서류|대상|명단|여부|계획|기준|절차|방법|해제|동의|확인서|건(?![물강축설의])|업무|사항|항목|내역|과제|원)/.test(t))return 'cancel';
+ if(/(?:보류|유보|순연|잠정)(?!사유|신청|요청|보고|서류|대상|명단|여부|계획|기준|절차|방법|해제|동의|확인서|건(?![물강축설의])|업무|사항|항목|내역|과제)/.test(t))return 'change';
  if(/(?:기한|기간|마감|일정|까지|로)(?:이|가|을|를|은|는)?연장(?!돌봄|교육|수업|근무|선)|앞당[겨긴기]|(?:까지|로|일정을|회의를|협의회를|연수를|행사를)(?:미[루뤄뤘룹룰]|늦[추춰췄출])/.test(t))return 'change';
  // ‘회의 없음’, ‘회의 불참’처럼 일정이 없거나 가지 않는다는 글은 일정으로 알아서 넣지 않는다. ‘준비물 없음’처럼 다른 것이 없다는 말은 그대로 둔다.
  // ‘불참자 명단 제출’, ‘불참 사유서’처럼 가지 않는 사람에 관한 일을 시키는 글은 취소가 아니다.
@@ -4618,7 +4622,9 @@ function rosterRows(text,domain){
     const short=t.filter(x=>/^[가-힣]{2,3}$/.test(x)&&!ROSTERSKIP.test(x));
     if(n.length===4&&short.length&&!/^(남궁|황보|제갈|선우|독고|사공|서문|동방)/.test(n))return short.at(-1);
     return /^[가-힣]{2,4}$/.test(n)?n:''})();
-   const name=before.includes('*')?'':paired?paired[order]:/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
+   // 주소 하나 앞에 이름으로 보이는 말이 둘 이상이면(‘가상가 가상나 a@’) 누구의 주소인지 알 수 없다. 이름을 짐작하지 않는다.
+   const crowd=before.trim().split(/[\s|,;:·\t]+/).filter(x=>/^[가-힣]{3}$/.test(x)&&ROSTERSURNAME.test(x)&&!ROSTERSKIP.test(x)&&!ROSTERDUTY.test(x)&&(!ROSTERWEAK.test(x)||/[실회]$/.test(x))).length>=2;
+   const name=before.includes('*')?'':paired?paired[order]:crowd?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
     before.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t)&&!ROSTERDUTY.test(t))||'';
    // 빈칸을 점으로 이어 만든 주소(‘staff alpha@’ → ‘staff.alpha@’)는 원문에 그대로 있지 않다. 맞춰 보라고 표시한다.
    // 점이 쉼표로 읽힌 것(‘garam, kim@’)은 글자 읽기에서 흔한 일이라 표시하지 않는다.
@@ -4816,24 +4822,66 @@ stripPreviewState(S);
 let spaceNotice='';
 openSchoolSpace();
 // 예전 판의 예시 참여 조사(가상 이름)가 답을 고친 채 남아 있으면 덜어 낸다(나나 2026-12-24 “아직도 가상 정보가 들어가 있어”).
-// 예시를 한꺼번에 덜어 낼 때는 손대지 않은 것만 빠졌다. 제목·종류·시각·장소·올린 사람·대상이 예시와 모두 같은 조사만 지우고, 딸린 일정도 함께 지운다.
+// 제목·종류·시각·장소·올린 사람·대상이 예시와 모두 같은 조사만 지운다. 딸린 일정은 조사 번호가 분명하고(글자이며 그 번호의 조사가 하나뿐)
+// 제목·날짜·시각을 고치지 않은 것만 함께 지운다. 고쳐 쓴 일정은 조사와의 연결만 풀고 그대로 둔다. 번호 없는 일정은 건드리지 않는다.
+const REMOVED_KEY='work-dash-removed-examples';
+function samplePollLike(p,ex){
+ const names=a=>Array.isArray(a)?[...a].sort().join('\n'):'';
+ return !!p&&ex.some(x=>x.title===p.title&&x.type===p.type&&x.time===p.time&&x.place===p.place&&x.owner===p.owner&&names(x.targets)===names(p.targets))
+}
+const pollEventSame=(e,p)=>!!e&&!!p&&e.title===p.title&&e.date===p.date&&e.time===p.time;
+// v0.1.59는 조사 번호가 비어 있으면 번호 없는 일정을 모두, 번호가 겹치면 다른 조사까지, 고쳐 쓴 일정도 함께 치웠다.
+// 그때 따로 적어 둔 기록에서 잘못 치운 것을 되살린다. 기록마다 한 번만 한다.
+(function mendRemovedExamples(){
+ if(previewMode||!Array.isArray(S.events))return;
+ try{
+  const kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');
+  if(!Array.isArray(kept)||!kept.some(r=>r&&!r.v&&!r.mended))return;
+  const ex=sample().polls;let back=0;
+  for(const r of kept){
+   if(!r||r.v||r.mended)continue;
+   const polls=Array.isArray(r.polls)?r.polls.filter(Boolean):[];
+   const sure=id=>typeof id==='string'&&!!id&&polls.filter(p=>p.id===id).length===1;
+   if(!Array.isArray(S.polls))S.polls=[];
+   for(const p of polls)if(!samplePollLike(p,ex)&&!S.polls.some(x=>x.id===p.id&&x.title===p.title)){S.polls.push(p);back++}
+   for(const e of Array.isArray(r.events)?r.events.filter(Boolean):[]){
+    const p=sure(e.poll)?polls.find(x=>x.id===e.poll):null;
+    if(p&&samplePollLike(p,ex)&&pollEventSame(e,p))continue;
+    if(e.id!=null&&S.events.some(x=>String(x.id)===String(e.id)))continue;
+    if(p&&samplePollLike(p,ex)){const {poll,...rest}=e;S.events.push(rest)}else S.events.push(e);
+    back++
+   }
+   r.mended=1
+  }
+  if(back&&!Store.save(S))return;
+  localStorage.setItem(REMOVED_KEY,JSON.stringify(kept));
+  if(back)spaceNotice=(spaceNotice?spaceNotice+' ':'')+`지난 판이 잘못 치운 일정·조사 ${back}건을 되살렸어요.`
+ }catch{}
+})();
 (function dropSamplePolls(){
  if(previewMode||!Array.isArray(S.polls)||!S.polls.length)return;
- const names=a=>Array.isArray(a)?[...a].sort().join('\n'):'';
- const ex=sample().polls;
- const gone=new Set(S.polls.filter(p=>ex.some(x=>x.title===p.title&&x.type===p.type&&x.time===p.time&&x.place===p.place&&x.owner===p.owner&&names(x.targets)===names(p.targets))).map(p=>p.id));
- if(!gone.size)return;
- // 지운 것은 따로 적어 둔다. 적어 두지 못하면 지우지 않는다.
+ const ex=sample().polls,out=S.polls.filter(p=>samplePollLike(p,ex));
+ if(!out.length)return;
+ const sure=new Map(out.filter(p=>typeof p.id==='string'&&p.id&&S.polls.filter(x=>x&&x.id===p.id).length===1).map(p=>[p.id,p]));
+ const events=Array.isArray(S.events)?S.events:[];
+ const tied=events.filter(e=>e&&typeof e.poll==='string'&&sure.has(e.poll));
+ const drop=tied.filter(e=>pollEventSame(e,sure.get(e.poll))),freed=tied.filter(e=>!drop.includes(e));
+ // 지운 것은 따로 적어 둔다. 적어 두지 못하거나 저장하지 못하면 지우지 않는다.
+ let kept;
  try{
-  const KEPT='work-dash-removed-examples',kept=JSON.parse(localStorage.getItem(KEPT)||'[]');
-  kept.push({at:new Date().toISOString(),polls:S.polls.filter(p=>gone.has(p.id)),events:(S.events||[]).filter(e=>gone.has(e.poll))});
-  const raw=JSON.stringify(kept);localStorage.setItem(KEPT,raw);
-  if(localStorage.getItem(KEPT)!==raw)return
+  kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');if(!Array.isArray(kept))kept=[];
+  const raw=JSON.stringify([...kept,{v:2,at:new Date().toISOString(),polls:out,events:drop}]);localStorage.setItem(REMOVED_KEY,raw);
+  if(localStorage.getItem(REMOVED_KEY)!==raw)return
  }catch{return}
- S.polls=S.polls.filter(p=>!gone.has(p.id));
- if(Array.isArray(S.events))S.events=S.events.filter(e=>!gone.has(e.poll));
- try{Store.save(S)}catch{}
- spaceNotice=(spaceNotice?spaceNotice+' ':'')+`예전 예시 참여 조사 ${gone.size}개를 지웠어요.`
+ const before={polls:S.polls,events:S.events};
+ S.polls=S.polls.filter(p=>!out.includes(p));
+ if(Array.isArray(S.events))S.events=events.filter(e=>!drop.includes(e)).map(e=>{if(!freed.includes(e))return e;const {poll,...rest}=e;return rest});
+ if(!Store.save(S)){
+  S.polls=before.polls;S.events=before.events;
+  try{localStorage.setItem(REMOVED_KEY,JSON.stringify(kept))}catch{}
+  return
+ }
+ spaceNotice=(spaceNotice?spaceNotice+' ':'')+`예전 예시 참여 조사 ${out.length}개를 지웠어요.`+(freed.length?` 고쳐 쓰신 일정 ${freed.length}건은 그대로 두었어요.`:'')
 })();
 function addPreviewNotices(state,day){
  const T=(n,o)=>({id:uid(),cal:'school',date:ymd(wd(n,day)),time:'',kind:'일정',sec:'업무',done:false,...o});
@@ -5171,7 +5219,16 @@ async function readRoster(file){
  const b=$('sfRoster');if(b.disabled||(schoolMode&&!isAdmin()))return;
  b.disabled=true;$('sfRosterNote').textContent='이 PC에서 명단 글자를 읽는 중이에요.';
  try{
-  const text=await captureText(file,false,true);
+  let text=await captureText(file,false,true);
+  // 주소를 읽지 못한 줄이 있으면 그림을 다른 배율로 키워 다시 읽어 보고, 주소를 가장 많이 읽은 쪽을 쓴다.
+  if(text){
+   const score=t=>{const r=rosterRows(t,$('sfDomain').value);return r.rows.length*100-(r.lost?.length||0)};
+   for(const grow of [3,1.5]){
+    if(!rosterRows(text,$('sfDomain').value).lost)break;
+    const again=await captureText(file,false,true,grow);
+    if(again&&score(again)>score(text))text=again
+   }
+  }
   if(text)fillRoster(text);
   else $('sfRosterNote').textContent='글자를 읽지 못했어요. PNG·JPG 캡처를 넣거나 명단을 복사해 붙여넣어 주세요.';
  }finally{b.disabled=false}
@@ -6224,7 +6281,7 @@ function imageSize(u){
   }
  }catch{}
  return null}
-async function capturePixels(f,keep=false){
+async function capturePixels(f,keep=false,grow=2){
  // 메신저나 압축 프로그램에서 끌어 온 그림은 종류가 비어 있을 때가 있다. 그때는 파일 이름의 확장자로 알아본다.
  const kind=f.type||({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',bmp:'image/bmp'})[(/\.([a-z]+)$/i.exec(f.name||'')||[])[1]?.toLowerCase()]||'';
  if(f.size>20*1024*1024||!/^image\/(png|jpeg|webp|bmp)$/i.test(kind))return null;
@@ -6236,7 +6293,8 @@ async function capturePixels(f,keep=false){
   bmp=await createImageBitmap(f.type?f:new Blob([f],{type:kind}));
   // 요즘 폰 사진은 2,400만~5,000만 화소다(5712×4284, 8160×6120). 아래에서 780만 화소로 줄여 읽는다.
   if(!bmp.width||!bmp.height||bmp.width*bmp.height>51000000)return null;
-  const factor=Math.min(2,4100/Math.max(bmp.width,bmp.height),Math.sqrt(7800000/(bmp.width*bmp.height)));
+  // grow: 작은 그림을 몇 배까지 키워 읽을지. 보통 2배이고, 한 줄을 놓쳤을 때 다른 배율로 다시 읽어 본다.
+  const factor=Math.min(grow,4100/Math.max(bmp.width,bmp.height),Math.sqrt(7800000/(bmp.width*bmp.height)));
   const canvas=document.createElement('canvas'),w=canvas.width=Math.round(bmp.width*factor),h=canvas.height=Math.round(bmp.height*factor);
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
   const rgba=ctx.getImageData(0,0,w,h).data,pixels=new Uint8Array(w*h);
@@ -6252,10 +6310,10 @@ async function capturePixels(f,keep=false){
   return {pixels,w,h,view};
  }catch{return null}finally{bmp?.close()}
 }
-async function captureText(f,note=false,latin=false){
+async function captureText(f,note=false,latin=false,grow=2){
  if(!window.dashApp?.readCapture)return '';
  try{
-  const shot=await capturePixels(f,note);if(!shot)return '';
+  const shot=await capturePixels(f,note,grow);if(!shot)return '';
   const {pixels,w,h}=shot;
   // 쪽지는 손글씨일 수도 있다. 화면 캡처처럼 또렷하면 지금까지와 같고, 손글씨나 흐린 사진이면 손글씨 읽기로 읽은 글이 온다.
   const read=note&&window.dashApp.readNote?await window.dashApp.readNote(pixels,w,h).catch(()=>null):null;
@@ -6393,6 +6451,7 @@ dz.addEventListener('keydown',e=>{
    dz.value=text;afterInput();return
   }
  });
+function noteLike(t){return /\d{1,2}\s*[월\/.]\s*\d{1,2}|\d{1,2}\s*일(?![가-힣])|\d{1,2}\s*시|\d{1,2}:\d{2}|\d\s*교시|[월화수목금토일]요일|오늘|내일|모레|글피|이번\s*주|다음\s*주|다다음\s*주|이번\s*달|다음\s*달|오전|오후|까지/.test(t)}
 // 붙여넣기를 그 칸이 직접 받아야 하면 참. 목록 고르기·단추에 초점이 있거나(방금 시트를 고른 뒤 등),
 // 글 칸에 초점이 있어도 클립보드에 그림만 있으면(글 칸은 그림을 받을 수 없다) 캡처로 받는다.
 function pasteHeld(e,im){
@@ -6408,13 +6467,17 @@ function pasteAsNote(im,text){
  if([...document.querySelectorAll('dialog[open],#mform,#pcwrap,[aria-modal=true]')].some(n=>n.offsetWidth))return false;
  if(dz.value.trim()||$('cands').getAttribute('aria-busy')==='true'){toastMsg('확인 중인 쪽지가 있어요. 먼저 등록하거나 비워 주세요.');return true}
  if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return true}
- if(!['home','sched-cal'].includes(curView)||!dz.offsetWidth)location.hash='sched-cal';
+ // 폰 보기에서는 ‘쪽지·캡처 붙여넣기’ 단추를 누른 것과 같은 길로 쪽지 칸을 연다.
+ const phone=[...document.querySelectorAll('#mapp [data-mpaste]')].find(n=>n.offsetWidth);
+ if(phone)phone.click();
+ else if(!['home','sched-cal'].includes(curView)||!dz.offsetWidth)location.hash='sched-cal';
  const put=left=>{
   if(!dz.offsetWidth&&left>0)return setTimeout(()=>put(left-1),50);
-  if(!dz.offsetWidth)return;
+  if(!dz.offsetWidth){toastMsg('쪽지 칸을 열지 못해 붙여넣은 것을 읽지 못했어요. 오늘 화면의 ‘쪽지·캡처 붙여넣기’를 누른 뒤 다시 붙여넣어 주세요.');return}
   dz.scrollIntoView({block:'center'});
+  // 읽기 시작 알림을 먼저 낸다. 등록·중복·실패 알림이 마지막까지 남아야 한다.
+  toastMsg(im.length?'붙여넣은 캡처를 쪽지 칸에서 읽어요.':'붙여넣은 글을 쪽지 칸에서 읽어요.');
   if(im.length)feedInput($('capimg'),im);else{dz.value=text;afterInput()}
-  toastMsg(im.length?'붙여넣은 캡처를 쪽지 칸에서 읽어요.':'붙여넣은 글을 쪽지 칸에서 읽어요.')
  };
  setTimeout(()=>put(20),0);
  return true
@@ -7049,11 +7112,20 @@ function importWeekly(rows,y,m){
 }
 // 주간업무 시트에서 그 달의 탭을 고른다. ‘12월’ 탭이 하나 있으면 그것만, 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월 주간업무’)을 모두 보여 준다.
 // 본체(school-sheets.cjs)도 같은 규칙으로 다시 확인한다.
-function weekTabs(tabs,month){
+// 탭 이름에 해가 적혀 있으면 고른 달의 해와 같아야 한다(‘2025년 12월’ 탭을 2026년 12월로 읽지 않는다).
+// ‘2026학년도’는 그 해 3월부터 이듬해 2월까지다. 해가 없으면 그대로 받는다.
+function weekTabYearOk(name,year,month){
+ const flat=String(name||'').replace(/\s+/g,'');
+ const school=[...flat.matchAll(/(20\d{2})학년도/g)].map(m=>+m[1]);
+ if(school.length)return school.includes(year-Number(month<3));
+ const years=[...flat.matchAll(/(?:^|[^0-9])(20\d{2})(?![0-9])/g)].map(m=>+m[1]).concat([...flat.matchAll(/(?:^|[^0-9])(\d{2})년/g)].map(m=>2000+ +m[1]));
+ return !years.length||!Number.isInteger(year)||years.includes(year)
+}
+function weekTabs(tabs,month,year){
  const flat=t=>String(t.name||'').replace(/\s+/g,'');
  const exact=tabs.filter(t=>[month+'월',...(month<3?['내년('+month+'월)']:[])].includes(flat(t)));
  if(exact.length)return exact.length===1?exact:[];
- return tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flat(t))).slice(0,8)
+ return tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flat(t))&&weekTabYearOk(t.name,year,month))
 }
 const weekMonthTabs=tabs=>tabs.filter(t=>/(?:^|[^0-9])(?:0?[1-9]|1[0-2])월/.test(String(t.name||'').replace(/\s+/g,''))).length;
 function weekCandidates(items){
@@ -7083,7 +7155,7 @@ function showWeekImport(auto,at){
    // 설정에서 연결한 시트는 이름에 학년도가 없어도 받고, 적혀 있으면 그 학년도만 읽어요.
    if(chosen?(years.length>1||(years.length===1&&+years[0]!==want)):
       (!assignedBook(id)||!/주간\s*업무/.test(b.name)||Number(b.name.match(/(20\d{2})\s*학년도/)?.[1])!==want))continue;
-   for(const t of weekTabs(b.tabs,month))result.push({id,year,month,tab:t.tab,chosen,name:b.name+' › '+t.name});
+   for(const t of weekTabs(b.tabs,month,year))result.push({id,year,month,tab:t.tab,chosen,name:b.name+' › '+t.name});
   }
   return result
  };
@@ -8078,7 +8150,7 @@ $('weeklyLink').onsubmit=async e=>{
   out.textContent='연결했어요 · '+book.name+(months?' · 달 이름 탭 '+months+'개':' · ‘3월’처럼 달 이름이 들어간 탭이 없어요. 탭 이름에 달을 넣으면 읽을 수 있어요.');
   // 연결만으로는 달력에 들어가지 않는다. 이번 달 탭이 있으면 바로 가져오는 단추를 붙인다.
   const now=new Date(TODAY.getFullYear(),TODAY.getMonth(),1),m=now.getMonth()+1;
-  if(canWeek()&&weekTabs(book.tabs,m).length){
+  if(canWeek()&&weekTabs(book.tabs,m,now.getFullYear()).length){
    const go=document.createElement('button');go.type='button';go.className='sm';go.id='weeklyGo';go.textContent=m+'월 일정 가져오기';
    go.onclick=()=>{wkMon=addD(TODAY,-((TODAY.getDay()+6)%7));location.hash='sched-week';setTimeout(()=>showWeekImport(book.id,now),0)};
    out.append(' 아직 달력에는 넣지 않았어요. ',go);
@@ -8345,7 +8417,7 @@ function drawEmbed(){
  $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
  if(!on){embedSent='';return}
  $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
- $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.':embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.'+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않고 기본 브라우저로 보냈어요.':''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
  $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
@@ -8356,7 +8428,7 @@ function embedApply(s){
  if(!embed||!s||s.error)return;
  if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
  if(s.id&&s.id!==embed.id)return;
- embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';
+ embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';embed.away=typeof s.away==='string'?s.away.slice(0,80):'';
  if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
  if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
   // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
@@ -10085,6 +10157,9 @@ function parseBackup(txt){
  for(const k of ['events','sheets'])check(new Set(v[k].map(x=>String(x.id))).size===v[k].length);
  for(const c of v.checklists||[])check(Array.isArray(c.items)&&c.items.every(record));
  for(const p of v.polls||[])check(Array.isArray(p.targets)&&record(p.answers));
+ // 조사 번호가 없거나 겹치면 일정과의 연결을 가릴 수 없다. 번호를 새로 매겨 두고(딸린 일정은 번호가 분명한 첫 조사에만 남는다) 복원할 때 알린다.
+ parseBackup.pollFixed=0;
+ {const used=new Set();for(const p of v.polls||[]){if(typeof p.id!=='string'||!p.id||used.has(p.id)){p.id=uid();parseBackup.pollFixed++}used.add(p.id)}}
  for(const e of [...v.memos||[],...v.logs||[]])check(typeof e.text==='string');
  for(const sh of v.sheets){
   check(sh.id!=null&&typeof sh.name==='string'&&Array.isArray(sh.rows)&&
@@ -10124,6 +10199,7 @@ function restore(txt){
   (elsewhere?'<br><b>다른 학교에서 만든 백업이에요.</b> 이 학교 자료와 섞이지 않게 다시 확인해 주세요.':other?'<br><b>다른 계정이나 다른 업무 공간에서 만든 백업이에요.</b> 이 자료가 맞는지 다시 확인해 주세요.':
    !parseBackup.at&&loginContext.place?'<br><b>어느 학교에서 만든 백업인지 적혀 있지 않아요(예전 판에서 만든 백업).</b> 이 학교 자료가 맞는지 다시 확인해 주세요.':'')+
   (has(S)&&!has(v)?'<br><b>이 백업에는 일정·체크리스트·표·메모가 하나도 없어요.</b> 바꾸면 지금 자료가 모두 비워져요.':'')+
+  (parseBackup.pollFixed?'<br><b>참여 조사 '+parseBackup.pollFixed+'개의 번호가 비어 있거나 겹쳐 있어 새로 매겼어요.</b> 그 조사에 딸린 일정은 조사와 이어지지 않을 수 있어요. 일정은 그대로 남아요.':'')+
   '<br>현재 자료는 사라져요. 필요한 자료는 먼저 백업하세요.<span class="backupActions"><button type="button" id="brno">그만두기</button><button type="button" class="pri" id="brok">백업으로 바꾸기</button></span>';
  $('brno').focus();$('brno').onclick=()=>bmsg('되살리기를 그만뒀어요.');
  $('brok').onclick=()=>{
@@ -11291,7 +11367,8 @@ function parseSpend(text){
  const bizTxt=field(/(?:세부사업|단위사업|사업명|예산과목|과목)[ \t]*[:：]?[ \t]*([^\n|/]{1,80}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜|건명)|$)/);
  // ‘감액 금액’, ‘잔액 합계’처럼 빼는 돈·남은 돈의 이름표가 붙은 금액은 쓸 돈으로 받지 않는다.
  let skipped=false;
- const NOTSPEND=/(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은)[ \t]*$/;
+ // ‘감액 품의금액: 50,000원’처럼 이름표 앞에 붙은 말도 본다.
+ const NOTSPEND=/(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은)[ \t]*(?:품\s*의)?[ \t]*$/;
  // 금액 뒤에 붙은 말(‘120,000원 감액’, ‘120,000원 반납 예정’)과, 그 말만 적힌 바로 윗줄(‘감액’ 다음 줄의 ‘120,000원’)도 본다.
  const AFTER=/원[ \t]*(?:을|를|은|는)?[ \t]*(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월)/;
  const aloneAbove=at=>{const from=t.lastIndexOf('\n',at-1);if(from<0)return false;
@@ -11299,7 +11376,7 @@ function parseSpend(text){
  const amounts=(re,strict)=>Array.from(t.matchAll(re)).filter(m=>{
   if(!strict||!NOTSPEND.test(t.slice(t.lastIndexOf('\n',m.index)+1,m.index))&&!aloneAbove(m.index)&&!AFTER.test(m[1]))return true;
   skipped=true;return false}).map(m=>m[1].trim());
- let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g);
+ let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g,true);
  if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g,true);
  // 이름표 없이 적힌 금액은 그 줄이 빼는 돈(-, △, 괄호, 감액·반납)이나 남은 돈(잔액)을 말하면 쓸 돈으로 받지 않는다.
  if(!raw.length)for(const m of t.matchAll(/(?:^|[ \t:：])((?:금[ \t]*)?\d[\d.,만천 \t]*원)/gm)){
@@ -13057,7 +13134,8 @@ function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.f
   const text=e.clipboardData?.getData('text/plain')?.trim()||'';
   // 캡처를 넣는 칸이 없는 화면에서는 쪽지로 읽는다(날짜가 든 여러 글자짜리 글도 마찬가지).
   const asNote=()=>typeof pasteAsNote==='function'&&pasteAsNote(im,text);
-  if(!im.length){if(text.length>=8&&/\d/.test(text)&&asNote())e.preventDefault();return}
+  // 날짜·요일·시각이 든 글만 쪽지로 본다(‘이번 주 금요일까지’, ‘다음 주 수요일 오후 두 시’도). 번호만 든 글은 쪽지가 아니다.
+  if(!im.length){if(text.length>=8&&typeof noteLike==='function'&&noteLike(text)&&asNote())e.preventDefault();return}
   const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);
   if(!inp){if(asNote())e.preventDefault();else say('이 화면에는 캡처를 넣는 칸이 없어요.');return}
   e.preventDefault();

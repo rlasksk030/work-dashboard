@@ -220,10 +220,14 @@ function sheetUrl(id,tab){
 }
 function embedSheets({window,partition,openExternal,notify,View,trusted=googleUrl,urlFor=sheetUrl}){
   // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
-  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='';
+  // home: 구글 로그인 화면이 처음 넘긴 통합 로그인 화면의 기관 주소. 로그인 동안에는 이 기관 안의 이동만 창 안에서 잇는다. away: 그 밖으로 가려다 막힌 주소.
+  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='';
+  // ‘sso.school.example’ → ‘school.example’, ‘login.office.go.kr’ → ‘office.go.kr’. 가릴 수 없으면 좁게(주소 전체로) 본다.
+  const siteOf=host=>{const p=String(host||'').toLowerCase().split('.').filter(Boolean);if(p.length<=2)return p.join('.');
+    return p.slice(p.at(-1).length===2&&p.at(-2).length<=3?-3:-2).join('.')};
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
   const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
-    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{})});
+    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away}:{})});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
   const tell=()=>{try{notify?.(snapshot())}catch{}};
   function hide(){
@@ -232,7 +236,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   }
   function close(){
     const v=view,w=owner;
-    view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';
+    view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';home='';away='';
     if(!v)return;
     try{if(w&&!w.isDestroyed())w.contentView.removeChildView(v)}catch{}
     try{if(!v.webContents.isDestroyed())v.webContents.close()}catch{}
@@ -256,11 +260,15 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     const plain=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}};
     const guard=(event,url)=>{
       if(!current())return;
-      if(trusted(url)){last=url;return}
-      // 구글 로그인 화면(accounts.google…)에서 넘어가는 이동과, 그렇게 들어간 통합 로그인 화면 안의 이동만 이 창에서 이어 갑니다.
-      const from=last||wc.getURL();
-      if(plain(url)&&(sso||trusted(from)&&/^accounts\./.test(hostOf(from)))){sso=hostOf(url);last=url;tell();return}
-      event.preventDefault();outside(url);
+      if(trusted(url)){last=url;if(/^accounts\./.test(hostOf(url)))home='';return}
+      // 구글 로그인 화면(accounts.google…)이 넘긴 이동과, 그렇게 들어간 통합 로그인 기관(home) 안의 이동만 이 창에서 이어 갑니다.
+      // 통합 로그인 화면에 있더라도 그 기관 밖의 주소는 이 창에서 열지 않고 기본 브라우저로 보냅니다.
+      const from=last||wc.getURL(),host=hostOf(url);
+      const start=!home&&trusted(from)&&/^accounts\./.test(hostOf(from));
+      if(plain(url)&&(start||!!home&&siteOf(host)===home)){if(start)home=siteOf(host);sso=host;away='';last=url;tell();return}
+      event.preventDefault();
+      if(home||sso){away=host.slice(0,80);tell()}
+      outside(url);
     };
     wc.on('will-navigate',guard);
     wc.on('will-redirect',guard);
@@ -271,7 +279,9 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       // 주소가 바뀌어도 보던 확대 비율을 그대로 둡니다.
       try{wc.setZoomFactor(zoom)}catch{}
       // 구글 화면으로 돌아오면 통합 로그인은 끝난 것이다. 그 뒤로는 다시 구글 주소만 받는다.
-      last=url;sso=trusted(url)?'':hostOf(url);
+      last=url;
+      if(trusted(url)){sso='';home='';away=''}
+      else{sso=hostOf(url);home=home||siteOf(sso)}
       if(refusedUrl(url)){fail='blocked';hide()}
       else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
       tell();
@@ -307,7 +317,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const same=doc?.id===x.id&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
-        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last=''}
+        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away=''}
         else doc.tab=x.tab;
         view.webContents.loadURL(url).catch(()=>{});
       }
@@ -335,7 +345,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     }
     if(op==='reload'){
       if(!doc)return {error:'closed'};
-      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
+      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';home='';away='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
       else wc.reload();
       return snapshot();
     }

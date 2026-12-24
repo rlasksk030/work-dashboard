@@ -19,7 +19,7 @@ jobs:
   windows:
     if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +57,7 @@ jobs:
           npx --no-install electron tests/electron-handnote.cjs
           npx --no-install electron tests/electron-files.cjs
           npx --no-install electron tests/electron-budget.cjs
+          npx --no-install electron tests/electron-clean.cjs
       # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
       - name: 대시보드 안에 여는 구글 시트 화면 검사
         shell: pwsh
@@ -70,6 +71,18 @@ jobs:
             & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
+      # 글자 읽기 결과가 Windows 글꼴에 따라 달라질 수 있는 검사. 아직 Windows에서 통과를 확인하지 못해, 실패해도 PR을 막지 않고 결과만 남긴다.
+      # 이 단계가 빨간색이면 이 검사들은 통과한 것이 아니다. Windows에서 통과가 확인되면 위 단계로 옮긴다(docs/HANDOFF.md v0.1.60).
+      - name: 붙여넣기·명단 캡처 검사(참고, 실패해도 막지 않음)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($t in 'electron-empty','electron-docshapes') {
+            & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAILED $t"; $bad = 1 }
+          }
+          if ($bad) { exit 1 }
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh

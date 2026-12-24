@@ -683,6 +683,18 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
   assert.deepEqual((await w.run('weekly',{...feb,tab:24})).rows,[['구분','4'],['교육활동','시작']]);
   for(const tab of [21,25])assert.equal((await w.run('weekly',{...feb,tab})).error,'tab','탭 '+tab);
  }
+ // 탭 이름에 다른 해가 적혀 있으면 읽지 않는다. 달 이름이 든 탭이 아홉 개여도 아홉 번째까지 읽는다.
+ {
+  const named=[['2025년 12월 주간업무',31],['2026년 12월 주간업무',32],['2027년 12월 주간업무',33],...Array.from({length:9},(_,i)=>['12월 자료 '+(i+1),40+i])]
+   .map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [31,33])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  for(const tab of [32,40,48])assert.deepEqual((await w.run('weekly',{...dec,tab})).rows,[['구분','4'],['교육활동','시작']],'탭 '+tab);
+  assert.deepEqual((await w.run('weekly',{...dec,year:2025,tab:31})).rows,[['구분','4'],['교육활동','시작']]);
+ }
  // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});
