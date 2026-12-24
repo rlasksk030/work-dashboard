@@ -139,7 +139,8 @@ async function test(width){
    const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,760,300);t.fillStyle='#111';t.font='30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
    ['건명 : 도서 구입','사업명 : 독서교육','품의금액 : 125,000원','날짜 : 2027. 04. 08.'].forEach((s,i)=>t.fillText(s,32,56+i*60));
    const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'품의.png',{type:'image/png'}));
-   const f=document.getElementById('spman');f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+   // 방금 예산 시트를 고른 뒤처럼 목록(select)에 초점이 있어도 붙여넣은 캡처를 받는다.
+   const f=document.getElementById('bsel');f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
    return c.toDataURL().split(',')[1];
  })()`);
  fs.writeFileSync(path.join(out,width+'-fixture.png'),Buffer.from(image,'base64'));
@@ -150,6 +151,12 @@ async function test(width){
  assert.equal(result[1].replace(/\s/g,''),'도서구입');assert.equal(result[2],'work|독서교육');assert.equal(result[3],'125,000');assert.equal(result[4],'2027-04-08');
  await snip();assert.ok(await js("document.querySelector('#mini-toast').textContent.includes('Shift + S')"));
  await click('#spgo');assert.equal((await state()).spends[0].amt,125000);
+ // 쪽지 칸이 없는 화면에서 붙여넣은 쪽지 글은 쪽지 칸이 있는 화면으로 가져가 읽는다. 날짜가 없는 글이라 저절로 등록되지는 않는다.
+ const had=(await state()).events.length;
+ await js(`(()=>{document.activeElement?.blur?.();const dt=new DataTransfer();dt.setData('text/plain','다음 주 2차 워크숍 자료를 미리 준비해 주세요.');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
+ await until("location.hash==='#sched-cal'&&document.getElementById('drop').value.includes('2차 워크숍')");
+ assert.equal((await state()).events.length,had);
+ await js("document.getElementById('clear').click();true");
  await load();assert.equal((await state()).events.length,5);
  await go('sched-cal');
  assert.ok(await js("document.getElementById('drop').offsetWidth>0"));

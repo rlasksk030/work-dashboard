@@ -86,7 +86,13 @@ app.whenReady().then(async()=>{
  const pending=structuredClone(before);pending.sheets[0].pending=true;
  await set(pending);assert.equal(await live(),null);
  const unknown=structuredClone(before);unknown.spends=[];unknown.folders=[];unknown.trainings=[];unknown.events=unknown.events.filter(e=>e.from!=='작년 기록');
- await set(unknown);assert.equal(await live(),null);assert.equal((await read()).events.length,unknown.events.length);
+ // 예시인지 가릴 수 없어 그대로 여는 자료에서도, 가상 이름이 든 예시 참여 조사와 딸린 일정만은 지우고 따로 적어 둔다.
+ await set(unknown);assert.equal(await live(),null);
+ const opened=await read(),tied=unknown.events.filter(e=>e.poll).length;
+ assert.ok(unknown.polls.length>0&&tied>0);assert.equal(opened.polls.length,0);
+ assert.equal(opened.events.length,unknown.events.length-tied);
+ const kept=await run('JSON.parse(localStorage.getItem("work-dash-removed-examples"))');
+ assert.equal(kept[0].polls.length,unknown.polls.length);assert.equal(kept[0].events.length,tied);
  // 저장소가 가득 차도 기존 공간을 그대로 엽니다. 이 창은 메모리 전용 파티션입니다.
  await set(before,`let pad='';for(let n=1024*1024;n>=32;n=Math.floor(n/2)){
   try{while(true){const s=pad+'a'.repeat(n);localStorage.setItem('quota',s);pad=s}}catch{}

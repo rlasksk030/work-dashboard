@@ -4815,6 +4815,26 @@ function stripPreviewState(state){
 stripPreviewState(S);
 let spaceNotice='';
 openSchoolSpace();
+// 예전 판의 예시 참여 조사(가상 이름)가 답을 고친 채 남아 있으면 덜어 낸다(나나 2026-12-24 “아직도 가상 정보가 들어가 있어”).
+// 예시를 한꺼번에 덜어 낼 때는 손대지 않은 것만 빠졌다. 제목·종류·시각·장소·올린 사람·대상이 예시와 모두 같은 조사만 지우고, 딸린 일정도 함께 지운다.
+(function dropSamplePolls(){
+ if(previewMode||!Array.isArray(S.polls)||!S.polls.length)return;
+ const names=a=>Array.isArray(a)?[...a].sort().join('\n'):'';
+ const ex=sample().polls;
+ const gone=new Set(S.polls.filter(p=>ex.some(x=>x.title===p.title&&x.type===p.type&&x.time===p.time&&x.place===p.place&&x.owner===p.owner&&names(x.targets)===names(p.targets))).map(p=>p.id));
+ if(!gone.size)return;
+ // 지운 것은 따로 적어 둔다. 적어 두지 못하면 지우지 않는다.
+ try{
+  const KEPT='work-dash-removed-examples',kept=JSON.parse(localStorage.getItem(KEPT)||'[]');
+  kept.push({at:new Date().toISOString(),polls:S.polls.filter(p=>gone.has(p.id)),events:(S.events||[]).filter(e=>gone.has(e.poll))});
+  const raw=JSON.stringify(kept);localStorage.setItem(KEPT,raw);
+  if(localStorage.getItem(KEPT)!==raw)return
+ }catch{return}
+ S.polls=S.polls.filter(p=>!gone.has(p.id));
+ if(Array.isArray(S.events))S.events=S.events.filter(e=>!gone.has(e.poll));
+ try{Store.save(S)}catch{}
+ spaceNotice=(spaceNotice?spaceNotice+' ':'')+`예전 예시 참여 조사 ${gone.size}개를 지웠어요.`
+})();
 function addPreviewNotices(state,day){
  const T=(n,o)=>({id:uid(),cal:'school',date:ymd(wd(n,day)),time:'',kind:'일정',sec:'업무',done:false,...o});
  state.events.push(T(3,{title:'졸업식 영상 상영 준비',owner:'문윤슬',by:'문윤슬',with:['나','강한별'],vp:false,pr:false,time:'14:00',place:'강당'}),T(6,{title:'학년말 학부모 상담 주간 안내',owner:'정라온',by:'정라온',with:['나'],changed:{before:'12월 21일(월)',at:new Date(Date.now()-5*3600e3).toISOString()}}));state.ui.nb1=1
@@ -6354,14 +6374,13 @@ dz.addEventListener('keydown',e=>{
  const next=!$('candbtns').hidden&&!$('reg').disabled?$('reg'):$('cands').querySelector('input,button,select');
  if(next?.offsetWidth)next.focus();
 });
- // 사용자가 붙여넣은 순간에만 읽는다. 입력 중인 칸이나 열린 창에 끼어들지 않는다.
+ // 사용자가 붙여넣은 순간에만 읽는다. 글을 적는 중인 칸이나 열린 창에 끼어들지 않는다.
  document.addEventListener('paste',e=>{
   if(e.defaultPrevented)return;
-  const a=document.activeElement,editable='input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
   const busy=[...document.querySelectorAll('dialog[open],#mform,#pcwrap,[aria-modal=true]')].some(n=>n.offsetWidth);
   const noteZone=['home','sched-cal'].includes(curView)&&dz.offsetWidth>0;
   const im=clipImgs(e);
-  if(noteZone&&!busy&&!a?.closest(editable)&&!e.target?.closest?.(editable)){
+  if(noteZone&&!busy&&!pasteHeld(e,im)){
    const text=e.clipboardData?.getData('text/plain')?.trim()||'';
    if(!im.length&&!text)return;
    e.preventDefault();
@@ -6374,6 +6393,32 @@ dz.addEventListener('keydown',e=>{
    dz.value=text;afterInput();return
   }
  });
+// 붙여넣기를 그 칸이 직접 받아야 하면 참. 목록 고르기·단추에 초점이 있거나(방금 시트를 고른 뒤 등),
+// 글 칸에 초점이 있어도 클립보드에 그림만 있으면(글 칸은 그림을 받을 수 없다) 캡처로 받는다.
+function pasteHeld(e,im){
+ const rich='[contenteditable]:not([contenteditable=false]),[role=textbox]';
+ const typed='textarea,input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color])';
+ const at=[e.target,document.activeElement].filter(n=>n?.closest);
+ if(at.some(n=>n.closest(rich)))return true;
+ if(!at.some(n=>n.closest(typed)))return false;
+ return !im.length||!!e.clipboardData?.getData('text/plain')?.trim()
+}
+// 쪽지 칸이 없는 화면에서 붙여넣은 쪽지 글·캡처는 쪽지 칸이 있는 화면으로 가져가 읽는다.
+function pasteAsNote(im,text){
+ if([...document.querySelectorAll('dialog[open],#mform,#pcwrap,[aria-modal=true]')].some(n=>n.offsetWidth))return false;
+ if(dz.value.trim()||$('cands').getAttribute('aria-busy')==='true'){toastMsg('확인 중인 쪽지가 있어요. 먼저 등록하거나 비워 주세요.');return true}
+ if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return true}
+ if(!['home','sched-cal'].includes(curView)||!dz.offsetWidth)location.hash='sched-cal';
+ const put=left=>{
+  if(!dz.offsetWidth&&left>0)return setTimeout(()=>put(left-1),50);
+  if(!dz.offsetWidth)return;
+  dz.scrollIntoView({block:'center'});
+  if(im.length)feedInput($('capimg'),im);else{dz.value=text;afterInput()}
+  toastMsg(im.length?'붙여넣은 캡처를 쪽지 칸에서 읽어요.':'붙여넣은 글을 쪽지 칸에서 읽어요.')
+ };
+ setTimeout(()=>put(20),0);
+ return true
+}
 let noteEditTimer;
 dz.addEventListener('input',()=>{
  clearTimeout(noteEditTimer);
@@ -13006,10 +13051,15 @@ function clipImgs(e){const it=[...((e.clipboardData||{}).items||[])];return it.f
   say('여기는 파일을 받는 칸이 아니에요. 파일 올리기 단추가 있는 칸에 놓아 주세요.')});
  document.addEventListener('paste',e=>{
   if(e.defaultPrevented)return;
-  const a=document.activeElement,editable='input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
+  const a=document.activeElement;
   const im=clipImgs(e);
-  if(!im.length||document.getElementById('drop')?.offsetWidth||e.target?.closest?.(editable)||a?.closest(editable))return;
-  const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);if(!inp){say('이 화면에는 캡처를 넣는 칸이 없어요.');return}
+  if(document.getElementById('drop')?.offsetWidth||typeof pasteHeld==='function'&&pasteHeld(e,im))return;
+  const text=e.clipboardData?.getData('text/plain')?.trim()||'';
+  // 캡처를 넣는 칸이 없는 화면에서는 쪽지로 읽는다(날짜가 든 여러 글자짜리 글도 마찬가지).
+  const asNote=()=>typeof pasteAsNote==='function'&&pasteAsNote(im,text);
+  if(!im.length){if(text.length>=8&&/\d/.test(text)&&asNote())e.preventDefault();return}
+  const inp=pick(a,im)||pick(lastZone,im)||viewPick(im);
+  if(!inp){if(asNote())e.preventDefault();else say('이 화면에는 캡처를 넣는 칸이 없어요.');return}
   e.preventDefault();
   if(!inp.multiple&&im.length>1){say('캡처는 한 장씩 붙여넣어 주세요.');return}
   feedInput(inp,im);const l=inp.closest('label');l?.scrollIntoView?.({block:'nearest'})
