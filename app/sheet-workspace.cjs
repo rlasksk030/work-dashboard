@@ -194,6 +194,9 @@ function launchWorkspace(data,{signal,active,openExternal,timeout=45000,refreshF
 // 구글 시트 편집 화면을 대시보드 창의 본문 자리에 WebContentsView로 겹쳐 놓습니다.
 // - 로그인과 쿠키는 계정별로 나눈 저장 공간(partition)에만 남고, 대시보드 화면과 섞이지 않습니다.
 // - 구글 주소 밖으로 가는 이동은 막고 기본 브라우저로 엽니다.
+// - 다만 구글 로그인 화면이 학교(교육청) 통합 로그인으로 넘기는 동안에는 그 화면을 이 창 안에서 이어 갑니다(나나 요청 2026-12-24).
+//   교육청이 내준 계정은 구글이 로그인을 교육청 화면에 맡기므로, 막으면 이 창에서는 로그인할 길이 없습니다.
+//   구글 화면으로 돌아오면 다시 구글 주소만 받습니다. 붙여넣기 권한은 그동안에도 구글 주소에만 줍니다.
 // - 브라우저 이름(User-Agent)이나 보안 헤더는 건드리지 않습니다. 구글이 이 창의 로그인을 받지 않으면
 //   그대로 알리고, 화면이 브라우저로 여는 길을 보여 줍니다.
 const ZOOMS=[0.5,0.67,0.75,0.8,0.9,1,1.1,1.25,1.5,1.75,2];
@@ -216,10 +219,11 @@ function sheetUrl(id,tab){
   return 'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+tab;
 }
 function embedSheets({window,partition,openExternal,notify,View,trusted=googleUrl,urlFor=sheetUrl}){
-  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0;
+  // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
+  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='';
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
   const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
-    signin:alive()&&/^accounts\./.test(hostOf(view.webContents.getURL()))});
+    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{})});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
   const tell=()=>{try{notify?.(snapshot())}catch{}};
   function hide(){
@@ -228,7 +232,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   }
   function close(){
     const v=view,w=owner;
-    view=null;owner=null;doc=null;fail='';loading=false;shown=false;
+    view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';
     if(!v)return;
     try{if(w&&!w.isDestroyed())w.contentView.removeChildView(v)}catch{}
     try{if(!v.webContents.isDestroyed())v.webContents.close()}catch{}
@@ -248,20 +252,26 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     wc.session.setPermissionRequestHandler((source,permission,done,details)=>
       done(['clipboard-read','clipboard-sanitized-write'].includes(permission)&&trusted(details?.requestingUrl||source?.getURL()||'')));
     wc.setWindowOpenHandler(({url})=>{outside(url);return {action:'deny'}});
-    const guard=redirect=>(event,url)=>{
-      if(trusted(url))return;
+    // 비밀번호 같은 값이 주소에 들어 있지 않은 https 주소만 통합 로그인 화면으로 받습니다.
+    const plain=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}};
+    const guard=(event,url)=>{
+      if(!current())return;
+      if(trusted(url)){last=url;return}
+      // 구글 로그인 화면(accounts.google…)에서 넘어가는 이동과, 그렇게 들어간 통합 로그인 화면 안의 이동만 이 창에서 이어 갑니다.
+      const from=last||wc.getURL();
+      if(plain(url)&&(sso||trusted(from)&&/^accounts\./.test(hostOf(from)))){sso=hostOf(url);last=url;tell();return}
       event.preventDefault();outside(url);
-      // 로그인 도중 구글 밖(학교 통합 로그인 등)으로 넘어가면 이 창에서는 이어 갈 수 없습니다.
-      if(current()&&redirect&&/^accounts\./.test(hostOf(wc.getURL())||'accounts.')&&!doc?.entered){fail='outside';loading=false;hide();tell()}
     };
-    wc.on('will-navigate',guard(false));
-    wc.on('will-redirect',guard(true));
+    wc.on('will-navigate',guard);
+    wc.on('will-redirect',guard);
     wc.on('did-start-loading',()=>{if(current()){loading=true;tell()}});
     wc.on('did-stop-loading',()=>{if(current()){loading=false;tell()}});
     wc.on('did-navigate',(_,url)=>{
       if(!current())return;
       // 주소가 바뀌어도 보던 확대 비율을 그대로 둡니다.
       try{wc.setZoomFactor(zoom)}catch{}
+      // 구글 화면으로 돌아오면 통합 로그인은 끝난 것이다. 그 뒤로는 다시 구글 주소만 받는다.
+      last=url;sso=trusted(url)?'':hostOf(url);
       if(refusedUrl(url)){fail='blocked';hide()}
       else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
       tell();
@@ -297,7 +307,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const same=doc?.id===x.id&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
-        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail=''}
+        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last=''}
         else doc.tab=x.tab;
         view.webContents.loadURL(url).catch(()=>{});
       }
@@ -325,7 +335,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     }
     if(op==='reload'){
       if(!doc)return {error:'closed'};
-      if(fail||!trusted(wc.getURL())){fail='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
+      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
       else wc.reload();
       return snapshot();
     }

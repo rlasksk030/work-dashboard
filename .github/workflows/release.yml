@@ -36,6 +36,15 @@ jobs:
           cache: npm
       - if: steps.ver.outputs.skip == 'false'
         run: npm ci
+      # 서버 규칙도 배포 전에 한 번 더 메모리 DB에서 돌려 본다(PR 검사와 같은 방법).
+      - name: 서버 권한 규칙 검사(메모리 DB)
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/pg"
+          (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
+          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
       - name: 배포 전 단위 검사와 교사 일정 점검
         if: steps.ver.outputs.skip == 'false'
         shell: bash

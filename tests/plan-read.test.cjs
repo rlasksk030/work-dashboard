@@ -87,4 +87,5 @@ test('일부만 읽은 PDF는 무엇이 빠졌는지 말한다',()=>{
   assert.match(pdfCutNote({total:40,read:15,scans:0,lines:false}),/40쪽 가운데 앞의 15쪽만/);
   assert.match(pdfCutNote({total:5,read:5,scans:2,lines:false}),/스캔한 쪽 2개/);
   assert.match(pdfCutNote({total:5,read:5,scans:0,lines:true}),/2,000줄/);
+  assert.match(pdfCutNote({total:1,read:1,scans:0,lines:false,pics:1}),/큰 그림이 함께 있는 쪽 1개/);
 });

@@ -35,6 +35,14 @@ test('구글에서 줄이나 칸의 차례가 바뀐 사이에는 내 칸을 다
  assert.equal(writes([['','',''],['업무','가','나'],['점검','','']],[['','',''],['업무','가','나'],['점검','완료','']],[['','',''],['업무','나','가'],['점검','','']]),'보류');
  // 같은 줄의 다른 칸을 다른 사람이 채우거나 고친 것은 줄이 옮겨진 것이 아니다.
  assert.deepEqual(writes([K,['공통','가','','대기'],['공통','나','','']],[K,['공통','가','완료','대기'],['공통','나','','']],[K,['공통','가','','확인'],['공통','나','','확인']]),[[1,2]]);
+ // 담당 열만 정렬해 두 사람이 바뀌었거나 담당자를 다른 사람으로 바꿨으면(다른 칸은 그대로) 누구의 줄인지 알 수 없다. 동점이어도 쓰지 않는다.
+ const R=['응답','담당','상태'];
+ assert.equal(writes([R,['','가','예정'],['','나','준비']],[R,['완료','가','예정'],['','나','준비']],[R,['','나','예정'],['','가','준비']]),'보류');
+ assert.equal(writes([R,['','가','예정'],['','나','준비']],[R,['완료','가','예정'],['','나','준비']],[R,['','다','예정'],['','나','준비']]),'보류');
+ // 칸이 많은 표에서도 담당 칸이 달라졌으면 보류한다. 상태 칸만 달라진 것은 같은 줄이다.
+ const W=['응답','담당','상태','장소'];
+ assert.equal(writes([W,['','가','예정','강당'],['','나','준비','강당']],[W,['완료','가','예정','강당'],['','나','준비','강당']],[W,['','다','예정','강당'],['','나','준비','강당']]),'보류');
+ assert.deepEqual(writes([W,['','가','예정','강당'],['','나','준비','강당']],[W,['완료','가','예정','강당'],['','나','준비','강당']],[W,['','가','끝남','강당'],['','나','준비','강당']]),[[1,0]]);
  // 줄의 이름이나 머리글 자체를 고치는 것은 막지 않는다.
  assert.deepEqual(writes([H,['가',''],['나','']],[H,['가나',''],['나','']],[H,['가',''],['나','완료']]),[[1,0]]);
 });
@@ -130,7 +138,11 @@ function mock(options={}){
     tabs.push({properties:{sheetId,title:body.requests[0].addSheet.properties.title,sheetType:'GRID'}});
     return ok({replies:[{addSheet:{properties:{sheetId}}}]});
   }
-  if(path.endsWith('/values:batchGetByDataFilter'))return ok({valueRanges:[{valueRange:{range:"'내년(1월)'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  if(path.endsWith('/values:batchGetByDataFilter')){
+    // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
+    const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)')+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
@@ -656,6 +668,21 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
  assert.equal((await m.run('weekly',x)).error,'permission');
  assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  assert.deepEqual((await m.run('weekly',{...x,chosen:true})).rows,[['구분','4'],['교육활동','시작']]);
+ // 탭 이름이 ‘12월’ 하나가 아니어도(‘12월 1주’, ‘2026년 12월 주간업무’) 이름에 그 달이 들어 있으면 고른 탭을 읽는다.
+ {
+  const named=[['12월 1주',21],['12월 2주',22],['2026년 12월 주간업무',23],['2월',24],['2월 준비',25],['안내',26]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [21,22,23])assert.deepEqual((await w.run('weekly',{...dec,tab})).rows,[['구분','4'],['교육활동','시작']],'탭 '+tab);
+  // 그 달이 아닌 탭, 달 이름이 없는 탭은 읽지 않는다. ‘12월’은 ‘2월’로 보지 않는다.
+  for(const tab of [24,25,26])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  // ‘2월’ 탭이 따로 있으면 그것만 읽는다(‘2월 준비’, ‘12월 1주’는 아님).
+  const feb={...choose,chosen:true,month:2,year:2027};
+  assert.deepEqual((await w.run('weekly',{...feb,tab:24})).rows,[['구분','4'],['교육활동','시작']]);
+  for(const tab of [21,25])assert.equal((await w.run('weekly',{...feb,tab})).error,'tab','탭 '+tab);
+ }
  // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});

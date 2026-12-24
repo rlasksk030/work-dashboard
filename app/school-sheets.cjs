@@ -83,12 +83,22 @@ function plan(base, local, remote, deletes=[]) {
   };
   // 줄의 이름이 첫 칸이 아닐 수도 있다(응답 | 담당). 내가 고치지 않은 칸들이 지금은 다른 줄과 더 많이 맞으면 그 줄이 옮겨진 것이다.
   // 정렬하면서 다른 칸까지 고쳐 줄이 글자 그대로 남지 않았을 때도 이것으로 잡는다. 칸(세로)도 같은 방법으로 본다.
-  const strayed=(at,size,span,cell,mineAt)=>{
+  // 줄(strict)은 더 엄하게 본다. 담당 열만 정렬했거나 담당자를 다른 사람으로 바꿨으면 그 줄이 아직 같은 사람의 줄인지 알 수 없다.
+  // 누구의 줄인지 말해 주는 칸(머리글이 담당·이름·학년 같은 칸)이 달라졌거나, 내가 건드리지 않은 칸의 절반 이상이 달라졌거나,
+  // 다른 줄이 그만큼 맞으면(동점) 쓰지 않는다. 비고처럼 다른 칸 하나를 누가 고친 것은 전처럼 함께 살린다.
+  const IDENT=/^(?:담당|담당자|담당교사|성명|이름|교사|교사명|대상|대상자|신청자|제출자|작성자|학년|반|학년반|번호|부서|소속|업무|직위|아이디|이메일|메일)$/;
+  const names=k=>{for(let r=0;r<before.length;r++)if(IDENT.test(String(before[r]?.[k]??'').replace(/\s/g,'')))return true;return false};
+  const strayed=(at,size,span,cell,mineAt,strict)=>{
     const own=[];
     for (let k=0;k<span;k++) { const v=cell(before,at,k); if (v!=='' && mineAt(k)===v) own.push([k,v]); }
     if (!own.length) return false;
     const score=j=>own.reduce((n,[k,v])=>n+(cell(other,j,k)===v),0), here=score(at);
     if (here===own.length) return false;
+    if (strict) {
+      if (here*2<=own.length || own.some(([k,v])=>cell(other,at,k)!==v && names(k))) return true;
+      for (let j=0;j<size;j++) if (j!==at && score(j)>=here) return true;
+      return false;
+    }
     for (let j=0;j<size;j++) if (j!==at && score(j)>here) return true;
     return false;
   };
@@ -97,7 +107,7 @@ function plan(base, local, remote, deletes=[]) {
   const safe=(r,c)=>{
     if (!changedElsewhere) return true;
     const tall=Math.max(before.length,other.length), wide=Math.max(before[0].length,other[0].length);
-    if (!rowsMoved.has(r)) rowsMoved.set(r,moved(r,tall,line) || strayed(r,tall,wide,rowCell,k=>mine[r]?.[k]??''));
+    if (!rowsMoved.has(r)) rowsMoved.set(r,moved(r,tall,line) || strayed(r,tall,wide,rowCell,k=>mine[r]?.[k]??'',true));
     if (!colsMoved.has(c)) colsMoved.set(c,moved(c,wide,column) || strayed(c,wide,tall,colCell,k=>mine[k]?.[c]??''));
     if (rowsMoved.get(r) || colsMoved.get(c)) return false;
     // 줄의 이름(첫 칸)·칸의 머리글(첫 줄)이 달라졌어도 보류한다. 그 칸 자체를 고치는 것은 칸끼리의 견줌(아래)으로 충분하다.
@@ -439,10 +449,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const chosen=x.chosen===true;
       if(chosen?(years.length>1||(years.length===1&&+years[0]!==year-Number(month<3))):
          (!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3)))fail('permission');
+      // ‘12월’ 탭이 하나 있으면 그것만 읽는다. 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월’) 가운데 고른 탭을 읽는다(화면의 weekTabs와 같은 규칙).
+      const flatName=t=>String(t.name||'').replace(/\s+/g,'');
       const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
-      const matches=book.tabs.filter(t=>titles.includes(t.name.replace(/\s+/g,'')));
-      if(matches.length!==1||matches[0].tab!==tab)fail('tab');
-      const title=matches[0].name;
+      const exact=book.tabs.filter(t=>titles.includes(flatName(t)));
+      if(exact.length>1)fail('tab');
+      const loose=exact.length?exact:book.tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flatName(t))).slice(0,8);
+      const match=loose.find(t=>t.tab===tab);
+      if(!match)fail('tab');
+      const title=match.name;
       // 탭 번호로 요청해 이름 변경·동명 탭 교체 중에도 다른 시트를 읽지 않습니다.
       const result=await api(SHEETS+id+'/values:batchGetByDataFilter',{},'POST',{
         dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],

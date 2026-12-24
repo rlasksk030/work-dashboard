@@ -57,7 +57,7 @@ function layoutOf(gray,w,h){
 const wait=(promise,ms)=>{let t;return Promise.race([promise,new Promise((_,no)=>{t=setTimeout(()=>no(Error('timeout')),ms)})]).finally(()=>clearTimeout(t))};
 let busy=false;
 // bytes: PDF 파일 내용. View: Electron의 WebContentsView. ocr(pixels,w,h): 스캔한 쪽을 읽을 함수(없어도 됩니다).
-// 돌려주는 값: {rows, cut}. cut은 일부만 읽었을 때만 있습니다({total: 전체 쪽, read: 읽은 쪽, scans: 글자 인식을 못 한 스캔 쪽, lines: 줄이 넘쳐 자름}).
+// 돌려주는 값: {rows, cut}. cut은 일부만 읽었을 때만 있습니다({total: 전체 쪽, read: 읽은 쪽, scans: 글자 인식을 못 한 스캔 쪽, lines: 줄이 넘쳐 자름, pics: 글자와 큰 그림이 함께 있어 그림 속 글을 읽지 않은 쪽}).
 async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
   if(busy||!View||!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>10*1024*1024||
      !(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46))return null;
@@ -78,7 +78,7 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
     for(let i=0;i<100&&!(await page.executeJavaScript('window.pdfReady===true'));i++)await new Promise(r=>setTimeout(r,100));
     const total=await wait(page.executeJavaScript('pdfOpen('+JSON.stringify(Buffer.from(bytes).toString('base64'))+')'),30000);
     if(!Number.isInteger(total)||total<1)return null;
-    const out=[];let read=0,seen=0,scans=0,over=false;
+    const out=[];let read=0,seen=0,scans=0,pics=0,over=false;
     for(let n=1;n<=Math.min(total,pages);n++){
       seen=n;
       const p=await wait(page.executeJavaScript('pdfPage('+n+')'),40000);
@@ -87,7 +87,9 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
       const fits=gray.length===p.w*p.h;
       const words=p.words.filter(w=>w&&typeof w.t==='string'&&[w.x,w.y,w.w,w.h].every(Number.isFinite)).slice(0,20000);
       let rows=null;
-      if(words.reduce((a,w)=>a+w.t.replace(/\s/g,'').length,0)>=6)rows=place(words,fits?layoutOf(gray,p.w,p.h):null);
+      if(words.reduce((a,w)=>a+w.t.replace(/\s/g,'').length,0)>=6){rows=place(words,fits?layoutOf(gray,p.w,p.h):null);
+        // 글자는 읽었지만 큰 그림이 함께 있는 쪽. 그림 속 글은 읽지 않았으므로 다 읽은 것처럼 넘기지 않는다.
+        if(Number.isInteger(p.pics)&&p.pics>0)pics++}
       // 글자가 없는 쪽은 스캔한 그림입니다. 앞의 몇 쪽만 글자 인식으로 읽습니다.
       else if(ocr&&fits&&read<scanned){read++;try{rows=await ocr(gray,p.w,p.h)}catch{rows=null}
         // 읽어 보려다 실패했거나 아무 글자도 못 얻은 스캔 쪽도 못 읽은 쪽으로 센다(조용히 빠지면 일부만 읽고 다 읽은 것처럼 된다).
@@ -97,9 +99,9 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
       if(Array.isArray(rows))out.push(...rows.filter(r=>Array.isArray(r)&&r.some(Boolean)));
       if(out.length>2000){over=true;break}
     }
-    const part=seen<total||scans>0||over;
+    const part=seen<total||scans>0||pics>0||over;
     return {rows:out.slice(0,2000).map(row=>row.slice(0,40).map(cell=>String(cell??'').slice(0,800))),
-      ...(part?{cut:{total,read:seen,scans,lines:over}}:{})};
+      ...(part?{cut:{total,read:seen,scans,lines:over,...(pics?{pics}:{})}}:{})};
   }catch{return null}
   finally{
     try{await view?.webContents.executeJavaScript('pdfClose()').catch(()=>{})}catch{}

@@ -14,7 +14,9 @@ const id='fixtureBookNumber0123456789',baseUrl='https://docs.google.com/spreadsh
 const tabs=Array.from({length:120},(_,tab)=>({tab,name:tab===25?'[담당자: 연구] 연수 신청':tab===61?'협의 일정':tab===62?'행사 준비물':tab===80?'3월 업무 인수인계 및 학년별 공통 사항 <예시>':'업무 자료 '+(tab+1)}));
 const book={id,name:'학교 업무 자료',tabs};
 // 관리자가 설정에서 직접 연결하는 가상 주간업무 시트(서버 지정 목록에는 없다).
-const wid='fixtureWeeklyBook0123456789',weeklyBook={id:wid,name:'주간 계획',tabs:[{tab:3,name:'3월'},{tab:4,name:'4월'}]};
+// 이번 달 탭은 ‘12월 2주’처럼 달 이름 뒤에 말이 붙은 꼴로 둔다(3·4월에는 이미 있는 탭을 쓴다).
+const CM=new Date().getMonth()+1,CY=new Date().getFullYear(),nowTab=[3,4].includes(CM)?CM:40;
+const wid='fixtureWeeklyBook0123456789',weeklyBook={id:wid,name:'주간 계획',tabs:[{tab:3,name:'3월'},{tab:4,name:'4월'},...(nowTab===40?[{tab:40,name:CM+'월 2주'}]:[])]};
 // 학교 공유 폴더 밖에 있는, 원래 쓰던 주간업무 시트: 구글 선택 창에서 한 번 골라야 앱이 볼 수 있다.
 const oldId='fixtureOldWeekly0123456789ab',oldBook={id:oldId,name:'원래 쓰던 주간업무',tabs:[{tab:11,name:'5월'}],externalOnly:true};
 let oldPicked=0;
@@ -58,6 +60,10 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
  }
  if(op==='weeklyLink'){assert.deepEqual(x,{id:wid,confirmed:true,managerMode:true});weeklyLinks++;return {book:weeklyBook}}
  if(op==='tabs'&&x.id===wid)return {book:weeklyBook};
+ if(op==='weekly'&&x.id===wid&&x.year===CY&&x.month===CM&&!(CY===2027&&CM===3)){
+  assert.deepEqual(x,{id:wid,year:CY,month:CM,tab:nowTab,managerMode:true,confirmed:true,chosen:true});
+  reads.push('now'+x.tab);return {rows:[['구분','2'],['교육활동','연결 직후 협의 / 3시 / 회의실']]};
+ }
  if(op==='weekly'&&x.id===wid){
   assert.deepEqual(x,{id:wid,year:2027,month:3,tab:3,managerMode:true,confirmed:true,chosen:true});
   reads.push('w'+x.tab);return {rows:[['구분','2'],['교육활동','학년 협의 / 3시 / 회의실']]};
@@ -272,7 +278,16 @@ async function check(width,online=true,linksOnly=false){
   await value('#weeklyAddr','https://docs.google.com/spreadsheets/d/'+wid+'/edit#gid=3');await click('#weeklySave');
   await until('document.getElementById("weeklyNow").textContent==="연결됨 · 주간 계획"');
   assert.equal(weeklyLinks,1);
-  assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("달 이름 탭 2개")'));
+  assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("달 이름 탭 '+weeklyBook.tabs.length+'개")'));
+  // 연결만으로는 달력에 들어가지 않는다고 알리고, 이번 달 탭이 있으면 바로 가져오는 단추를 붙인다. 누르면 그 시트의 이번 달을 읽어 보여 준다.
+  assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("아직 달력에는 넣지 않았어요")'));
+  assert.equal(await run('document.getElementById("weeklyGo").textContent'),CM+'월 일정 가져오기');
+  await run('window.confirm=()=>true;true');await click('#weeklyGo');
+  await until("document.getElementById('sheetDialog').open&&document.querySelector('#wiRows input')?.checked",'연결 직후 이번 달 읽기');
+  assert.equal(reads.at(-1),'now'+nowTab);
+  assert.ok(await run('document.getElementById("wiDoc").selectedOptions[0].textContent.startsWith("주간 계획 › '+CM+'월")'));
+  await click('#sheetAccept');await until('!document.getElementById("sheetDialog").open');
+  assert.ok(await run('JSON.parse(localStorage.getItem("work-dash-v2")).events.some(e=>e.title==="연결 직후 협의"&&e.time==="15:00")'));
   assert.equal(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBook'),wid);
   await shot('weekly-link');
   if(width>=701)await run('location.hash="sched-week";true');
@@ -293,6 +308,9 @@ async function check(width,online=true,linksOnly=false){
   await value('#weeklyAddr','https://docs.google.com/spreadsheets/d/'+oldId+'/edit#gid=11');await click('#weeklySave');
   await until('document.getElementById("weeklyNow").textContent==="연결됨 · 2개"');
   assert.equal(oldPicked,1);
+  // 이번 달 탭이 없는 시트에는 바로 가져오는 단추 대신 어디에서 가져오는지 알려 준다.
+  assert.equal(await run('!!document.getElementById("weeklyGo")'),CM===5);
+  if(CM!==5)assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("주간업무 가져오기")'));
   assert.deepEqual(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBooks'),[wid,oldId]);
   assert.deepEqual(await run('[...document.querySelectorAll("#weeklyList [data-weeklydrop]")].map(b=>b.dataset.weeklydrop)'),[wid,oldId]);
   assert.ok(await run('document.getElementById("weeklyList").textContent.includes("원래 쓰던 주간업무")'));

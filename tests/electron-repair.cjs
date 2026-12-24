@@ -101,6 +101,11 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  assert.equal(await preview(mine),true);assert.equal(await elsewhere(),false,'같은 학교의 백업');
  assert.equal(await preview(fixture),true);assert.equal(await elsewhere(),false,'학교 표시가 없는 예전 백업은 알 수 없다');
  assert.equal(await preview({...mine,backupAt:'bbbb2222'}),true);assert.equal(await elsewhere(),true,'다른 학교의 백업');
+ // 학교 표시가 없는 예전 백업은 어느 학교 것인지 알 수 없다고 알린다.
+ const unknown=()=>js('document.querySelector("#bmsg").textContent.includes("어느 학교에서 만든 백업인지 적혀 있지 않아요")');
+ assert.equal(await preview(fixture),true);assert.equal(await unknown(),true,'학교 표시가 없는 백업');
+ assert.equal(await preview(mine),true);assert.equal(await unknown(),false,'학교 표시가 있는 백업');
+ assert.equal(await preview({...mine,backupAt:'bbbb2222'}),true);
  await click('#brok');
  const swapped=await state();assert.equal(Object.hasOwn(swapped,'backupAt'),false,'학교 표시는 자료에 남기지 않는다');
  assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');

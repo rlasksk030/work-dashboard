@@ -205,6 +205,15 @@ test('두 인식기가 글은 같게 읽고 숫자만 다르게 읽었으면 확
   const print={text:'2029년 6월 18일 14:00 교육과정 운영 협의회',sure:65,lines:[]};
   assert.deepEqual(settleNote(print,line('2029년 6월 19일 14:00 교육과정 운영 협의회')),{text:print.text,hand:false,check:true});
   assert.deepEqual(settleNote(print,line('2029년6월18일14:00교육과정운영협의회')),{text:print.text,hand:false});
+  // 숫자가 같아도 뜻을 뒤집는 글자(‘실시’와 ‘미실시’)나 요일이 한쪽만 다르면 확인을 받는다.
+  for(const [a,b] of [['2029년 6월 19일 14시 전 교직원 교육과정 운영 협의회 실시','2029년 6월 19일 14시 전 교직원 교육과정 운영 협의회 미실시'],
+    ['2029년 6월 18일 월요일 14시 전 교직원 교육과정 운영 협의회','2029년 6월 18일 화요일 14시 전 교직원 교육과정 운영 협의회'],
+    ['2029년 6월 18일(월) 14시 전 교직원 교육과정 운영 협의회 참석 가능','2029년 6월 18일(월) 14시 전 교직원 교육과정 운영 협의회 참석 불가능'],
+    ['2029년 6월 18일(월) 14시 전 교직원 교육과정 운영 협의회 안내','2029년 6월 18일(화) 14시 전 교직원 교육과정 운영 협의회 안내']]){
+    assert.deepEqual(settleNote({text:a,sure:65,lines:[]},line(b)),{text:a,hand:false,check:true},b);
+  }
+  const same='2029년 6월 18일 월요일 14시 전 교직원 교육과정 운영 협의회 실시';
+  assert.deepEqual(settleNote({text:same,sure:65,lines:[]},line(same.replace(/ /g,''))),{text:same,hand:false});
 });
 test('두 인식기가 때와 뜻을 바꾸는 말을 다르게 읽었으면 숫자가 같아도 확인을 받는다',()=>{
   const {settleNote}=require('../app/read-capture.cjs');
@@ -223,6 +232,13 @@ test('숫자 채우기: 달이 서로 다르거나 달력에 없는 날이 되�
   assert.equal(mendLine('월 일 행사','4월 31일 행사'),'월 일 행사');
   assert.equal(mendLine('2027년 2월 일 회의','2027년 2월 29일 회의'),'2027년 2월 일 회의');
   assert.equal(mendLine('2028년 2월 일 회의','2028년 2월 29일 회의'),'2028년 2월 29일 회의');
+  // 달·시를 채울 때 뒤의 날·분이 두 쪽에서 다르면 같은 날짜·시각이 아니다. 채운 달에 없는 날이 될 때도 채우지 않는다.
+  assert.equal(mendLine('월 31일 행사','4월 30일 행사'),'월 31일 행사');
+  assert.equal(mendLine('월 25일 행사','4월 27일 행사'),'월 25일 행사');
+  assert.equal(mendLine('시 30분 회의','3시 50분 회의'),'시 30분 회의');
+  assert.equal(mendLine('월 31일 행사','4월 행사'),'월 31일 행사');
+  assert.equal(mendLine('월 27일 행사','4월 27일 행사'),'4월 27일 행사');
+  assert.equal(mendLine('시 30분 회의','3시 30분 회의'),'3시 30분 회의');
   // 한 줄에 연도가 여럿이면 날짜 바로 앞의 연도를 본다.
   assert.equal(mendLine('2028년 계획 2029년 2월 일','2028년 계획 2029년 2월 29일'),'2028년 계획 2029년 2월 일');
   assert.equal(mendLine('2029년 계획 2028년 2월 일','2029년 계획 2028년 2월 29일'),'2029년 계획 2028년 2월 29일');
