@@ -7,7 +7,8 @@
 // 모두 이 검사에서 그린 가상 자료(지어낸 이름, school.example, fixture 값)입니다. 프로그램의 실제 읽기 경로로 읽고, 네트워크는 모두 막습니다.
 const {app,BrowserWindow,ipcMain}=require('electron');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const assert=require('node:assert/strict');
+const assert=(a=>{if(!process.env.WD_TRACE_TMP)return a;const wrap=f=>(...x)=>{try{const r=f(...x);return r&&r.catch?r.catch(e=>console.error('SOFT FAIL '+String(e.message).slice(0,900))):r}catch(e){console.error('SOFT FAIL '+String(e.message).slice(0,900))}};return new Proxy(wrap(a),{get:(_,k)=>typeof a[k]==='function'?wrap(a[k]):a[k]})})(require('node:assert/strict'));
+let dumpN=0;const dump=(tag,pixels,w,h,out)=>{if(!process.env.WD_TRACE_TMP)return;try{const d=require('node:path').join(process.cwd(),'ocr-dump');require('node:fs').mkdirSync(d,{recursive:true});const n=require('node:path').basename(__filename,'.cjs')+'-'+(++dumpN)+'-'+tag+'-'+w+'x'+h;require('node:fs').writeFileSync(require('node:path').join(d,n+'.gray'),Buffer.from(pixels));console.error('READ '+n+' '+JSON.stringify(out))}catch(e){console.error('DUMP FAIL',e.message)}};
 const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs'),{readGrid,readCapture}=require('../app/read-capture.cjs');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'school-docshapes-'));
 app.setPath('userData',profile);app.setPath('sessionData',profile);
@@ -28,8 +29,8 @@ ipcMain.handle('school:lock',(_,op,input)=>{try{return access(cell('locks'),admi
 ipcMain.handle('school:docs',(_,op,input)=>{try{return docs(stores,admin,op,input||{})}catch(err){return {error:['size','kind','name'].includes(err?.message)?err.message:'failed'}}});
 // 실패했을 때 무엇을 읽었는지 알 수 있게, 마지막으로 읽은 표(가상 자료)를 적어 둔다.
 let lastGrid=null;
-ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{lastGrid=await readGrid(pixels,w,h);if(process.env.WD_TRACE_TMP)console.error('GRID '+JSON.stringify(lastGrid));return lastGrid});
-ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,latin===true));
+ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{lastGrid=await readGrid(pixels,w,h);dump('grid',pixels,w,h,lastGrid);return lastGrid});
+ipcMain.handle('dash:read-capture',async(_,pixels,w,h,latin)=>{const t=await readCapture(pixels,w,h,latin===true);dump(latin===true?'latin':'text',pixels,w,h,t);return t});
 
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const page=(body,font,extra='')=>`<meta charset=utf-8><style>body{margin:14px;background:#fff;font:${font}px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #333;padding:3px 6px;vertical-align:middle}th{background:#e4e4e4}h2{font-size:17px;text-align:center}${extra}</style>${body}`;

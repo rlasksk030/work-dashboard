@@ -86,6 +86,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { Write-Host "FAILED $t"; $bad = 1 }
           }
           if ($bad) { exit 1 }
+      - name: 진단용 캡처 그림 올리기(임시)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-dump
+          path: ocr-dump
+          retention-days: 1
+          if-no-files-found: ignore
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
