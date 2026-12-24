@@ -157,6 +157,32 @@ async function test(width){
  await until("location.hash==='#sched-cal'&&document.getElementById('drop').value.includes('2차 워크숍')");
  assert.equal((await state()).events.length,had);
  await js("document.getElementById('clear').click();true");
+ // 숫자 없이 한글로 적은 날짜도 쪽지로 본다. 번호만 든 글은 쪽지가 아니라서 화면을 옮기지 않는다.
+ const pasteText=t=>js(`(()=>{document.activeElement?.blur?.();const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(t)});document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
+ const pasted="JSON.parse(localStorage.getItem(localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2')).events.some(e=>/붙여넣기 확인/.test(e.title))";
+ // 등록된 것은 화면의 ‘등록 취소’로 되돌린다.
+ const tidy=async()=>{if(await js("!!document.getElementById('undoNote')")){await click('#undoNote');await wait(250)}await js("document.getElementById('clear')?.click();true");await wait(100);assert.equal(await js(pasted),false,'붙여넣기 확인용 일정이 남음')};
+ await go('data-budget');await pasteText('작업 번호 12345678 확인');await wait(400);
+ assert.notEqual(await js('location.hash'),'#sched-cal');
+ await pasteText('다음 주 수요일 오후 두 시 붙여넣기 확인 회의');
+ await until("location.hash==='#sched-cal'&&(document.getElementById('drop').value.includes('붙여넣기 확인')||document.getElementById('cands').textContent.includes('붙여넣기 확인')||"+pasted+")");
+ await wait(300);
+ // 읽기 시작 알림이 등록 결과 알림을 덮지 않는다.
+ if(await js(pasted))assert.ok(!(await js("document.getElementById('mini-toast')?.textContent||''")).includes('쪽지 칸에서 읽어요'));
+ await tidy();
+ // 폰 보기의 오늘 화면에서 글 칸 밖에 붙여넣어도 ‘쪽지·캡처 붙여넣기’를 누른 것처럼 쪽지 칸이 열리고 읽힌다.
+ if(width<701&&await js("!!document.querySelector('#mapp [data-mtab=today]')")){
+  await js("(document.querySelector('[data-mhome]')||document.getElementById('mback'))?.click();true");await wait(250);
+  await js("document.querySelector('#mapp [data-mtab=today]')?.click();true");await wait(300);
+  if(await js("[...document.querySelectorAll('#mapp [data-mpaste]')].some(n=>n.offsetWidth>0)&&!document.getElementById('drop').offsetWidth")){
+   // ‘보류’ 안내라 알아서 등록되지 않고 확인 칸에 멈춘다.
+   await pasteText('2029년 6월 18일 14시 붙여넣기 확인 기획 회의 보류');
+   await until("document.getElementById('drop').offsetWidth>0&&(document.getElementById('drop').value.includes('붙여넣기 확인')||document.getElementById('cands').textContent.includes('붙여넣기 확인')||"+pasted+")");
+   console.log('PHONE PASTE',width);
+   assert.equal(await js(pasted),false);assert.ok(await js("document.getElementById('cands').textContent.includes('붙여넣기 확인')"));
+   await tidy();
+  }else console.log('PHONE PASTE SKIP',width);
+ }
  await load();assert.equal((await state()).events.length,5);
  await go('sched-cal');
  assert.ok(await js("document.getElementById('drop').offsetWidth>0"));

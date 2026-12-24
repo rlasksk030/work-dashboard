@@ -307,3 +307,27 @@ test('함께 넣은 모델과 글자표가 정해 둔 파일 그대로다',()=>{
   assert.ok(chars.every(c=>[...c].length===1),'한 줄에 한 글자');
   assert.match(fs.readFileSync(path.join(dir,'LICENSE'),'utf8'),/Apache License\s+Version 2\.0/);
 });
+test('숫자를 채워 달력에 없는 날이 생기거나, 달·오전 오후가 다른 줄의 숫자는 채우지 않는다',()=>{
+  // 달을 채우든 날을 채우든, 채운 뒤의 날짜가 달력에 없으면 손대지 않는다.
+  assert.equal(mendLine('2025년 월 29일 회의','2025년 2월 29일 회의'),'2025년 월 29일 회의');
+  assert.equal(mendLine('2027년 월 29일 행사','2027년 2월 29일 행사'),'2027년 월 29일 행사');
+  assert.equal(mendLine('2027년 2월 일 회의','2027년 2월 29일 회의'),'2027년 2월 일 회의');
+  assert.equal(mendLine('2028년 월 29일 회의','2028년 2월 29일 회의'),'2028년 2월 29일 회의');
+  assert.equal(mendLine('2027년 월 28일 회의','2027년 2월 28일 회의'),'2027년 2월 28일 회의');
+  // 괄호가 끼어 있어도 앞의 달이 다르면 다른 날짜다.
+  assert.equal(mendLine('4월 ( 일) 행사','5월 (27일) 행사'),'4월 ( 일) 행사');
+  assert.equal(mendLine('5월 ( 일) 행사','5월 (27일) 행사'),'5월 ( 27일) 행사');
+  // 오전·오후가 다르면 다른 시각이다.
+  assert.equal(mendLine('오후 2시 분 회의','오전 2시 50분 회의'),'오후 2시 분 회의');
+  assert.equal(mendLine('오후 2시 분 회의','오후 2시 50분 회의'),'오후 2시 50분 회의');
+});
+test('두 인식기가 열리는지를 다르게 읽었으면(진행과 중지) 글이 길어 거의 같아 보여도 확인을 받는다',()=>{
+  const {settleNote}=require('../app/read-capture.cjs');
+  const line=text=>[{text,x:0,y:0,w:400,h:30}];
+  const a='2029년 6월 18일 14시 전 교직원 대상 교육과정 운영 관련 업무 협의회 진행';
+  for(const end of ['중지','보류','중단'])assert.deepEqual(settleNote({text:a,sure:65,lines:[]},line(a.slice(0,-2)+end)),{text:a,hand:false,check:true},end);
+  const b=a.slice(0,-2)+'실시';
+  assert.deepEqual(settleNote({text:b,sure:65,lines:[]},line(b.slice(0,-2)+'중단')),{text:b,hand:false,check:true});
+  for(const [x,y] of [['가능','곤란'],['참석','결석']]){const t=a.slice(0,-2)+x;assert.deepEqual(settleNote({text:t,sure:65,lines:[]},line(a.slice(0,-2)+y)),{text:t,hand:false,check:true},y)}
+  assert.deepEqual(settleNote({text:a,sure:65,lines:[]},line(a.replace(/ /g,''))),{text:a,hand:false});
+});

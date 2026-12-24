@@ -256,11 +256,21 @@ function mendLine(hand,print){
       if(mineNext&&theirsNext&&+mineNext!==+theirsNext)return hand;
       if(e.unit==='월'&&mineNext&&+mineNext>LAST[+e.digits])return hand;
     }
+    // 시·분을 채울 때는 바로 앞의 오전·오후도 견준다. 두 쪽이 다르게 읽었으면(‘오후 2시 분’과 ‘오전 2시 50분’) 같은 시각이 아니다.
+    if(e.unit==='시'||e.unit==='분'){
+      const half=text=>{const a=text.lastIndexOf('오전'),b=text.lastIndexOf('오후');return a<0&&b<0?'':a>b?'오전':'오후'};
+      const mineHalf=half(P.c.slice(0,e.to).join('')),theirsHalf=half(T.c.slice(0,e.a).join(''));
+      if(mineHalf&&theirsHalf&&mineHalf!==theirsHalf)return hand;
+    }
     const prev={일:'월',분:'시'}[e.unit];
-    if(!prev||e.from<1||P.c[e.from-1]!==prev)continue;
-    const filled=edits.find(x=>x.to===e.from-1);
-    const mine=filled?filled.digits:numEnd(P.c,e.from-1);
-    const theirs=e.a>=1&&!/\d/.test(T.c[e.a-1])?numEnd(T.c,e.a-1):'';
+    // 앞 단위와 숫자 사이에 괄호가 끼어 있어도(‘4월 ( 일)’) 앞 단위를 견준다.
+    const back=(c,k)=>{let p=k-1;while(p>=0&&/[(（\[〔<〈]/.test(c[p]))p--;return p};
+    const pm=back(P.c,e.from);
+    if(!prev||pm<0||P.c[pm]!==prev)continue;
+    const filled=edits.find(x=>x.to===pm);
+    const mine=filled?filled.digits:numEnd(P.c,pm);
+    const pt=back(T.c,e.a);
+    const theirs=pt>=0&&!/\d/.test(T.c[pt])?numEnd(T.c,pt):'';
     if(mine&&theirs&&+mine!==+theirs)return hand;
     if(e.unit!=='일')continue;
     if(theirs&&(+theirs<1||+theirs>12))return hand;
@@ -276,7 +286,16 @@ function mendLine(hand,print){
     if(e.from<e.to)src.splice(P.at[e.from],P.at[e.to-1]-P.at[e.from]+1,...e.digits);
     else src.splice(P.at[e.to],0,...e.digits);
   }
-  return src.join('');
+  // 어느 쪽을 채웠든 마지막에 완성된 날짜 전체를 다시 본다. 채워서 달력에 없는 날이 새로 생겼으면(평년의 ‘2월 29일’, ‘4월 31일’) 채우지 않는다.
+  const out=src.join('');
+  const wrong=text=>[...text.matchAll(/(\d{1,2})\s*월\s*[(（\[]?\s*(\d{1,2})\s*일/g)].filter(m=>{
+    const month=+m[1],day=+m[2];
+    if(month<1||month>12||day<1||day>LAST[month])return true;
+    if(month!==2||day!==29)return false;
+    const year=[...text.slice(0,m.index).matchAll(/(\d{4})\s*년/g)].at(-1)||text.match(/(\d{4})\s*년/);
+    return !!year&&!(+year[1]%4===0&&(+year[1]%100!==0||+year[1]%400===0))}).length;
+  if(wrong(out)>wrong(hand))return hand;
+  return out;
 }
 // 손글씨 쪽 줄마다, 겹쳐 있는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.
 // 사진에서는 인쇄 글자 인식기의 줄 네모가 배경까지 끌어안아 자리만으로는 옆줄과 짝지어지기 쉽다.

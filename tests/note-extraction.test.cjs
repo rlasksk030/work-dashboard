@@ -665,3 +665,36 @@ test('교직원 명단: 업무명을 이름으로 넣지 않고, 겹친 가림 �
  assert.equal(tied.email,'staff.alpha@school.example');assert.equal(tied.joined,true);
  assert.equal(rosterRows('가상가 first@school.example','school.example').rows[0].joined,undefined);
 });
+test('열리지 않거나 정해지지 않았다는 쪽지(보류·중지·중단·미진행·백지화)는 알아서 넣지 않는다',()=>{
+ for(const s of ['2029년 7월 2일 14시 교직원 연수 보류','2029년 7월 3일 14시 교직원 회의 중지','2029년 7월 11일 14시 시범 연수 미진행',
+  '2029년 7월 12일 10시 체육 행사 중단','2029년 7월 13일 15시 교직원 협의회 백지화','2029년 7월 16일 15시 학부모 설명회 순연',
+  '2029년 7월 8일 14시 교직원 연수 무산','2029년 7월 9일 14시 예정된 교직원 연수 철회']){
+  const c=note(s)[0];assert.ok(c.status,s);assert.equal(c.on,false,s);
+ }
+ // 그 일에 관한 다른 일을 시키는 글과 ‘중단원’은 그대로 일정·할 일이다.
+ for(const s of ['2029년 7월 5일까지 중단 사유서 제출','2029년 7월 6일까지 보류 건 보고','2029년 7월 9일 14시 수학 중단원 평가 협의회']){
+  const c=note(s)[0];assert.ok(!c.status,s);
+ }
+});
+test('이름표 앞에 감액·반납이 붙은 품의금액과, 이름 둘에 주소 하나인 명단 줄은 짐작하지 않는다',()=>{
+ for(const s of ['감액 품의금액: 50,000원','반납 품의금액: 50,000원','감액\n품의금액: 50,000원'])assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
+ assert.equal(parseSpend('건명: 검사용 지출\n품의금액: 50,000원').amt,50000);
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ assert.deepEqual(names('가상가 가상나 first@school.example'),[['','first']]);
+ assert.deepEqual(names('가상가 가상나 first@school.example second@school.example'),[['가상가','first'],['가상나','second']]);
+ assert.deepEqual(names('가상가 | 과학실 | first@school.example'),[['가상가','first']]);
+});
+test('주간업무 탭: 이름에 다른 해가 적힌 탭은 고르지 않고, 달 이름이 든 탭은 몇 개든 모두 고른다',()=>{
+ const {weekTabs,weekTabYearOk}=vm.runInNewContext(section('function weekTabYearOk(','const weekMonthTabs=')+'\n({weekTabs,weekTabYearOk})');
+ const tabs=names=>names.map((name,tab)=>({name,tab}));
+ const picked=(names,m,y)=>Array.from(weekTabs(tabs(names),m,y),t=>t.name);
+ const years=['2025년 12월 주간업무','2026년 12월 주간업무','2027년 12월 주간업무',"'25년 12월",'2026.12월 계획','12월 2주'];
+ assert.deepEqual(picked(years,12,2026),['2026년 12월 주간업무','2026.12월 계획','12월 2주']);
+ assert.deepEqual(picked(years,12,2025),['2025년 12월 주간업무',"'25년 12월",'12월 2주']);
+ // 학년도는 그 해 3월부터 이듬해 2월까지다.
+ assert.equal(weekTabYearOk('2026학년도 1월',2027,1),true);assert.equal(weekTabYearOk('2026학년도 1월',2026,1),false);
+ assert.equal(weekTabYearOk('2026학년도 12월',2026,12),true);assert.equal(weekTabYearOk('2026학년도 12월',2027,12),false);
+ const nine=Array.from({length:9},(_,i)=>'12월 자료 '+(i+1));
+ assert.equal(picked(nine,12,2026).length,9);
+ assert.deepEqual(picked(['12월','12월 2주'],12,2026),['12월']);
+});
