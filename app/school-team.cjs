@@ -88,6 +88,10 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  }
  async function verify(){
   active();
+  // 서버 로그인을 새로 받지 못한 채 물으면 이름 없는 사람으로 물은 것이 되어 ‘명단에 없음’이 돌아온다. 그것은 거절이 아니다.
+  const now=await api.auth.getSession?.();
+  if(now&&(now.error||!now.data?.session))throw Error('offline');
+  active();
   const rows=await result(api.from('wd_members').select('school_id,staff_role').eq('user_id',actor));
   check(rows.length===1&&rows[0].school_id===sid&&['admin','teacher'].includes(rows[0].staff_role),'denied');
   role=rows[0].staff_role;

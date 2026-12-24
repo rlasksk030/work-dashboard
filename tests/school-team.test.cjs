@@ -188,3 +188,32 @@ test('아직 로그인하지 않은 선생님의 사용 승인은 거절로 끝�
  assert.ok(Array.isArray((await t.manage('approve',other,'pending')).members));
  t.close();
 });
+test('서버 로그인을 새로 받지 못한 채 물어 돌아온 빈 명단은 거절이 아니라 잠깐 끊긴 것으로 본다',async t=>{
+ // 실제 서버 도구(supabase-js)를 그대로 쓰고 통신만 꾸민다.
+ const {createClient}=require('@supabase/supabase-js');
+ const actor=randomUUID(),before=global.fetch;t.after(()=>{global.fetch=before});
+ let refresh=true,listed=true,life=3600;
+ const J=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+ const session=()=>({access_token:'signed',refresh_token:'again',token_type:'bearer',expires_in:life,expires_at:Math.floor(Date.now()/1000)+life,
+  user:{id:actor,aud:'authenticated',email:mail,is_anonymous:false,app_metadata:{provider:'google'},user_metadata:{}}});
+ global.fetch=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/token'){
+   if(u.searchParams.get('grant_type')==='refresh_token'&&!refresh)return J({code:'refresh_token_not_found',message:'x'},400);
+   return J(session());
+  }
+  // 이름 없이(공개 키로) 물으면 서버는 빈 명단을 준다.
+  const signed=new Headers(opts.headers).get('authorization')==='Bearer signed';
+  if(u.pathname.endsWith('/wd_members'))return J(signed&&listed?[{school_id:sid,staff_role:'teacher'}]:[]);
+  if(u.pathname.endsWith('/wd_people'))return J([{member_id:actor,mail,member_role:'teacher'}]);
+  throw Error('blocked');
+ };
+ const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store:{read:()=>null,write(){}},createClient});
+ const team=await open();t.after(()=>team.close());
+ assert.equal(await team.verify(),'teacher');
+ listed=false;await assert.rejects(team.verify(),{message:'denied'});listed=true;
+ life=-10;await team.renew({token:'test'}).catch(()=>{});
+ refresh=false;await assert.rejects(team.verify(),{message:'offline'});
+ // 구글 확인으로 다시 로그인하면 이어진다.
+ life=3600;assert.equal(await team.renew({token:'test'}),'teacher');
+});

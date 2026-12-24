@@ -7702,7 +7702,7 @@ let statusTries=0,statusTimer=0;
 const WAITING='인터넷 연결을 확인하고 있어요. 학교 드라이브 연결은 이 PC에 그대로 있어서, 인터넷이 이어지면 저절로 다시 돼요.';
 async function sheetStatus(again){
  clearTimeout(statusTimer);
- if(sheetApi)try{drive=await sheetCall('status')}catch{drive.enabled=true;drive.connected=false;drive.waiting=false}
+ if(sheetApi)try{drive=await sheetCall('status')}catch(e){drive.enabled=true;drive.connected=false;drive.waiting=e.kind==='network'}
  if(drive.waiting)statusTimer=setTimeout(()=>sheetStatus(true),[5,15,30,60][Math.min(statusTries++,3)]*1000);
  else statusTries=0;
  if(again&&drive.waiting)return;

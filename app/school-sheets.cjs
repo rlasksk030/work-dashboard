@@ -174,7 +174,16 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     return pending;
   }
-  async function driveRequest(url,method,body,headers,guard,resumable=false) {
+  // 구글이 403으로 답해도 ‘요청이 잠깐 몰림’이나 학교 망의 차단 화면(HTML)은 권한이 없는 것이 아니다.
+  async function crowded(res){
+    if(/html/i.test(res.headers?.get?.('content-type')||''))return true;
+    try{
+      const {error}=await res.json();
+      return [error?.status,...(error?.errors||[]).map(x=>x.reason)].some(x=>
+        ['rateLimitExceeded','userRateLimitExceeded','sharingRateLimitExceeded','backendError','RESOURCE_EXHAUSTED'].includes(x));
+    }catch{return false}
+  }
+  async function driveRequest(url,method,body,headers,guard,resumable=false,again=false) {
     const t=await token();
     if(!t)fail('connect');
     if(!check().sheets)fail('disabled');
@@ -187,8 +196,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     } catch { fail('network'); }
     if(!check().sheets)fail('disabled');
     guard?.();
-    if(res.status===401){access=null;fail('connect');}
+    // 401은 한 시간짜리 사용권만 만료된 것일 수 있다(처리되지 않은 요청이라 다시 보내도 겹치지 않는다).
+    // 보관한 연결로 사용권을 새로 받아 한 번만 다시 보내고, 그래도 거절하면 그때 연결이 풀린 것으로 본다.
+    if(res.status===401){
+      if(access===t)access=null;
+      if(again)fail('connect');
+      return driveRequest(url,method,body,headers,guard,resumable,true);
+    }
     if(resumable&&method==='PUT'&&[308,404].includes(res.status))return res;
+    if(res.status===403&&await crowded(res))fail('network');
     if(res.status===403||res.status===404)fail('permission');
     if(res.status===409)fail('duplicate');
     if(res.status===429||res.status>=500)fail('network');
