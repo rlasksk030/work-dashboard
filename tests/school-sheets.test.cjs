@@ -791,3 +791,41 @@ test('인터넷이 잠깐 안 되어 연결을 확인하지 못한 것과 연결
  assert.deepEqual(await state('network'),[false,true]);
  assert.deepEqual(await state('ok'),[true,false]);
 });
+test('구글이 잠깐 거절한 것(만료된 사용권, 요청 몰림, 학교 망 차단 화면)과 연결이 풀린 것을 나눈다',async()=>{
+ const folder='sharedFolder10',setting={...cfg,sharedFolder:folder};
+ const J=(b,status=200,type='application/json')=>new Response(typeof b==='string'?b:JSON.stringify(b),{status,headers:{'content-type':type}});
+ const good=url=>{const p=new URL(url).pathname;
+  if(p.endsWith('/permissions'))return J({permissions:[{type:'user',role:'owner',emailAddress:emails[0]}]});
+  return p.endsWith('/'+folder)?J({id:folder,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}}):J({files:[]})};
+ const ask=async(bad,times=1)=>{
+  let sent=0,issued=0;
+  const run=schoolSheets({login:{readConfig:()=>setting,fileToken:async()=>({key:'k'+(++issued),until:Date.now()+1e6})},user,
+   signal:new AbortController().signal,active:()=>true,send:async url=>sent++<times?bad():good(url)});
+  return [(await run('folderFiles',{folder})).error,issued]
+ };
+ const denied=reason=>()=>J({error:{code:403,errors:[{reason}]}},403);
+ assert.deepEqual(await ask(()=>J({},401)),[undefined,2]);
+ assert.deepEqual(await ask(()=>J({},401),99),['connect',2]);
+ assert.deepEqual(await ask(denied('userRateLimitExceeded')),['network',1]);
+ assert.deepEqual(await ask(()=>J('<html>차단</html>',403,'text/html')),['network',1]);
+ // 진짜 권한 문제는 전과 같다.
+ assert.deepEqual(await ask(denied('insufficientFilePermissions'),99),['pickFolder',1]);
+});
+test('학교 망이 구글 대신 엉뚱한 답을 주어도 보관한 드라이브 연결을 풀린 것으로 보지 않는다',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const {messages}=require('../app/school-login.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drive-hold-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const configFile=path.join(dir,'school-login.json');fs.writeFileSync(configFile,JSON.stringify(setup));
+ let answer=null;
+ const login=createLogin({configFile,userData:dir,storage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()},
+  openExternal:async url=>{const q=new URL(url).searchParams;await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test')},
+  request:async()=>{if(answer)throw Error(messages[answer]);return {id_token:'test',access_token:'test',expires_in:3600,refresh_token:'fixture',scope:'openid email https://www.googleapis.com/auth/drive.file'}},
+  validate:async()=>({hd:cfg.domain,email:emails[0],email_verified:true,sub:'sub0',exp:Math.floor(Date.now()/1000)+3600})});
+ const signal=new AbortController().signal,u=await login.signIn(false,signal);
+ await login.fileToken(u,true,signal);
+ const status=()=>schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')})('status').then(r=>[r.connected,r.waiting]);
+ assert.deepEqual(await status(),[true,false]);
+ answer='exchange';assert.deepEqual(await status(),[false,true]);
+ answer='grant';assert.deepEqual(await status(),[false,false]);
+ answer=null;assert.deepEqual(await status(),[true,false]);
+});

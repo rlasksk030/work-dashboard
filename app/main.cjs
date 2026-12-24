@@ -109,8 +109,9 @@ function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
+// PC가 잠들었다 깬 직후처럼 확인 시간만 지난 것은 로그인이 풀린 것이 아니다. due와 같은 기준(hold, 마지막 확인 뒤 30일)으로 잇는다.
 const canUse = e => senderOK(e) && (account.mode==='local' ||
-  account.mode==='school' && !account.locking && account.expires>Date.now());
+  account.mode==='school' && !account.locking && (account.expires>Date.now() || hold(account)));
 let expiresTimer, draft;
 const draftScope=user=>[user.partition,user.role,user.school,user.clientId,user.id,user.serverKey].join('|');
 function validDraft(user){
@@ -327,11 +328,18 @@ ipcMain.handle('school:docs', async (e, op, input) => {
 });
 
 ipcMain.handle('school:sheets', async (e,op,input) => {
-  if(!canUse(e) || account.mode!=='school' || !sheetSession || account.expires<=Date.now())
+  if(!canUse(e) || account.mode!=='school' || !sheetSession)
     return {error:'account'};
   const who=account;
   if(who.team){
-    try{if(await who.team.verify()!==who.role)return {error:'account'};await who.team.refreshPeople()}catch{return {error:'account'}}
+    try{if(await who.team.verify()!==who.role)return {error:'account'};await who.team.refreshPeople()}
+    catch(err){
+      // 학교 명단이 거절한 것과 학교 서버에 잠깐 닿지 못한 것을 나눈다. 뒤의 것은 아무 일도 하지 않되 연결은 그대로 둔다.
+      if(err?.message!=='offline'||!senderOK(e)||account!==who)return {error:'account'};
+      if(op!=='status')return {error:'network'};
+      const now=await sheetSession('status');
+      return now.error?now:{...now,connected:false,waiting:true};
+    }
     if(!senderOK(e)||account!==who)return {error:'account'};
   }else{
     try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}

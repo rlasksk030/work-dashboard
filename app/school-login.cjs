@@ -240,6 +240,8 @@ async function refreshIdentity(tokens, signal) {
       signal:AbortSignal.any([signal, AbortSignal.timeout(15000)])
     });
   } catch { fail(signal.aborted ? 'cancel' : 'network'); }
+  // 학교 망의 차단 화면(HTML)은 구글의 답이 아니므로 잠깐 끊긴 것으로 본다. 저장된 로그인을 지우지 않는다.
+  if (/html/i.test(res.headers?.get?.('content-type') || '')) fail('network');
   if (!res.ok) fail(res.status >= 500 || res.status === 429 || res.status === 408 ? 'network' : res.status === 401 ? 'grant' : 'verify');
   const profile = await res.json();
   return { ...profile, exp:Math.floor(Date.now()/1000) + Math.min(tokens.expires_in,3600) };
@@ -418,6 +420,8 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     }catch(e){
       // 구글이 보관한 연결을 더 받지 않으면(해제·만료) 지우고 다시 연결하게 합니다.
       if(kept&&explain(e)===messages.grant){try{managerLink.clear()}catch{}}
+      // 학교 망이 구글 대신 엉뚱한 답을 준 것은 연결이 풀린 것이 아니다(로그인을 되살릴 때와 같은 기준).
+      if(!interactive&&e?.message===messages.exchange)fail('network');
       throw e;
     }
     const claims=flow || tokens.id_token ? await validate(cfg,tokens.id_token,flow?.nonce)
