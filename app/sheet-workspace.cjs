@@ -200,6 +200,8 @@ function launchWorkspace(data,{signal,active,openExternal,timeout=45000,refreshF
 // - 브라우저 이름(User-Agent)이나 보안 헤더는 건드리지 않습니다. 구글이 이 창의 로그인을 받지 않으면
 //   그대로 알리고, 화면이 브라우저로 여는 길을 보여 줍니다.
 const ZOOMS=[0.5,0.67,0.75,0.8,0.9,1,1.1,1.25,1.5,1.75,2];
+// 통합 로그인 화면이 따로 여는 창(인증서·간편인증)은 한 번에 이만큼만 받는다.
+const POPS=3;
 function googleUrl(value){
   try{
     const u=new URL(value);
@@ -221,13 +223,16 @@ function sheetUrl(id,tab){
 function embedSheets({window,partition,openExternal,notify,View,trusted=googleUrl,urlFor=sheetUrl}){
   // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
   // home: 구글 로그인 화면이 처음 넘긴 통합 로그인 화면의 기관 주소. 로그인 동안에는 이 기관 안의 이동만 창 안에서 잇는다. away: 그 밖으로 가려다 막힌 주소.
-  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='';
+  // pops: 통합 로그인 화면이 따로 연 창. 로그인하는 동안, 그 기관 주소만 받고, 구글 화면으로 돌아오면 닫는다.
+  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='',pops=[];
+  const closePops=()=>{const list=pops;pops=[];for(const p of list){try{if(!p.isDestroyed())p.close()}catch{}}};
   // ‘sso.school.example’ → ‘school.example’, ‘login.office.go.kr’ → ‘office.go.kr’. 가릴 수 없으면 좁게(주소 전체로) 본다.
   const siteOf=host=>{const p=String(host||'').toLowerCase().split('.').filter(Boolean);if(p.length<=2)return p.join('.');
     return p.slice(p.at(-1).length===2&&p.at(-2).length<=3?-3:-2).join('.')};
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
   const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
-    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away}:{})});
+    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away}:{}),
+    ...(alive()&&pops.length?{popup:pops.length}:{})});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
   const tell=()=>{try{notify?.(snapshot())}catch{}};
   function hide(){
@@ -236,6 +241,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   }
   function close(){
     const v=view,w=owner;
+    closePops();
     view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';home='';away='';
     if(!v)return;
     try{if(w&&!w.isDestroyed())w.contentView.removeChildView(v)}catch{}
@@ -255,9 +261,39 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     // 붙여넣기에 필요한 클립보드만 구글 화면에 허용하고 위치·알림·카메라 같은 요청은 받지 않습니다.
     wc.session.setPermissionRequestHandler((source,permission,done,details)=>
       done(['clipboard-read','clipboard-sanitized-write'].includes(permission)&&trusted(details?.requestingUrl||source?.getURL()||'')));
-    wc.setWindowOpenHandler(({url})=>{outside(url);return {action:'deny'}});
     // 비밀번호 같은 값이 주소에 들어 있지 않은 https 주소만 통합 로그인 화면으로 받습니다.
     const plain=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}};
+    // 새 창은 열지 않는 것이 기본이다. 통합 로그인 화면(home 기관)에 있는 동안, 그 기관의 https 주소나 빈 창만 따로 연다(인증서·간편인증 창).
+    // 따로 연 창에는 대시보드 기능을 붙이지 않고(preload 없음), 구글 화면과 같은 저장 공간·같은 격리 설정을 쓴다.
+    wc.setWindowOpenHandler(({url})=>{
+      if(!current())return {action:'deny'};
+      const here=wc.getURL(),host=hostOf(url);
+      const login=!!home&&!trusted(here)&&siteOf(hostOf(here))===home;
+      if(login&&pops.length<POPS&&(url===''||url==='about:blank'||plain(url)&&siteOf(host)===home))return {action:'allow',overrideBrowserWindowOptions:{
+        parent:owner,width:520,height:700,minWidth:320,minHeight:320,show:true,autoHideMenuBar:true,fullscreenable:false,minimizable:false,
+        webPreferences:{partition:space,contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,spellcheck:false,devTools:false}}};
+      if(login&&host){away=host.slice(0,80);tell()}
+      outside(url);return {action:'deny'};
+    });
+    wc.on('did-create-window',pop=>{
+      const site=home;
+      if(!current()||!site||pops.length>=POPS){try{pop.close()}catch{}return}
+      pops.push(pop);
+      try{pop.setMenu(null)}catch{}
+      const pw=pop.webContents;
+      // 따로 연 창이 또 여는 창은 받지 않고, 그 기관 밖으로 가는 이동도 받지 않는다.
+      pw.setWindowOpenHandler(({url:next})=>{outside(next);return {action:'deny'}});
+      const stay=(event,next)=>{
+        if(plain(next)&&siteOf(hostOf(next))===site)return;
+        event.preventDefault();
+        if(current()&&home===site){away=hostOf(next).slice(0,80);tell()}
+        outside(next);
+      };
+      pw.on('will-navigate',stay);
+      pw.on('will-redirect',stay);
+      pop.once('closed',()=>{pops=pops.filter(p=>p!==pop);if(current())tell()});
+      tell();
+    });
     const guard=(event,url)=>{
       if(!current())return;
       if(trusted(url)){last=url;if(/^accounts\./.test(hostOf(url)))home='';return}
@@ -280,7 +316,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       try{wc.setZoomFactor(zoom)}catch{}
       // 구글 화면으로 돌아오면 통합 로그인은 끝난 것이다. 그 뒤로는 다시 구글 주소만 받는다.
       last=url;
-      if(trusted(url)){sso='';home='';away=''}
+      if(trusted(url)){sso='';home='';away='';closePops()}
       else{sso=hostOf(url);home=home||siteOf(sso)}
       if(refusedUrl(url)){fail='blocked';hide()}
       else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
@@ -317,7 +353,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const same=doc?.id===x.id&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
-        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away=''}
+        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away='';closePops()}
         else doc.tab=x.tab;
         view.webContents.loadURL(url).catch(()=>{});
       }

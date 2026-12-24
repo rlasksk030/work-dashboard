@@ -95,7 +95,7 @@ test('구글 화면은 격리해서 만들고, 같은 문서는 다시 만들지
 });
 
 test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그인이 막히면 숨기고 까닭을 알린다',async()=>{
- const {embed,made,opened,told,as}=fixture();
+ const {embed,made,opened,told,as,win}=fixture();
  await embed.handle('open',{id,tab:0});
  const view=made[0],wc=view.webContents;
  await embed.handle('bounds',{x:0,y:99,width:1366,height:669,visible:true});
@@ -158,13 +158,46 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  for(const bad of ['http://auth.school.example/step3','file:///c:/secret.txt','https://user:pw@auth.school.example/']){
   e=event();next.emit('will-navigate',e,bad);assert.equal(e.prevented,true,bad);
  }
- // 그동안에도 붙여넣기 권한은 구글 주소에만 준다. 새 창은 여전히 막는다.
+ // 그동안에도 붙여넣기 권한은 구글 주소에만 준다.
  {let got;next.permission({getURL:()=>'https://auth.school.example/step2'},'clipboard-read',v=>{got=v},{requestingUrl:'https://auth.school.example/step2'});assert.equal(got,false)}
+ // 새 창은 그 기관의 https 주소와 빈 창만 따로 연다. 대시보드 기능은 붙이지 않고 구글 화면과 같은 저장 공간·격리 설정을 쓴다.
+ const pane=()=>{const p=Object.assign(new EventEmitter(),{webContents:new (next.constructor)(),shut:0,gone:false,isDestroyed(){return this.gone},setMenu(){},close(){if(this.gone)return;this.gone=true;this.shut++;this.emit('closed')}});return p};
+ for(const ok of ['https://auth.school.example/popup','https://cert.school.example/sign?step=1','about:blank','']){
+  const r=next.popup({url:ok});assert.equal(r.action,'allow',ok);
+  const o=r.overrideBrowserWindowOptions,wp=o.webPreferences;
+  assert.equal(o.parent,win);assert.equal(wp.partition,'persist:school-sheets-two');assert.equal('preload' in wp,false);
+  assert.deepEqual([wp.contextIsolation,wp.nodeIntegration,wp.sandbox,wp.webSecurity,wp.devTools],[true,false,true,true,false]);
+ }
+ await tick();const mark=opened.length;
+ for(const no of ['https://untrusted.example/popup','https://auth.office.example/popup','http://auth.school.example/popup','https://user:pw@auth.school.example/','javascript:alert(1)','file:///c:/x.html'])
+  assert.deepEqual(next.popup({url:no}),{action:'deny'},no);
+ await tick();assert.deepEqual(opened.slice(mark),['https://untrusted.example/popup','https://auth.office.example/popup','https://user:pw@auth.school.example/']);
+ assert.equal(embed.snapshot().away,'auth.school.example');
+ // 따로 연 창도 그 기관 안에서만 움직이고, 또 다른 창은 열지 못한다. 화면에는 창이 열려 있다고 알린다.
+ const one=pane();next.emit('did-create-window',one,{url:'https://auth.school.example/popup'});
+ assert.equal(embed.snapshot().popup,1);assert.equal(told.at(-1).popup,1);
+ assert.deepEqual(one.webContents.popup({url:'https://auth.school.example/more'}),{action:'deny'});
+ e=event();one.webContents.emit('will-navigate',e,'https://cert.school.example/done');assert.equal(e.prevented,false);
+ for(const out of ['https://untrusted.example/x','https://accounts.google.com/ServiceLogin','http://auth.school.example/x','about:blank','intent://cert']){
+  e=event();one.webContents.emit('will-navigate',e,out);assert.equal(e.prevented,true,out);
+  e=event();one.webContents.emit('will-redirect',e,out);assert.equal(e.prevented,true,out);
+ }
+ // 한 번에 세 개까지만 받는다. 넘치는 창은 열지 않고, 열렸더라도 곧바로 닫는다.
+ const two=pane(),three=pane();next.emit('did-create-window',two,{});next.emit('did-create-window',three,{});
+ assert.equal(embed.snapshot().popup,3);
  assert.deepEqual(next.popup({url:'https://auth.school.example/popup'}),{action:'deny'});
+ const four=pane();next.emit('did-create-window',four,{});assert.equal(four.shut,1);assert.equal(embed.snapshot().popup,3);
+ // 사람이 창을 닫으면 셈에서 빠진다.
+ three.close();assert.equal(embed.snapshot().popup,2);
  // 구글로 돌아와 시트가 열리면 통합 로그인은 끝난다. 그 뒤에는 다시 구글 주소만 받는다.
  e=event();next.emit('will-navigate',e,'https://www.google.com/a/school.example/acs');assert.equal(e.prevented,false);
  next.go(sheetUrl(id,3));
  assert.equal(embed.snapshot().sso,undefined);assert.equal(embed.snapshot().signin,false);
+ // 로그인이 끝나면 따로 연 창을 닫고, 그 뒤로는 새 창을 다시 막는다.
+ assert.deepEqual([one.shut,two.shut,embed.snapshot().popup],[1,1,undefined]);
+ assert.deepEqual(next.popup({url:'https://auth.school.example/popup'}),{action:'deny'});
+ assert.deepEqual(next.popup({url:'about:blank'}),{action:'deny'});
+ const late=pane();next.emit('did-create-window',late,{});assert.equal(late.shut,1);
  e=event();next.emit('will-navigate',e,'https://auth.school.example/again');assert.equal(e.prevented,true);
  assert.equal(embed.snapshot().fail,'');assert.equal(embed.snapshot().away,undefined);
  // 시트에서 로그인이 풀려 구글 로그인 주소를 거쳐 곧바로 통합 로그인으로 넘겨질 때(화면이 바뀌기 전의 연속 이동)도 잇는다.
