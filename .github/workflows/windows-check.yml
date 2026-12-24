@@ -80,7 +80,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          foreach ($t in 'electron-docshapes') {
+          foreach ($t in 'electron-docshapes','electron-docread') {
             & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
             if ($LASTEXITCODE -ne 0) { Write-Host "FAILED $t"; $bad = 1 }
           }

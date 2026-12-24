@@ -26,7 +26,9 @@ ipcMain.handle('school:team',(_,op)=>op==='sheetLinks'?{links:[]}:{data:{actor,p
 ipcMain.handle('school:sheets',(_,op)=>op==='status'?{enabled:false,connected:false,staff:[]}:{error:'disabled'});
 ipcMain.handle('school:lock',(_,op,input)=>{try{return access(cell('locks'),admin,op,input)}catch{return {error:'잠금 정보를 저장할 수 없어요.'}}});
 ipcMain.handle('school:docs',(_,op,input)=>{try{return docs(stores,admin,op,input||{})}catch(err){return {error:['size','kind','name'].includes(err?.message)?err.message:'failed'}}});
-ipcMain.handle('dash:read-table',(_,pixels,w,h)=>readGrid(pixels,w,h));
+// 실패했을 때 무엇을 읽었는지 알 수 있게, 마지막으로 읽은 표(가상 자료)를 적어 둔다.
+let lastGrid=null;
+ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>(lastGrid=await readGrid(pixels,w,h)));
 ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,latin===true));
 
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
@@ -172,4 +174,4 @@ app.whenReady().then(async()=>{
  for(const [tag,[html,width]] of Object.entries(PAGES))shots[tag]=await capture(html,width,tag);
  await check(shots);
  assert.deepEqual(errors,[]);app.exit(0);
-}).catch(err=>{console.error(err,errors);app.exit(1)});
+}).catch(err=>{console.error(err,errors);console.error('LAST GRID '+JSON.stringify(lastGrid));app.exit(1)});
