@@ -64,6 +64,14 @@ test('명단: 주소 앞 칸이 업무 말이면 그 앞의 이름을 쓰고, �
  assert.deepEqual(names('교무부 | 김영실 | first@school.example'),[['김영실','first']]);
  assert.deepEqual(names('김영실 | first@school.example'),[['김영실','first']]);
  assert.deepEqual(names('김영실 | 연수 | first@school.example'),[['김영실','first']]);
+ // 글자 읽기가 한 줄의 주소만 엉뚱하게 읽으면 그 줄이 말없이 빠지지 않게 이름을 따로 돌려준다.
+ const table=mid=>rosterRows(['이름 이메일 직위','가상가 first@school.example 교사',mid,'가상다 third@school.example 교사'].join('\n'),'school.example');
+ assert.deepEqual([...table('가 상 나 521308.10(95다1001.6%307016 교사').lost],['가상나']);
+ assert.deepEqual([...table('가 상 나 521308.10(95다1001.6%307016 교사').rows.map(r=>r.name)],['가상가','가상다']);
+ // 주소가 읽힌 줄, 칸 안에서 줄이 바뀐 업무 글, 표의 맨 위·맨 아래 줄은 세지 않는다.
+ assert.equal(table('가상나 second@school.example 교사').lost,undefined);
+ assert.equal(table('교육과정 운영 및 평가').lost,undefined);
+ assert.equal(rosterRows('가상나 521308.10(95다1001 교사\n가상가 first@school.example\n가상다 third@school.example','school.example').lost,undefined);
  // ‘교무부장’ 같은 직책은 사람 이름으로 넣지 않는다.
  assert.deepEqual(names('가상가 교무부장 first@school.example second@school.example'),[['가상가','first'],['','second']]);
  assert.deepEqual(names('가상가 | 연구부장 | first@school.example'),[['가상가','first']]);

@@ -4568,7 +4568,10 @@ const ROSTERSURNAME=/^[가김이박최정강조윤장임한오서신권황안송
 function rosterRows(text,domain){
  const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
  let masked=0,other=0,same=0;
+ // 주소가 읽힌 줄들 사이에 낀, 주소를 읽지 못한 줄. 글자 읽기가 한 줄의 주소만 엉뚱하게 읽으면 그 선생님이 말없이 빠지므로 따로 알린다.
+ const gaps=[];let hits=0,firstHit=-1,lastHit=-1,at=-1;
  for(const raw of String(text||'').split(/\r?\n/)){
+  at++;
   // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다.
   // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다. 주소 앞부분의 점이 쉼표로 읽혔거나 빈칸으로 사라진 것(‘taemin, jo@’, ‘junseo jung@’)도 점으로 잇는다.
   const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.')
@@ -4576,6 +4579,13 @@ function rosterRows(text,domain){
    .replace(/(^|[^A-Za-z0-9._@-])((?!(?:id|pw|email|mail|www|http|https|tel|fax)\s)[a-z]{3,})\s(?=[a-z][a-z0-9_-]*@)/g,'$1$2.');
   let last=0,order=-1;
   const found=[...line.matchAll(/([A-Za-z0-9._%+*-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)];
+  if(found.length){if(firstHit<0)firstHit=at;lastHit=at;hits++}
+  else{
+   // 이름으로 시작하고, 주소를 읽다 만 것 같은 영문·숫자 덩어리가 있는 줄만 센다(칸 안에서 줄이 바뀐 업무 글은 세지 않는다).
+   const lead=raw.trim().match(/^[^가-힣A-Za-z0-9]*((?:[가-힣]\s*){2,4})(?![가-힣])/);
+   const who=lead?lead[1].replace(/\s/g,''):'';
+   if(who&&!ROSTERSKIP.test(who)&&!ROSTERDUTY.test(who)&&/[A-Za-z0-9@][A-Za-z0-9@._%(-]{4,}/.test(raw))gaps.push({at,name:who});
+  }
   // 이름을 먼저 늘어놓고 주소를 뒤에 늘어놓은 줄(‘가상가 가상나 a@ b@’)은 차례대로 짝짓는다. 수가 맞지 않으면 이름을 짐작하지 않는다.
   let paired=null;
   if(found.length>=2&&found.slice(1).every((m,i)=>!/[가-힣]/.test(line.slice(found[i].index+found[i][0].length,m.index)))){
@@ -4616,7 +4626,8 @@ function rosterRows(text,domain){
    rows.push({email,name,...(hidden?{masked:true}:{}),...(joined2?{joined:true}:{})});
   }
  }
- return {rows,masked,other,same};
+ const lost=hits>=2?gaps.filter(g=>g.at>firstHit&&g.at<lastHit).map(g=>g.name):[];
+ return {rows,masked,other,same,...(lost.length?{lost}:{})};
 }
 //PARSER-END
 
@@ -5121,7 +5132,7 @@ $('sfFindList').onclick=e=>{
 function fillRoster(text){
  const note=$('sfRosterNote'),list=$('sfRosterList'),box=$('sfStaff');
  const admin=$('sfAdmin').value.trim().toLowerCase();
- const {rows,masked,other,same}=rosterRows(text,$('sfDomain').value);
+ const {rows,masked,other,same,lost}=rosterRows(text,$('sfDomain').value);
  const now=box.value.split(/\s+/).filter(Boolean),have=new Set(now.map(a=>a.toLowerCase()));
  const add=rows.filter(r=>r.email!==admin&&!have.has(r.email));
  if(add.length)box.value=[...now,...add.map(r=>r.email)].join('\n');
@@ -5130,6 +5141,7 @@ function fillRoster(text){
  if(hid)parts.push('*로 가려진 주소 '+hid+'개도 그대로 넣었어요. 저장은 되지만, 그 선생님은 가려지지 않은 주소로 고쳐 적어야 로그인할 수 있어요.');
  if(other)parts.push('학교 도메인과 다른 주소 '+other+'개는 뺐어요.');
  if(same)parts.push('*로 가려져 똑같이 보이는 주소 '+same+'개는 한 줄로만 들어갔어요. 서로 다른 선생님이면 가려지지 않은 주소로 따로 적어 주세요.');
+ if(lost)parts.push('주소를 읽지 못한 줄 '+lost.length+'개('+lost.join(', ')+')는 넣지 못했어요. 그 선생님의 주소는 직접 적어 주세요.');
  const tied=add.filter(r=>r.joined).length;
  if(tied)parts.push('빈칸을 점으로 이어 만든 주소 '+tied+'개는 원래 명단과 꼭 맞춰 보세요.');
  note.textContent=parts.join(' ');
