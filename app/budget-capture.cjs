@@ -78,7 +78,9 @@ function vote(list){
   const sure=ranked[0][1]>=2&&(ranked.length===1||ranked[0][1]>ranked[1][1]);
   // rival: 고른 금액과 다른데도 두 번 넘게 읽힌 금액. 한 번만 나온 것은 틀리게 읽힌 숫자로 보고 알리지 않는다.
   // 그런 금액이 있으면(합계와 세부 금액이 다르게 적힌 표) 많이 읽힌 쪽으로 정하지 않고 후보로만 돌려준다.
-  const rival=sure&&ranked[1]&&ranked[1][1]>=2?ranked[1][0]:0;
+  // 크기가 딴판인 수(수량 칸의 ‘2’ 같은 것)는 같은 금액을 달리 읽은 것이 아니므로 견주지 않는다.
+  const close=(a,b)=>a>=b/10&&a<=b*10;
+  const rival=sure&&ranked[1]&&ranked[1][1]>=2&&close(ranked[1][0],ranked[0][0])?ranked[1][0]:0;
   return {amt:sure&&!rival?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }
 const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);

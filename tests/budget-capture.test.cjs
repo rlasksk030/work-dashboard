@@ -245,7 +245,10 @@ test('예산 명세서: 합계가 금액과 다르게 적혀 있으면 금액을
   assert.equal(f.amt,0);assert.deepEqual(f.choices.slice(0,2),[135400,185400]);
   assert.match(f.help,/합계와 금액이 서로 다르게/);assert.match(f.help,/135,400원 \/ 185,400원/);
   // 한 인식기만 한 번 틀리게 읽은 숫자(35,400)는 전처럼 알리지 않는다.
-  assert.doesNotMatch(statement().help,/읽힌 금액도/);
+  assert.doesNotMatch(statement().help,/다르게 적혀/);assert.equal(statement().amt,135400);
+  // 금액과 크기가 딴판인 수가 합계 자리에서 두 번 읽혀도(수량 ‘2’) 금액을 비우지 않는다.
+  const stray=statement({sum:'2'});
+  assert.equal(stray.amt,135400);assert.doesNotMatch(stray.help,/다르게 적혀/);
 });
 test('빼는 금액: 통화 기호가 낀 괄호와 뒤에 붙은 부호도 금액으로 받지 않는다',()=>{
   const {amountOf}=require('../app/budget-capture.cjs');
