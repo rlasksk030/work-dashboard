@@ -206,6 +206,10 @@ test('한 칸을 읽은 글에서 선의 끄트머리와 빈 읽기는 덜어 �
   assert.equal(cellText([word(1,10,10,'_'),word(1,40,10,'김가람')].join('\n')).t,'김가람');
   assert.equal(cellText([word(1,10,10,'교육과정,학사일정,'),word(2,10,50,'교직원회의')].join('\n')).t,'교육과정, 학사일정, 교직원회의');
   assert.equal(cellText(word(1,10,10,'ㅣ')).t,'');
+  // 한 낱말을 글자마다 띄어 읽은 칸(‘과 학 실’)은 붙인다. 낱말 사이의 띄어쓰기는 그대로 둔다.
+  assert.equal(cellText([word(1,10,10,'과'),word(1,45,10,'학'),word(1,80,10,'실')].join('\n')).t,'과학실');
+  assert.equal(cellText([word(1,10,10,'교육'),word(1,65,10,'과정')].join('\n')).t,'교육 과정');
+  assert.equal(cellText([word(1,10,10,'과'),word(1,45,10,'학'),word(1,80,10,'실험실')].join('\n')).t,'과 학 실험실');
   assert.equal(cellText(word(1,10,10,'books-0412',88)).c,88);
 });
 

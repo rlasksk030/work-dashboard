@@ -128,7 +128,7 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  // 브라우저로 열기는 보던 탭의 구글 주소를 넘긴다.
  assert.deepEqual(await embed.handle('external'),{opened:true});assert.equal(opened.at(-1),sheetUrl(id,0));
 
- // 학교 통합 로그인처럼 로그인 도중 구글 밖으로 넘어가면 이 창에서는 이어 갈 수 없다고 알린다.
+ // 학교(교육청) 통합 로그인: 구글 로그인 화면에서 넘어가는 동안에는 그 화면을 이 창 안에서 이어 간다.
  as('persist:school-sheets-two');
  await embed.handle('open',{id,tab:3});
  assert.equal(made.length,2);assert.equal(wc.closed,true);
@@ -136,9 +136,34 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  const next=made[1].webContents;
  next.go('https://accounts.google.com/v3/signin/identifier');
  assert.equal(embed.snapshot().signin,true);
- e=event();next.emit('will-redirect',e,'https://sso.school.example/login');assert.equal(e.prevented,true);
- assert.equal(embed.snapshot().fail,'outside');
- await tick();assert.equal(opened.at(-1),'https://sso.school.example/login');
+ const before=opened.length;
+ e=event();next.emit('will-redirect',e,'https://sso.school.example/login');assert.equal(e.prevented,false);
+ assert.equal(embed.snapshot().fail,'');assert.equal(embed.snapshot().signin,true);assert.equal(embed.snapshot().sso,'sso.school.example');
+ assert.equal(told.at(-1).sso,'sso.school.example');
+ next.go('https://sso.school.example/login');
+ assert.equal(embed.snapshot().sso,'sso.school.example');assert.equal(embed.snapshot().signin,true);
+ // 통합 로그인 화면 안에서의 이동(다른 인증 주소 포함)은 잇되, https가 아니거나 주소에 계정·비밀번호가 든 것은 막는다.
+ e=event();next.emit('will-navigate',e,'https://auth.office.example/step2');assert.equal(e.prevented,false);
+ next.go('https://auth.office.example/step2');assert.equal(embed.snapshot().sso,'auth.office.example');
+ for(const bad of ['http://auth.office.example/step3','file:///c:/secret.txt','https://user:pw@auth.office.example/']){
+  e=event();next.emit('will-navigate',e,bad);assert.equal(e.prevented,true,bad);
+ }
+ // 그동안에도 붙여넣기 권한은 구글 주소에만 준다. 새 창은 여전히 막는다.
+ {let got;next.permission({getURL:()=>'https://auth.office.example/step2'},'clipboard-read',v=>{got=v},{requestingUrl:'https://auth.office.example/step2'});assert.equal(got,false)}
+ assert.deepEqual(next.popup({url:'https://auth.office.example/popup'}),{action:'deny'});
+ // 구글로 돌아와 시트가 열리면 통합 로그인은 끝난다. 그 뒤에는 다시 구글 주소만 받는다.
+ e=event();next.emit('will-navigate',e,'https://www.google.com/a/school.example/acs');assert.equal(e.prevented,false);
+ next.go(sheetUrl(id,3));
+ assert.equal(embed.snapshot().sso,undefined);assert.equal(embed.snapshot().signin,false);
+ e=event();next.emit('will-navigate',e,'https://auth.office.example/again');assert.equal(e.prevented,true);
+ assert.equal(embed.snapshot().fail,'');
+ // 시트에서 로그인이 풀려 구글 로그인 주소를 거쳐 곧바로 통합 로그인으로 넘겨질 때(화면이 바뀌기 전의 연속 이동)도 잇는다.
+ e=event();next.emit('will-redirect',e,'https://accounts.google.com/ServiceLogin');assert.equal(e.prevented,false);
+ e=event();next.emit('will-redirect',e,'https://sso.school.example/login');assert.equal(e.prevented,false);
+ assert.equal(embed.snapshot().sso,'sso.school.example');
+ next.go(sheetUrl(id,3));assert.equal(embed.snapshot().sso,undefined);
+ await tick();assert.equal(opened.filter(u=>/sso\.school|auth\.office\.example\/(?:step2|login)/.test(u)).length,0,'통합 로그인 화면은 브라우저로 보내지 않는다');
+ assert.ok(opened.length>before);
  // 읽기 실패와 화면 멈춤도 알린다. 다른 주소로 넘어가며 끊긴 것(-3)은 실패가 아니다.
  await embed.handle('reload');
  next.emit('did-fail-load',{},-3,'',next.url,true);assert.equal(embed.snapshot().fail,'');

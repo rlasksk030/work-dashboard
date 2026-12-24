@@ -7002,6 +7002,15 @@ function importWeekly(rows,y,m){
  if(!found)throw Error('첫 열에 ‘구분’이 있는 날짜 줄부터 교육활동·출장 줄까지 복사해 주세요.');
  return {out:out.sort((a,b)=>a.date.localeCompare(b.date)),ignored}
 }
+// 주간업무 시트에서 그 달의 탭을 고른다. ‘12월’ 탭이 하나 있으면 그것만, 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월 주간업무’)을 모두 보여 준다.
+// 본체(school-sheets.cjs)도 같은 규칙으로 다시 확인한다.
+function weekTabs(tabs,month){
+ const flat=t=>String(t.name||'').replace(/\s+/g,'');
+ const exact=tabs.filter(t=>[month+'월',...(month<3?['내년('+month+'월)']:[])].includes(flat(t)));
+ if(exact.length)return exact.length===1?exact:[];
+ return tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flat(t))).slice(0,8)
+}
+const weekMonthTabs=tabs=>tabs.filter(t=>/(?:^|[^0-9])(?:0?[1-9]|1[0-2])월/.test(String(t.name||'').replace(/\s+/g,''))).length;
 function weekCandidates(items){
  const byDay=new Map(),fresh=[];
  const key=e=>e.date+'\n'+String(e.title||'').replace(/\s+/g,'');
@@ -7014,9 +7023,9 @@ function weekCandidates(items){
  }
  return fresh
 }
-function showWeekImport(){
+function showWeekImport(auto,at){
  if(!canWeek()||restorePreview)return;
- const date=weekMonth(),session=S,who=V;
+ const date=at||weekMonth(),session=S,who=V;
  let list=[],input,source=null,loading=false;
  const check=()=>{if(session!==S||who!==V||restorePreview||!canWeek())throw Error('업무 공간이 바뀌었어요. 다시 열어 주세요.')};
  const find=()=>{
@@ -7029,8 +7038,7 @@ function showWeekImport(){
    // 설정에서 연결한 시트는 이름에 학년도가 없어도 받고, 적혀 있으면 그 학년도만 읽어요.
    if(chosen?(years.length>1||(years.length===1&&+years[0]!==want)):
       (!assignedBook(id)||!/주간\s*업무/.test(b.name)||Number(b.name.match(/(20\d{2})\s*학년도/)?.[1])!==want))continue;
-   const tabs=b.tabs.filter(t=>[month+'월',...(month<3?['내년('+month+'월)']:[])].includes(t.name.replace(/\s+/g,'')));
-   if(tabs.length===1)result.push({id,year,month,tab:tabs[0].tab,chosen,name:b.name+' › '+tabs[0].name});
+   for(const t of weekTabs(b.tabs,month))result.push({id,year,month,tab:t.tab,chosen,name:b.name+' › '+t.name});
   }
   return result
  };
@@ -7064,7 +7072,7 @@ function showWeekImport(){
   const linked=weeklyChosenList(),m=+$('wiMonth').value.split('-')[1];
   $('wiLinkNote').hidden=!(linked.length&&!available.some(x=>x.chosen));
   if(!$('wiLinkNote').hidden)$('wiLinkNote').textContent=!drive.connected?'설정에서 연결한 주간업무 시트는 학교 드라이브에 연결하면 바로 읽을 수 있어요.':
-   linked.some(id=>books.has(id))?'연결한 주간업무 시트에 ‘'+m+'월’ 탭이 하나 있어야 읽을 수 있어요. 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
+   linked.some(id=>books.has(id))?'연결한 주간업무 시트에 이름에 ‘'+m+'월’이 들어간 탭이 없어요(‘'+m+'월’ 탭이 둘이면 하나만 남겨 주세요). 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
   doc.innerHTML=available.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join('');
   read.disabled=!!paste.value;
   if(paste.value)parse()
@@ -7103,7 +7111,9 @@ function showWeekImport(){
   }catch(e){if(form.isConnected){$('wiStatus').textContent='';$('sheetError').textContent=e.message}}
   finally{loading=month.disabled=doc.disabled=read.disabled=paste.disabled=false}
  };
- refresh()
+ refresh();
+ // 설정에서 방금 연결하고 넘어왔으면 그 시트를 골라 바로 읽는다(개인정보 확인은 그대로 묻는다).
+ if(auto){const at=find().findIndex(x=>x.id===auto);if(at>=0){doc.value=String(at);read.onclick()}}
 }
 $('wkload').onclick=()=>{if(!wkMon)wkMon=pd(sel);showWeekImport()};
 
@@ -8019,8 +8029,15 @@ $('weeklyLink').onsubmit=async e=>{
   }
   changeBooks(p=>{p.weeklyBooks=[...weeklyChosenList().filter(id=>id!==book.id),book.id];p.weeklyBook=book.id;p.pinnedBooks=[...pins]});
   rememberBook(book);filePicker();
-  const months=book.tabs.filter(t=>/^(?:내년\()?\d{1,2}월\)?$/.test(t.name.replace(/\s+/g,''))).length;
-  out.textContent='연결했어요 · '+book.name+(months?' · 달 이름 탭 '+months+'개':' · ‘3월’처럼 달 이름으로 된 탭이 없어요. 탭 이름을 달로 바꾸면 읽을 수 있어요.');
+  const months=weekMonthTabs(book.tabs);
+  out.textContent='연결했어요 · '+book.name+(months?' · 달 이름 탭 '+months+'개':' · ‘3월’처럼 달 이름이 들어간 탭이 없어요. 탭 이름에 달을 넣으면 읽을 수 있어요.');
+  // 연결만으로는 달력에 들어가지 않는다. 이번 달 탭이 있으면 바로 가져오는 단추를 붙인다.
+  const now=new Date(TODAY.getFullYear(),TODAY.getMonth(),1),m=now.getMonth()+1;
+  if(canWeek()&&weekTabs(book.tabs,m).length){
+   const go=document.createElement('button');go.type='button';go.className='sm';go.id='weeklyGo';go.textContent=m+'월 일정 가져오기';
+   go.onclick=()=>{wkMon=addD(TODAY,-((TODAY.getDay()+6)%7));location.hash='sched-week';setTimeout(()=>showWeekImport(book.id,now),0)};
+   out.append(' 아직 달력에는 넣지 않았어요. ',go);
+  }else if(months)out.append(' 일정은 일정 › 주간업무의 ‘주간업무 가져오기’에서 달을 골라 넣어요.');
   $('weeklyAddr').value='';
  }catch(err){out.textContent=err.message||'연결하지 못했어요. 다시 눌러 주세요.'}
  finally{weeklyBusy=false;drawWeeklyLink()}
@@ -8257,7 +8274,8 @@ let orig=null;
    본체가 구글 시트 화면을 이 창의 본문 자리에 겹쳐 놓는다. 화면은 자리와 보이기만 알려 주고, 구글 화면의 내용은 받지 않는다.
    겹쳐 놓은 화면은 대시보드의 어떤 요소보다 위에 그려지므로, 그 자리를 덮는 창·목록·알림이 뜨면 숨겼다가 닫히면 다시 보인다. */
 const embedApi=window.dashApp?.embed;
-const EMBED_OFF='wd-embed-off';
+// 이름 끝의 2: 예전 판은 학교 통합 로그인으로 넘어가다 막힌 것도 30일 동안 꺼 두었다. 이제 그 길은 이 창 안에서 이어 가므로 예전 표시는 보지 않는다.
+const EMBED_OFF='wd-embed-off2';
 let embed=null,embedReady=embedApi?null:false,embedSent='',embedWideUser=null,embedSide=false,embedTick=0;
 const embedAsk=embedApi?embedApi('state').then(s=>{
  embedReady=!!s?.available;
@@ -8275,7 +8293,6 @@ async function openTab(x){
 }
 const EMBED_WHY={
  blocked:'구글이 이 창 안에서의 로그인을 받지 않았어요. 학교 계정의 보안 설정 때문일 수 있어요. 브라우저에서는 그대로 열려요.',
- outside:'학교 로그인 화면이 구글 밖에 있어서 이 창 안에서는 이어 갈 수 없어요. 브라우저에서 열어 주세요.',
  network:'구글 시트를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
  crashed:'시트 화면이 멈췄어요. 다시 시도해 주세요.'};
 function drawEmbed(){
@@ -8283,7 +8300,7 @@ function drawEmbed(){
  $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
  if(!on){embedSent='';return}
  $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
- $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.signin?'구글 로그인 화면이에요. 학교 계정으로 로그인하면 시트가 열려요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.':embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
  $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
@@ -8294,14 +8311,14 @@ function embedApply(s){
  if(!embed||!s||s.error)return;
  if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
  if(s.id&&s.id!==embed.id)return;
- embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;
+ embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';
  if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
  if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
   // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
   embed.tab=s.tab;embed.key='g:'+embed.id+':'+s.tab;
   embed.name=books.get(embed.id)?.tabs.find(t=>t.tab===s.tab)?.name||bookNames[embed.id]?.tabs?.[s.tab]||'';
  }
- if(embed.fail==='blocked'||embed.fail==='outside'){try{localStorage.setItem(EMBED_OFF,String(Date.now()))}catch{}}
+ if(embed.fail==='blocked'){try{localStorage.setItem(EMBED_OFF,String(Date.now()))}catch{}}
  drawEmbed();embedSync();
 }
 async function embedOpen(x){

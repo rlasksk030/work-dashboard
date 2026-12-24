@@ -138,7 +138,11 @@ function mock(options={}){
     tabs.push({properties:{sheetId,title:body.requests[0].addSheet.properties.title,sheetType:'GRID'}});
     return ok({replies:[{addSheet:{properties:{sheetId}}}]});
   }
-  if(path.endsWith('/values:batchGetByDataFilter'))return ok({valueRanges:[{valueRange:{range:"'내년(1월)'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  if(path.endsWith('/values:batchGetByDataFilter')){
+    // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
+    const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)')+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
@@ -664,6 +668,21 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
  assert.equal((await m.run('weekly',x)).error,'permission');
  assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  assert.deepEqual((await m.run('weekly',{...x,chosen:true})).rows,[['구분','4'],['교육활동','시작']]);
+ // 탭 이름이 ‘12월’ 하나가 아니어도(‘12월 1주’, ‘2026년 12월 주간업무’) 이름에 그 달이 들어 있으면 고른 탭을 읽는다.
+ {
+  const named=[['12월 1주',21],['12월 2주',22],['2026년 12월 주간업무',23],['2월',24],['2월 준비',25],['안내',26]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [21,22,23])assert.deepEqual((await w.run('weekly',{...dec,tab})).rows,[['구분','4'],['교육활동','시작']],'탭 '+tab);
+  // 그 달이 아닌 탭, 달 이름이 없는 탭은 읽지 않는다. ‘12월’은 ‘2월’로 보지 않는다.
+  for(const tab of [24,25,26])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  // ‘2월’ 탭이 따로 있으면 그것만 읽는다(‘2월 준비’, ‘12월 1주’는 아님).
+  const feb={...choose,chosen:true,month:2,year:2027};
+  assert.deepEqual((await w.run('weekly',{...feb,tab:24})).rows,[['구분','4'],['교육활동','시작']]);
+  for(const tab of [21,25])assert.equal((await w.run('weekly',{...feb,tab})).error,'tab','탭 '+tab);
+ }
  // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});

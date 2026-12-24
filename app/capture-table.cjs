@@ -201,17 +201,20 @@ function textSize(tsv){
   const all=words(tsv).flat().filter(w=>w.c>=50&&/[가-힣]/.test(w.t));
   return median(all.map(w=>w.h));
 }
+// 한 칸의 글이 한글 낱글자만 띄엄띄엄 놓인 꼴이면(‘과 학 실’) 한 낱말을 글자마다 띄어 읽은 것이다. 붙인다.
+// 글꼴에 따라(특히 Windows의 맑은 고딕) 글자 사이가 띄어쓰기만큼 벌어져 읽힌다.
+const tight=t=>/^[가-힣](?: [가-힣]){1,5}$/.test(t)?t.replace(/ /g,''):t;
 // 한 칸을 읽은 낱말 위치표를 글로 바꿉니다. 줄은 띄어쓰기로 잇고, 선의 끄트머리가 글자로 읽힌 것은 덜어 냅니다.
 function cellText(tsv){
   const lines=words(tsv).sort((a,b)=>a[0].y-b[0].y);
   const all=lines.flat();
-  const t=lines.map(joined).join(' ').replace(/^[\s_|「」ㅣ\-=~.,'`:;]+(?=\S)|(?<=\S)[\s_|「」ㅣ=~'`]+$/g,'').replace(/\s{2,}/g,' ');
+  const t=tight(lines.map(joined).join(' ').replace(/^[\s_|「」ㅣ\-=~.,'`:;]+(?=\S)|(?<=\S)[\s_|「」ㅣ=~'`]+$/g,'').replace(/\s{2,}/g,' '));
   return {t:/[가-힣A-Za-z0-9]/.test(t)?t.replace(/([가-힣]),(?=[가-힣])/g,'$1, '):'',c:all.length?all.reduce((n,w)=>n+w.c,0)/all.length:0,h:median(all.map(w=>w.h))};
 }
 // 칸마다 읽은 글로 '줄마다 칸 수가 같은 표'를 만듭니다. 합쳐진 칸은 걸친 줄마다 같은 값을 넣습니다.
 // 표 밖의 글(제목, 아래 설명)은 한 칸짜리 줄로 둡니다. 선이 없는 캡처는 낱말 간격으로 칸을 나눕니다.
 function grid(kor,layout,read){
-  const loose=()=>rows(kor).map(row=>row.map(c=>c.t));
+  const loose=()=>rows(kor).map(row=>row.map(c=>tight(c.t)));
   if(!layout||!read||read.length!==layout.list.length)return loose();
   const table=Array.from({length:layout.R},()=>Array(layout.C).fill(''));
   layout.list.forEach((box,i)=>{for(let r=box.top;r<=box.bottom;r++)table[r][box.left]=read[i]||''});

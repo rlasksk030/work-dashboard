@@ -449,10 +449,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const chosen=x.chosen===true;
       if(chosen?(years.length>1||(years.length===1&&+years[0]!==year-Number(month<3))):
          (!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3)))fail('permission');
+      // ‘12월’ 탭이 하나 있으면 그것만 읽는다. 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월’) 가운데 고른 탭을 읽는다(화면의 weekTabs와 같은 규칙).
+      const flatName=t=>String(t.name||'').replace(/\s+/g,'');
       const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
-      const matches=book.tabs.filter(t=>titles.includes(t.name.replace(/\s+/g,'')));
-      if(matches.length!==1||matches[0].tab!==tab)fail('tab');
-      const title=matches[0].name;
+      const exact=book.tabs.filter(t=>titles.includes(flatName(t)));
+      if(exact.length>1)fail('tab');
+      const loose=exact.length?exact:book.tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flatName(t))).slice(0,8);
+      const match=loose.find(t=>t.tab===tab);
+      if(!match)fail('tab');
+      const title=match.name;
       // 탭 번호로 요청해 이름 변경·동명 탭 교체 중에도 다른 시트를 읽지 않습니다.
       const result=await api(SHEETS+id+'/values:batchGetByDataFilter',{},'POST',{
         dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],
