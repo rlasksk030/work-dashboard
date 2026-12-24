@@ -8540,7 +8540,7 @@ function drawEmbed(){
  $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
  if(!on){embedSent='';return}
  $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
- $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 다음부터는 묻지 않아요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.popupFull?' 인증 창은 한 번에 세 개까지 열 수 있어요. 열려 있는 창을 닫고 다시 눌러 주세요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않았어요.'+(embed.awaySent===true?' 기본 브라우저로 보냈어요.':embed.awaySent===false?' 기본 브라우저도 열지 못했어요. 브라우저를 직접 열어 확인해 주세요.':''):''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 로그아웃하거나 PC를 껐다 켜도 그대로예요. 구글이 보통 14일쯤마다 한 번 다시 확인해요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.popupFull?' 인증 창은 한 번에 세 개까지 열 수 있어요. 열려 있는 창을 닫고 다시 눌러 주세요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않았어요.'+(embed.awaySent===true?' 기본 브라우저로 보냈어요.':embed.awaySent===false?' 기본 브라우저도 열지 못했어요. 브라우저를 직접 열어 확인해 주세요.':''):''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
  $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
@@ -11804,9 +11804,10 @@ function drawLogin(){
  $('exsel').closest('.exrow').hidden=!previewMode;
  if(!previewMode)$('exsel').closest('details').querySelector('summary').textContent='넣는 방법과 달력 선택';
 }
-async function signOut(){
+async function signOut(wipe){
+ wipe=wipe===true;
  if((!$('googleLogout').hidden||drive.connected&&drive.managerMode)&&!wipeArm&&!confirm('대시보드에서 로그아웃할까요? 열린 구글 시트 창은 별도로 닫고 브라우저에서도 구글 로그아웃을 해 주세요.'))return;
- try{if(await window.dashApp.logout()){quickDraft=null;clearYearDrafts();stopTabSearch();return}}catch{}
+ try{if(await window.dashApp.logout(wipe)){quickDraft=null;clearYearDrafts();stopTabSearch();return}}catch{}
  toastMsg('로그아웃하지 못했어요. 다시 시도해 주세요.');
 }
 $('logout').onclick=signOut;
@@ -11824,7 +11825,7 @@ $('wipeme').onclick=()=>{
   return
  }
  try{localStorage.removeItem('work-dash-alerts-v1');localStorage.removeItem(BOOK_NAMES);bookNames={};localStorage.removeItem(dateKey());localStorage.removeItem(BASE_KEY);if(!previewMode){localStorage.removeItem(LIVE_KEY);localStorage.removeItem(SPACE_KEY)}}catch{m.textContent='지우지 못했어요.';return}
- if(schoolMode){signOut();return}
+ if(schoolMode){signOut(true);return}
  location.hash='home';location.reload()
 };
 

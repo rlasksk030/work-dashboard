@@ -258,3 +258,21 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  next.emit('render-process-gone',{},{reason:'crashed'});assert.equal(embed.snapshot().fail,'crashed');
  embed.close();assert.equal(next.closed,true);
 });
+test('로그인을 마치고 문서 화면에 처음 들어오면 로그인 정보를 바로 디스크에 적는다(PC가 갑자기 꺼져도 남게)',async()=>{
+ const {embed,made}=fixture();
+ await embed.handle('open',{id,tab:0});
+ const wc=made[0].webContents;let flushed=0;
+ wc.session.cookies={flushStore:async()=>{flushed++}};
+ wc.go('https://accounts.google.com/v3/signin/identifier');
+ assert.equal(flushed,0);
+ wc.go(sheetUrl(id,0));
+ assert.equal(flushed,1);
+ // 같은 문서 안에서 주소가 바뀔 때마다 다시 적지는 않는다.
+ wc.go(sheetUrl(id,0)+'&range=A1');
+ assert.equal(flushed,1);
+ // 저장을 지원하지 않는 화면이어도 멈추지 않는다.
+ const other=fixture();
+ await other.embed.handle('open',{id,tab:0});
+ other.made[0].webContents.go(sheetUrl(id,0));
+ assert.equal((await other.embed.handle('state')).error,undefined);
+});

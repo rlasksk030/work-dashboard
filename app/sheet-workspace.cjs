@@ -332,7 +332,11 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       if(trusted(url)){sso='';home='';away='';sent=null;full=false;closePops()}
       else{sso=hostOf(url);home=home||siteOf(sso)}
       if(refusedUrl(url)){fail='blocked';hide()}
-      else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
+      else if(doc&&/^docs\./.test(hostOf(url))){
+        // 로그인을 마치고 문서 화면에 처음 들어오면 로그인 정보를 바로 디스크에 적습니다(PC가 갑자기 꺼져도 남게).
+        if(!doc.entered)try{Promise.resolve(wc.session.cookies?.flushStore?.()).catch(()=>{})}catch{}
+        doc.entered=true;
+      }
       tell();
     });
     wc.on('did-navigate-in-page',(_,url,main)=>{
