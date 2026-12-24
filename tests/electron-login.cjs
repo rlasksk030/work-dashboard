@@ -90,12 +90,34 @@ async function test() {
   await run(a,'localStorage.setItem("test-marker","first")');
   await run(a,`document.getElementById('memoin').value='합성 업무 메모';document.getElementById('memof').requestSubmit();`);
   assert.ok(await run(a,'localStorage.getItem("work-dash-v2").includes("합성 업무 메모")'));
+  // 창 안 구글 화면의 로그인(계정별 저장 공간의 쿠키)은 로그아웃해도 남는다. ‘이 PC의 내 업무 자료 지우기’로 나갈 때만 지운다.
+  const {session}=require('electron');
+  const spaceOf=(w,i)=>{
+    const hash=x=>require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('base64url');
+    const id=hash([hash(['test','school.example']),'demo'+i]);
+    assert.equal(w.webContents.session,session.fromPartition('persist:school-'+id+'-'+members[i].role),'계정 저장 공간 이름');
+    return session.fromPartition('persist:school-sheets-'+id+'-'+members[i].role);
+  };
+  const mark=space=>space.cookies.set({url:'https://docs.google.com',name:'wd_keep',value:'1',secure:true,expirationDate:Math.floor(Date.now()/1000)+86400});
+  const marked=async space=>(await space.cookies.get({name:'wd_keep'})).length;
+  const spaceA=spaceOf(a,0);
+  await mark(spaceA);assert.equal(await marked(spaceA),1);
   await go(a,'more');
   await click(a,'logout');
   index=1;
   const b=await start(await view('gate',a));
   assert.equal(await run(b,'localStorage.getItem("test-marker")'),null);
-  await go(b,'more');await click(b,'logout');
+  await wait(300);
+  assert.equal(await marked(spaceA),1,'로그아웃해도 창 안 구글 로그인은 남는다');
+  // 다른 계정의 저장 공간은 따로다. 그 계정이 자료를 지우며 나가면 그 계정의 구글 로그인만 지운다.
+  const spaceB=spaceOf(b,1);
+  assert.notEqual(spaceB,spaceA);assert.equal(await marked(spaceB),0);
+  await mark(spaceB);
+  await go(b,'more');
+  // 창이 곧 닫히므로 답을 기다리지 않는다.
+  await run(b,'window.dashApp.logout(true);true');
+  await waitFor(async()=>await marked(spaceB)===0,'자료를 지우며 나가면 그 계정의 구글 로그인도 지움');
+  assert.equal(await marked(spaceA),1);
   index=2;
   const admin=await start(await view('gate',b));
   assert.ok(await run(admin,`!document.querySelector('#side a[href="#set-accounts"]')`));

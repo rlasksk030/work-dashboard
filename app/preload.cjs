@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('dashApp', {
   resumeInputs: () => ipcRenderer.invoke('school:resume'),
   localAgenda: () => ipcRenderer.invoke('school:local-agenda'),
   cancelLogin: () => ipcRenderer.send('school:cancel'),
-  logout: () => ipcRenderer.invoke('school:logout'),
+  logout: wipe => ipcRenderer.invoke('school:logout', wipe === true),
   neis: refresh => ipcRenderer.invoke('school:neis',refresh===true),
   findSchool: (name,office) => ipcRenderer.invoke('school:find-school',{name,office}),
   openSnip: () => ipcRenderer.invoke('dash:snip'),

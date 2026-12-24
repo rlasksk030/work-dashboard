@@ -274,15 +274,21 @@ ipcMain.handle('school:login', async (e, restore) => {
 ipcMain.on('school:cancel', e => {
   if (senderOK(e) && account.mode === 'gate') attempt?.abort();
 });
-ipcMain.handle('school:logout', e => {
+ipcMain.handle('school:logout', (e, wipe) => {
   if (!canUse(e) || account.mode !== 'school') return false;
   attempt?.abort();
-  // 로그아웃하면 창 안 구글 시트에 남은 그 계정의 구글 로그인도 이 PC에서 지웁니다.
+  // 창 안 구글 화면의 로그인은 로그아웃해도 이 PC에 남깁니다(나나 결정 2026-12-24: 한 번 로그인하면 풀리지 않게).
+  // 저장 공간이 계정마다 따로라, 같은 계정으로 대시보드에 다시 로그인해야만 그 로그인을 다시 씁니다.
+  // ‘이 PC의 내 업무 자료 지우기’로 나갈 때만 함께 지웁니다.
   // (학교 공용 계정의 파일 연결은 따로 보관하며 로그아웃해도 남습니다.)
   const space=sheetSpace(account);
   try { login.logout();draft=null; } catch { return false; }
   sheetEmbed.close();
-  if(space)require('electron').session.fromPartition(space).clearStorageData().catch(()=>{});
+  if(space){
+    const kept=require('electron').session.fromPartition(space);
+    if(wipe===true)kept.clearStorageData().catch(()=>{});
+    else kept.cookies.flushStore().catch(()=>{});
+  }
   createWindow({mode:'gate', retry:false});
   return true;
 });
