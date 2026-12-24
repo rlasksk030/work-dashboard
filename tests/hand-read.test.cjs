@@ -320,6 +320,15 @@ test('숫자를 채워 달력에 없는 날이 생기거나, 달·오전 오후�
   // 오전·오후가 다르면 다른 시각이다.
   assert.equal(mendLine('오후 2시 분 회의','오전 2시 50분 회의'),'오후 2시 분 회의');
   assert.equal(mendLine('오후 2시 분 회의','오후 2시 50분 회의'),'오후 2시 50분 회의');
+  // 달과 날 사이에 어떤 괄호가 끼어 있어도 평년 2월 29일은 만들지 않는다.
+  for(const [l,r] of ['〈〉','【】','<>','〔〕','[]','()'])assert.equal(mendLine(`2027년 월 ${l}29일${r}`,`2027년 2월 ${l}29일${r}`),`2027년 월 ${l}29일${r}`,l);
+  assert.equal(mendLine('2028년 월 〈29일〉','2028년 2월 〈29일〉'),'2028년 2월 〈29일〉');
+  // 달과 날 사이에 세로줄·가운뎃점·조사가 끼어 있어도 앞의 달이 다르면 다른 날짜다.
+  for(const mid of ['|','·','-','중','은','은 (','【'])assert.equal(mendLine(`4월 ${mid} 일 회의`,`5월 ${mid}27일 회의`),`4월 ${mid} 일 회의`,mid);
+  assert.equal(mendLine('4월 | 일 회의','4월 |27일 회의'),'4월 | 27일 회의');
+  // 새벽·아침·AM·PM도 다르면 다른 시각이다.
+  assert.equal(mendLine('오후 2시 분','새벽 2시 50분'),'오후 2시 분');
+  assert.equal(mendLine('PM 2시 분','AM 2시 50분'),'PM 2시 분');
 });
 test('두 인식기가 열리는지를 다르게 읽었으면(진행과 중지) 글이 길어 거의 같아 보여도 확인을 받는다',()=>{
   const {settleNote}=require('../app/read-capture.cjs');
@@ -330,4 +339,9 @@ test('두 인식기가 열리는지를 다르게 읽었으면(진행과 중지) 
   assert.deepEqual(settleNote({text:b,sure:65,lines:[]},line(b.slice(0,-2)+'중단')),{text:b,hand:false,check:true});
   for(const [x,y] of [['가능','곤란'],['참석','결석']]){const t=a.slice(0,-2)+x;assert.deepEqual(settleNote({text:t,sure:65,lines:[]},line(a.slice(0,-2)+y)),{text:t,hand:false,check:true},y)}
   assert.deepEqual(settleNote({text:a,sure:65,lines:[]},line(a.replace(/ /g,''))),{text:a,hand:false});
+  // 한글로 적은 시각·날짜가 다를 때도 마찬가지다(‘오후 두 시’와 ‘오후 세 시’).
+  const base='2029년 6월 10일 전 교직원 대상 교육과정 운영 관련 업무 협의회 ';
+  for(const [x,y] of [['오후 두 시','오후 세 시'],['오후 한 시 반','오후 두 시 반'],['오후 두시','오후 다섯시'],['내일 오후','모레 오후'],['둘째 주 회의','셋째 주 회의'],['이십일 회의','이십이일 회의'],['시행','미시행']])
+    assert.deepEqual(settleNote({text:base+x,sure:65,lines:[]},line(base+y)),{text:base+x,hand:false,check:true},x+' / '+y);
+  assert.deepEqual(settleNote({text:base+'오후 두 시',sure:65,lines:[]},line((base+'오후 두 시').replace(/ /g,''))),{text:base+'오후 두 시',hand:false});
 });

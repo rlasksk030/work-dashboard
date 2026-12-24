@@ -212,6 +212,43 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  next.go(sheetUrl(id,3));assert.equal(embed.snapshot().sso,undefined);
  await tick();assert.equal(opened.filter(u=>/sso\.school|auth\.school\.example\/(?:step2|login)|office\.go\.kr/.test(u)).length,0,'통합 로그인 화면은 브라우저로 보내지 않는다');
  assert.ok(opened.length>before);
+ // ‘.kr’ 바로 아래의 세 글자 이름(abc.kr)은 그 자체가 기관이다. 같은 기관의 다른 인증 주소로 가는 이동과 인증 창을 잇는다.
+ e=event();next.emit('will-redirect',e,'https://accounts.google.com/ServiceLogin');assert.equal(e.prevented,false);
+ e=event();next.emit('will-redirect',e,'https://sso.abc.kr/login');assert.equal(e.prevented,false);
+ next.go('https://sso.abc.kr/login');
+ e=event();next.emit('will-navigate',e,'https://auth.abc.kr/step2');assert.equal(e.prevented,false,'같은 기관의 다른 인증 주소');
+ assert.equal(next.popup({url:'https://cert.abc.kr/sign'}).action,'allow');
+ for(const out of ['https://sso.abd.kr/x','https://abc.co.kr/x','https://sso.abc.kr.evil.example/x']){e=event();next.emit('will-navigate',e,out);assert.equal(e.prevented,true,out)}
+ // 공용 둘째 자리(go.kr·ac.kr·지역.kr) 아래에서는 셋째 마디까지가 기관이다.
+ for(const [a,b,ok] of [['login.office.go.kr','cert.office.go.kr',true],['login.office.go.kr','other.go.kr',false],['sso.one.ac.kr','sso.two.ac.kr',false],['sso.one.seoul.kr','auth.one.seoul.kr',true],['sso.one.seoul.kr','sso.two.seoul.kr',false]]){
+  e=event();next.emit('will-redirect',e,'https://accounts.google.com/ServiceLogin');
+  e=event();next.emit('will-redirect',e,'https://'+a+'/login');assert.equal(e.prevented,false,a);
+  e=event();next.emit('will-redirect',e,'https://'+b+'/next');assert.equal(e.prevented,!ok,a+' → '+b);
+ }
+ // 밖으로 보낸 주소는 기본 브라우저가 실제로 열었을 때만 ‘보냈다’고 알린다.
+ e=event();next.emit('will-redirect',e,'https://accounts.google.com/ServiceLogin');
+ e=event();next.emit('will-redirect',e,'https://sso.abc.kr/login');next.go('https://sso.abc.kr/login');
+ e=event();next.emit('will-navigate',e,'https://untrusted.example/out');assert.equal(e.prevented,true);
+ assert.equal(embed.snapshot().away,'untrusted.example');assert.equal(embed.snapshot().awaySent,undefined,'아직 결과를 모른다');
+ await tick();assert.equal(embed.snapshot().awaySent,true);assert.equal(told.at(-1).awaySent,true);
+ // 인증 창이 꽉 찬 것은 ‘다른 곳’이 아니다. 브라우저로 보내지도 않는다.
+ {
+  const many=[pane(),pane(),pane()];for(const p of many)next.emit('did-create-window',p,{});
+  const mark=opened.length;e=event();next.emit('will-navigate',e,'https://auth.abc.kr/step2');
+  assert.deepEqual(next.popup({url:'https://cert.abc.kr/sign'}),{action:'deny'});
+  await tick();assert.equal(opened.length,mark);assert.equal(embed.snapshot().popupFull,true);assert.equal(embed.snapshot().away,undefined);
+  many[0].close();assert.equal(embed.snapshot().popupFull,undefined);
+  // 시트 화면을 떠나면 인증 창도 숨기고, 돌아오면 다시 보인다.
+  const seen=[];for(const p of many.slice(1)){p.hide=()=>seen.push('hide');p.showInactive=()=>seen.push('show')}
+  await embed.handle('bounds',{x:0,y:0,width:900,height:600,visible:false,active:false});assert.deepEqual(seen,['hide','hide']);
+  assert.equal(next.popup({url:'https://cert.abc.kr/sign'}).overrideBrowserWindowOptions.show,false);
+  await embed.handle('bounds',{x:0,y:0,width:900,height:600,visible:false,active:true});assert.deepEqual(seen,['hide','hide','show','show']);
+  await embed.handle('bounds',{x:0,y:0,width:900,height:600,visible:true,active:true});assert.equal(seen.length,4);
+  // 로그인 도중에 ‘다시 열기’를 누르면 인증 창을 닫고 처음부터 다시 연다.
+  await embed.handle('reload');
+  assert.deepEqual(many.map(p=>p.shut),[1,1,1]);assert.equal(embed.snapshot().popup,undefined);assert.equal(embed.snapshot().sso,undefined);
+  next.go(sheetUrl(id,3));
+ }
  // 읽기 실패와 화면 멈춤도 알린다. 다른 주소로 넘어가며 끊긴 것(-3)은 실패가 아니다.
  await embed.handle('reload');
  next.emit('did-fail-load',{},-3,'',next.url,true);assert.equal(embed.snapshot().fail,'');

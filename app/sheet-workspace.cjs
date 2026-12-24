@@ -202,6 +202,8 @@ function launchWorkspace(data,{signal,active,openExternal,timeout=45000,refreshF
 const ZOOMS=[0.5,0.67,0.75,0.8,0.9,1,1.1,1.25,1.5,1.75,2];
 // 통합 로그인 화면이 따로 여는 창(인증서·간편인증)은 한 번에 이만큼만 받는다.
 const POPS=3;
+// 기관 주소를 가를 때 쓰는 ‘.kr’의 둘째 자리 이름(누구나 그 아래에 주소를 만들 수 있는 것). 여기 없는 ‘abc.kr’은 그 자체가 기관 주소다.
+const KR2=new Set(['co','go','or','ac','re','ne','pe','hs','ms','es','sc','kg','mil','seoul','busan','daegu','incheon','gwangju','daejeon','ulsan','gyeonggi','gangwon','chungbuk','chungnam','jeonbuk','jeonnam','gyeongbuk','gyeongnam','jeju','sejong']);
 function googleUrl(value){
   try{
     const u=new URL(value);
@@ -224,15 +226,19 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
   // home: 구글 로그인 화면이 처음 넘긴 통합 로그인 화면의 기관 주소. 로그인 동안에는 이 기관 안의 이동만 창 안에서 잇는다. away: 그 밖으로 가려다 막힌 주소.
   // pops: 통합 로그인 화면이 따로 연 창. 로그인하는 동안, 그 기관 주소만 받고, 구글 화면으로 돌아오면 닫는다.
-  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='',pops=[];
+  // sent: 밖으로 가는 주소(away)를 기본 브라우저가 실제로 열었는지(true/false). 아직 모르면 null. full: 인증 창이 꽉 차 더 열지 못했다.
+  let view=null,owner=null,space='',doc=null,zoom=1,fail='',loading=false,shown=false,created=0,sso='',last='',home='',away='',sent=null,full=false,pops=[],stowed=false;
   const closePops=()=>{const list=pops;pops=[];for(const p of list){try{if(!p.isDestroyed())p.close()}catch{}}};
   // ‘sso.school.example’ → ‘school.example’, ‘login.office.go.kr’ → ‘office.go.kr’. 가릴 수 없으면 좁게(주소 전체로) 본다.
+  // ‘.kr’은 둘째 자리가 공용 이름(go·co·ac·seoul…)일 때만 세 마디로 본다. ‘sso.abc.kr’과 ‘auth.abc.kr’은 같은 기관(abc.kr)이다.
+  // 다른 두 글자 나라 주소는 목록이 없으므로 좁게 본다(둘째 자리가 세 글자 이하면 세 마디).
   const siteOf=host=>{const p=String(host||'').toLowerCase().split('.').filter(Boolean);if(p.length<=2)return p.join('.');
-    return p.slice(p.at(-1).length===2&&p.at(-2).length<=3?-3:-2).join('.')};
+    const three=p.at(-1)==='kr'?KR2.has(p.at(-2)):p.at(-1).length===2&&p.at(-2).length<=3;
+    return p.slice(three?-3:-2).join('.')};
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
   const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
-    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away}:{}),
-    ...(alive()&&pops.length?{popup:pops.length}:{})});
+    signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away,...(sent===null?{}:{awaySent:sent})}:{}),
+    ...(alive()&&pops.length?{popup:pops.length}:{}),...(alive()&&sso&&full?{popupFull:true}:{})});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
   const tell=()=>{try{notify?.(snapshot())}catch{}};
   function hide(){
@@ -242,14 +248,21 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
   function close(){
     const v=view,w=owner;
     closePops();
-    view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';home='';away='';
+    view=null;owner=null;doc=null;fail='';loading=false;shown=false;sso='';last='';home='';away='';sent=null;full=false;stowed=false;
     if(!v)return;
     try{if(w&&!w.isDestroyed())w.contentView.removeChildView(v)}catch{}
     try{if(!v.webContents.isDestroyed())v.webContents.close()}catch{}
   }
+  // 밖으로 가는 주소는 이 창에서 열지 않고 기본 브라우저에 맡깁니다. 열었는지(true)·못 열었는지(false)를 돌려줍니다.
   function outside(url){
-    // 밖으로 가는 주소는 이 창에서 열지 않고 기본 브라우저에 맡깁니다.
-    if(/^https:\/\//i.test(url))Promise.resolve().then(()=>openExternal(url)).catch(()=>{});
+    if(!/^https:\/\//i.test(url))return Promise.resolve(false);
+    return Promise.resolve().then(()=>openExternal(url)).then(()=>true,()=>false);
+  }
+  // 통합 로그인 중에 밖으로 보낸 주소는, 브라우저가 실제로 열었는지 결과를 받은 뒤에 화면에 알립니다.
+  function leave(url,host){
+    const mine=view,at=host.slice(0,80);
+    away=at;sent=null;tell();
+    outside(url).then(ok=>{if(view===mine&&away===at){sent=ok;tell()}});
   }
   function make(win,name){
     close();
@@ -270,10 +283,12 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const here=wc.getURL(),host=hostOf(url);
       const login=!!home&&!trusted(here)&&siteOf(hostOf(here))===home;
       if(login&&pops.length<POPS&&(url===''||url==='about:blank'||plain(url)&&siteOf(host)===home))return {action:'allow',overrideBrowserWindowOptions:{
-        parent:owner,width:520,height:700,minWidth:320,minHeight:320,show:true,autoHideMenuBar:true,fullscreenable:false,minimizable:false,
+        parent:owner,width:520,height:700,minWidth:320,minHeight:320,show:!stowed,autoHideMenuBar:true,fullscreenable:false,minimizable:false,
         webPreferences:{partition:space,contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,spellcheck:false,devTools:false}}};
-      if(login&&host){away=host.slice(0,80);tell()}
-      outside(url);return {action:'deny'};
+      // 같은 기관의 창인데 이미 꽉 찼으면 밖으로 보내지 않는다(브라우저에서 열린 인증 창은 이 로그인과 이어지지 않는다).
+      if(login&&(url===''||url==='about:blank'||plain(url)&&siteOf(host)===home)){full=true;tell();return {action:'deny'}}
+      if(login&&host)leave(url,host);else outside(url);
+      return {action:'deny'};
     });
     wc.on('did-create-window',pop=>{
       const site=home;
@@ -286,12 +301,11 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const stay=(event,next)=>{
         if(plain(next)&&siteOf(hostOf(next))===site)return;
         event.preventDefault();
-        if(current()&&home===site){away=hostOf(next).slice(0,80);tell()}
-        outside(next);
+        if(current()&&home===site&&hostOf(next))leave(next,hostOf(next));else outside(next);
       };
       pw.on('will-navigate',stay);
       pw.on('will-redirect',stay);
-      pop.once('closed',()=>{pops=pops.filter(p=>p!==pop);if(current())tell()});
+      pop.once('closed',()=>{pops=pops.filter(p=>p!==pop);full=false;if(current())tell()});
       tell();
     });
     const guard=(event,url)=>{
@@ -301,10 +315,9 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       // 통합 로그인 화면에 있더라도 그 기관 밖의 주소는 이 창에서 열지 않고 기본 브라우저로 보냅니다.
       const from=last||wc.getURL(),host=hostOf(url);
       const start=!home&&trusted(from)&&/^accounts\./.test(hostOf(from));
-      if(plain(url)&&(start||!!home&&siteOf(host)===home)){if(start)home=siteOf(host);sso=host;away='';last=url;tell();return}
+      if(plain(url)&&(start||!!home&&siteOf(host)===home)){if(start)home=siteOf(host);sso=host;away='';sent=null;last=url;tell();return}
       event.preventDefault();
-      if(home||sso){away=host.slice(0,80);tell()}
-      outside(url);
+      if((home||sso)&&host)leave(url,host);else outside(url);
     };
     wc.on('will-navigate',guard);
     wc.on('will-redirect',guard);
@@ -316,7 +329,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       try{wc.setZoomFactor(zoom)}catch{}
       // 구글 화면으로 돌아오면 통합 로그인은 끝난 것이다. 그 뒤로는 다시 구글 주소만 받는다.
       last=url;
-      if(trusted(url)){sso='';home='';away='';closePops()}
+      if(trusted(url)){sso='';home='';away='';sent=null;full=false;closePops()}
       else{sso=hostOf(url);home=home||siteOf(sso)}
       if(refusedUrl(url)){fail='blocked';hide()}
       else if(doc&&/^docs\./.test(hostOf(url)))doc.entered=true;
@@ -353,7 +366,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const same=doc?.id===x.id&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
-        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away='';closePops()}
+        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away='';sent=null;full=false;closePops()}
         else doc.tab=x.tab;
         view.webContents.loadURL(url).catch(()=>{});
       }
@@ -371,6 +384,9 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
       const want=x.visible===true&&!fail&&box.width>=80&&box.height>=80;
       if(want){view.setBounds(box);if(!shown){shown=true;view.setVisible(true)}}
       else hide();
+      // 시트 화면을 떠나 다른 메뉴로 가면 따로 연 인증 창도 함께 숨기고, 돌아오면 다시 보인다. 창을 내리거나 알림 창이 덮은 동안에는 그대로 둔다.
+      const off=x.active===false;
+      if(off!==stowed){stowed=off;for(const p of pops){try{if(!p.isDestroyed()){if(off)p.hide();else p.showInactive()}}catch{}}}
       return {visible:shown,bounds:box};
     }
     if(op==='zoom'){
@@ -381,7 +397,7 @@ function embedSheets({window,partition,openExternal,notify,View,trusted=googleUr
     }
     if(op==='reload'){
       if(!doc)return {error:'closed'};
-      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';home='';away='';doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
+      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';home='';away='';sent=null;full=false;closePops();doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
       else wc.reload();
       return snapshot();
     }

@@ -456,10 +456,14 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(exact.length>1)fail('tab');
       // 탭 이름에 해가 적혀 있으면 고른 달의 해와 같아야 한다(화면의 weekTabYearOk와 같은 규칙). ‘2026학년도’는 그 해 3월부터 이듬해 2월까지다.
       const yearOk=name=>{
-        const school=[...name.matchAll(/(20\d{2})학년도/g)].map(m=>+m[1]);
+        const full=y=>y.length===2?2000+ +y:+y;
+        const school=[...name.matchAll(/(?:^|[^0-9])(20\d{2}|\d{2})학년도/g)].map(m=>full(m[1]));
         if(school.length)return school.includes(year-Number(month<3));
-        const years=[...name.matchAll(/(?:^|[^0-9])(20\d{2})(?![0-9])/g)].map(m=>+m[1]).concat([...name.matchAll(/(?:^|[^0-9])(\d{2})년/g)].map(m=>2000+ +m[1]));
-        return !years.length||years.includes(year)};
+        // 고른 달 바로 앞에 붙은 해가 있으면 그 해만 본다. 해가 둘 이상인데 어느 해의 달인지 모르면 고르지 않는다(화면의 weekTabYearOk와 같은 규칙).
+        const tied=[...name.matchAll(new RegExp('(?:^|[^0-9])(20\\d{2}|\\d{2})[년.\\-/]0?'+month+'월','g'))].map(m=>full(m[1]));
+        if(tied.length)return tied.includes(year);
+        const years=[...new Set([...name.matchAll(/(?:^|[^0-9])(20\d{2})(?![0-9])/g)].map(m=>+m[1]).concat([...name.matchAll(/(?:^|[^0-9])(\d{2})년/g)].map(m=>2000+ +m[1])))];
+        return !years.length||years.length===1&&years[0]===year};
       const loose=exact.length?exact:book.tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flatName(t))&&yearOk(flatName(t)));
       const match=loose.find(t=>t.tab===tab);
       if(!match)fail('tab');

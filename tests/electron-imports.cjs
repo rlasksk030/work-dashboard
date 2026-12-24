@@ -49,6 +49,44 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  assert.deepEqual((await state()).polls.map(p=>p.place),['회의실']);
  assert.ok((await keptLog()).every(r=>r.mended===1));
  await load();await wait(200);assert.deepEqual(await ids(),['case1','one','two','edited']);log('지난 판이 잘못 치운 일정 되살림');
+ // v0.1.60·61은 제목·날짜·시각만 같으면 장소·담당·끝 시각을 고친 일정도 예시로 보고 치웠다. 이제는 연결만 풀고 남긴다.
+ const movedEv={...e,id:'moved',title:'교육복지 협의회',time:'15:30',poll:'oldsample01',place:'새 회의실',owner:'가상가',ttxt:'15:30~17:00'};
+ const sameEv={...e,id:'pollev',title:'교육복지 협의회',time:'15:30',poll:'oldsample01'};
+ await put({events:[e,movedEv,sameEv],polls:[fake],ui:{emptyStart:1}},'localStorage.removeItem("work-dash-live-v1");localStorage.removeItem("work-dash-removed-examples")');
+ await load();await wait(300);
+ assert.deepEqual(await ids(),['case1','moved']);
+ {const m=(await state()).events.find(x=>x.id==='moved');assert.deepEqual([m.poll===undefined,m.place,m.owner,m.ttxt],[true,'새 회의실','가상가','15:30~17:00'])}
+ {const r=(await keptLog()).at(-1);assert.deepEqual([r.v,r.space,r.events.map(x=>x.id).join()],[3,'work-dash-v2','pollev'])}
+ log('장소·담당·끝 시각만 고친 일정은 남김');
+ // 그때 치운 것은 기록에서 한 번 되살린다(이미 한 번 본 기록과 v0.1.60·61이 적은 기록 모두). 그대로인 예시 일정은 되살리지 않는다.
+ const lost=[{v:2,at:'2026-12-24T07:00:00.000Z',polls:[fake],events:[movedEv,sameEv]},{at:'2026-12-24T04:31:00.000Z',mended:1,polls:[fake],events:[{...movedEv,id:'moved2',place:'강당'},{...e,id:'gone',title:'이미 되살린 일정'}]}];
+ const lostJs='localStorage.setItem("work-dash-removed-examples",'+JSON.stringify(JSON.stringify(lost))+')';
+ await put({events:[e],polls:[],ui:{emptyStart:1}},lostJs);
+ await load();await wait(300);
+ assert.deepEqual(await ids(),['case1','moved','moved2']);
+ assert.ok((await state()).events.every(x=>x.poll===undefined));
+ assert.ok((await keptLog()).every(r=>r.mended3===1));
+ await load();await wait(200);assert.deepEqual(await ids(),['case1','moved','moved2']);
+ assert.equal(await js('document.getElementById("mendBlock").hidden'),true);log('고쳤는데도 치워진 일정 되살림');
+ // 이 PC에 공간이 둘이고 기록에 어느 공간의 것인지 적혀 있지 않으면 알아서 넣지 않는다. 설정 › 백업에서 고른다.
+ const two='localStorage.setItem("work-dash-live-v1",JSON.stringify({events:[],ui:{}}));'+lostJs;
+ await put({events:[e],polls:[],ui:{emptyStart:1}},two);
+ await load();await wait(300);
+ assert.deepEqual(await ids(),['case1']);
+ assert.equal(await js('document.getElementById("mendBlock").hidden'),false);
+ assert.match(await js('document.getElementById("mendNote").textContent'),/2건/);
+ // ‘이 공간의 것이 아니에요’를 누르면 넣지 않고, 이 공간에서는 다시 묻지 않는다. 기록은 남는다.
+ await js('document.getElementById("mendSkip").click();true');await wait(150);
+ assert.deepEqual(await ids(),['case1']);assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
+ await load();await wait(300);assert.deepEqual(await ids(),['case1']);assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
+ assert.equal((await keptLog()).length,2);assert.ok((await keptLog()).every(r=>!r.mended3));
+ // ‘이 공간에 되살리기’를 누르면 그때 넣는다.
+ await put({events:[e],polls:[],ui:{emptyStart:1}},two);
+ await load();await wait(300);
+ await js('document.getElementById("mendHere").click();true');await wait(200);
+ assert.deepEqual(await ids(),['case1','moved','moved2']);assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
+ await load();await wait(200);assert.deepEqual(await ids(),['case1','moved','moved2']);
+ await js('localStorage.removeItem("work-dash-live-v1");true');log('공간이 둘이면 되살릴 곳을 고르게 함');
  // 백업의 조사 번호가 없거나 겹치면 번호를 새로 매기고 몇 개인지 알린다.
  assert.deepEqual(await js(`(()=>{const v=parseBackup(JSON.stringify({events:[],sheets:[],polls:[{targets:[],answers:{}},{id:'a',targets:[],answers:{}},{id:'a',targets:[],answers:{}}]}));return [parseBackup.pollFixed,new Set(v.polls.map(p=>p.id)).size,v.polls[1].id]})()`),[2,3,'a']);
  await js('localStorage.removeItem("work-dash-removed-examples");true');

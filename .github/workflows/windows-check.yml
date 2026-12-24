@@ -68,23 +68,11 @@ jobs:
           & .\node_modules\.bin\electron.cmd tests/electron-embed.cjs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # 1366 너비 창이 필요한 검사는 화면을 키운 이 단계에서 함께 돌린다.
-          # electron-docread는 아직 넣지 않는다: Windows 글꼴에서 가상 캡처의 영문·숫자 값 하나를 다르게 읽는다(docs/HANDOFF.md v0.1.58).
-          foreach ($t in 'electron-sheets','electron-original') {
+          # 표·명단·계정 캡처 검사(electron-docshapes, electron-docread)도 여기서 돌린다. v0.1.62부터 Windows에서 통과해야 합칠 수 있다.
+          foreach ($t in 'electron-sheets','electron-original','electron-docshapes','electron-docread') {
             & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-      # 글자 읽기 결과가 Windows 글꼴에 따라 달라지는 검사. Windows에서는 아직 통과하지 못해, 실패해도 PR을 막지 않고 결과만 남긴다.
-      # 단계가 초록색으로 보여도 로그에 ‘FAILED electron-docshapes’가 있으면 통과한 것이 아니다(docs/HANDOFF.md v0.1.61).
-      - name: 표·명단 캡처 검사(참고, 실패해도 막지 않음)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $bad = 0
-          foreach ($t in 'electron-docshapes') {
-            & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
-            if ($LASTEXITCODE -ne 0) { Write-Host "FAILED $t"; $bad = 1 }
-          }
-          if ($bad) { exit 1 }
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh

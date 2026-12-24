@@ -258,13 +258,16 @@ function mendLine(hand,print){
     }
     // 시·분을 채울 때는 바로 앞의 오전·오후도 견준다. 두 쪽이 다르게 읽었으면(‘오후 2시 분’과 ‘오전 2시 50분’) 같은 시각이 아니다.
     if(e.unit==='시'||e.unit==='분'){
-      const half=text=>{const a=text.lastIndexOf('오전'),b=text.lastIndexOf('오후');return a<0&&b<0?'':a>b?'오전':'오후'};
+      // 새벽·아침·저녁·밤과 AM·PM도 같은 말끼리만 같은 때로 본다(‘오후 2시 분’과 ‘새벽 2시 50분’).
+      const half=text=>{const m=[...text.matchAll(/오전|오후|새벽|아침|저녁|낮|밤|정오|자정|[AaPp]\.?[Mm]\.?/g)].at(-1);return m?m[0].replace(/\./g,'').toUpperCase():''};
       const mineHalf=half(P.c.slice(0,e.to).join('')),theirsHalf=half(T.c.slice(0,e.a).join(''));
       if(mineHalf&&theirsHalf&&mineHalf!==theirsHalf)return hand;
     }
     const prev={일:'월',분:'시'}[e.unit];
     // 앞 단위와 숫자 사이에 괄호가 끼어 있어도(‘4월 ( 일)’) 앞 단위를 견준다.
-    const back=(c,k)=>{let p=k-1;while(p>=0&&/[(（\[〔<〈]/.test(c[p]))p--;return p};
+    // 괄호뿐 아니라 세로줄·가운뎃점·조사 같은 글자가 한두 개 끼어 있어도(‘4월 | 일’, ‘4월 중 일’, ‘4월 은 ( 일’) 앞 단위를 찾는다.
+    // 숫자를 만나면 거기서 멈춘다(그 숫자는 다른 수다).
+    const back=(c,k)=>{for(let p=k-1,n=0;p>=0&&n<5;p--,n++){if(c[p]===prev)return p;if(/\d/.test(c[p]))return p}return k-1};
     const pm=back(P.c,e.from);
     if(!prev||pm<0||P.c[pm]!==prev)continue;
     const filled=edits.find(x=>x.to===pm);
@@ -288,7 +291,8 @@ function mendLine(hand,print){
   }
   // 어느 쪽을 채웠든 마지막에 완성된 날짜 전체를 다시 본다. 채워서 달력에 없는 날이 새로 생겼으면(평년의 ‘2월 29일’, ‘4월 31일’) 채우지 않는다.
   const out=src.join('');
-  const wrong=text=>[...text.matchAll(/(\d{1,2})\s*월\s*[(（\[]?\s*(\d{1,2})\s*일/g)].filter(m=>{
+  // 달과 날 사이에 어떤 괄호·기호가 끼어 있어도(‘2월 〈29일〉’, ‘2월 【29일】’) 한 날짜로 본다.
+  const wrong=text=>[...text.matchAll(/(\d{1,2})\s*월[^\d가-힣A-Za-z]{0,4}(\d{1,2})\s*일/g)].filter(m=>{
     const month=+m[1],day=+m[2];
     if(month<1||month>12||day<1||day>LAST[month])return true;
     if(month!==2||day!==29)return false;
