@@ -241,8 +241,26 @@ function mendLine(hand,print){
       const month=+P.c.slice(b,from-1).join('');
       if(month>=1&&month<=12&&+digits>LAST[month])return;
     }
-    edits.push({from,to:i,digits});
+    edits.push({from,to:i,digits,unit:P.c[i],a});
   });
+  // 날짜(월·일)와 시각(시·분)은 한 묶음으로 다시 본다. 앞 단위의 수가 두 쪽에서 다르면(‘4월 일’과 ‘5월 27일’) 다른 날짜의 숫자다.
+  // 채우고 난 날짜가 달력에 없으면(‘4월 31일’, 평년의 ‘2월 29일’) 인쇄 쪽을 믿을 수 없다. 그럴 때는 이 줄을 하나도 채우지 않는다.
+  const numEnd=(c,e)=>{let b=e;while(b>0&&/\d/.test(c[b-1]))b--;return c.slice(b,e).join('')};
+  for(const e of edits){
+    const prev={일:'월',분:'시'}[e.unit];
+    if(!prev||e.from<1||P.c[e.from-1]!==prev)continue;
+    const filled=edits.find(x=>x.to===e.from-1);
+    const mine=filled?filled.digits:numEnd(P.c,e.from-1);
+    const theirs=e.a>=1&&!/\d/.test(T.c[e.a-1])?numEnd(T.c,e.a-1):'';
+    if(mine&&theirs&&+mine!==+theirs)return hand;
+    if(e.unit!=='일')continue;
+    if(theirs&&(+theirs<1||+theirs>12))return hand;
+    const month=+(mine||theirs);
+    if(month<1||month>12)continue;
+    if(+e.digits>LAST[month])return hand;
+    const year=hand.match(/(\d{4})\s*년/);
+    if(month===2&&+e.digits===29&&year&&!(+year[1]%4===0&&(+year[1]%100!==0||+year[1]%400===0)))return hand;
+  }
   // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.
   for(const e of edits.reverse()){
     if(e.from<e.to)src.splice(P.at[e.from],P.at[e.to-1]-P.at[e.from]+1,...e.digits);
@@ -278,17 +296,26 @@ function mendDigits(hand,print){
     return near[1].far-near[0].far>=line.h*0.25?near[0]:null;
   });
   // 한 인쇄 줄을 여러 손글씨 줄이 골랐으면 가장 닮은(같으면 가까운) 줄만 남긴다.
-  const owner=new Map();
+  // 실제로 숫자가 채워질 줄끼리만 겨룬다. 그런 줄이 둘인데 닮은 정도도 거리도 비슷하면 어느 줄의 숫자인지 알 수 없으므로 아무 줄도 채우지 않는다.
+  const texts=picks.map((pick,i)=>pick?mendLine(hand[i].text,print[pick.k].text):hand[i].text);
+  const wants=new Map();
   picks.forEach((pick,i)=>{
-    if(!pick)return;
-    const held=owner.get(pick.k);
-    if(held===undefined||pick.score>picks[held].score||pick.score===picks[held].score&&pick.far<picks[held].far)owner.set(pick.k,i);
+    if(!pick||texts[i]===hand[i].text)return;
+    if(!wants.has(pick.k))wants.set(pick.k,[]);
+    wants.get(pick.k).push(i);
   });
+  const owner=new Map();
+  for(const [k,list] of wants){
+    list.sort((a,b)=>picks[b].score-picks[a].score||picks[a].far-picks[b].far);
+    const [first,second]=list;
+    if(second!==undefined&&picks[first].score-picks[second].score<0.05&&
+       picks[second].far-picks[first].far<Math.min(hand[first].h,hand[second].h)*0.25)continue;
+    owner.set(k,first);
+  }
   return hand.map((line,i)=>{
     const pick=picks[i];
     if(!pick||owner.get(pick.k)!==i)return line;
-    const text=mendLine(line.text,print[pick.k].text);
-    return text===line.text?line:{...line,text,mended:true};
+    return {...line,text:texts[i],mended:true};
   });
 }
 module.exports={forDetect,tightBox,findLines,forRead,decode,inRows,alike,mendLine,mendDigits};

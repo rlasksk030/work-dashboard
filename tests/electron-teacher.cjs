@@ -13,7 +13,7 @@ const people=[{id:actor,email,role},{id:other,email:'lead@school.example',role:'
 const id='fixtureOriginal01',common='fixtureTeamBook01';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let data,seen,logout;
-ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email}});
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email,place:'aaaa1111'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:roles',()=>({members:people}));

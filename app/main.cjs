@@ -211,6 +211,8 @@ ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
     mode:account.mode, role:account.role, email:account.email, message:account.message,
     readUntil:account.mode==='offline'?account.expires:undefined,
+    // 백업이 어느 학교에서 만들어졌는지 견줄 짧은 값. 학교 이름이나 식별자 자체는 화면과 백업에 넣지 않습니다.
+    place:typeof account.school==='string'&&account.school?require('node:crypto').createHash('sha256').update('backup-place|'+account.school).digest('hex').slice(0,8):undefined,
     retry:account.retry, team:!!account.team, kept:account.mode==='gate'&&keptSetup(), resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });

@@ -25,6 +25,31 @@ test('품의 단위와 숫자가 온전할 때만 원으로 환산한다',()=>{
   assert.equal(parseSpend('품 의 금 액 : '+s).amt,expected,s);
  }
 });
+test('예산 글: 감액·잔액으로 적힌 금액은 쓸 돈으로 넣지 않고, 소수 금액을 날짜로 읽지 않는다',()=>{
+ assert.equal(parseSpend('건명: 검사용 지출\n(120,000원)').amt,0);
+ for(const line of ['- 120,000원','△ 120,000원','감액 120,000원','집행잔액 120,000원','( 120,000원)','반납 120,000원','120,000원-']){
+  const d=parseSpend('건명: 검사용 지출\n'+line);
+  assert.equal(d.amt,0,line);assert.match(d.help,/넣지 않았어요/,line);
+ }
+ assert.equal(parseSpend('건명: 검사용 지출\n120,000원').amt,120000);
+ assert.equal(parseSpend('건명: 검사용 지출\n금 120,000원').amt,120000);
+ const d=parseSpend('건명: 검사용 지출\n품의금액 1.5만 원');
+ assert.equal(d.amt,15000);assert.equal(d.date,'');assert.equal(d.dates.length,0);
+ assert.equal(parseSpend('건명: 검사용 지출\n품의금액 12만 원\n기안일 2027. 4. 8.').date,'2027-04-08');
+});
+test('명단: 주소 앞 칸이 업무 말이면 그 앞의 이름을 쓰고, 이름과 주소를 가로로 늘어놓은 줄은 차례대로 짝짓는다',()=>{
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ assert.deepEqual(names('가상가 | 업무 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 정보 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 연구기획 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('교무부 가상가 first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('업무 first@school.example'),[['','first']]);
+ assert.deepEqual(names('가상가   가상나   first@school.example   second@school.example'),[['가상가','first'],['가상나','second']]);
+ // 이름과 주소의 수가 맞지 않으면 짐작해 붙이지 않는다.
+ assert.deepEqual(names('가상가 가상나 가상다 first@school.example second@school.example'),[['','first'],['','second']]);
+ // 이름과 주소가 번갈아 놓인 줄은 전과 같다.
+ assert.deepEqual(names('가상가 first@school.example 가상나 second@school.example'),[['가상가','first'],['가상나','second']]);
+});
 test('기안일과 납품기한은 순서와 무관하게 구분한다',()=>{
  const d=parseSpend('납 품 기한 : 2027. 4. 28.\n기 안 일 : 2027. 4. 8.\n품의금액 : 12만 원\n잔액 : 34만원');
  assert.equal(d.date,'2027-04-08');assert.equal(d.amt,120000);assert.equal(d.dates.length,2);
@@ -510,6 +535,28 @@ test('‘회의 없음’, ‘회의 불참’은 취소 안내로 보고 저절
  for(const t of ['2029년 6월 19일 14:00 회의, 준비물 없음','2029년 6월 19일 14:00 연수, 변동 없음','2029년 6월 19일 14:00 회의입니다. 간식은 없습니다.']){
   const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
  }
+});
+test('‘회의는 안 합니다’, ‘없을 예정’은 저절로 등록하지 않고, ‘불참자 명단 제출’은 취소로 보지 않는다', () => {
+ for(const t of ['2029년 6월 18일 14시 회의는 안 합니다','2029년 6월 19일 15시 협의회는 없을 예정입니다','2029년 6월 19일 15시 연수 안 함','2029년 6월 19일 15시 회의는 안 열립니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ for(const t of ['2029년 6월 18일 협의회 불참자 명단 제출','2029년 6월 18일 연수 불참 사유서 제출','2029년 6월 18일 14시 회의 안내','2029년 6월 18일 14시 교육 안내입니다',
+   '2029년 3월 12일 15:00 교직원 회의 (불참자는 미리 알려 주세요)','2029년 3월 12일 안전 연수 불참 시 사유서 제출','2029년 3월 12일 체험학습 불참 학생 명단 제출']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
+ }
+});
+test('계획서: 괄호 없는 요일도 날짜와 견주고, 끝 시각·교시는 남기며 시각이 여럿이면 멈춘다', () => {
+ const one=cell=>parsePlan([['가상 계획'],['일시','내용','담당'],[cell,'점검 회의','가상가']]).events[0];
+ // 2029년 6월 18일은 월요일이다.
+ const day=one('2029년 6월 18일 화요일 3시');
+ assert.equal(day.on,false);assert.match(day.warn,/요일/);
+ assert.equal(one('2029년 6월 18일 월요일 14:00').on,true);
+ const range=one('2029년 6월 19일 14:00~16:00');
+ assert.equal(range.on,true);assert.equal(range.time,'14:00');assert.equal(range.ttxt,'14:00~16:00');
+ const slot=one('2029년 6월 20일 3·4교시');
+ assert.equal(slot.on,true);assert.equal(slot.time,'');assert.equal(slot.ttxt,'3·4교시');
+ const two=one('2029년 6월 21일 09:00 및 14:00');
+ assert.equal(two.on,false);assert.match(two.warn,/시각이 여럿/);
 });
 test('교시를 여럿 적은 줄의 제목에 교시 숫자가 남지 않는다', () => {
  for(const t of ['2029년 6월 21일 1,2교시 연수','2029년 6월 21일 1, 2, 3교시 연수','2029년 6월 21일 1~2교시 연수']){

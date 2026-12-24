@@ -155,6 +155,29 @@ async function test(width,view){
  await wait(300);await until(done);await until("document.getElementById('drop').value.includes('학년 협의')");
  assert.deepEqual(await js("document.getElementById('drop').value.split('\\n').map(l=>l.trim()).filter(Boolean)"),['3월 12일 운영 회의','3월 19일 학년 협의']);
  assert.equal(await js('document.querySelectorAll("#handimgs img").length')+await js('document.querySelector("#handimg")?1:0')>=1,true);
+ // 다음 사진을 읽지 못해도 앞 사진에서 읽은 후보와 등록 단추는 그대로다.
+ await click('#clear');
+ fake=[{text:'2029년 6월 18일 14시 기획 회의',hand:true},{text:'',hand:false}];
+ await pastePrint();await wait(150);await until(done);
+ await until('[...document.querySelectorAll("#cands [data-k=date]")].some(i=>i.value==="2029-06-18")');
+ await pastePrint();await wait(150);await until(done);
+ assert.ok(await js('[...document.querySelectorAll("#cands [data-k=date]")].some(i=>i.value==="2029-06-18")'),'앞 후보가 남아 있어야 한다');
+ assert.equal(await js('document.querySelector("#candbtns").hidden||document.querySelector("#reg").hidden'),false,'등록 단추가 남아 있어야 한다');
+ assert.ok(await js('document.getElementById("cands").textContent.includes("앞서 읽은 것은 그대로예요")'));
+ // 원본은 네 장까지 견줘 볼 수 있다. 다섯째 사진은 받기 전에 알리고 읽지 않는다(첫 장의 원본이 말없이 빠지지 않게).
+ await click('#clear');
+ fake=[10,11,12,13].map(d=>({text:'2029년 7월 '+d+'일 연습 '+d,hand:true}));
+ for(let i=0;i<4;i++){await pastePrint();await wait(150);await until(done)}
+ await until('document.querySelectorAll("#handimgs img").length===4');
+ const read=notes.length;
+ fake={text:'2029년 7월 14일 연습 14',hand:true};
+ await pastePrint();await wait(400);await until(done);
+ assert.equal(notes.length,read,'다섯째 사진은 읽지 않는다');fake=null;
+ assert.equal(await js('document.querySelectorAll("#handimgs img").length'),4);
+ assert.equal(await js("document.getElementById('drop').value.includes('연습 14')"),false);
+ assert.ok(await js('document.getElementById("mini-toast")?.textContent.includes("네 장까지")'));
+ assert.equal(await js('[...document.querySelectorAll("#cands [data-k=date]")].length'),4);
+ await click('#clear');
  // 달과 날이 줄바꿈으로 갈린 것도 빠진 날짜로 알린다. 날이 적혀 있으면 알리지 않는다.
  assert.deepEqual(await js(`[handDoubt('3월 12일 회의\\n4월\\n일 결과'),handDoubt('3월 12일 회의\\n4월\\n15일 결과'),handDoubt('3월\\n결과 보고')]`),[['4월 일 결과'],[],[]]);
  // 그림을 펼치기 전에 파일 머리에서 크기를 읽는다(작은 파일에 아주 큰 그림을 담은 것을 펼치지 않으려는 것).
