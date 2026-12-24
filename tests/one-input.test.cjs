@@ -1,0 +1,65 @@
+'use strict';
+// 한 번 넣으면 이어지기: 쓴 돈을 말로 적은 글과, 사람마다 맡은 일이 적힌 쪽지를 읽는 규칙. 모두 가상 자료입니다.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
+const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j)};
+const NAMES=['work|문화·체험 지원','work|학습 지원','work|독서교육','cls|학급운영비'];
+function load({names=NAMES,ui={},spends=[],rows=[],email=''}={}){
+ return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('// ONEINPUT-START','// ONEINPUT-END'),
+  '({spendSay,spendLike,noteRoles,myName,mailOf})'].join('\n'),
+  {TODAY:new Date(2027,0,6),S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
+   ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
+   findSheet:()=>rows.length?{rows}:undefined});
+}
+const flat=L=>Array.from(L,x=>[x.title,x.amt,x.date,x.biz.split('|')[1]||'',x.doubt.length?'확인':''].join('/'));
+test('쓴 돈을 말로 적으면 건명·금액·날짜·사업으로 나눈다',()=>{
+ const say=load().spendSay;
+ for(const [text,want] of [
+  ['학습 지원에서 색종이 12,000원 샀어','색종이/12000/2027-01-06/학습 지원/'],
+  ['어제 독서교육 예산으로 그림책 3만 5천원 썼어요','그림책/35000/2027-01-05/독서교육/'],
+  ['학급운영비로 간식 2만원 결제했어','간식/20000/2027-01-06/학급운영비/'],
+  ['학급비로 풍선 5천원 샀음','풍선/5000/2027-01-06/학급운영비/'],
+  ['1월 4일 체험 버스비 250,000원 지출했습니다','체험 버스비/250000/2027-01-04/문화·체험 지원/'],
+  ['35,000원으로 독서교육 책갈피 샀어','책갈피/35000/2027-01-06/독서교육/'],
+  ['12/28 학습 지원 풀 4,500원 샀어','풀/4500/2026-12-28/학습 지원/'],
+  ['월요일에 학습 지원 가위 8000원 샀어','가위/8000/2027-01-04/학습 지원/'],
+  // 사업을 알 수 없으면 비워 두고 묻는다.
+  ['문구점에서 색연필 9,900원 샀어','문구점 색연필/9900/2027-01-06//'],
+ ])assert.deepEqual(flat(say(text)),[want],text);
+ assert.deepEqual(flat(say('학습 지원 색종이 12,000원, 독서교육 책갈피 3만원 샀어')),['색종이/12000/2027-01-06/학습 지원/','책갈피/30000/2027-01-06/독서교육/']);
+});
+test('쓴 돈이 분명하지 않으면 알아서 넣지 않는다',()=>{
+ const say=load().spendSay;
+ for(const text of ['학습 지원 색종이 3,000원짜리 5개 샀어','학습 지원 색종이 12,000원 환불했어','학습 지원 색종이 12,000원 사야 해','지난주에 학습 지원 색종이 12,000원 샀어','1월 20일 학습 지원 색종이 12,000원 샀어','12,000원 썼어','2월 30일 학습 지원 색종이 12,000원 샀어'])
+  assert.ok(say(text).every(x=>x.doubt.length)&&say(text).length,text+' '+flat(say(text)));
+ const [x]=say('학습 지원 색종이 3,000원짜리 5개 샀어');assert.equal(x.amt,0);assert.deepEqual(Array.from(x.choices),[15000,3000]);
+ assert.equal(say('색종이 샀어').length,0);
+});
+test('한 번 고른 사업과 전에 넣은 내역으로 분류한다',()=>{
+ assert.equal(load({ui:{spWords:{'색연필':'work|학습 지원'}}}).spendSay('색연필 9,900원 샀어')[0].biz,'work|학습 지원');
+ assert.equal(load({spends:[{kind:'cls',biz:'학급운영비',title:'간식'}]}).spendSay('간식 9,900원 샀어')[0].biz,'cls|학급운영비');
+ assert.equal(load({ui:{spWords:{'색연필':'work|없앤 사업'}}}).spendSay('색연필 9,900원 샀어')[0].biz,'');
+ assert.equal(load({names:['work|교구']}).spendSay('색연필 9,900원 샀어')[0].biz,'work|교구');
+});
+test('쪽지 칸에서는 내가 쓴 돈만 예산으로 보낸다',()=>{
+ const {spendLike}=load();
+ for(const t of ['색종이 12,000원 샀어','어제 버스비 3만원 결제했어요'])assert.ok(spendLike(t),t);
+ for(const t of ['연수비 30,000원 1월 8일까지 제출해 주세요','체험비 12,000원 냈는지 확인 부탁드려요','색종이 샀어','참가비 5,000원 안내를 보냈습니다','얼마 썼어? 3만원?'])assert.ok(!spendLike(t),t);
+});
+test('사람마다 맡은 일이 적힌 쪽지를 나눈다',()=>{
+ const {noteRoles}=load(),N=['가온별','나래솔','다은결','나'];
+ const read=t=>Array.from(noteRoles(t,N),x=>x.who+':'+x.text);
+ assert.deepEqual(read('1월 8일까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 음향 점검 부탁드립니다.'),['가온별:명단 정리','나래솔:음향 점검']);
+ assert.deepEqual(read('- 사회: 가온별\n- 음향·영상: 나래솔, 다은결 선생님'),['가온별:사회','나래솔:음향·영상','다은결:음향·영상']);
+ assert.deepEqual(read('가온별: 안내장 만들기\n나래솔: 좌석 배치'),['가온별:안내장 만들기','나래솔:좌석 배치']);
+ // 맡은 일이 아닌 말은 일로 만들지 않는다.
+ for(const t of ['가온별 선생님은 출장입니다.','보낸 사람: 가온별','가온별 선생님이 요청하신 자료입니다.','받는 사람: 가온별, 나래솔'])assert.deepEqual(read(t),[],t);
+});
+test('내 이름은 계정으로 찾고, 같은 이름이 둘이면 정하지 않는다',()=>{
+ const rows=[['이름','담당 업무','이메일'],['가온별','정보','a@school.example'],['나래솔','방송','b@school.example'],['다은결','교무',''],['다은결','연구','']];
+ assert.equal(load({rows,email:'A@school.example'}).myName(),'가온별');
+ assert.equal(load({rows,ui:{sheetFolders:{self:'다은결'}},email:'c@school.example'}).myName(),'');
+ assert.equal(load({rows,ui:{mates:{'라온빛':'d@school.example'}},email:'d@school.example'}).myName(),'라온빛');
+ assert.equal(load({rows,ui:{mates:{'다은결':'x@school.example'}}}).mailOf('다은결'),'');
+ assert.equal(load({rows}).mailOf('나 래솔'),'b@school.example');
+});

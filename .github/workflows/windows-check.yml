@@ -62,6 +62,7 @@ jobs:
           npx --no-install electron tests/electron-ssopopup.cjs
           npx --no-install electron tests/electron-ssofill.cjs
           npx --no-install electron tests/electron-drivehold.cjs
+          npx --no-install electron tests/electron-oneinput.cjs
       # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
       - name: 대시보드 안에 여는 구글 시트 화면 검사
         shell: pwsh

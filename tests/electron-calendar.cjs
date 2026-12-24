@@ -163,7 +163,11 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
  await check('22 계획서 일부가 겹칠 때 기존 할 일 보존과 취소 문구 정리',async()=>{
   await seed([]);await goto('data-plan');
   const plan='교원 연수 운영 계획\n일시\t업무 내용\t담당\n2027. 3. 11.\t교재 준비\t나';
-  await value('#plantext',plan);await click('#plantextgo');await click('#planreg');
+  // 자동 등록을 꺼 두면 확인을 받고, 켜 두면 붙여넣은 계획서를 바로 등록한다.
+  await js('document.getElementById("auto").checked=false;true');
+  await value('#plantext',plan);await click('#plantextgo');assert.equal(await js('!!document.getElementById("planreg")'),true);await click('#plancancel');
+  await js('document.getElementById("auto").checked=true;true');
+  await click('#plantextgo');
   let d=await state();assert.equal(d.plans.length,1);assert.equal(d.checklists.length,1);
   await value('#plantext',plan+'\n2027. 3. 12.\t강당 정리\t나');await click('#plantextgo');
   assert.equal(await js('document.querySelectorAll("[data-pe][type=checkbox]:checked").length'),1);

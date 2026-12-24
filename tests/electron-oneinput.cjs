@@ -1,0 +1,113 @@
+'use strict';
+// 한 번 넣으면 일정·내 할 일·다른 선생님의 할 일·예산까지 이어지는지 실제 화면에서 본다. 합성 계정과 가상 자료만 쓴다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'one-input-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
+const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
+const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
+let offline=false;const sent=[];
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',()=>({enabled:false}));
+ipcMain.handle('school:roles',()=>({members:[]}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:notify',()=>true);
+ipcMain.handle('school:setup',()=>({fields:null}));
+ipcMain.handle('school:team',(_,op,x)=>{
+ if(op==='newRequest'){
+  if(offline)return {error:'storage'};
+  assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
+  const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
+  for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
+ }
+ return {data:structuredClone(data),drafts:[]}
+});
+const day=n=>{const t=new Date();t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
+const dot=t=>t.getFullYear()+'. '+(t.getMonth()+1)+'. '+t.getDate()+'.',ko=t=>(t.getMonth()+1)+'월 '+t.getDate()+'일';
+app.whenReady().then(async()=>{
+ const w=new BrowserWindow({show:false,useContentSize:true,width:1366,height:860,webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'one-input'}});
+ const js=c=>w.webContents.executeJavaScript(c),errors=[];
+ w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,200))});
+ const until=async(q,why)=>{for(let i=0;i<80;i++){if(await js(q))return;await wait(50)}throw Error('대기 실패 '+(why||q)+' '+errors)};
+ const text=q=>js('document.querySelector('+JSON.stringify(q)+')?.innerText||""'),click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
+ await w.loadFile(path.join(__dirname,'../app/index.html'));
+ await until('!!document.getElementById("introOK")');await js("document.getElementById('introOK').click();window.confirm=()=>true;true");
+ await click('#auto');await click('#auto');
+ const key=await js('Object.keys(localStorage).sort((a,b)=>localStorage[b].length-localStorage[a].length)[0]');
+ const state=()=>js('JSON.parse(localStorage['+JSON.stringify(key)+'])');
+ const seed=async fn=>{await js('('+fn+')('+JSON.stringify(key)+')');await w.reload();await wait(500);await until('!!document.getElementById("spsay")');await js('window.confirm=()=>true;true');await wait(700)};
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]);
+  s.sheets.find(x=>/업무분장/.test(x.name)).rows=[['이름','직위','부서','담당 업무','장소','이메일'],['가온별','교사','교무부','정보','','a@school.example'],['나래솔','교사','연구부','방송','','b@school.example'],['다은결','교사','생활부','안전','','']];
+  s.bud={items:[{id:'b1',kind:'work',name:'학습 지원',b:500000},{id:'b2',kind:'work',name:'독서교육',b:300000},{id:'b3',kind:'cls',name:'학급운영비',b:200000}]};
+  localStorage[key]=JSON.stringify(s)
+ }.toString());
+ const paste=async t=>{await js("location.hash='sched-cal'");await wait(250);await js('('+function(t){const d=document.getElementById('drop');d.value='';const dt=new DataTransfer();dt.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}.toString()+')('+JSON.stringify(t)+')');await wait(500)};
+
+ // 계획서 글 하나를 붙여넣으면 일정, 내 할 일, 다른 선생님의 할 일로 나뉜다.
+ const plan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t다은결\t동선 안내'].join('\n');
+ await paste(plan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 자동 등록');
+ let s=await state();
+ assert.deepEqual(s.events.map(e=>[e.cal,e.date,e.title,e.owner]).sort((a,b)=>a[1].localeCompare(b[1])),[['school',iso(day(10)),'안내장 만들기','나'],['school',iso(day(12)),'음향 점검','나래솔'],['school',iso(day(20)),'별빛 축제','']]);
+ assert.deepEqual(s.checklists[0].items.map(i=>i.who+':'+i.text.replace(/^.*까지 /,'')),['나래솔:사회 - 대본 준비','다은결:안전 - 동선 안내','나:안내장 만들기','나래솔:음향 점검']);
+ assert.match(await js("location.hash='home';document.getElementById('todo').textContent"),/안내장 만들기/);
+ log('계획서 글을 붙여넣으면 주간업무·내 할 일·선생님별 배정에 한 번에 등록');
+ await js("location.hash='data-plan'");await wait(250);
+ assert.equal(sent.length,0,'보여 주기 전에는 보내지 않음');
+ assert.match(await text('#plansend'),/나래솔[\s\S]*대본 준비[\s\S]*다은결[\s\S]*선생님 1명에게 보내기/);
+ fs.writeFileSync(path.join(out,'assign.png'),(await w.webContents.capturePage()).toPNG());
+ // 계정을 모르는 선생님은 한 번 고르면 기억한다.
+ await js("{const s=document.querySelector('[data-mate]');s.value='c@school.example';s.dispatchEvent(new Event('change',{bubbles:true}))}true");
+ await until('document.querySelector("#plansend").innerText.includes("선생님 2명에게 보내기")');
+ offline=true;await click('#plansend [data-assigngo]');await wait(500);
+ assert.equal((await state()).checklists[0].items.filter(i=>i.sent).length,0,'보내지 못했으면 보냈다고 적지 않음');
+ offline=false;await until('!!document.querySelector("#plansend [data-assigngo]:not([disabled])")');await click('#plansend [data-assigngo]');
+ await until('!document.querySelector("#plansend [data-assign]")','모두 보낸 뒤 사라짐');
+ assert.deepEqual(sent.map(x=>[x.title,x.date,x.to.join()]).sort(),[['별빛 축제 · 사회 - 대본 준비',iso(day(20)),'b@school.example'],['별빛 축제 · 안전 - 동선 안내',iso(day(20)),'c@school.example'],['별빛 축제 · 음향 점검',iso(day(12)),'b@school.example']].sort());
+ s=await state();assert.equal(s.ui.mates['다은결'],'c@school.example');assert.ok(s.checklists[0].items.filter(i=>i.who!=='나').every(i=>i.sent&&i.req));
+ log('단추 한 번으로 맡은 선생님들께 할 일 보내기, 두 번 보내지 않음, 실패하면 그대로');
+ data.answers.find(a=>a.request_id===data.requests.find(r=>/음향/.test(r.title)).id).answer='done';
+ await click('#teamRefresh');await until('JSON.parse(localStorage['+JSON.stringify(key)+']).checklists[0].items.some(i=>/음향/.test(i.text)&&i.done)');
+ assert.equal((await state()).checklists[0].items.filter(i=>i.done).length,1);
+ log('받은 선생님이 끝내면 내 체크리스트도 완료');
+
+ // 업무분장표에 없는 이름은 말없이 빠지지 않는다.
+ await paste(['달빛 음악회 운영 계획','1. 추진 일정','일시\t추진 내용\t담당',dot(day(15))+'\t무대 꾸미기\t김가상','2. 업무 분담','역할\t담당자\t세부 내용','조명\t이가상\t조명 점검'].join('\n'));
+ assert.match(await js('document.getElementById("planmsg").textContent'),/업무분장표에 없는 이름\(김가상, 이가상\)/);
+ log('업무분장표에 없는 이름은 빠졌다고 알림');
+
+ // 사람마다 맡은 일이 적힌 쪽지
+ await paste(ko(day(8))+'까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 의자 배치 부탁드립니다.');
+ s=await state();const mine=s.events.find(e=>e.cal==='me');assert.ok(mine,await text('#cands'));assert.deepEqual([mine.title,mine.date],['명단 정리',iso(day(8))]);
+ assert.equal(sent.length,3,'다른 선생님 몫은 누르기 전에 보내지 않음');
+ await js("document.querySelector('#cands details').open=true");await click('#cands [data-assigngo]');await until('!document.querySelector("#cands [data-assign]")');
+ assert.deepEqual([sent[3].title,sent[3].date,sent[3].to],['쪽지 · 의자 배치',iso(day(8)),['b@school.example']]);
+ log('쪽지에서 내가 맡은 일만 내 할 일로, 다른 선생님 몫은 골라 보내기');
+
+ // 쓴 돈을 쪽지 칸이나 예산 칸에 말로 적기
+ await paste('어제 학습 지원에서 색종이 12,000원 샀어');
+ s=await state();assert.deepEqual(s.spends.map(x=>[x.kind,x.biz,x.title,x.amt,x.date]),[['work','학습 지원','색종이',12000,iso(day(-1))]]);
+ assert.match(await text('#cands'),/예산에 넣었어요[\s\S]*남은 돈 488,000원/);
+ await js("location.hash='data-budget'");await wait(250);
+ const say=async t=>{await js("document.getElementById('spsayt').value="+JSON.stringify(t)+";document.getElementById('spsay').requestSubmit()");await wait(200)};
+ await say('책갈피 9,000원 샀어');assert.equal((await state()).spends.length,1,'사업을 모르면 묻는다');
+ await click('[data-biz="work|독서교육"]');await wait(200);
+ fs.writeFileSync(path.join(out,'say.png'),(await w.webContents.capturePage()).toPNG());
+ await say('책갈피 3천원, 학급운영비 간식 2만원 썼어');
+ s=await state();assert.deepEqual(s.spends.map(x=>x.biz+':'+x.title+':'+x.amt).sort(),['독서교육:책갈피:3000','독서교육:책갈피:9000','학급운영비:간식:20000','학습 지원:색종이:12000'].sort());
+ log('말로 적으면 사업을 찾아 등록, 한 번 고른 사업은 기억, 여러 건 한 번에');
+ await click('[data-sayundo]');await wait(200);assert.equal((await state()).spends.length,3);
+ await say('색종이 3,000원짜리 5개 샀어');assert.equal((await state()).spends.length,3,'합친 값인지 모르면 넣지 않는다');
+ await click('[data-sayfix]');await wait(200);assert.match(await text('#spconf'),/15,000원[\s\S]*3,000원/);
+ assert.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'),'가로로 넘치지 않음');
+ log('등록 취소, 모호한 금액은 확인 칸으로');
+ assert.deepEqual(errors,[]);app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)});
