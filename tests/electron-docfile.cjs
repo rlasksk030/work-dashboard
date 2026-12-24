@@ -3,6 +3,8 @@
 // 학교 기본 자료에 파일(한글 hwp·hwpx, 엑셀, PDF)을 넣는 순간, 읽은 내용이 업무분장표에 알아서 들어가는지 봅니다.
 // 파일은 모두 이 검사에서 지어 만든 가상 자료(예시초등학교, 지어낸 이름)입니다. 네트워크는 모두 막습니다.
 const {app,BrowserWindow,WebContentsView,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['school:setup']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {crc32,deflateRawSync}=require('node:zlib');

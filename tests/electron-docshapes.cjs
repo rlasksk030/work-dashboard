@@ -6,6 +6,8 @@
 //  - 교직원 명단 캡처(이름과 이메일 주소), 쪽지 캡처(띄어쓰기)
 // 모두 이 검사에서 그린 가상 자료(지어낸 이름, school.example, fixture 값)입니다. 프로그램의 실제 읽기 경로로 읽고, 네트워크는 모두 막습니다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs'),{readGrid,readCapture}=require('../app/read-capture.cjs');

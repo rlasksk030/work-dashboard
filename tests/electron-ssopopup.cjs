@@ -2,6 +2,8 @@
 // 대시보드 안의 구글 화면에서 학교 통합 로그인 화면이 따로 여는 창(인증서·간편인증)을 실제 Electron 창으로 확인합니다.
 // https 요청은 모두 이 검사가 가로채 가상 쪽을 돌려줍니다. 인터넷에는 나가지 않고, 실제 구글·교육청 로그인은 이 검사로 확인할 수 없습니다.
 const {app,BrowserWindow,WebContentsView,session}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {embedSheets}=require('../app/sheet-workspace.cjs');

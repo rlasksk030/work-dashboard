@@ -345,3 +345,27 @@ test('두 인식기가 열리는지를 다르게 읽었으면(진행과 중지) 
     assert.deepEqual(settleNote({text:base+x,sure:65,lines:[]},line(base+y)),{text:base+x,hand:false,check:true},x+' / '+y);
   assert.deepEqual(settleNote({text:base+'오후 두 시',sure:65,lines:[]},line((base+'오후 두 시').replace(/ /g,''))),{text:base+'오후 두 시',hand:false});
 });
+test('채워서 없는 날짜·시각이 생기거나 달이 서로 다르면 숫자를 채우지 않는다(긴 공백, 오전 18시, 주차·요일이 낀 다른 달)',()=>{
+  // 2027년에는 2월 29일이 없다. 달과 날 사이의 공백·괄호가 길어도 한 날짜로 본다.
+  assert.equal(mendLine('2027년 월  (  29일)','2027년 2월  (  29일)'),'2027년 월  (  29일)');
+  assert.equal(mendLine('2027년 월 ( 29일)','2027년 2월 ( 29일)'),'2027년 월 ( 29일)');
+  assert.equal(mendLine('2028년 월  (  29일)','2028년 2월  (  29일)'),'2028년 2월  (  29일)');
+  // 오전·오후가 붙은 시각은 1~12시만 있다.
+  assert.equal(mendLine('오전 시 회의','오전 18시 회의'),'오전 시 회의');
+  assert.equal(mendLine('오후 시 회의','오후 00시 회의'),'오후 시 회의');
+  assert.equal(mendLine('오후 시 회의','오후 3시 회의'),'오후 3시 회의');
+  // 달과 날 사이에 ‘1주차 수요일’이 끼어 있어도 달이 다르면 날을 빌려 오지 않는다.
+  assert.equal(mendLine('4월 1주차 수요일 일 회의','5월 1주차 수요일 27일 회의'),'4월 1주차 수요일 일 회의');
+  assert.equal(mendLine('4월 1주차 수요일 일 회의','4월 1주차 수요일 27일 회의'),'4월 1주차 수요일 27일 회의');
+});
+test('또렷하지 않은 캡처: 두 인식기의 글이 한 글자라도 다르면 원본 확인을 받는다(‘한다’와 ‘안 한다’, PM과 AM)',()=>{
+  const {settleNote}=require('../app/read-capture.cjs');
+  const head='2029년 6월 14일 전 교직원 대상 교육과정 운영 관련 업무 협의회 ';
+  const read=(a,b)=>settleNote({text:head+a,sure:65,lines:[]},[{text:head+b,sure:91,x:0,y:0,w:900,h:40}]);
+  assert.deepEqual(read('14시 회의를 한다','14시 회의를 안 한다'),{text:head+'14시 회의를 한다',hand:false,check:true});
+  assert.deepEqual(read('2:00 PM','2:00 AM'),{text:head+'2:00 PM',hand:false,check:true});
+  assert.deepEqual(read('14시 회의를 한다','14시 회의를 한다'),{text:head+'14시 회의를 한다',hand:false});
+  // 띄어쓰기와 문장부호만 다른 것은 같은 글이다.
+  assert.deepEqual(read('14시, 회의를 한다.','14시 회의를한다'),{text:head+'14시, 회의를 한다.',hand:false});
+  assert.deepEqual(read('14시 회의를 합니다','14시 회의를 함니다'),{text:head+'14시 회의를 합니다',hand:false,check:true});
+});

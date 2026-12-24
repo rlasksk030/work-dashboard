@@ -706,6 +706,15 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
   assert.deepEqual((await w.run('weekly',{...dec,tab:54})).rows,[['구분','4'],['교육활동','시작']]);
   assert.deepEqual((await w.run('weekly',{...dec,month:1,tab:53})).rows,[['구분','4'],['교육활동','시작']]);
  }
+ // 달에 붙은 해가 뒤에 적힌 학년도보다 먼저다(‘2025년 12월(2026학년도 준비)’는 2025년 12월이다).
+ {
+  const named=[['2025년 12월(2026학년도 준비)',61]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  assert.equal((await w.run('weekly',{...choose,chosen:true,month:12,year:2026,tab:61})).error,'tab');
+  assert.deepEqual((await w.run('weekly',{...choose,chosen:true,month:12,year:2025,tab:61})).rows,[['구분','4'],['교육활동','시작']]);
+ }
  // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});

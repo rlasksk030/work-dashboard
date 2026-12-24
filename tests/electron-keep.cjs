@@ -2,6 +2,8 @@
 // 학교 설정이 프로그램 안에 남는지 실제 본체로 확인합니다. 일회용 프로필과 가상 학교(school.example)만 씁니다.
 // 설정이 없는 PC에서 시작 → 적다 만 칸 보관 → 이 PC에 저장 → 로그인 화면 → 로그인 없이 돌아와도 칸에 그대로.
 const {app,BrowserWindow}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const path=require('node:path'),fs=require('node:fs');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'wd-keep-'));

@@ -3645,7 +3645,8 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div class="backupBlock" id="mendBlock" hidden>
      <h3>지난 판이 치운 일정 되살리기</h3>
      <p class="small" id="mendNote"></p>
-     <div class="backupActions"><button type="button" id="mendHere">이 공간에 되살리기</button><button type="button" id="mendSkip">이 공간의 것이 아니에요</button></div>
+     <div id="mendList"></div>
+     <div class="backupActions"><button type="button" id="mendHere">고른 것을 이 공간에 되살리기</button><button type="button" id="mendSkip">이 공간의 것이 아니에요</button><button type="button" id="mendAgain" hidden>넣지 않기로 한 것 다시 보기</button></div>
     </div>
     <div class="backupBlock">
      <h3>백업하기</h3>
@@ -3884,16 +3885,21 @@ const DRX=[
 ];
 function findDate(s){for(const[r,f]of DRX){const m=s.match(r);if(m){const d=f(m);if(d&&!isNaN(d))return{d,m:m[0]}}}return null}
 // 자유롭게 적은 학교 업무 시각만 1~6시를 오후로 읽는다. 발송 시각과 시간 선택 칸은 변환하지 않는다.
-const TRX=/(?<![\d교])(?:(오전|오후|새벽|아침|저녁|AM|PM)\s*)?(\d{1,2})(?:\s*[:：]\s*(\d{2})(?!\d)|\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반)|\s*(\d{2})(?=\s*$))?)(?:\s*(AM|PM)\b)?/i;
+const TRX=/(?<![\d교])(?:(오전|오후|새벽|아침|저녁|밤|낮|AM|PM)\s*)?(\d{1,2})(?:\s*[:：]\s*(\d{2})(?!\d)|\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반)|\s*(\d{2})(?=\s*$))?)(?:\s*(AM|PM)\b)?/i;
 function readSchoolTime(m,period=''){
  let h=+m[2];
  const minute=m[5]?30:+(m[3]||m[4]||m[6]||0);
  const half=m[1]||m[7]||period;
  if(h>23||minute>59||half&&(h<1||h>12))return '';
- if(half)h=h%12+(/오후|저녁|PM/i.test(half)?12:0);
+ // ‘밤 8시’는 20시다. ‘밤 12시’, ‘밤 1시’는 어느 날의 몇 시인지 갈리므로 읽지 않고 확인을 받는다. ‘낮 12시’는 12시, ‘낮 2시’는 14시다.
+ if(/밤/.test(half)){if(h<6||h>11)return '';h+=12}
+ else if(/낮/.test(half)){if(h>=6&&h<=10)return '';if(h<=5)h+=12}
+ else if(half)h=h%12+(/오후|저녁|PM/i.test(half)?12:0);
  else if(h>=1&&h<=6)h+=12;
  return pad(h)+':'+pad(minute)
 }
+// 날짜 뒤에 요일이 오기 전에 끼는 시각 한 개의 꼴(‘14시’, ‘오후 두 시 반’, ‘14:00’).
+const WKTIME='(?:오전|오후|아침|저녁|낮|밤|새벽)?\\s*(?:\\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열한|열두|열)\\s*(?:시(?:\\s*\\d{1,2}\\s*분|\\s*반)?|[:：]\\s*\\d{2})';
 function findTime(s){
  const m=s.match(TRX),t=m&&readSchoolTime(m);
  return t?{t,m:m[0]}:null
@@ -4221,12 +4227,16 @@ function pickOne(list){
  }
 }
 function noteStatus(s){
- const t=s.replace(/\s/g,'');
+ // ‘보류분 정산’, ‘잠정안 검토’는 보류·잠정이 붙은 이름이다. 띄어쓰기를 지우기 전에 낱말 끝을 보고 떼어 둔다(‘보류 안내’는 그대로 본다).
+ const t=String(s).replace(/(보류|유보|순연|잠정)(분|안)(?=[\s을를이가은는도의,.)]|$)/g,' ').replace(/\s/g,'');
  // ‘취소되지 않았습니다’, ‘취소가 아닙니다’는 취소가 아니다. 뜻이 뒤집힌 글이라 알아서 넣지 않고 살펴보게 한다.
  if(/취소(?:가|는|된것이|된게|된것은)?(?:되지|하지)?는?(?:않|아니|아닙)/.test(t))return 'change';
  if(/취소|열리지않|(?:개최|진행|실시|참석|제출|방문|신청|회신|모이)하지(?:않|마)|하지마세요|없던일|행사없음|미실시|미개최|미시행|미운영/.test(t))return 'cancel';
  // ‘진행 불가’, ‘개최가 어렵습니다’처럼 열 수 없다는 말도 열리지 않는다는 뜻이다. ‘진행 불가 사유서 제출’처럼 그 일에 관한 다른 일은 아니다.
  if(/(?:진행|시행|개최|운영|실시)(?:이|가|은|는)?(?:불가(?!피)|곤란|어렵|어려[워우울])(?!사유|신청|요청|보고|서|대상|명단|여부|계획|기준|절차|방법|시)/.test(t))return 'cancel';
+ // ‘연수 휴강’, ‘회의 휴회’, ‘연수 일정 폐지’는 열리지 않는다는 말이고, ‘개최 불투명’은 열릴지 모른다는 말이다.
+ if(/휴강|폐강|휴회|(?:연수|회의|협의회|행사|대회|수업|훈련|모임|일정|강좌|프로그램|교육|설명회|간담회|위원회|워크숍|워크샵)(?:은|는|이|가|을|를)?폐지(?!줍|수집|함|류)/.test(t))return 'cancel';
+ if(/(?:개최|진행|실시|시행|운영|참석|일정)(?:이|가|은|는)?(?:여부)?(?:가|는|도)?(?:불투명|불확실)/.test(t))return 'change';
  if(/변경|연기|정정|재공지|기존일정대신/.test(t))return 'change';
  // ‘연수 보류’, ‘회의 중지’, ‘행사 중단’, ‘연수 미진행’, ‘협의회 백지화’, ‘연수 철회’는 열리지 않거나 정해지지 않았다는 말이다.
  // ‘중단 사유서 제출’, ‘보류 건 보고’처럼 그 일에 관한 다른 일을 시키는 글과 ‘중단원’은 아니다.
@@ -4453,7 +4463,8 @@ function parseText(text,defCal){
    let warn=inherited?'앞 일정과 같은 날인지 확인해 주세요.':'',on=true;
    if(!date){warn='날짜를 확인해 주세요.';on=false}
    // 요일은 날짜 바로 뒤뿐 아니라 시각 뒤에 적기도 한다(‘6월 18일 14시(화)’, ‘6월 18일 오후 두 시 화요일’).
-   const wm=chosen&&body.slice(body.indexOf(chosen.m)+chosen.m.length).match(/^\s*(?:(?:오전|오후|아침|저녁|낮|밤)?\s*(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열한|열두|열)\s*(?:시(?:\s*\d{1,2}\s*분|\s*반)?|:\s*\d{2})\s*)?(?:\(\s*([월화수목금토일])\s*\)|([월화수목금토일])요일)/);
+   // 시각이 범위여도(‘14:00~15:00(화)’), 괄호가 전각이어도(‘14시（화）’) 같은 요일로 읽는다.
+   const wm=chosen&&body.slice(body.indexOf(chosen.m)+chosen.m.length).replace(/[（［]/g,'(').replace(/[）］]/g,')').match(new RegExp('^\\s*(?:'+WKTIME+'(?:\\s*(?:~|～|∼|–|—|-|부터)\\s*'+WKTIME+')?(?:\\s*까지)?\\s*)?(?:\\(\\s*([월화수목금토일])\\s*\\)|([월화수목금토일])요일)'));
    if(period){warn=period.warn;if(period.review)on=false}
    if(/전/.test(joint)){warn='‘전까지’라고 적혀 있어요. 하루 전이 기한인지 확인해 주세요.'}
    if(period&&!period.review&&noteDate(period.skipped?rest.replace(period.skipped,' '):rest,sent)){warn='날짜가 세 개 이상이에요. 기한을 확인해 주세요.';on=false}
@@ -4856,49 +4867,77 @@ function pollEventSame(e,p,sm){
 // v0.1.59는 조사 번호가 비어 있으면 번호 없는 일정을 모두, 번호가 겹치면 다른 조사까지, 고쳐 쓴 일정도 함께 치웠다.
 // v0.1.60·61은 제목·날짜·시각만 같으면 장소·담당·끝 시각을 고친 일정도 치웠다. 그때 따로 적어 둔 기록에서 잘못 치운 것을 되살린다.
 // 기록에 어느 공간의 것인지 적혀 있지 않고 이 PC에 공간이 둘이면, 알아서 넣지 않고 설정 › 백업에서 고르게 한다(다른 공간에 넣지 않도록).
-const mendHeld={rows:[],count:0};
-function mendRemovedExamples(force){
+const mendHeld={rows:[],count:0,hidden:0};
+// 보관된 한 건을 가리키는 열쇠. 번호만이 아니라 내용까지 넣어, 번호가 같아도 다른 일정이면 다른 것으로 본다.
+const mendKey=(kind,x)=>kind+':'+JSON.stringify([x.id??'',x.title??'',x.date??'',x.time??'',x.ttxt??'',x.place??'',x.owner??'']);
+const mendOther=()=>KEY===BASE_KEY?LIVE_KEY:BASE_KEY;
+// 기록을 읽어 이 공간에 되살릴 것을 가른다. auto: 이 공간의 것이 분명해 바로 넣을 것. held: 공간이 둘이라 고르게 할 것.
+function mendPlan(){
+ const kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');
+ if(!Array.isArray(kept))return null;
+ const sm=sample(),ex=sm.polls,auto=[],held=[],seen=new Set();
+ let two=false,hidden=0;try{two=localStorage.getItem(mendOther())!==null}catch{}
+ for(const r of kept){
+  if(!r||r.v>=3||r.mended3||r.space&&r.space!==KEY)continue;
+  const polls=Array.isArray(r.polls)?r.polls.filter(Boolean):[];
+  const sure=id=>typeof id==='string'&&!!id&&polls.filter(p=>p.id===id).length===1;
+  // first: v0.1.59가 적은 기록을 처음 본다. 아니면 이미 한 번 본 기록이라, 예전 기준으로 ‘그대로’라고 치웠던 일정만 다시 본다.
+  const first=!r.v&&!r.mended,all=[];
+  if(first)for(const p of polls)if(!samplePollLike(p,ex))all.push({kind:'P',x:p});
+  for(const e of Array.isArray(r.events)?r.events.filter(Boolean):[]){
+   const p=sure(e.poll)?polls.find(x=>x.id===e.poll):null,fake=!!p&&samplePollLike(p,ex);
+   if(fake&&pollEventSame(e,p,sm))continue;
+   if(!first&&!(fake&&pollEventSameOld(e,p)))continue;
+   if(fake){const {poll,...rest}=e;all.push({kind:'E',x:rest})}else all.push({kind:'E',x:e})
+  }
+  const done=new Set(Array.isArray(r.done)?r.done:[]);
+  // 이 공간에 번호와 내용이 같은 것이 이미 있으면 넣지 않는다. 번호만 같고 내용이 다르면 다른 일정이다.
+  const here=it=>it.kind==='P'?(S.polls||[]).some(x=>x.id===it.x.id&&x.title===it.x.title)
+   :it.x.id!=null&&S.events.some(x=>String(x.id)===String(it.x.id)&&x.title===it.x.title&&x.date===it.x.date);
+  const items=[];
+  for(const it of all){
+   it.key=mendKey(it.kind,it.x);
+   // 같은 일정이 두 기록에 적혀 있어도 한 번만 넣는다.
+   if(done.has(it.key)||here(it)||seen.has(it.key))continue;
+   seen.add(it.key);items.push(it)
+  }
+  const row={r,items,all};
+  if(r.space===KEY||!two)auto.push(row);
+  else if(!items.length)continue;
+  else if(Array.isArray(r.skip)&&r.skip.includes(KEY)){if(r.skip.includes(mendOther()))hidden+=items.length}
+  else held.push(row);
+ }
+ return {kept,auto,held,hidden}
+}
+// 고른 것만 이 공간에 넣고, 기록에 넣은 것을 적는다. 기록의 것을 다 넣었을 때만 그 기록을 끝난 것으로 적는다.
+function mendApply(kept,rows){
+ let back=0;const before={polls:S.polls,events:S.events};
+ for(const {items} of rows)for(const it of items){
+  if(it.kind==='P')S.polls=[...(Array.isArray(S.polls)?S.polls:[]),it.x];
+  // 번호가 같은 다른 일정이 이미 있으면 새 번호로 넣는다(둘 다 남긴다).
+  else S.events=[...S.events,S.events.some(x=>String(x.id)===String(it.x.id))?{...it.x,id:uid()}:it.x];
+  back++
+ }
+ if(back&&!Store.save(S)){S.polls=before.polls;S.events=before.events;return -1}
+ for(const {r,items,all,whole} of rows){
+  r.done=[...new Set([...(Array.isArray(r.done)?r.done:[]),...items.map(it=>it.key)])];
+  if(whole||all.every(it=>r.done.includes(it.key))){r.mended3=1;if(!r.v)r.mended=1}
+ }
+ localStorage.setItem(REMOVED_KEY,JSON.stringify(kept));
+ return back
+}
+function mendRemovedExamples(){
  if(previewMode||!Array.isArray(S.events))return 0;
  try{
-  const kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');
-  if(!Array.isArray(kept))return 0;
-  const sm=sample(),ex=sm.polls,plan=[];
-  let two=false;try{two=localStorage.getItem(KEY===BASE_KEY?LIVE_KEY:BASE_KEY)!==null}catch{}
-  mendHeld.rows=[];mendHeld.count=0;
-  for(const r of kept){
-   if(!r||r.v>=3||r.mended3||r.space&&r.space!==KEY)continue;
-   const polls=Array.isArray(r.polls)?r.polls.filter(Boolean):[];
-   const sure=id=>typeof id==='string'&&!!id&&polls.filter(p=>p.id===id).length===1;
-   // first: v0.1.59가 적은 기록을 처음 본다. 아니면 이미 한 번 본 기록이라, 예전 기준으로 ‘그대로’라고 치웠던 일정만 다시 본다.
-   const first=!r.v&&!r.mended,P=[],E=[];
-   if(first)for(const p of polls)if(!samplePollLike(p,ex)&&!(S.polls||[]).some(x=>x.id===p.id&&x.title===p.title))P.push(p);
-   for(const e of Array.isArray(r.events)?r.events.filter(Boolean):[]){
-    const p=sure(e.poll)?polls.find(x=>x.id===e.poll):null,fake=!!p&&samplePollLike(p,ex);
-    if(fake&&pollEventSame(e,p,sm))continue;
-    if(!first&&!(fake&&pollEventSameOld(e,p)))continue;
-    if(e.id!=null&&S.events.some(x=>String(x.id)===String(e.id)))continue;
-    if(fake){const {poll,...rest}=e;E.push(rest)}else E.push(e)
-   }
-   const row={r,P,E};
-   if(!(P.length+E.length)||r.space===KEY||!two||force)plan.push(row);
-   else if(!(Array.isArray(r.skip)&&r.skip.includes(KEY))){mendHeld.rows.push(row);mendHeld.count+=P.length+E.length}
-  }
-  if(!plan.length)return 0;
-  let back=0;const before={polls:S.polls,events:S.events};
-  for(const {P,E} of plan){
-   if(P.length)S.polls=[...(Array.isArray(S.polls)?S.polls:[]),...P];
-   if(E.length)S.events=[...S.events,...E];
-   back+=P.length+E.length
-  }
-  if(back&&!Store.save(S)){S.polls=before.polls;S.events=before.events;return 0}
-  for(const {r} of plan){r.mended3=1;if(!r.v)r.mended=1}
-  localStorage.setItem(REMOVED_KEY,JSON.stringify(kept));
-  if(force){mendHeld.rows=[];mendHeld.count=0}
-  return back
+  const plan=mendPlan();
+  if(!plan)return 0;
+  const back=plan.auto.length?mendApply(plan.kept,plan.auto.map(x=>({...x,whole:true}))):0;
+  mendHeld.rows=plan.held;mendHeld.count=plan.held.reduce((n,x)=>n+x.items.length,0);mendHeld.hidden=plan.hidden;
+  return Math.max(0,back)
  }catch{return 0}
 }
 {
- const back=mendRemovedExamples(false);
+ const back=mendRemovedExamples();
  if(back)spaceNotice=(spaceNotice?spaceNotice+' ':'')+`지난 판이 잘못 치운 일정·조사 ${back}건을 되살렸어요.`;
  if(mendHeld.count)spaceNotice=(spaceNotice?spaceNotice+' ':'')+`지난 판이 잘못 치운 일정·조사 ${mendHeld.count}건이 있어요. 어느 공간의 것인지 알 수 없어 그대로 두었어요. 설정 › 백업에서 되살릴 수 있어요.`
 }
@@ -6556,6 +6595,33 @@ dz.addEventListener('drop',async e=>{e.preventDefault();e.stopPropagation();dz.c
  if(f){if(/^text\/|^$/.test(f.type)&&f.size<2e6){try{t=await f.text()}catch{}}}else t=e.dataTransfer.getData('text/plain')||e.dataTransfer.getData('text');
  if(!t)return;const existing=!!dz.value.trim();dz.value=(existing?dz.value+'\n':'')+t;if(existing)extract();else afterInput()});
 dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}feedInput($('capimg'),im);return}setTimeout(dz.value.trim()?extract:afterInput,0)});
+// 알아서 등록해도 되는지 한 번 더 본다. 조금이라도 애매하면 까닭을 돌려주고, 화면은 등록하지 않고 확인을 받는다.
+// 여기서는 넓게 잡는다: ‘준비물 없음’처럼 실제로는 문제없는 글도 걸리지만, 그때는 한 번 눌러 확인하면 된다.
+// (후보의 기본 선택을 푸는 noteStatus는 좁게 잡는다. 이 함수는 등록을 미루기만 하고 후보는 그대로 둔다.)
+function noteUnsure(text,list=[]){
+ const body=String(text||'').replace(/^보낸 시각:.*$/m,' ').replace(/[（［]/g,'(').replace(/[）］]/g,')'),flat=body.replace(/\s/g,'');
+ // 1) 열리지 않거나 정해지지 않았다는 말, 아니라는 말.
+ const word=flat.match(/휴강|폐강|휴회|폐회|폐지|무산|철회|백지화|보류|유보|순연|잠정|중지|중단|미정|불투명|불확실|불가|곤란|어렵|어려[워우울운]|미실시|미개최|미시행|미운영|미진행|않|못[하한할함합해했]|없|말것|마세요|마십시오|대신|대체|가능성|수도있|혹시|아마|우천시|(?:상황|사정|날씨|여부|결과|일정)에따라|확정되면|확정시|추후|재공지|재안내|다시안내|변동|조정|취소|연기|변경|정정|\?|？/)
+  ||flat.match(/(?<![편불미])안(?:합니다|함|해요|한다|하기로|하고|열[려리립]|엽니다|모[입여])/)||body.match(/(?:^|[\s,.(])안\s+[가-힣]/);
+ if(word)return '‘'+word[0].trim().replace(/^[,.(]/,'')+'’라는 말이 있어요.';
+ // 2) 글에 적힌 요일이 그 날짜의 요일과 다르다.
+ const days=new Set(list.map(x=>x.date&&WK[pd(x.date).getDay()]).filter(Boolean));
+ for(const m of body.matchAll(/\(\s*([월화수목금토일])\s*\)|(?<![가-힣])([월화수목금토일])요일/g)){
+  const day=m[1]||m[2],before=body.slice(Math.max(0,m.index-40),m.index);
+  const near=[...before.matchAll(/(?<!\d)(?:(20\d{2})\s*[년.\/-]\s*)?(\d{1,2})\s*[월.\/-]\s*(\d{1,2})(?!\d)/g)].at(-1);
+  if(near){
+   const d=near[1]?new Date(+near[1],+near[2]-1,+near[3]):guessYear(+near[2],+near[3]);
+   if(d&&!isNaN(d)&&d.getMonth()+1===+near[2]&&WK[d.getDay()]!==day)return '적힌 요일('+day+')과 날짜의 요일이 달라요.';
+  }else if(days.size&&!days.has(day))return '적힌 요일('+day+')과 날짜의 요일이 달라요.';
+ }
+ // 3) 오전인지 오후인지 갈리는 시각. 학교에서 1~5시는 오후, 9~12시는 낮으로 읽지만 6~8시는 아침일 수도 저녁일 수도 있다.
+ for(const m of body.matchAll(new RegExp(TRX.source,'gi'))){
+  const h=+m[2],half=m[1]||m[7];
+  if(!readSchoolTime(m))return '시각을 읽지 못했어요.';
+  if(!half&&(h===0||h===24||h===6||(h===7||h===8)&&!/[:：]/.test(m[0])))return '‘'+m[0].trim()+'’가 오전인지 오후인지 적혀 있지 않아요.';
+ }
+ return ''
+}
 // 해가 분명한 날짜 또는 쪽지의 가까운 상대 날짜만 자동으로 등록합니다.
 function clearDates(text,list,relative=false){
  if(!list.length||list.length>30||/품\s*의|취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
@@ -6571,7 +6637,11 @@ function clearDates(text,list,relative=false){
  return dates.length===list.length&&list.every(x=>dates.includes(x.date))&&dates.every(d=>list.some(x=>x.date===d));
 }
 function autoNote(capture=false){
- if(!$('auto').checked||sheetCue(lastText)||noteStatus(lastText)||!clearDates(lastText,cands,!capture))return false;
+ if(!$('auto').checked||!lastText||sheetCue(lastText))return false;
+ // 조금이라도 애매하면 등록하지 않고, 왜 멈췄는지 후보 위에 적어 확인을 받는다.
+ const why=cands.length?noteUnsure(lastText,cands):'';
+ if(why){$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:why+' 알아서 넣지 않았어요. 아래 내용을 확인한 뒤 등록해 주세요.'}));return false}
+ if(noteStatus(lastText)||!clearDates(lastText,cands,!capture))return false;
  register(true);
  return !lastText
 }
@@ -7164,11 +7234,12 @@ function weekTabYearOk(name,year,month){
  const full=y=>y.length===2?2000+ +y:+y;
  // ‘2026학년도’, ‘26학년도’는 그 해 3월~이듬해 2월이다.
  const school=[...flat.matchAll(/(?:^|[^0-9])(20\d{2}|\d{2})학년도/g)].map(m=>full(m[1]));
+ // 고른 달 바로 앞에 붙은 해가 있으면 그 해만 본다(‘2025년12월~2026년1월’의 12월은 2025년, ‘2025년 12월 (2026년 계획)’도 2025년).
+ // 뒤에 학년도가 따로 적혀 있어도(‘2025년 12월(2026학년도 준비)’) 달에 붙은 해가 먼저다.
+ const tied=Number.isInteger(year)?[...flat.matchAll(new RegExp('(?:^|[^0-9])(20\\d{2}|\\d{2})[년.\\-/]0?'+month+'월','g'))].map(m=>full(m[1])):[];
+ if(tied.length)return tied.includes(year);
  if(school.length)return school.includes(year-Number(month<3));
  if(!Number.isInteger(year))return true;
- // 고른 달 바로 앞에 붙은 해가 있으면 그 해만 본다(‘2025년12월~2026년1월’의 12월은 2025년, ‘2025년 12월 (2026년 계획)’도 2025년).
- const tied=[...flat.matchAll(new RegExp('(?:^|[^0-9])(20\\d{2}|\\d{2})[년.\\-/]0?'+month+'월','g'))].map(m=>full(m[1]));
- if(tied.length)return tied.includes(year);
  const years=[...new Set([...flat.matchAll(/(?:^|[^0-9])(20\d{2})(?![0-9])/g)].map(m=>+m[1]).concat([...flat.matchAll(/(?:^|[^0-9])(\d{2})년/g)].map(m=>2000+ +m[1])))];
  // 해가 둘 이상 적혀 있는데 어느 해가 이 달의 것인지 알 수 없으면 고르지 않는다.
  return !years.length||years.length===1&&years[0]===year
@@ -9867,10 +9938,18 @@ function dutyApply(people,fromDoc){
  if(fromDoc&&(was||before.length<2)){next=[head,...people.map(x=>{const r=Array(w).fill('');r[0]=x.n;return fill(r,x)})];added=people.length}
  else{
   next=before.map(r=>r.slice());
+  // 같은 이름이 넣는 자료나 표에 둘 이상이면 이름만으로는 누구인지 모른다. 부서나 장소가 같은 줄만 고치고, 없으면 새 줄로 더한다.
+  // 한 번 고친 줄은 같은 자료의 다른 사람이 다시 덮지 않는다.
+  const count=new Map(),used=new Set();
+  for(const x of people)count.set(key(x.n),(count.get(key(x.n))||0)+1);
   for(const x of people){
-   let r=next.find((row,i)=>i>0&&key(row[0])===key(x.n));
+   const all=next.filter((row,i)=>i>0&&key(row[0])===key(x.n)),free=all.filter(row=>!used.has(row));
+   const twin=count.get(key(x.n))>1||all.length>1;
+   const same=k=>row=>C[k]>=0&&!!x[k]&&key(row[C[k]])===key(x[k]);
+   const differs=k=>row=>C[k]>=0&&!!x[k]&&!!key(row[C[k]])&&key(row[C[k]])!==key(x[k]);
+   let r=twin?free.find(row=>(same('g')(row)||same('room')(row))&&!differs('g')(row)):free[0];
    if(r)changed++;else{r=Array(w).fill('');r[0]=x.n;next.push(r);added++}
-   fill(r,x);
+   used.add(r);fill(r,x);
   }
  }
  if(fromDoc)S.ui.dutyDoc=true;
@@ -10722,7 +10801,7 @@ function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,sour
  if(!x.owner&&x.ownerTxt)x.owner=x.ownerTxt;if(!x.owner&&!x.ownerTxt){const w=dutyWho(x.title);if(w){x.owner=w.n;x.auto=w.key}}if(planMatch(x)){x.resumePick=x.on;x.known=true;x.on=false}}drawPlanConf()}
 async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`+(rows.cut?' '+pdfCutNote(rows.cut):'')+(rows.broken?' 따옴표가 닫히지 않았거나 칸 수가 머리글과 달라요. 칸이 밀리지 않았는지 살펴 주세요.':'');planShow(rows,f.name,f);
  const draft=planDraft;
- if($('auto').checked&&!rows.cut&&!rows.broken&&!draft.items.some(x=>x.warn)&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
+ if($('auto').checked&&!rows.cut&&!rows.broken&&!draft.items.some(x=>x.warn)&&!rows.some(r=>{const t=r.join(' ');return /\d\s*(?:월|일|시|[.\/:]\s*\d)/.test(t)&&noteUnsure(t,draft.events)})&&clearDates(rows.map(r=>r.join(' ')).join('\n'),draft.events)&&
     !S.plans.some(p=>p.title===draft.title)&&!draft.events.some(x=>S.events.some(o=>o.title===x.title&&o.cal==='school'))){
   $('planreg').click();
  }else $('planmsg').textContent+=' 날짜와 담당자를 확인하고 등록해 주세요.';
@@ -11435,10 +11514,15 @@ function parseSpend(text){
  const AFTER=/원[ \t]*(?:을|를|은|는)?[ \t]*(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월)/;
  const aloneAbove=at=>{const from=t.lastIndexOf('\n',at-1);if(from<0)return false;
   return /^[\s○●◦·•\-※]*(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월)(?:\s*(?:금\s*액|합\s*계|액))?\s*[:：]?\s*$/.test(t.slice(t.lastIndexOf('\n',from-1)+1,from))};
+ // 줄 앞쪽을 칸(|, /)으로 나눠 본다. 건명·사업명 칸에 든 ‘불용품 정비’, ‘반납함 구입’은 이름일 뿐이다(이름이 그 말로 끝나 이름표에 바로 붙을 때만 본다).
+ // 그 밖의 칸에 빼는 돈·남은 돈이라는 말이 있으면 ‘감액(1차)’, ‘반납 2건’처럼 차수·건수가 붙어도 받지 않는다. 그 칸에 제 금액이 따로 있으면(‘잔액: 300,000원’) 그 금액의 이름표다.
+ const REDUCE=/(?:감\s*액|잔\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용|이\s*월|남은)(?!\s*전)/;
+ const NAMECELL=/^[\s○●◦·•\-※]*(?:품의명|품의제목|건명|제목|세부사업|단위사업|사업명|예산과목|과목)[ \t]*[:：]?/;
+ const leadReduces=lead=>lead.split(/[|/]/).some((cell,i,all)=>NAMECELL.test(cell)?i===all.length-1&&NOTSPEND.test(cell):REDUCE.test(cell)&&!/\d[\d,.]*\s*(?:원|만|천)|\d{1,3}(?:,\d{3})+/.test(cell));
  const amounts=(re,strict)=>Array.from(t.matchAll(re)).filter(m=>{
   // 같은 줄 앞쪽에 빼는 돈이라는 말이 있고 이름표까지 다른 금액이 없으면(‘감액: 품의금액: …’, ‘반납 | 품의금액: …’, ‘차감할 품의금액’) 받지 않는다. ‘감액 전 품의금액’은 쓸 돈이다.
   const lead=t.slice(t.lastIndexOf('\n',m.index)+1,m.index);
-  if(!strict||!NOTSPEND.test(lead)&&!/(?:감\s*액|반\s*납|환\s*수|삭\s*감|차\s*감|불\s*용)(?!\s*전)[^\d\n]*$/.test(lead)&&!aloneAbove(m.index)&&!AFTER.test(m[1]))return true;
+  if(!strict||!leadReduces(lead)&&!aloneAbove(m.index)&&!AFTER.test(m[1]))return true;
   skipped=true;return false}).map(m=>m[1].trim());
  let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g,true);
  if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g,true);
@@ -12892,21 +12976,44 @@ $('spaceSwitch').onclick=$('introClean').onclick=()=>{
 if(!location.hash&&S.ui.resumeMenu&&safeStart.includes(S.ui.startView)&&!MOBQ.matches)history.replaceState(null,'','#'+S.ui.startView);
 renderAll();startExtras();tickMinute();
 if(spaceNotice)toastMsg(spaceNotice);
-// 어느 공간에서 치운 것인지 모르는 기록은 여기서 고른다. ‘아니에요’를 누르면 이 공간에서는 다시 묻지 않고, 다른 공간에서 물어본다.
+// 어느 공간에서 치운 것인지 모르는 기록은 여기서 한 건씩 골라 되살린다. 고르지 않은 것은 그대로 남아 다른 공간에서도 고를 수 있다.
+// ‘아니에요’를 누르면 이 공간에서는 다시 묻지 않는다. 두 공간에서 모두 그렇게 했으면 ‘다시 보기’로 꺼낼 수 있다.
 function drawMend(){
- $('mendBlock').hidden=!mendHeld.count;
- if(!mendHeld.count)return;
- const names=mendHeld.rows.flatMap(x=>[...x.E,...x.P]).map(x=>String(x.title||'제목 없음').slice(0,24));
- $('mendNote').textContent=`예전 판(v0.1.59~0.1.61)이 예시 조사를 지우면서 함께 치운 일정·조사 ${mendHeld.count}건이 따로 보관돼 있어요: ${names.slice(0,5).join(', ')}${names.length>5?' 외':''}. 지금 열린 공간에서 쓰시던 것이면 여기에 되살려 주세요.`
+ const items=mendHeld.rows.flatMap(x=>x.items);
+ $('mendBlock').hidden=!items.length&&!mendHeld.hidden;
+ $('mendHere').hidden=$('mendSkip').hidden=!items.length;$('mendAgain').hidden=!!items.length||!mendHeld.hidden;
+ if(!items.length){$('mendList').innerHTML='';$('mendNote').textContent=mendHeld.hidden?`두 공간 모두에서 넣지 않기로 한 예전 일정·조사 ${mendHeld.hidden}건이 보관돼 있어요.`:'';return}
+ $('mendNote').textContent=`예전 판(v0.1.59~0.1.61)이 예시 조사를 지우면서 함께 치운 일정·조사 ${items.length}건이 따로 보관돼 있어요. 지금 열린 공간에서 쓰시던 것만 골라 되살려 주세요. 고르지 않은 것은 그대로 보관돼요.`;
+ $('mendList').innerHTML=items.map((it,i)=>'<div><label class="row"><input type="checkbox" data-mend="'+i+'" checked> '+esc([it.kind==='P'?'조사':'일정',String(it.x.title||'제목 없음').slice(0,40),it.x.date?md(pd(it.x.date)):'',it.x.ttxt||it.x.time||'',it.x.place||''].filter(Boolean).join(' · '))+'</label></div>').join('')
 }
-$('mendHere').onclick=()=>{const n=mendRemovedExamples(true);drawMend();if(n){renderAll();toastMsg(`일정·조사 ${n}건을 이 공간에 되살렸어요.`)}else toastMsg('되살리지 못했어요. 저장 공간을 확인해 주세요.')};
+$('mendHere').onclick=()=>{
+ try{
+  const plan=mendPlan(),on=new Set([...$('mendList').querySelectorAll('input[data-mend]:checked')].map(x=>mendHeld.rows.flatMap(r=>r.items)[+x.dataset.mend]?.key));
+  if(!plan||!on.size){toastMsg('되살릴 것을 골라 주세요.');return}
+  // 화면에 보이고 고른 것만 넣는다. ‘아니에요’로 빼 둔 기록은 건드리지 않는다.
+  const rows=plan.held.map(x=>({...x,items:x.items.filter(it=>on.has(it.key))})).filter(x=>x.items.length);
+  const n=rows.length?mendApply(plan.kept,rows):0;
+  mendRemovedExamples();drawMend();
+  if(n>0){renderAll();toastMsg(`일정·조사 ${n}건을 이 공간에 되살렸어요.`)}else toastMsg('되살리지 못했어요. 저장 공간을 확인해 주세요.')
+ }catch{toastMsg('되살리지 못했어요. 저장 공간을 확인해 주세요.')}
+};
 $('mendSkip').onclick=()=>{
  try{
   const kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]'),at=new Set(mendHeld.rows.map(x=>x.r.at));
-  for(const r of kept)if(r&&at.has(r.at)&&!r.space&&!r.mended3)r.skip=[...new Set([...(Array.isArray(r.skip)?r.skip:[]),KEY])];
+  let both=true;
+  for(const r of kept)if(r&&at.has(r.at)&&!r.space&&!r.mended3){if(!(Array.isArray(r.skip)&&r.skip.includes(mendOther())))both=false;r.skip=[...new Set([...(Array.isArray(r.skip)?r.skip:[]),KEY])]}
   localStorage.setItem(REMOVED_KEY,JSON.stringify(kept));
-  mendHeld.rows=[];mendHeld.count=0;drawMend();toastMsg('이 공간에는 넣지 않았어요. 다른 공간을 열면 설정 › 백업에서 다시 고를 수 있어요.')
+  mendRemovedExamples();drawMend();
+  toastMsg(both?'이 공간에는 넣지 않았어요. 보관은 그대로예요. 설정 › 백업의 ‘다시 보기’로 꺼낼 수 있어요.':'이 공간에는 넣지 않았어요. 다른 공간을 열면 설정 › 백업에서 다시 고를 수 있어요.')
  }catch{toastMsg('적어 두지 못했어요. 저장 공간을 확인해 주세요.')}
+};
+$('mendAgain').onclick=()=>{
+ try{
+  const kept=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');
+  for(const r of kept)if(r&&!r.space&&!r.mended3&&Array.isArray(r.skip))r.skip=r.skip.filter(k=>k!==KEY);
+  localStorage.setItem(REMOVED_KEY,JSON.stringify(kept));
+  mendRemovedExamples();drawMend()
+ }catch{toastMsg('꺼내지 못했어요. 저장 공간을 확인해 주세요.')}
 };
 drawMend();
 // 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 지금 공간으로 가져온다.
