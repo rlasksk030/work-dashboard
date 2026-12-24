@@ -77,9 +77,19 @@ async function read(){
           const down=n+1<lines.length?Math.min(room,Math.floor((lines[n+1].y-l.y-l.h)/2)):Math.min(room,inner.y+inner.h-l.y-l.h);
           const x0=Math.max(inner.x,l.x-room),x1=Math.min(inner.x+inner.w,l.x+l.w+room);
           // 읽는 방식을 바꾼 뒤 자리를 다시 정해야 앞서 읽은 결과가 지워진다.
-          api.SetPageSegMode(7);
-          api.SetRectangle(x0,l.y-up,Math.max(1,x1-x0),Math.max(1,l.h+up+down));
-          return cellText(api.GetTSVText(0));
+          const one=(more,mode)=>{
+            api.SetPageSegMode(mode);
+            const X=Math.max(0,x0-more),Y=Math.max(0,l.y-up-more);
+            api.SetRectangle(X,Y,Math.max(1,Math.min(width,x1+more)-X),Math.max(1,Math.min(height,l.y+l.h+down+more)-Y));
+            return cellText(api.GetTSVText(0));
+          };
+          if(lang!=='eng')return one(0,7);
+          // 영문·숫자 값은 둘레 여백에 따라 한 글자가 달리 읽히는 일이 있다(Windows 글꼴의 ‘7’과 ‘/’). 여백을 달리해 두 번 읽고,
+          // 다르면 낱말 하나로 한 번 더 읽어 둘이 같은 쪽을 쓴다. 셋이 다 다르면 가장 또렷한 쪽을 쓴다.
+          const a=one(0,7),b=one(3,7);
+          if(a.t===b.t)return a;
+          const c=one(0,8);
+          return c.t===b.t?b:c.t===a.t?a:[a,b,c].sort((p,q)=>q.c-p.c)[0];
         }).filter(p=>p.t);
         if(!parts.length)return {t:'',c:0,h:0};
         return {t:parts.map(p=>p.t).join(' '),c:parts.reduce((n,p)=>n+p.c,0)/parts.length,h:parts[0].h};
@@ -98,7 +108,6 @@ async function read(){
         const broken=o&&han>0&&han*4<=len&&/^[A-Za-z0-9._@\-]{4,}$/.test(o.t);
         return o&&/^[\x20-\x7e]+$/.test(o.t)&&(short||broken||/[A-Za-z0-9]{3}|^\d+$/.test(o.t)&&(!/[가-힣]/.test(c.t)||o.c>c.c+5))?o.t:c.t;
       });
-      if(process.env.WD_TRACE_TMP)console.error('OCR CELLS '+JSON.stringify(k.map((c,i)=>[c.t,Math.round(c.c),e[i]?e[i].t:null,e[i]?Math.round(e[i].c):null])));
       return JSON.stringify({kor,layout,read});
     }
     if(table)return JSON.stringify({kor:pass('kor',api=>api.GetTSVText(0)),eng:pass('eng',api=>api.GetTSVText(0))});
@@ -128,7 +137,26 @@ async function read(){
     });
     // words()는 부를 때마다 새 낱말을 만들므로, 자리로 짝을 맞춰 바꾼다.
     const at=new Map([...swap].map(([w,t])=>[w.x+','+w.y,t]));
-    return words(tsv).map(line=>line.map(w=>at.has(w.x+','+w.y)?{...w,t:at.get(w.x+','+w.y)}:w)).map(line=>prose.line(line)).filter(Boolean).join('\n').slice(0,12000);
+    let lines=words(tsv).map(line=>line.map(w=>at.has(w.x+','+w.y)?{...w,t:at.get(w.x+','+w.y)}:w));
+    // 굵은 한글 한 줄이 위(초성·중성)와 아래(받침) 두 줄로 갈려 읽히는 일이 있다(‘방송실’ → ‘바 소 식’ / ‘ooca2’).
+    // 높이가 보통 줄보다 낮은 두 줄이 위아래로 맞붙어 있고 합친 높이가 한 줄쯤이면, 그 자리를 한 줄로 다시 읽어 바꾼다.
+    const box=line=>{const x=Math.min(...line.map(w=>w.x)),y=Math.min(...line.map(w=>w.y));return {x,y,r:Math.max(...line.map(w=>w.x+w.w)),b:Math.max(...line.map(w=>w.y+w.h))}};
+    const B=lines.map(box),hs=B.map(b=>b.b-b.y).sort((p,q)=>p-q),H=hs[hs.length>>1]||0,split=[];
+    for(let i=0;i+1<B.length&&split.length<12;i++){
+      const a=B[i],b=B[i+1];
+      if(H&&a.b-a.y<H*0.8&&b.b-b.y<H*0.8&&b.b-a.y<=H*1.4&&b.y-a.b<H*0.3&&Math.min(a.r,b.r)>Math.max(a.x,b.x))split.push(i++);
+    }
+    if(split.length)pass('kor+eng',api=>{
+      api.SetPageSegMode(7);
+      for(const i of split){
+        const a=B[i],b=B[i+1],m=Math.max(2,Math.round(H*0.2)),X=Math.max(0,Math.min(a.x,b.x)-m),Y=Math.max(0,a.y-m);
+        api.SetRectangle(X,Y,Math.min(width,Math.max(a.r,b.r)+m)-X,Math.min(height,b.b+m)-Y);
+        const again=words(api.GetTSVText(0)).flat().sort((p,q)=>p.x-q.x);
+        if(again.length&&/[가-힣A-Za-z0-9]/.test(again.map(w=>w.t).join(''))){lines[i]=again;lines[i+1]=null}
+      }
+    });
+    lines=lines.filter(Boolean);
+    return lines.map(line=>prose.line(line)).filter(Boolean).join('\n').slice(0,12000);
   }finally{T._free(ptr)}
 }
 read().then(text=>parentPort.postMessage(text)).catch(()=>parentPort.postMessage(''));
