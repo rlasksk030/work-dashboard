@@ -12,7 +12,9 @@ app.on('session-created', session=>session.webRequest.onBeforeRequest(
   {urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
 const file=path.join(profile,'school-login.json');
 const members=['teacher','teacher','admin'].map((role,i)=>({email:'demo'+i+'@school.example',role}));
-fs.writeFileSync(file,JSON.stringify({schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',members}));
+// 학교 공용 계정이 지정된 학교(관리자 인계 뒤에도 시트가 막히지 않는지 본다). 인터넷 요청은 모두 막혀 있어 실제 구글에는 가지 않는다.
+fs.writeFileSync(file,JSON.stringify({schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',members,
+  sheets:{enabled:true,sharedFolderId:'fixtureFolder0001',sharedDriveManager:'drive@school.example'}}));
 const mod=require('../app/school-login.cjs');
 const create=mod.createLogin;
 const fileStore=mod.privateFile;
@@ -161,6 +163,9 @@ async function test() {
   assert.equal(await run(admin,'localStorage.getItem("test-marker")'),'original-admin');
   assert.ok(await run(admin,'window.dashApp.roles("list").then(x=>!!x.error)'));
   assert.ok(await run(admin,'window.dashApp.lock("save",{name:"test",kind:"기타",value:"demo"}).then(x=>!!x.error)'));
+  // 권한을 넘긴 사람은 그 자리에서 교사로 시트를 계속 쓴다(계정 오류가 나지 않고, 공용 계정 관리 자리는 아니다).
+  const handed=await run(admin,'window.dashApp.sheets("status")');
+  assert.equal(handed.error,undefined,JSON.stringify(handed));assert.equal(handed.managerMode,false);assert.equal(handed.schoolOnly,true);
   await go(admin,'more');await click(admin,'logout');
   index=0;
   const a2=await start(await view('gate',admin));
@@ -191,6 +196,39 @@ async function test() {
   assert.equal(await run(former,'window.dashApp.account.role'),'teacher');
   assert.equal(await run(former,'localStorage.getItem("test-marker")'),'original-admin');
   assert.equal(calls,7);
-  console.log('PASS Electron · 학교 로그인 7회 · 교사 업무 · 권한 주기와 회수 · 인계 2회 · 계정별 자료 유지 · 잠금 기록');
+  // 다시 로그인한 뒤에도 넘겨준 사람(설정에는 아직 관리자)은 교사로 시트를 쓴다.
+  const stale=await run(former,'window.dashApp.sheets("status")');
+  assert.equal(stale.error,undefined,JSON.stringify(stale));assert.equal(stale.managerMode,false);
+  assert.equal((await run(former,'window.dashApp.setup("fields")')).error,'denied');
+  await go(former,'more');await click(former,'logout');
+  // 넘겨받은 사람: 설정에 반영하기 전에는 공용 계정 관리 자리가 아니고, 설정 화면이 관리자 칸을 그 사람 주소로 채워 알려 준다.
+  index=0;
+  const heir=await start(await view('gate',former));
+  assert.equal(await run(heir,'window.dashApp.account.role'),'admin');
+  assert.equal((await run(heir,'window.dashApp.sheets("status")')).managerMode,false);
+  await go(heir,'set-accounts');
+  await waitFor(()=>run(heir,'document.getElementById("sfAdmin").value==="demo0@school.example"'),'넘겨받은 관리자 주소 채움');
+  assert.ok(await run(heir,'document.getElementById("sfKeep").textContent.includes("넘겨받았어요")'));
+  assert.ok(await run(heir,'document.getElementById("sfStaff").value.split("\\n").includes("demo2@school.example")'));
+  // 남을 관리자로 적은 설정은 받지 않는다.
+  const stored=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal((await run(heir,'window.dashApp.setup("apply",'+JSON.stringify(stored)+')')).error,'admin');
+  // ‘이 PC에 저장’을 누르면 설정의 관리자가 바뀌고 로그인부터 다시 연다. 그 뒤에는 공용 계정 관리 자리가 된다(연결은 새로 승인해야 한다).
+  fs.writeFileSync(path.join(profile,'school-drive-link.bin'),JSON.stringify({school:'test',clientId:'test.apps.googleusercontent.com',account:'drive@school.example',folder:'fixtureFolder0001',sub:'drive-sub',refresh:'old-link'}));
+  // 이 검사의 설정에는 학교 이름이 없다(저장하려면 있어야 한다).
+  await run(heir,`window.confirm=()=>true;const n=document.getElementById('sfName');n.value='예시초등학교';n.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  await click(heir,'sfApply');
+  await waitFor(()=>JSON.parse(fs.readFileSync(file,'utf8')).members.find(m=>m.role==='admin').email==='demo0@school.example','설정의 관리자 바뀜');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).members.find(m=>m.email==='demo2@school.example').role,'teacher');
+  assert.equal(fs.existsSync(path.join(profile,'school-drive-link.bin')),false,'앞 관리자가 승인해 둔 연결은 지운다');
+  // 로그인 화면이 다시 열리고, 보관된 로그인으로 곧바로 이어진다.
+  const lead=await waitFor(async()=>{
+    const w=BrowserWindow.getAllWindows().find(x=>x!==heir&&!x.isDestroyed());
+    if(w&&!w.webContents.isLoading()&&await run(w,'window.dashApp?.account?.mode').catch(()=>'')==='school')return w;
+  },'설정 저장 뒤 다시 로그인');
+  assert.equal(await run(lead,'window.dashApp.account.role'),'admin');
+  const led=await run(lead,'window.dashApp.sheets("status")');
+  assert.equal(led.error,undefined,JSON.stringify(led));assert.equal(led.managerMode,true);assert.equal(led.connected,false);
+  console.log('PASS Electron · 학교 로그인 · 교사 업무 · 권한 주기와 회수 · 인계 2회 · 계정별 자료 유지 · 잠금 기록 · 인계 뒤 시트와 설정');
 }
 app.whenReady().then(test).then(()=>app.exit(0),e=>{console.error(e.stack);app.exit(1)});

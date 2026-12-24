@@ -258,7 +258,8 @@ function mendLine(hand,print){
     const month=+(mine||theirs);
     if(month<1||month>12)continue;
     if(+e.digits>LAST[month])return hand;
-    const year=hand.match(/(\d{4})\s*년/);
+    // 연도는 이 날짜 바로 앞에 적힌 것을 본다(한 줄에 ‘2024년 … 2025년 2월 29일’처럼 여럿일 수 있다). 앞에 없으면 줄의 첫 연도.
+    const year=[...hand.slice(0,P.at[e.to]).matchAll(/(\d{4})\s*년/g)].at(-1)||hand.match(/(\d{4})\s*년/);
     if(month===2&&+e.digits===29&&year&&!(+year[1]%4===0&&(+year[1]%100!==0||+year[1]%400===0)))return hand;
   }
   // 뒤에서부터 고쳐야 앞자리가 밀리지 않는다.

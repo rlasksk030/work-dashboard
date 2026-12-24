@@ -322,5 +322,9 @@ test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 
  user.team.role='teacher';
  await assert.rejects(api.pickFile(user,ac.signal,id));
  assert.equal(opens,3);
+ // 권한을 넘긴 관리자(설정에는 관리자, 계정과 서버의 역할은 교사)는 교사 자리에서 자기 계정으로 고른다. 공용 계정으로 열지 않는다.
+ permissions=scope;user.role='teacher';
+ assert.deepEqual(await api.pickFile(user,ac.signal,id),{key:'temporary',account:email});
+ assert.equal(opens,4);user.role='admin';user.team.role='teacher';
  assert.deepEqual(fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n))),before);
 });

@@ -272,7 +272,7 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.ok(!fs.readFileSync(path.join(dir,'school-session.bin'),'utf8').includes('drive-link'));
  const kept=JSON.parse(fs.readFileSync(linkFile,'utf8'));
  assert.deepEqual([kept.account,kept.sub,kept.refresh,kept.folder],[manager,'sub-'+manager,'drive-link','sharedFolder10']);
- assert.equal(kept.owner,undefined);
+ assert.equal(kept.owner,undefined);assert.equal(kept.by,u.email,'승인한 관리자를 적어 둔다');
  // 프로그램을 다시 연 것처럼 새 창에서도 다시 묻지 않고 이어집니다.
  const again=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
  const before=flows.length;
@@ -291,6 +291,26 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.equal((await run('status')).staff.includes(manager),false);
  u.role='teacher';assert.equal((await run('status')).error,'account');
  await assert.rejects(login.fileToken(u,true,signal,true));
+ // 권한을 넘긴 관리자(설정에는 관리자, 지금 역할은 교사)가 새로 연 연결은 교사 자리로 열린다. 공용 계정은 쓰지 않는다.
+ const asked=grants.length;
+ const demoted=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const asTeacher=await demoted('status');
+ assert.equal(asTeacher.error,undefined);assert.equal(asTeacher.managerMode,false);assert.equal(asTeacher.connected,false);
+ assert.equal((await demoted('connect',{managerMode:true})).error,'confirm');
+ assert.equal(await login.fileToken(u,false,signal),null,'공용 계정 연결을 꺼내 쓰지 않는다');
+ await assert.rejects(login.fileToken(u,false,signal,true));
+ assert.equal(grants.length,asked,'보관한 공용 연결로 새로 받아 오지 않았다');
+ // 그 연결을 연 뒤에 역할이 다시 달라지면 이어 쓰지 않는다.
+ u.role='admin';assert.equal((await demoted('status')).error,'account');
+ // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않고 지운다. 새 관리자가 직접 승인한다.
+ const mine=fs.readFileSync(linkFile,'utf8');
+ fs.writeFileSync(linkFile,JSON.stringify({...JSON.parse(mine),by:'former@school.example'}));
+ assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(fs.existsSync(linkFile),false);
+ // 승인한 사람이 적혀 있지 않은 예전 연결은 그대로 이어진다.
+ const {by,...legacy}=JSON.parse(mine);fs.writeFileSync(linkFile,JSON.stringify(legacy));
+ assert.equal((await login.fileToken(u,false,signal,true)).key,'fixture');
+ assert.equal(JSON.parse(fs.readFileSync(linkFile,'utf8')).by,u.email);
+ u.role='teacher';
  email=emails[0];const teacher=await login.signIn(false,signal);
  email=manager;
  await assert.rejects(login.fileToken(teacher,true,signal,true));
