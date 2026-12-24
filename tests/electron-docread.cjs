@@ -4,6 +4,8 @@
 // 가상으로 그린 업무배정표와 계정 안내를 캡처해, 프로그램의 실제 읽기 경로(readGrid)로 읽습니다.
 // 예시초등학교의 가상 이름과 fixture 값만 씁니다. 네트워크는 모두 막습니다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs'),{readGrid}=require('../app/read-capture.cjs');
@@ -145,6 +147,35 @@ async function check(width,shots){
  await until('/되돌렸어요/.test(document.getElementById("docFactNote").textContent)');
  sheet=await dutyRows();
  assert.equal(sheet.length,5);assert.equal(sheet[2][3],'생활기록부, 전입·전출, 학적');
+ // 이름이 같은 두 사람(부서가 다름)을 넣어도 한 사람이 다른 사람을 덮지 않는다. 부서가 같은 줄만 고치고, 나머지는 새 줄로 더한다.
+ await click('#docToDuty');
+ await until('document.querySelectorAll("#dutyPutF .docRow").length===5');
+ await run(`(()=>{const rows=[...document.querySelectorAll('#dutyPutF .docRow')];
+  const set=(r,k,v)=>{r.querySelector('[name='+k+']').value=v};
+  set(rows[1],'n','김가람');set(rows[1],'g','연구부');set(rows[1],'work','직무연수 운영');set(rows[1],'room','과학실');
+  for(const r of rows.slice(2).reverse())r.querySelector('[data-rowdrop]').click();return true})()`);
+ await until('document.querySelectorAll("#dutyPutF .docRow").length===2','두 줄만 남김');
+ await run('document.getElementById("dutyPutF").requestSubmit();true');
+ await until('/새로 1명을 더하고 1명을 읽은 내용으로 바꾸고/.test(document.getElementById("docFactNote").textContent)','같은 이름 두 사람');
+ sheet=await dutyRows();
+ assert.deepEqual(sheet.slice(1).map(r=>r[0]),['김가람','이나래','박다온','최라온','김가람']);
+ assert.deepEqual([sheet[1][2],sheet[5][2],sheet[5][3],sheet[5][4]],['교무부','연구부','직무연수 운영','과학실']);
+ assert.equal(sheet[2][3],'생활기록부, 전입·전출, 학적','다른 사람의 줄은 그대로');
+ // 같은 두 사람을 다시 넣으면 각자 제 줄만 고친다(더 늘지 않는다).
+ await click('#docToDuty');
+ await until('document.querySelectorAll("#dutyPutF .docRow").length===5');
+ await run(`(()=>{const rows=[...document.querySelectorAll('#dutyPutF .docRow')];
+  const set=(r,k,v)=>{r.querySelector('[name='+k+']').value=v};
+  set(rows[1],'n','김가람');set(rows[1],'g','연구부');set(rows[1],'work','직무연수 운영, 장학');set(rows[1],'room','과학실');
+  for(const r of rows.slice(2).reverse())r.querySelector('[data-rowdrop]').click();return true})()`);
+ await until('document.querySelectorAll("#dutyPutF .docRow").length===2');
+ await run('document.getElementById("dutyPutF").requestSubmit();true');
+ await until('/2명을 읽은 내용으로 바꾸고/.test(document.getElementById("docFactNote").textContent)','제 줄만 고침');
+ sheet=await dutyRows();
+ assert.equal(sheet.length,6);assert.deepEqual([sheet[1][2],sheet[5][2],sheet[5][3]],['교무부','연구부','직무연수 운영, 장학']);
+ await click('#dutyUndo');
+ await until('/되돌렸어요/.test(document.getElementById("docFactNote").textContent)');
+ await click('#dutyUndo').catch(()=>{});
 
  // 3. 읽은 내용 고치기: 고친 내용은 자료와 함께 보관되어 다시 열어도 그대로다.
  await click('#docFix');

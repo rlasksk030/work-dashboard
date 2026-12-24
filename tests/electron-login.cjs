@@ -2,6 +2,8 @@
 // ./node_modules/.bin/electron tests/electron-login.cjs
 // 일회용 프로필과 합성 로그인만 사용합니다. 배포 파일에는 포함되지 않습니다.
 const {app, BrowserWindow} = require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const path = require('node:path');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');

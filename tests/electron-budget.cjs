@@ -4,6 +4,8 @@
 // 예산 칸이 채워지는지 봅니다. 예시초등학교·(주)예시상사 같은 가상 자료만 씁니다.
 const assert=require('node:assert/strict');
 const {BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const {exercise}=require('./electron-teacher.cjs');
 const {readTable}=require('../app/read-capture.cjs');
 const {budgetFromTable}=require('../app/budget-capture.cjs');

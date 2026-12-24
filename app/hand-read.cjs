@@ -263,6 +263,12 @@ function mendLine(hand,print){
       const mineHalf=half(P.c.slice(0,e.to).join('')),theirsHalf=half(T.c.slice(0,e.a).join(''));
       if(mineHalf&&theirsHalf&&mineHalf!==theirsHalf)return hand;
     }
+    if(e.unit==='일'){
+      // 달과 날 사이에 ‘1주차 수요일’ 같은 말이 길게 끼어 있어도, 줄에서 가장 가까운 앞의 달이 서로 다르면(‘4월 … 일’과 ‘5월 … 27일’) 같은 날짜가 아니다.
+      const month=(c,k,own)=>{for(let p=k-1;p>=0;p--)if(c[p]==='월'){const f=own&&edits.find(x=>x.to===p),n=f?f.digits:numEnd(c,p);if(n)return +n}return 0};
+      const a=month(P.c,e.from,true),b=month(T.c,e.a,false);
+      if(a&&b&&a!==b)return hand;
+    }
     const prev={일:'월',분:'시'}[e.unit];
     // 앞 단위와 숫자 사이에 괄호가 끼어 있어도(‘4월 ( 일)’) 앞 단위를 견준다.
     // 괄호뿐 아니라 세로줄·가운뎃점·조사 같은 글자가 한두 개 끼어 있어도(‘4월 | 일’, ‘4월 중 일’, ‘4월 은 ( 일’) 앞 단위를 찾는다.
@@ -292,13 +298,18 @@ function mendLine(hand,print){
   // 어느 쪽을 채웠든 마지막에 완성된 날짜 전체를 다시 본다. 채워서 달력에 없는 날이 새로 생겼으면(평년의 ‘2월 29일’, ‘4월 31일’) 채우지 않는다.
   const out=src.join('');
   // 달과 날 사이에 어떤 괄호·기호가 끼어 있어도(‘2월 〈29일〉’, ‘2월 【29일】’) 한 날짜로 본다.
-  const wrong=text=>[...text.matchAll(/(\d{1,2})\s*월[^\d가-힣A-Za-z]{0,4}(\d{1,2})\s*일/g)].filter(m=>{
+  const wrong=text=>[...text.replace(/\s+/g,'').matchAll(/(\d{1,2})월[^\d가-힣A-Za-z]{0,12}(\d{1,2})일/g)].filter(m=>{
     const month=+m[1],day=+m[2];
     if(month<1||month>12||day<1||day>LAST[month])return true;
     if(month!==2||day!==29)return false;
-    const year=[...text.slice(0,m.index).matchAll(/(\d{4})\s*년/g)].at(-1)||text.match(/(\d{4})\s*년/);
+    const flat=text.replace(/\s+/g,''),year=[...flat.slice(0,m.index).matchAll(/(\d{4})년/g)].at(-1)||flat.match(/(\d{4})년/);
     return !!year&&!(+year[1]%4===0&&(+year[1]%100!==0||+year[1]%400===0))}).length;
   if(wrong(out)>wrong(hand))return hand;
+  // 13. 채워서 없는 시각이 새로 생겼으면(‘오전 18시’, ‘오후 00시’, ‘25시’, ‘70분’) 채우지 않는다.
+  const badTime=text=>{const c=text.replace(/\s+/g,'');
+    return [...c.matchAll(/(오전|오후|새벽|아침|저녁|낮|밤|[AaPp]\.?[Mm]\.?)?(\d{1,2})시/g)].filter(m=>+m[2]>24||m[1]&&(+m[2]<1||+m[2]>12)).length
+      +[...c.matchAll(/(\d{1,3})분/g)].filter(m=>+m[1]>59).length};
+  if(badTime(out)>badTime(hand))return hand;
   return out;
 }
 // 손글씨 쪽 줄마다, 겹쳐 있는 인쇄 쪽 줄 가운데 글이 가장 닮은 줄과 짝을 지어 숫자를 채운다. hand, print 모두 {text,x,y,w,h}의 목록이다.

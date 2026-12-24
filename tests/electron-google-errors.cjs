@@ -1,6 +1,8 @@
 'use strict';
 // 브라우저 복귀는 루프백, Google 응답은 고정 예시만 사용한다. 실제 인증 페이지는 열지 않는다.
 const {app,BrowserWindow}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-login-errors-'));

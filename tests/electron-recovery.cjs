@@ -1,6 +1,8 @@
 'use strict';
 // 임시 프로필, 가상 Google 응답, 외부 통신을 막은 실제 Electron 창만 사용합니다.
 const {app,BrowserWindow}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-recover-'));

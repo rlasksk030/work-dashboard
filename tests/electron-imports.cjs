@@ -87,6 +87,57 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  assert.deepEqual(await ids(),['case1','moved','moved2']);assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
  await load();await wait(200);assert.deepEqual(await ids(),['case1','moved','moved2']);
  await js('localStorage.removeItem("work-dash-live-v1");true');log('공간이 둘이면 되살릴 곳을 고르게 함');
+ {
+  const setLog=list=>'localStorage.setItem("work-dash-removed-examples",'+JSON.stringify(JSON.stringify(list))+')';
+  const live='localStorage.setItem("work-dash-live-v1",JSON.stringify({events:[],ui:{}}));';
+  // 같은 일정이 두 기록에 적혀 있어도 한 번만 되살린다.
+  await put({events:[e],polls:[],ui:{emptyStart:1}},setLog([{v:2,at:'2026-12-24T07:00:00.000Z',polls:[fake],events:[movedEv]},{v:2,at:'2026-12-24T07:05:00.000Z',polls:[fake],events:[movedEv]}]));
+  await load();await wait(300);
+  assert.deepEqual(await ids(),['case1','moved']);
+  await load();await wait(200);assert.deepEqual(await ids(),['case1','moved']);log('두 번 적힌 일정은 한 번만 되살림');
+  // 공간이 둘일 때, 이 공간에 번호와 내용이 같은 일정이 이미 있으면 넣을 것이 없다. 그래도 기록은 끝내지 않는다(다른 공간의 것일 수 있다).
+  const one=[{v:2,at:'2026-12-24T07:00:00.000Z',polls:[fake],events:[movedEv]}];
+  const {poll:_p,...movedPlain}=movedEv;
+  await put({events:[e,movedPlain],polls:[],ui:{emptyStart:1}},live+setLog(one));
+  await load();await wait(300);
+  assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
+  assert.ok((await keptLog()).every(r=>!r.mended3));
+  // 번호만 같고 제목이 다른 일정은 다른 일정이다. 되살릴 것으로 보여 주고, 넣을 때는 새 번호로 넣어 둘 다 남긴다.
+  await put({events:[e,{...e,id:'moved',title:'번호만 같은 다른 일정'}],polls:[],ui:{emptyStart:1}},live+setLog(one));
+  await load();await wait(300);
+  assert.equal(await js('document.getElementById("mendBlock").hidden'),false);
+  assert.equal(await js('document.querySelectorAll("#mendList input").length'),1);
+  await js('document.getElementById("mendHere").click();true');await wait(200);
+  {const got=(await state()).events;
+   assert.deepEqual(got.map(x=>x.title).sort(),[e.title,'번호만 같은 다른 일정',movedEv.title].sort());
+   assert.equal(new Set(got.map(x=>String(x.id))).size,3)}
+  log('번호만 같은 다른 일정은 덮지 않음');
+  // 한 건씩 골라 되살린다. 제목이 같아도 장소로 구별해 보여 주고, 고르지 않은 것은 그대로 남는다.
+  await put({events:[e],polls:[],ui:{emptyStart:1}},live+setLog([{v:2,at:'2026-12-24T07:00:00.000Z',polls:[fake],events:[movedEv]},{v:2,at:'2026-12-24T07:05:00.000Z',polls:[fake],events:[{...movedEv,id:'moved2',place:'강당'}]}]));
+  await load();await wait(300);
+  assert.equal(await js('document.querySelectorAll("#mendList input").length'),2);
+  assert.match(await js('document.getElementById("mendList").textContent'),/새 회의실[\s\S]*강당/);
+  await js('document.querySelectorAll("#mendList input")[1].click();true');
+  await js('document.getElementById("mendHere").click();true');await wait(200);
+  assert.deepEqual(await ids(),['case1','moved']);
+  assert.equal(await js('document.querySelectorAll("#mendList input").length'),1);
+  // 남은 것을 ‘아니에요’로 뺀 뒤 옛 기록이 하나 더 보여도, 뺀 것은 따라 들어가지 않는다(보이는 건수와 넣는 건수가 같다).
+  await js('document.getElementById("mendSkip").click();true');await wait(150);
+  assert.equal(await js('document.getElementById("mendBlock").hidden'),true);
+  await js('(()=>{const k=JSON.parse(localStorage.getItem("work-dash-removed-examples"));k.push('+JSON.stringify({v:2,at:'2026-12-24T07:09:00.000Z',polls:[fake],events:[{...movedEv,id:'moved3',place:'과학실'}]})+');localStorage.setItem("work-dash-removed-examples",JSON.stringify(k));return true})()');
+  await load();await wait(300);
+  assert.match(await js('document.getElementById("mendNote").textContent'),/1건/);
+  await js('document.getElementById("mendHere").click();true');await wait(200);
+  assert.deepEqual(await ids(),['case1','moved','moved3']);
+  // 두 공간에서 모두 ‘아니에요’를 고른 기록은 숨기기만 하지 않고 ‘다시 보기’로 꺼낼 수 있게 한다.
+  await js('(()=>{const k=JSON.parse(localStorage.getItem("work-dash-removed-examples"));for(const r of k)if(r.skip)r.skip=[...new Set([...r.skip,"work-dash-live-v1"])];localStorage.setItem("work-dash-removed-examples",JSON.stringify(k));return true})()');
+  await load();await wait(300);
+  assert.deepEqual(await js('[document.getElementById("mendBlock").hidden,document.getElementById("mendAgain").hidden,document.getElementById("mendHere").hidden]'),[false,false,true]);
+  await js('document.getElementById("mendAgain").click();true');await wait(150);
+  assert.equal(await js('document.querySelectorAll("#mendList input").length'),1);
+  assert.deepEqual(await js('[document.getElementById("mendAgain").hidden,document.getElementById("mendHere").hidden]'),[true,false]);
+  await js('localStorage.removeItem("work-dash-live-v1");true');log('한 건씩 골라 되살리고, 뺀 것은 따라 들어가지 않음');
+ }
  // 백업의 조사 번호가 없거나 겹치면 번호를 새로 매기고 몇 개인지 알린다.
  assert.deepEqual(await js(`(()=>{const v=parseBackup(JSON.stringify({events:[],sheets:[],polls:[{targets:[],answers:{}},{id:'a',targets:[],answers:{}},{id:'a',targets:[],answers:{}}]}));return [parseBackup.pollFixed,new Set(v.polls.map(p=>p.id)).size,v.polls[1].id]})()`),[2,3,'a']);
  await js('localStorage.removeItem("work-dash-removed-examples");true');

@@ -1,6 +1,8 @@
 'use strict';
 // 격리한 Electron 프로필에서 화면과 preload는 그대로 쓰고 OS 알림과 업데이트 응답만 대신한다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-desktop-'));

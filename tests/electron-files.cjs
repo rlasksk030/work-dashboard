@@ -1,6 +1,8 @@
 'use strict';
 // 외부 통신 없이 실제 preload 경계를 통과하는 시험 파일만 사용한다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-files-'));

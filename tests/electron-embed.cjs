@@ -2,6 +2,8 @@
 // 구글 시트를 대시보드 창 안에 겹쳐 놓는 화면을 확인합니다.
 // 네트워크를 모두 막고, 구글 화면 대신 이 PC의 가상 쪽을 띄웁니다. 실제 구글 로그인은 이 검사로 확인할 수 없습니다.
 const {app,BrowserWindow,WebContentsView,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','school:setup']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const {embedSheets}=require('../app/sheet-workspace.cjs');
