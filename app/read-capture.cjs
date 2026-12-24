@@ -104,8 +104,10 @@ function settleNote(print,hand){
       const nums=t=>(String(t).match(/\d+/g)||[]).join(' ');
       // 숫자가 같아도 때와 뜻을 바꾸는 말이 한쪽에만 있으면(‘오전’과 ‘오후’, ‘2시’와 ‘2시 반’, ‘취소’) 마찬가지다.
       const words=t=>(String(t).replace(/\s+/g,'').match(/오전|오후|아침|저녁|새벽|정오|자정|시반|교시|취소|연기|변경|마감|불참|제외|금지|없|않|안합|안함|안해|까지|부터/g)||[]).join(' ');
+      // 뜻을 뒤집는 한 글자(‘실시’와 ‘미실시’, ‘가능’과 ‘불가능’)와 요일(‘월요일’과 ‘화요일’, ‘(월)’과 ‘(화)’)도 한쪽만 다르면 확인을 받는다.
+      const flips=t=>{const c=String(t).replace(/\s+/g,'');return [(c.match(/[미불비무못휴폐]/g)||[]).sort().join(''),(c.match(/[월화수목금토일](?=요일|욜|[)）])/g)||[]).join('')].join('|')};
       const other=hand.map(l=>l.text).join(' ');
-      return nums(text)===nums(other)&&words(text)===words(other)?{text,hand:false}:{text,hand:false,check:true};
+      return nums(text)===nums(other)&&words(text)===words(other)&&flips(text)===flips(other)?{text,hand:false}:{text,hand:false,check:true};
     }
     const lines=mendDigits(hand,(Array.isArray(print?.lines)?print.lines:[]).map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})));
     return {text:lines.map(l=>l.text).join('\n').slice(0,12000),hand:true};

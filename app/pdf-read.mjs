@@ -36,8 +36,18 @@ window.pdfPage=async n=>{
   await page.render({canvas,canvasContext:ctx,viewport:view,background:'#fff',intent:'print'}).promise;
   const rgba=ctx.getImageData(0,0,w,h).data,gray=new Uint8Array(w*h);
   for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2])>>8;
+  // 글자가 있는 쪽에도 글이 그림으로 들어가 있을 수 있다(표를 찍어 붙인 문서). 큰 그림이 몇 개인지 세어 알린다. 작은 그림(로고·도장)은 세지 않는다.
+  let pics=0;
+  try{
+    const ops=await page.getOperatorList(),O=pdfjs.OPS;
+    ops.fnArray.forEach((fn,i)=>{
+      if(fn!==O.paintImageXObject&&fn!==O.paintInlineImageXObject&&fn!==O.paintImageXObjectRepeat)return;
+      const a=ops.argsArray[i]||[],iw=+(a[1]??a[0]?.width),ih=+(a[2]??a[0]?.height);
+      if(iw>=300&&ih>=40&&iw*ih>=60000)pics++;
+    });
+  }catch{}
   page.cleanup();
-  return {w,h,words,gray:b64Of(gray)};
+  return {w,h,words,gray:b64Of(gray),pics};
 };
 window.pdfClose=async()=>{if(doc){try{await doc.destroy()}catch{}doc=null}return true};
 window.pdfReady=true;

@@ -31,6 +31,12 @@ test('예산 글: 감액·잔액으로 적힌 금액은 쓸 돈으로 넣지 않
   const d=parseSpend('건명: 검사용 지출\n'+line);
   assert.equal(d.amt,0,line);assert.match(d.help,/넣지 않았어요/,line);
  }
+ // 금액 뒤에 붙은 말(‘120,000원 감액’)과 그 말만 적힌 바로 윗줄도 본다.
+ for(const line of ['120,000원 감액','감액\n120,000원','120,000원 반납 예정','반납 금액\n금액: 120,000원','금액: 120,000원 감액']){
+  assert.equal(parseSpend('건명: 검사용 지출\n'+line).amt,0,line);
+ }
+ assert.equal(parseSpend('건명: 검사용 지출\n금액 120,000원\n잔액 30,000원').amt,120000);
+ assert.equal(parseSpend('건명: 감액 없는 검사용 지출\n120,000원').amt,120000);
  // ‘금액’·‘합계’ 이름표가 붙어 있어도 빼는 돈·남은 돈이면 넣지 않는다.
  for(const line of ['감액 금액: 50,000원','반납 금액: 50,000원','잔액 금액: 500,000원','집행 잔액 합계: 500,000원','이월 금액 30,000원']){
   const d=parseSpend('건명: 검사용 지출\n'+line);
@@ -51,6 +57,13 @@ test('명단: 주소 앞 칸이 업무 말이면 그 앞의 이름을 쓰고, �
  assert.deepEqual(names('가상가 | 연구기획 | first@school.example'),[['가상가','first']]);
  assert.deepEqual(names('교무부 가상가 first@school.example'),[['가상가','first']]);
  assert.deepEqual(names('업무 first@school.example'),[['','first']]);
+ // 주소 앞 칸이 목록에 없는 업무·부서 말이어도 그 앞에 세 글자 이름이 있으면 이름을 쓴다.
+ for(const duty of ['연수','복지부','늘봄','과학실','기록','홍보팀','돌봄교실'])assert.deepEqual(names('가상가 | '+duty+' | first@school.example'),[['가상가','first']],duty);
+ // 부서가 앞에 오는 표와, ‘실’로 끝나는 이름은 그대로다.
+ assert.deepEqual(names('복지부 | 가상가 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('교무부 | 김영실 | first@school.example'),[['김영실','first']]);
+ assert.deepEqual(names('김영실 | first@school.example'),[['김영실','first']]);
+ assert.deepEqual(names('김영실 | 연수 | first@school.example'),[['김영실','first']]);
  // ‘교무부장’ 같은 직책은 사람 이름으로 넣지 않는다.
  assert.deepEqual(names('가상가 교무부장 first@school.example second@school.example'),[['가상가','first'],['','second']]);
  assert.deepEqual(names('가상가 | 연구부장 | first@school.example'),[['가상가','first']]);
@@ -551,6 +564,17 @@ test('‘회의는 안 합니다’, ‘없을 예정’은 저절로 등록하�
  for(const t of ['2029년 6월 18일 14시 회의 참석이 어렵습니다','2029년 6월 18일 14시 연수 참석 불가','2029년 6월 18일 14시 회의 참석 못 합니다','2029년 6월 18일 14시 회의 불참']){
   const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
  }
+ // 조사가 ‘을·를’이거나 사이에 ‘진행’이 끼어도 열리지 않는다는 말이다.
+ for(const t of ['2029년 7월 3일 14시 회의를 안 합니다','2029년 7월 5일 14시 연수 진행 안 함','2029년 7월 5일 14시 회의를 하지 않습니다','2029년 7월 5일 14시 협의회 개최는 안 합니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ // ‘취소되지 않았습니다’는 취소가 아니다. 뜻이 뒤집힌 글이라 알아서 넣지는 않는다.
+ for(const t of ['2029년 7월 5일 14시 회의는 취소되지 않았습니다','2029년 7월 5일 14시 연수는 취소가 아닙니다']){
+  const [c]=note(t);assert.equal(c.status,'change',t);assert.equal(c.on,false,t);
+ }
+ for(const t of ['2029년 7월 5일 14시 수업 진행 안내','2029년 7월 5일 14시 행사 운영안 협의','2029년 7월 5일 14시 수업을 안내합니다']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);
+ }
  for(const t of ['2029년 6월 18일 14시 회의는 안 합니다','2029년 6월 19일 15시 협의회는 없을 예정입니다','2029년 6월 19일 15시 연수 안 함','2029년 6월 19일 15시 회의는 안 열립니다']){
   const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
  }
@@ -560,6 +584,32 @@ test('‘회의는 안 합니다’, ‘없을 예정’은 저절로 등록하�
    '2029년 3월 12일 15:00 교직원 회의 (불참자는 미리 알려 주세요)','2029년 3월 12일 안전 연수 불참 시 사유서 제출','2029년 3월 12일 체험학습 불참 학생 명단 제출']){
   const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
  }
+});
+test('계획서: 날짜와 시간을 다른 칸에 적은 표도 끝 시각·교시를 남기고, 이상한 시각과 조사 붙은 요일·짧은 줄은 확인을 받는다', () => {
+ const row=(head,cells)=>parsePlan([['가상 계획'],head,cells]).events[0];
+ const T=['날짜','시간','업무','담당'];
+ const range=row(T,['2029년 6월 20일','14:00~16:00','운영 협의','가상가']);
+ assert.equal(range.time,'14:00');assert.equal(range.ttxt,'14:00~16:00');assert.equal(range.on,true);
+ const two=row(T,['2029년 6월 21일','09:00 및 14:00','교직원 연수','가상가']);
+ assert.equal(two.on,false);assert.match(two.warn,/시각이 여럿/);
+ const slot=row(T,['2029년 6월 22일','3·4교시','업무 연수','가상가']);
+ assert.equal(slot.time,'');assert.equal(slot.ttxt,'3·4교시');assert.equal(slot.on,true);
+ const back=row(T,['2029년 6월 28일','16:00~14:00','운영 회의','가상가']);
+ assert.equal(back.on,false);assert.match(back.warn,/시각을 다시/);
+ // 시간 칸의 머리글이 없어도 시각만 적힌 칸을 읽는다. 쉼표로 늘어놓은 교시도 모두 남긴다.
+ assert.equal(row(['날짜','구분','업무','담당'],['2029년 6월 20일','14:00~16:00','운영 협의','가상가']).ttxt,'14:00~16:00');
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 25일 3,4교시','행사 준비','가상가']).ttxt,'3,4교시');
+ // 2029년 6월 18일은 월요일이다. 요일 뒤에 ‘에’, ‘까지’가 붙어도 날짜와 견준다.
+ for(const cell of ['2029년 6월 18일 화요일에 14:00','2029년 6월 18일 화요일까지 15:00','2029년 6월 18일 화요일부터 6월 20일']){
+  const e=row(['일시','업무','담당'],[cell,'협의회','가상가']);assert.equal(e.on,false,cell);assert.match(e.warn,/요일/,cell);
+ }
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 18일 월요일에 14:00','협의회','가상가']).on,true);
+ // 머리글보다 칸이 적은 줄에서 담당 칸이 마지막 칸이면 담당을 짐작하지 않는다(빠진 칸이 담당일 수도, 그 뒤의 칸일 수도 있다).
+ const short=row(['일시','업무','담당','장소'],['2029년 6월 27일 14:30','기획 협의','도서실']);
+ assert.equal(short.on,false);assert.match(short.warn,/칸 수가 머리글보다/);assert.equal(short.ownerTxt,'');assert.equal(short.owner,'');
+ // 담당 칸이 통째로 빠진 줄, 칸 수가 맞는 줄은 그대로다.
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 27일 14:30','기획 협의']).on,true);
+ assert.equal(row(['일시','업무','담당','장소'],['2029년 6월 27일 14:30','기획 협의','가상가','도서실']).ownerTxt,'가상가');
 });
 test('계획서: 괄호 없는 요일도 날짜와 견주고, 끝 시각·교시는 남기며 시각이 여럿이면 멈춘다', () => {
  const one=cell=>parsePlan([['가상 계획'],['일시','내용','담당'],[cell,'점검 회의','가상가']]).events[0];

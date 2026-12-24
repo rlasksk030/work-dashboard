@@ -12,7 +12,7 @@ function amountOf(t){
   // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
   // 통화 기호가 끼어 있거나(‘(₩120,000)’) 부호가 뒤에 붙은 것(‘120,000-’)도 같다.
   const bare=all.replace(/[₩￦]/g,'');
-  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(bare)||/^[(（][\d.,]+[)）]$/.test(bare)||/\d[.,]?[-－−–—]$/.test(bare))return null;
+  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(bare)||/^[(（][\d.,]+[)）]$/.test(bare)||/\d[.,]?[-－−–—△▲▽▼]$/.test(bare))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
   // 빈칸으로 갈려 읽힌 숫자는 뒤 묶음이 세 자리(천 단위)일 때만 한 금액으로 봅니다. ‘1 2’를 12원으로 잇지 않습니다.
   const parts=String(t).trim().replace(/^[^\d]+|[^\d]+$/g,'').split(/\s+/);
@@ -79,7 +79,8 @@ function vote(list){
   // rival: 고른 금액과 다른데도 두 번 넘게 읽힌 금액. 한 번만 나온 것은 틀리게 읽힌 숫자로 보고 알리지 않는다.
   // 그런 금액이 있으면(합계와 세부 금액이 다르게 적힌 표) 많이 읽힌 쪽으로 정하지 않고 후보로만 돌려준다.
   // 크기가 딴판인 수(수량 칸의 ‘2’ 같은 것)는 같은 금액을 달리 읽은 것이 아니므로 견주지 않는다.
-  const close=(a,b)=>a>=b/10&&a<=b*10;
+  // 다만 금액 꼴인 수(천 원 이상)가 두 번 넘게 읽혔으면 배율이 커도 견준다(합계 1,800,000과 세부 100,000).
+  const close=(a,b)=>a>=1000&&b>=1000||a>=b/10&&a<=b*10;
   const rival=sure&&ranked[1]&&ranked[1][1]>=2&&close(ranked[1][0],ranked[0][0])?ranked[1][0]:0;
   return {amt:sure&&!rival?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }

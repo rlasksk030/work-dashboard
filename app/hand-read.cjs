@@ -246,7 +246,16 @@ function mendLine(hand,print){
   // 날짜(월·일)와 시각(시·분)은 한 묶음으로 다시 본다. 앞 단위의 수가 두 쪽에서 다르면(‘4월 일’과 ‘5월 27일’) 다른 날짜의 숫자다.
   // 채우고 난 날짜가 달력에 없으면(‘4월 31일’, 평년의 ‘2월 29일’) 인쇄 쪽을 믿을 수 없다. 그럴 때는 이 줄을 하나도 채우지 않는다.
   const numEnd=(c,e)=>{let b=e;while(b>0&&/\d/.test(c[b-1]))b--;return c.slice(b,e).join('')};
+  // 달·시를 채울 때는 뒤 단위도 견준다. 뒤의 날·분을 두 쪽이 다르게 읽었으면(‘월 31일’과 ‘4월 30일’, ‘시 30분’과 ‘3시 50분’)
+  // 같은 날짜·시각을 읽은 것이 아니다. 채운 달에 손글씨 쪽의 날이 없을 때도(‘4월 31일’) 채우지 않는다.
+  const numNext=(c,k,unit)=>{let b=k+1;while(b<c.length&&/\d/.test(c[b]))b++;return b>k+1&&c[b]===unit?c.slice(k+1,b).join(''):''};
   for(const e of edits){
+    const next={월:'일',시:'분'}[e.unit];
+    if(next&&!edits.some(x=>x.to>e.to&&x.from===e.to+1)){
+      const mineNext=numNext(P.c,e.to,next),theirsNext=numNext(T.c,e.a+e.digits.length,next);
+      if(mineNext&&theirsNext&&+mineNext!==+theirsNext)return hand;
+      if(e.unit==='월'&&mineNext&&+mineNext>LAST[+e.digits])return hand;
+    }
     const prev={일:'월',분:'시'}[e.unit];
     if(!prev||e.from<1||P.c[e.from-1]!==prev)continue;
     const filled=edits.find(x=>x.to===e.from-1);

@@ -13,7 +13,7 @@ test('금액 칸은 자릿수 묶음이 맞을 때만 금액으로 본다',()=>{
   assert.equal(amountOf('7200['),7200);
   assert.equal(amountOf('1864,600'),1864600);
   // 감액·반납처럼 빼는 금액은 부호를 떼고 쓸 돈으로 넣지 않는다(읽지 못한 칸으로 둔다)
-  for(const minus of ['-120,000','－120,000','△50,000','▲50,000','(30,000)'])assert.equal(amountOf(minus),null,minus);
+  for(const minus of ['-120,000','－120,000','△50,000','▲50,000','(30,000)','120,000△','120,000▲'])assert.equal(amountOf(minus),null,minus);
   // 칸 테두리가 글자로 읽힌 것은 전처럼 받는다
   assert.equal(amountOf('|120,000'),120000);assert.equal(amountOf('120,000)'),120000);
   assert.equal(amountOf('318 ,4590'),null);
@@ -247,6 +247,9 @@ test('예산 명세서: 합계가 금액과 다르게 적혀 있으면 금액을
   // 한 인식기만 한 번 틀리게 읽은 숫자(35,400)는 전처럼 알리지 않는다.
   assert.doesNotMatch(statement().help,/다르게 적혀/);assert.equal(statement().amt,135400);
   // 금액과 크기가 딴판인 수가 합계 자리에서 두 번 읽혀도(수량 ‘2’) 금액을 비우지 않는다.
+  // 합계가 금액과 크기가 많이 달라도(열 배 넘게) 금액 꼴이면 알린다.
+  const far=statement({sum:'1,800,000'});
+  assert.equal(far.amt,0);assert.match(far.help,/합계와 금액이 서로 다르게/);
   const stray=statement({sum:'2'});
   assert.equal(stray.amt,135400);assert.doesNotMatch(stray.help,/다르게 적혀/);
 });

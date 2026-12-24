@@ -54,6 +54,18 @@ app.whenReady().then(async()=>{
     assert.deepEqual(lost.cut,{total:2,read:2,scans:1,lines:false});assert.ok(lost.rows.some(r=>/첫 쪽/.test(r.join(' '))));
   }
   assert.equal((await readPdfInfo(mixed,{...use,ocr:async()=>[['읽은','표']]})).cut,undefined);
+  // 4-3) 글자가 있는 쪽에 큰 그림이 함께 있으면(표를 찍어 붙인 문서) 그림 속 글은 읽지 않았다고 알린다. 작은 그림(로고)은 알리지 않는다.
+  const bmp=(bw,bh)=>{const line=(bw*3+3)&~3,head=Buffer.alloc(54),body=Buffer.alloc(line*bh,255);
+    head.write('BM');head.writeUInt32LE(54+body.length,2);head.writeUInt32LE(54,10);head.writeUInt32LE(40,14);head.writeInt32LE(bw,18);head.writeInt32LE(bh,22);
+    head.writeUInt16LE(1,26);head.writeUInt16LE(24,28);head.writeUInt32LE(body.length,34);
+    for(let y=10;y<bh-10;y+=12)body.fill(0,y*line+30,y*line+(bw-10)*3);
+    return 'data:image/bmp;base64,'+Buffer.concat([head,body]).toString('base64')};
+  let asked=0;
+  const withPic=await readPdfInfo(await print('<p>교직원 운영 계획 가상 문서입니다</p><img src="'+bmp(480,160)+'" style="width:480px;height:160px">'),{...use,ocr:async()=>{asked++;return [['읽은','표']]}});
+  assert.ok(withPic.rows.some(r=>/운영 계획/.test(r.join(' '))));
+  assert.deepEqual(withPic.cut,{total:1,read:1,scans:0,lines:false,pics:1});assert.equal(asked,0);
+  const withLogo=await readPdfInfo(await print('<p>교직원 운영 계획 가상 문서입니다</p><img src="'+bmp(80,80)+'" style="width:80px;height:80px">'),use);
+  assert.equal(withLogo.cut,undefined);
   // 5) PDF가 아니거나 깨진 파일, 너무 큰 파일은 읽지 않는다
   assert.equal(await readPdf(new Uint8Array(Buffer.from('PK\x03\x04 not a pdf')),use),null);
   assert.equal(await readPdf(new Uint8Array(Buffer.from('%PDF-1.4\nbroken')),use),null);
@@ -65,6 +77,6 @@ app.whenReady().then(async()=>{
   const tried=await probe.webContents.executeJavaScript(`Promise.all(['https://school.example/x.js',${JSON.stringify(require('node:url').pathToFileURL(require('node:os').tmpdir()).href+'/x.js')}].map(u=>import(u).then(()=>'loaded',()=>'blocked')))`);
   assert.deepEqual(tried,['blocked','blocked']);
   probe.webContents.close();assert.ok(session);
-  console.log('PASS pdf table / merged cells / standard cmap / plain lines / scanned to ocr / bad files / isolation');
+  console.log('PASS pdf table / merged cells / standard cmap / plain lines / scanned to ocr / text with picture / bad files / isolation');
   w.destroy();app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

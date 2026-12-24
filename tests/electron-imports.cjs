@@ -48,4 +48,19 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  assert.equal(await js('document.querySelectorAll("#planconf input:checked").length'),0);
  await click('[data-pe="1"][data-pk="on"]');await click('[data-pe="2"][data-pk="on"]');await click('#planreg');
  assert.deepEqual((await state()).events.filter(x=>x.plan).map(x=>x.date),a.slice(1,3));log('기간을 나눠 고른 날만 등록');
+ // 확인표에서 시작 시각을 고치면 그 아래의 시간 글도 같이 바뀐다. 끝보다 늦게 고치면 끝 시각을 빼고 그렇게 알린다.
+ await value('#plantext','시간 수정 계획\n일시\t업무 내용\t담당\n2029년 6월 18일 14:00~16:00\t운영회의\t나');
+ await click('#plantextgo');await wait(150);
+ const hint=()=>js('(()=>{const e=document.querySelector("#planconf [data-plan-ttxt=\\"0\\"]");return e.hidden?"":e.textContent})()');
+ const setTime=v=>js('(()=>{const t=document.querySelector("#planconf [data-pe=\\"0\\"][data-pk=time]");t.value='+JSON.stringify(v)+';t.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ assert.equal(await hint(),'14:00~16:00');
+ await setTime('14:30');assert.equal(await hint(),'14:30~16:00');
+ await js('(()=>{const c=document.querySelector("#planconf [data-pe=\\"0\\"][data-pk=on]");if(!c.checked)c.click();return true})()');
+ await click('#planreg');
+ const moved=(await state()).events.find(x=>x.title==='운영회의');
+ assert.equal(moved.time,'14:30');assert.equal(moved.ttxt,'14:30~16:00');
+ await value('#plantext','시간 수정 계획 둘\n일시\t업무 내용\t담당\n2029년 6월 19일 14:00~16:00\t평가회의\t나');
+ await click('#plantextgo');await wait(150);
+ await setTime('16:30');assert.equal(await hint(),'끝 시각 16:00은 뺐어요.');
+ await click('#plancancel');log('계획서 확인표의 시작 시각 수정');
 },[1366,390,320]);
