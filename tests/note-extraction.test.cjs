@@ -253,6 +253,19 @@ test('한 주의 날짜만 요일과 안 맞으면 그 주만 빼고 알린다',
  const {out,skipped}=importWeekly(rows,2026,12);
  assert.deepEqual(Array.from(out,e=>e.title),['맞는 주 일정']);assert.deepEqual(Array.from(skipped),['21~27일']);
 });
+test('요일이 똑같은 앞뒤 달의 주, 요일 줄 없는 표, 최신 주가 위인 표를 제 날짜로 읽는다',()=>{
+ const week=(a,b)=>['구분',...Array.from({length:b-a+1},(_,i)=>String(a+i))],W=['','일','월','화','수','목','금','토'];
+ const ev=(name,col=2)=>{const r=['교육활동'];r[col]=name;return r};
+ const read=(rows,y,m)=>{const {out,skipped}=importWeekly(rows,y,m);return [Array.from(out,e=>e.title+' '+e.date.slice(5)).join(),Array.from(skipped).join()]};
+ const march=[W,week(22,28),ev('앞 달'),week(1,7),ev('가'),week(8,14),ev('나'),week(15,21),ev('다'),week(22,28),ev('라')];
+ // 2026년 2월은 28일이라 3월과 요일이 같다.
+ assert.deepEqual(read([...march,['구분','29','30','31','1','2','3','4'],ev('마')],2026,3),['가 03-02,나 03-09,다 03-16,라 03-23,마 03-30','']);
+ assert.deepEqual(read([W,...march.slice(3),week(1,7),ev('다음 달')],2026,2),['가 02-02,나 02-09,다 02-16,라 02-23','']);
+ // 최신 주를 위에 적은 표
+ assert.deepEqual(read([W,week(22,28),ev('라'),week(15,21),ev('다'),week(8,14),ev('나'),week(1,7),ev('가')],2026,3),['가 03-02,나 03-09,다 03-16,라 03-23','']);
+ // 요일 줄이 없으면 이 달에 맞지 않는 주는 빼고 알린다.
+ assert.deepEqual(read([week(26,30),ev('앞 달',1),week(2,6),ev('가',1),week(9,13),ev('나',1),week(16,20),ev('다',1)],2026,3),['가 03-02,나 03-09,다 03-16','26~30일']);
+});
 test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 줄임말·날짜·괄호 안의 빗금은 그대로 둔다',()=>{
  const one=(text,label='교육활동')=>{
   const {out}=importWeekly([['','월','화','수','목','금'],['구분','21','22','23','24','25'],[label,text]],2026,12);
@@ -270,8 +283,15 @@ test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 
  // 괄호 안의 빗금은 나누지 않는다. 이름 안에 시각이 하나면 그 시각을 쓴다.
  assert.deepEqual(Array.from(one('시업식(2-6학년/1교시/강당)/김가람')),['시업식(2-6학년/1교시/강당)||||김가람|']);
  assert.deepEqual(Array.from(one('놀이시설 점검(09:00~09:30 방문 예정)')),['놀이시설 점검(09:00~09:30 방문 예정)||09:00~09:30|||']);
- for(const same of ['유/초 연계 교육 협의','월/수 방과후 안내','교사/학생 공동 연수','6/7 담당자 연수','1/2학년 현장체험학습','12. 24. 방학식 준비'])
+ for(const same of ['유/초 연계 교육 협의','월/수 방과후 안내','교사/학생 공동 연수','6/7 담당자 연수','1/2학년 현장체험학습','12. 24. 방학식 준비',
+  '3. 1절 기념행사','5. 18 계기교육','6. 25 추모행사','12. 24 성탄행사','교사/학부모/학생 설문조사'])
   assert.deepEqual(Array.from(one(same)),[same+'|||||'],same);
+ for(const [text,title] of [['2. 2학기 워크숍','2학기 워크숍'],['1. 6급 연수','6급 연수'],['4. 15명 견학','15명 견학']])
+  assert.deepEqual(Array.from(one(text)),[title+'|||||'],text);
+ assert.deepEqual(Array.from(one('유/초/중 연계 수업/10:00/교무실/김가상')),['유/초/중 연계 수업||10:00|교무실|김가상|']);
+ // 맨 뒤의 이름이 ‘실’로 끝나도 담당자다. 방 이름은 장소다.
+ assert.deepEqual(Array.from(one('학부모 상담/14:00/김영실')),['학부모 상담||14:00||김영실|']);
+ assert.deepEqual(Array.from(one('연수/14:00/정보실')),['연수||14:00|정보실||']);
 });
 const parsePlan=vm.runInNewContext([
  section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),
