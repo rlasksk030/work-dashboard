@@ -4823,9 +4823,17 @@ openSchoolSpace();
  const ex=sample().polls;
  const gone=new Set(S.polls.filter(p=>ex.some(x=>x.title===p.title&&x.type===p.type&&x.time===p.time&&x.place===p.place&&x.owner===p.owner&&names(x.targets)===names(p.targets))).map(p=>p.id));
  if(!gone.size)return;
+ // 지운 것은 따로 적어 둔다. 적어 두지 못하면 지우지 않는다.
+ try{
+  const KEPT='work-dash-removed-examples',kept=JSON.parse(localStorage.getItem(KEPT)||'[]');
+  kept.push({at:new Date().toISOString(),polls:S.polls.filter(p=>gone.has(p.id)),events:(S.events||[]).filter(e=>gone.has(e.poll))});
+  const raw=JSON.stringify(kept);localStorage.setItem(KEPT,raw);
+  if(localStorage.getItem(KEPT)!==raw)return
+ }catch{return}
  S.polls=S.polls.filter(p=>!gone.has(p.id));
  if(Array.isArray(S.events))S.events=S.events.filter(e=>!gone.has(e.poll));
  try{Store.save(S)}catch{}
+ spaceNotice=(spaceNotice?spaceNotice+' ':'')+`예전 예시 참여 조사 ${gone.size}개를 지웠어요.`
 })();
 function addPreviewNotices(state,day){
  const T=(n,o)=>({id:uid(),cal:'school',date:ymd(wd(n,day)),time:'',kind:'일정',sec:'업무',done:false,...o});
