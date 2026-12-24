@@ -560,7 +560,8 @@ function createWindow(next) {
   const current = win;
   if(next.team)next.team.watch(()=>{if(win===current&&!current.isDestroyed())current.webContents.send('school:changed')});
   if (previous) previous.destroy();
-  Menu.setApplicationMenu(null);
+  // 맥은 복사·붙여넣기·끝내기 단축키가 메뉴에 달려 있어 기본 메뉴를 둔다. Windows는 메뉴 없이 쓴다.
+  Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]):null);
   win.loadFile(path.join(__dirname, 'index.html'));
   // 바깥 링크(구글 시트, 나이스, 에듀파인 등)는 기본 브라우저로 엽니다.
   win.webContents.setWindowOpenHandler(({ url }) => {

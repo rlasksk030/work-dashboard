@@ -33,6 +33,11 @@ const PAGES={
  '/login-div':'<div>'+FIELDS+'<a href="/help">비밀번호 찾기</a><div role="button" id="go" style="width:80px;height:30px">로그인</div></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("button")</script>',
  '/login-enter':'<div>'+FIELDS+'</div><script>'+SEND+'document.getElementById("p").addEventListener("keydown",e=>{if(e.key==="Enter")send("enter")})</script>',
  '/login-nouser':'<form id="f"><b>teacher01</b><label>비밀번호 <input id="p" type="password"></label><button>로그인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("form")})</script>',
+ // 로그인 화면이 아닌데 비밀번호 칸이 하나뿐인 화면들과, 위에 검색 칸이 있는 로그인 화면
+ '/pin':'<form id="f"><label>인증서 비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("pin")})</script>',
+ '/check':'<form id="f"><b>teacher01</b><label>현재 비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("check")})</script>',
+ '/plain':'<form id="f"><label>비밀번호 <input id="p" type="password"></label><button>확인</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("plain")})</script>',
+ '/login-search':'<div><b>teacher01</b><input id="q" type="search"><label>비밀번호 <input id="p" type="password"></label><button id="go">로그인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("search:"+document.getElementById("q").value)</script>',
  '/change':'<form id="f">'+FIELDS+'<input id="p2" type="password"><button>바꾸기</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("change")})</script>'
 };
 app.on('window-all-closed',()=>{});
@@ -91,6 +96,10 @@ app.whenReady().then(async()=>{
  assert.equal(snap().loginStop,true);
  assert.equal((await embed.handle('loginFill')).error,'stopped');
  await wait(300);assert.equal(posts.length,2);
+ // 새로고침하거나 닫았다 다시 열어 구글 로그인 화면을 거쳐 돌아와도 횟수는 그대로다(로그인이 된 것이 아니다).
+ go('https://accounts.fixture.test/login');await until(at('accounts.fixture.test'),'구글 로그인 화면을 거침');await toLogin();
+ assert.equal(snap().loginStop,true);assert.equal((await embed.handle('loginFill')).error,'stopped');
+ await wait(200);assert.equal(posts.length,2);
  // 고쳐서 다시 저장하면 다시 넣는다. 로그인이 되어 구글 화면으로 돌아오면 횟수를 0으로 돌린다.
  res=await embed.handle('loginSave',{user:USER,secret:GOOD,stay:false,go:true});assert.equal(res.filled,true);
  await until(()=>posts.length===3,'고친 비밀번호로 누름');
@@ -121,18 +130,40 @@ app.whenReady().then(async()=>{
  await toLogin('/change');
  assert.equal((await embed.handle('loginFill')).error,'form');
  assert.deepEqual(await wc.executeJavaScript('[...document.querySelectorAll("input")].map(e=>e.value)'),['','','']);
+ // 비밀번호 칸이 하나라도 인증서 비밀번호, 현재 비밀번호 확인, 아이디가 보이지 않는 화면에는 넣지 않는다.
+ for(const p of ['/pin','/check','/plain']){
+  await toLogin(p);assert.equal((await embed.handle('loginFill')).error,'form',p);
+  assert.equal(await wc.executeJavaScript('document.getElementById("p").value'),'',p);
+ }
+ await wait(200);assert.equal(posts.length,6);
+ // 검색 칸은 아이디 칸이 아니다.
+ await toLogin('/login-search');
+ assert.equal((await embed.handle('loginFill')).filled,true);
+ await until(()=>posts.length===7,'검색 칸은 비워 두고 누름');
+ assert.deepEqual([posts[6].how,posts[6].p],['search:',GOOD]);
+ await until(at('accounts.fixture.test'),'로그인 됨');go(urlFor(id,0));await until(at('docs.fixture.test'),'시트 화면으로');
+ await toLogin();
  // 같은 기관이라도 주소가 다른 화면에는 넣지 않는다. 저장한 것은 다른 화면의 것이라고 알린다.
  go('https://auth.school.test/login');await until(at('auth.school.test','/login'),'다른 주소의 로그인 화면');
  assert.equal(snap().login,'other');
  assert.equal((await embed.handle('loginFill')).error,'origin');
  assert.deepEqual(await wc.executeJavaScript('[document.getElementById("u").value,document.getElementById("p").value]'),['','']);
- await wait(200);assert.equal(posts.length,6);
+ await wait(200);assert.equal(posts.length,7);
  // 지우면 보관함이 비고, 다시 ‘저장 없음’이 된다. 화면이 닫혀 있어도 지울 수 있다.
  assert.equal((await embed.handle('loginForget')).forgot,true);
  assert.equal(kept,null);assert.equal(snap().login,'none');
  kept=JSON.stringify({v:1,origin:'https://sso.school.test',user:USER,secret:GOOD,stay:true});
  await embed.handle('close');
  assert.equal((await embed.handle('loginForget')).forgot,true);assert.equal(kept,null);
+ // 자료를 지우며 나가면(보관함이 밖에서 비면) 껐다 켜지 않고 다시 열어도 저장한 아이디가 남아 보이지 않는다.
+ kept=JSON.stringify({v:1,origin:'https://sso.school.test',user:USER,secret:GOOD,stay:true});
+ assert.equal((await embed.handle('open',{id,tab:0})).open,true);
+ let wc2=embed.view().webContents;const at2=host=>()=>hostOf(wc2.getURL())===host&&!wc2.isLoading();
+ const visit=async()=>{for(const url of ['https://accounts.fixture.test/login','https://sso.school.test/login']){wc2.executeJavaScript('location.href='+JSON.stringify(url)+';true',true).catch(()=>{});await until(at2(hostOf(url)),'다시 연 화면 '+url)}};
+ await until(at2('docs.fixture.test'),'다시 연 시트');await visit();assert.equal(snap().login,'saved');
+ embed.close();kept=null;
+ assert.equal((await embed.handle('open',{id,tab:0})).open,true);wc2=embed.view().webContents;
+ await until(at2('docs.fixture.test'),'지운 뒤 다시 연 시트');await visit();assert.equal(snap().login,'none');
  // 화면으로 간 상태 어디에도 비밀번호와 아이디 전체는 없다.
  assert.ok(![GOOD,BAD,USER].some(x=>told.join('').includes(x)));
  console.log('PASS 통합 로그인 화면에 저장한 아이디 넣기 · 주소가 같을 때만 · 두 번 안 되면 멈춤 · 비밀번호는 화면으로 돌려주지 않음');
