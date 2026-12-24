@@ -11,6 +11,14 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  const sat=new Date(today+'T00:00:00Z');sat.setUTCDate(sat.getUTCDate()+6-(sat.getUTCDay()||7));
  const saturday=sat.toISOString().slice(0,10);
  const prev=new Date(today+'T00:00:00Z');prev.setUTCDate(prev.getUTCDate()-1);
+ // 예전 판의 예시 참여 조사가 답을 고친 채 남아 있던 자료: 예시와 같은 조사와 딸린 일정만 지우고, 직접 만든 조사는 둔다.
+ const fake={id:'oldsample01',title:'교육복지 협의회',type:'회의',date:today,time:'15:30',place:'교무실',deadline:today,targets:['나','문윤슬','윤가온','한도윤','배마루'],answers:{'윤가온':'가능','한도윤':'불가','나':'가능'},owner:'나'};
+ const mine={...fake,id:'myownpoll01',title:'교육복지 협의회',place:'회의실',targets:['나']};
+ const old={events:[e,{...e,id:'pollev',title:'교육복지 협의회',poll:'oldsample01'},{...e,id:'myev',title:'내 협의회',poll:'myownpoll01'}],polls:[fake,mine],ui:{emptyStart:1}};
+ await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(old))+');true');
+ await load();await wait(300);
+ assert.deepEqual((await state()).polls.map(p=>p.id),['myownpoll01']);
+ assert.deepEqual((await state()).events.filter(x=>x.poll).map(x=>x.id),['myev']);log('남아 있던 예시 조사 지움');
  const data={events:[e,{...e,id:'sat',date:saturday,title:'주말 회의'},{...e,cal:'me',kind:'마감',id:'due',title:'자료 제출',date:prev.toISOString().slice(0,10)}],ui:{emptyStart:1}};
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(data))+');true');
  await load();await wait(400);
