@@ -698,3 +698,40 @@ test('주간업무 탭: 이름에 다른 해가 적힌 탭은 고르지 않고, 
  assert.equal(picked(nine,12,2026).length,9);
  assert.deepEqual(picked(['12월','12월 2주'],12,2026),['12월']);
 });
+test('열 수 없다는 쪽지(미시행·진행 불가)는 알아서 넣지 않고, 학업중단·철회서·중단 없는 같은 말은 취소로 보지 않는다',()=>{
+ for(const s of ['2029년 9월 8일 14시 교직원 협의회 미시행','2029년 9월 9일 14시 학교 행사 진행 불가','2029년 9월 10일 14시 연수 개최가 어렵습니다','2029년 9월 11일 14시 방과후 미운영']){
+  const c=note(s)[0];assert.ok(c.status,s);assert.equal(c.on,false,s);
+ }
+ for(const s of ['3월 15일 학업중단 예방 연수','3월 15일 학업중단 숙려제 협의회','3월 15일 중단 없는 교육과정 협의회','3월 15일까지 연수 철회서 제출',
+  '3월 15일 연수 보류하지 않고 예정대로 진행','3월 15일 연수 중단하지 않고 진행','3월 15일까지 진행 불가 사유서 제출','3월 15일까지 잠정안 검토']){
+  const c=note(s)[0];assert.ok(!c.status,s+' → '+c.status);
+ }
+});
+test('요일을 시각 뒤에 적어도 날짜와 맞지 않으면 확인을 받는다',()=>{
+ // 2029년 6월 18일은 월요일이다.
+ for(const s of ['2029년 6월 18일 14시(화) 연수','2029년 6월 18일(화) 14시 협의회','2029년 6월 18일 오후 2시 30분 (화) 연수','2029년 6월 18일 오후 두 시 화요일 연수','2029년 6월 18일 14:00(화) 연수']){
+  const c=note(s)[0];assert.equal(c.on,false,s);assert.match(c.warn,/요일/,s);
+ }
+ for(const s of ['2029년 6월 18일 14시(월) 연수','2029년 6월 18일(월) 14시 협의회']){const c=note(s)[0];assert.equal(c.on,true,s);assert.equal(c.date,'2029-06-18')}
+});
+test('같은 줄 앞에 빼는 돈이라고 적힌 품의금액과, 이름 뒤에 소속이 붙은 두 사람의 주소는 짐작하지 않는다',()=>{
+ for(const s of ['감액: 품의금액: 50,000원','반납 | 품의금액: 50,000원','환수액 품의금액: 50,000원','차감할 품의금액: 50,000원','삭감분 품의금액: 50,000원','감액(품의금액): 50,000원'])
+  assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
+ assert.equal(parseSpend('건명: 검사용 지출\n감액 전 품의금액: 50,000원').amt,50000);
+ assert.equal(parseSpend('건명: 검사용 지출\n감액 품의금액: 50,000원\n품의금액: 120,000원').amt,120000);
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ for(const t of ['가상가(교무) 가상나 first@school.example','가상가 가상나(교무) first@school.example','가상가(교무)/가상나(연구) first@school.example'])assert.deepEqual(names(t),[['','first']],t);
+ assert.deepEqual(names('가상가(교무) first@school.example'),[['가상가','first']]);
+});
+test('주간업무 탭: 두 자리 학년도와, 해가 둘 적힌 이름은 그 달에 붙은 해로 가린다',()=>{
+ const {weekTabYearOk}=vm.runInNewContext(section('function weekTabYearOk(','const weekMonthTabs=')+'\n({weekTabYearOk})');
+ for(const [name,y,m,ok] of [['25학년도 12월',2026,12,false],['25학년도 3월',2026,3,false],['25학년도 3월',2025,3,true],['25학년도 1월',2026,1,true],['26학년도 3월',2026,3,true],
+  ['2025년 12월 (2026년 계획)',2026,12,false],['2025년 12월 (2026년 계획)',2025,12,true],['2025년12월~2026년1월',2026,12,false],['2025년12월~2026년1월',2026,1,true],['2025년12월~2026년1월',2025,12,true],
+  ['2025-2026 12월',2026,12,false],['2026 주간업무 12월',2026,12,true],['2026.12월',2026,12,true],['25.12월',2026,12,false],['12월',2026,12,true]])
+  assert.equal(weekTabYearOk(name,y,m),ok,name+' '+y+'-'+m);
+});
+test('다른 메뉴에서 붙여넣은 글: 판 번호와 소수는 날짜로 보지 않는다',()=>{
+ const {noteLike}=vm.runInNewContext(section('function noteLike(','// 붙여넣기를 그 칸이 직접')+'\n({noteLike})');
+ for(const t of ['v0.1.61 업데이트 안내','평균 3.5점','1/2쪽 참고','판 2.10.3 안내','문서번호 1234-5 참고'])assert.equal(noteLike(t),false,t);
+ for(const t of ['3.15 회의','3/15 연수','12.24. 회의','2026.3.15. 협의회','3월 5일','다음 주 수요일 오후 두 시','14:30 회의'])assert.equal(noteLike(t),true,t);
+});

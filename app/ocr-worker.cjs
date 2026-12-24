@@ -93,8 +93,12 @@ async function read(){
         const o=e[i];
         // ‘ID’, ‘PW’ 같은 두 글자 영문 머리말은 한글 자료가 숫자로 잘못 읽는다. 한글이 하나도 없이 읽혔을 때만 영문 쪽을 쓴다.
         const short=o&&/^[A-Za-z]{2}$/.test(o.t)&&o.c>=60&&!/[가-힣]/.test(c.t);
-        return o&&/^[\x20-\x7e]+$/.test(o.t)&&(short||/[A-Za-z0-9]{3}|^\d+$/.test(o.t)&&(!/[가-힣]/.test(c.t)||o.c>c.c+5))?o.t:c.t;
+        // 한글 자료가 영문·숫자 값을 한글 한 자와 기호가 섞인 글로 읽은 칸(‘인0311[/ /88’)은, 영문 자료가 한 낱말로 깔끔하게 읽었으면 그쪽을 쓴다.
+        const han=(c.t.match(/[가-힣]/g)||[]).length,len=c.t.replace(/\s/g,'').length;
+        const broken=o&&han>0&&han*4<=len&&/^[A-Za-z0-9._@\-]{4,}$/.test(o.t)&&o.c>=c.c-10;
+        return o&&/^[\x20-\x7e]+$/.test(o.t)&&(short||broken||/[A-Za-z0-9]{3}|^\d+$/.test(o.t)&&(!/[가-힣]/.test(c.t)||o.c>c.c+5))?o.t:c.t;
       });
+      if(process.env.WD_TRACE_TMP)console.error('OCR CELLS '+JSON.stringify(k.map((c,i)=>[c.t,Math.round(c.c),e[i]?e[i].t:null,e[i]?Math.round(e[i].c):null])));
       return JSON.stringify({kor,layout,read});
     }
     if(table)return JSON.stringify({kor:pass('kor',api=>api.GetTSVText(0)),eng:pass('eng',api=>api.GetTSVText(0))});

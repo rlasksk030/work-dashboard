@@ -74,6 +74,16 @@ app.whenReady().then(async()=>{
  await until(()=>others().length===0&&embed.snapshot().popup===undefined,'인증 창 닫힘');
  assert.equal(embed.snapshot().sso,undefined);
  assert.equal(await open(wc,'https://cert.school.test/popup'),false);assert.equal(others().length,0);
+ // ‘.kr’ 바로 아래의 세 글자 기관(abc.kr): 같은 기관의 다른 인증 주소로 가는 이동과 인증 창을 잇는다.
+ go(wc,'https://accounts.fixture.test/login');await until(at('accounts.fixture.test'),'구글 로그인 화면(세 글자 기관)');
+ go(wc,'https://sso.abc.kr/login');await until(at('sso.abc.kr'),'세 글자 기관의 통합 로그인 화면');
+ go(wc,'https://auth.abc.kr/step2');await until(at('auth.abc.kr'),'같은 기관의 다른 인증 주소');
+ assert.equal(await open(wc,'https://cert.abc.kr/sign','cert'),true);
+ await until(()=>others().length===1&&embed.snapshot().popup===1,'세 글자 기관의 인증 창');
+ // 로그인 도중에 ‘다시 열기’를 누르면 인증 창을 닫고 시트를 처음부터 다시 연다.
+ await embed.handle('reload');
+ await until(()=>others().length===0&&embed.snapshot().popup===undefined,'다시 열 때 인증 창 닫힘');
+ await until(at('docs.fixture.test'),'다시 연 시트');
  // 로그인하는 중에 시트 화면을 닫아도 따로 연 창이 남지 않는다.
  go(wc,'https://accounts.fixture.test/login');await until(at('accounts.fixture.test'),'다시 구글 로그인 화면');
  go(wc,'https://sso.school.test/login');await until(at('sso.school.test'),'다시 통합 로그인 화면');

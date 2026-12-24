@@ -28,7 +28,7 @@ ipcMain.handle('school:sheets',(_,op)=>op==='status'?{enabled:false,connected:fa
 ipcMain.handle('school:lock',(_,op,input)=>{try{return access(cell('locks'),who(),op,input)}catch{return {error:'잠금 정보를 저장할 수 없어요.'}}});
 ipcMain.handle('school:docs',(_,op,input)=>{try{return docs(stores,who(),op,input||{})}catch(err){return {error:['size','kind','name'].includes(err?.message)?err.message:'failed'}}});
 let lastGrid=null;
-ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{reads++;return lastGrid=await readGrid(pixels,w,h)});
+ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{reads++;lastGrid=await readGrid(pixels,w,h);if(process.env.WD_TRACE_TMP)console.error('GRID '+JSON.stringify(lastGrid));return lastGrid});
 const css=`body{margin:10px;background:#fff;font:13px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#222}table{border-collapse:collapse}td,th{border:1px solid #777;padding:5px 9px}th{background:#e6e6e6}h2{text-align:center;font-size:20px}`;
 const duty=`<h2>2027학년도 교직원 업무 배정표</h2><table><tr><th>부서</th><th>직위</th><th>성명</th><th>담당 업무</th><th>장소</th></tr>
 <tr><td rowspan=2>교무부</td><td>부장</td><td>김가람</td><td>교육과정 운영, 학사 일정,<br>교직원 회의</td><td>교무실</td></tr>

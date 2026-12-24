@@ -28,7 +28,7 @@ ipcMain.handle('school:lock',(_,op,input)=>{try{return access(cell('locks'),admi
 ipcMain.handle('school:docs',(_,op,input)=>{try{return docs(stores,admin,op,input||{})}catch(err){return {error:['size','kind','name'].includes(err?.message)?err.message:'failed'}}});
 // 실패했을 때 무엇을 읽었는지 알 수 있게, 마지막으로 읽은 표(가상 자료)를 적어 둔다.
 let lastGrid=null;
-ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>(lastGrid=await readGrid(pixels,w,h)));
+ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{lastGrid=await readGrid(pixels,w,h);if(process.env.WD_TRACE_TMP)console.error('GRID '+JSON.stringify(lastGrid));return lastGrid});
 ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,latin===true));
 
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
