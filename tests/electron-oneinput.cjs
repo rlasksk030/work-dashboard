@@ -53,6 +53,16 @@ app.whenReady().then(async()=>{
  }.toString());
  const paste=async t=>{await js("location.hash='sched-cal'");await wait(250);await js('('+function(t){const d=document.getElementById('drop');d.value='';const dt=new DataTransfer();dt.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}.toString()+')('+JSON.stringify(t)+')');await wait(500)};
 
+ // 이름을 적어 부탁한 일: 다른 선생님의 일은 내 할 일로 저절로 넣지 않고, 내 일은 이름을 빼고 넣는다.
+ const ownBefore=(await state()).events.length;
+ await paste('나래솔 선생님은 '+ko(day(20))+'까지 방송 장비 점검표를 작성해 주세요.');
+ assert.equal((await state()).events.length,ownBefore,'다른 선생님의 일');assert.match(await text('#cands'),/나래솔 선생님에게 부탁한 일로 보여요/);
+ await paste('가온별 선생님은 '+ko(day(20))+'까지 정보 기기 목록을 보내 주세요.');
+ assert.deepEqual((await state()).events.slice(ownBefore).map(e=>[e.cal,e.date,e.title]),[['me',iso(day(20)),'정보 기기 목록 보내기']]);
+ await click('#undoNote');await wait(250);assert.equal((await state()).events.length,ownBefore);
+ await click('#clear');await js('document.activeElement?.blur();true');
+ log('이름을 적어 부탁한 일은 그 사람 것으로 읽음');
+
  // 계획서 글 하나를 붙여넣으면 일정, 내 할 일, 다른 선생님의 할 일로 나뉜다.
  const plan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t다은결\t동선 안내'].join('\n');
  await paste(plan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 자동 등록');

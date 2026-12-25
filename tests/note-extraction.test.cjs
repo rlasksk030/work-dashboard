@@ -887,3 +887,25 @@ test('알아서 등록하기 전의 문: 조금이라도 애매한 글은 까닭
   '2029년 9월 10일 10시 편안한 마음 연수','보낸 시각: 2029-09-03 (월) 09:12\n2029년 9월 10일 14시 연수','2029년 9월 10일(월) 14:00~15:00 연수'])
   assert.equal(noteUnsure(s,one('2029-09-10')),'',s);
 });
+test('분명한 쪽지는 묻지 않고, 두 줄로 나눠 적은 시각과 제출물을 앞 일정에 붙인다',()=>{
+ const {parseText:read,clearDates}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOL=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('// 목록 번호(‘1. 1월 11일’)','// 넣은 글이 쓴 돈이면').split('function autoNote')[0],'({parseText,clearDates})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const see=s=>Array.from(read(s,'auto'),c=>[c.date,c.time,c.title,c.on&&!c.warn].join('|'));
+ const auto=s=>clearDates(s,read(s,'auto'),true);
+ // 이어 적은 시각은 새 일정이 아니다.
+ assert.deepEqual(see('1월 13일에 직원 협의회가 있습니다. 시간은 15시입니다.'),['2027-01-13|15:00|직원 협의회|true']);
+ assert.deepEqual(see('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.'),['2027-01-13|15:30|직원 협의회 안내|true']);
+ assert.equal(read('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.','auto')[0].place,'회의실');
+ assert.deepEqual(see('직원 협의회가 1월 11일에서 1월 13일로 변경되었습니다. 시간은 15시입니다.').length,1);
+ // 무엇을 내는지 알아내고, 모르면 묻는다.
+ for(const s of ['제출 기한: 2027. 1. 19.(화) 17:00 / 제출물: 교육과정 평가 설문','제출 기한: 2027. 1. 19.(화) 17:00\n제출물: 교육과정 평가 설문']){assert.deepEqual(see(s),['2027-01-19|17:00|교육과정 평가 설문 제출|true'],s);assert.equal(auto(s),true,s)}
+ assert.deepEqual(see('제출 기한: 1월 19일'),['2027-01-19||제출|false']);
+ // 협조 부탁은 업무명이 아니고, 뒤에 할 일이 이어지면 지우지 않는다.
+ assert.deepEqual(see('1월 9일 14시부터 16시까지 소방 시설 점검이 있으니 협조 바랍니다.'),['2027-01-09|14:00|소방 시설 점검|true']);
+ assert.deepEqual(see('1월 12일 단수가 예정되어 있으니 참고 바랍니다.'),['2027-01-12||단수|true']);
+ assert.match(see('행사가 있으니 1월 11일까지 자료를 제출해 주세요.')[0],/자료 제출/);
+ // 번호, 보낸 시각, ‘다음 주 수요일’은 알아서 넣는다. 요일만 있거나 일요일에 쓴 ‘다음 주’는 묻는다.
+ for(const s of ['1. 1월 11일 부장회의 15시\n2. 1월 13일 전담교사 협의회 15시 30분','보낸 시각: 2026. 12. 21. 09:00\n1월 12일까지 실태조사 결과를 제출해 주세요.','보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','다음 주 수요일까지 평가 자료를 제출해 주세요.'])assert.equal(auto(s),true,s);
+ assert.equal(read('보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','auto')[0].date,'2026-12-23');
+ for(const s of ['수요일까지 자료 제출해 주세요.','보낸 시각: 2026. 12. 20. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','1. 1월 11일 부장회의 15시\n2. 2월 30일 전담교사 협의회'])assert.equal(auto(s),false,s);
+});

@@ -8,18 +8,23 @@ const png=(...n)=>new Uint8Array([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A,...n])
 const ROOT='fixtureSchoolFolder';
 // 가상 드라이브: 파일, 올리는 중인 요청, 열람 기록 표.
 function cloud(){
- const d={files:new Map(),rows:[],online:true,outsider:false,n:0,downloads:0,before:null};
- d.folder=role=>{
+ const d={files:new Map(),rows:[],online:true,outsider:false,n:0,downloads:0,before:null,strict:false,seen:new Set(),opened:[]};
+ d.files.set(ROOT,{id:ROOT,trashed:false,parents:[],appProperties:{}});
+ // strict: 구글의 파일별 권한처럼 그 계정이 만들었거나 선택 창에서 고른 파일만 보인다. 학교 폴더는 모두 이미 골랐다고 본다.
+ d.folder=(role,who=role,manager=false)=>{
+  const sees=f=>!d.strict||f.id===ROOT||d.seen.has(who+' '+f.id);
   const live=()=>{if(!d.online)throw err('network')};
   const strip=f=>{const {content,...m}=f;return structuredClone({...m,size:String(content?.length||0)})};
   const api=async(url,params,method='GET',body)=>{
    live();
    if(url==='sheets/'+d.logId+'/values/A1:append'){d.rows.push(...body.values);return {}}
    if(url.startsWith('sheets/'))return {values:structuredClone(d.rows)};
-   if(method==='POST'){const f={id:'fixtureLogFile'+ ++d.n,trashed:false,...body};d.files.set(f.id,f);d.logId=f.id;return strip(f)}
+   if(method==='POST'){const f={id:'fixtureLogFile'+ ++d.n,trashed:false,...body};d.files.set(f.id,f);d.logId=f.id;d.seen.add(who+' '+f.id);return strip(f)}
    if(url==='drive'){const kind=/value='(\w+)' }$/.exec(params.q)[1];
-    return {files:[...d.files.values()].filter(f=>!f.trashed&&f.appProperties.wdKind===kind).map(strip)}}
-   const f=d.files.get(url.split('/')[1]);if(!f)throw err('permission');return strip(f);
+    return {files:[...d.files.values()].filter(f=>!f.trashed&&f.appProperties.wdKind===kind&&sees(f)).map(strip)}}
+   const f=d.files.get(url.split('/')[1]);if(!f||!sees(f))throw err('permission');
+   if(method==='PATCH'){for(const [k,v] of Object.entries(body.appProperties))if(v===null)delete f.appProperties[k];else{assert.ok(Buffer.byteLength(k+v)<=124);f.appProperties[k]=v}}
+   return strip(f);
   };
   const driveRequest=async(url,method,body)=>{
    live();
@@ -27,14 +32,16 @@ function cloud(){
    if(method==='PUT'){
     const up=d.pending;if(d.before){const f=d.before;d.before=null;f()}
     const f=d.files.get(up.id)||{id:up.id,trashed:false,parents:up.meta.parents};
-    d.files.set(up.id,{...f,...up.meta,parents:f.parents,content:Buffer.from(body)});return {status:200,json:async()=>({id:up.id})}
+    d.files.set(up.id,{...f,...up.meta,parents:f.parents,content:Buffer.from(body)});d.seen.add(who+' '+up.id);return {status:200,json:async()=>({id:up.id})}
    }
    const base=url.origin+url.pathname,old=method==='PATCH'&&base.split('/').pop();
+   if(d.mid){const f=d.mid;d.mid=null;await f()}
    d.pending={id:old||'fixtureSafeFile'+ ++d.n,meta:JSON.parse(body)};
    return {status:200,headers:new Headers({location:base+'?upload_id=fixture'})};
   };
   return safeFolder({api,driveRequest,check:()=>({school:'school-a',sharedFolder:ROOT,sheets:true}),
-   checkDestination:async()=>{live();if(d.outsider)throw err('outsider');return ''},teamAccess:async()=>[],within:()=>({}),base:'drive',sheets:'sheets/',user:{role}});
+   checkDestination:async()=>{live();if(d.outsider)throw err('outsider');return ''},teamAccess:async()=>[],within:()=>({}),base:'drive',sheets:'sheets/',user:{role},manager:()=>manager,
+   pick:async ids=>{d.opened.push(ids);if(d.refuse)throw err('picker');for(const id of d.only||ids)d.seen.add(who+' '+id)}});
  };
  // base가 가상 주소라 내려받기 주소만 진짜 모양으로 바꿔 준다.
  return d;
@@ -44,9 +51,9 @@ const memory=()=>{
  return {kept,cell,stores:{locks:cell('locks'),index:cell('index'),state:cell('state'),file:(s,g)=>cell(s+'-'+g)}};
 };
 let schools=0;
-function pc(d,role,email=role+'@school.example'){
+function pc(d,role,email=role+'@school.example',manager=false){
  const m=memory(),school='pc'+ ++schools;
- return {...m,as:(r=role,mail=email)=>together({stores:m.stores,school,user:{role:r,email:mail},remote:d.folder(r)})};
+ return {...m,as:(r=role,mail=email)=>together({stores:m.stores,school,user:{role:r,email:mail},remote:d.folder(r,mail,manager)})};
 }
 // safeFolder는 base를 URL로 만들어 내려받는다. 검사용 짧은 이름을 URL로 읽을 수 있게 한다.
 const RealURL=globalThis.URL;
@@ -71,8 +78,8 @@ test('암호화한 내용은 열쇠와 학교가 맞을 때만 열린다',()=>{
 test('관리자가 한 번 켜면 다른 PC에서 보고 복사하고, 파일에는 값이 드러나지 않는다',async()=>{
  const {d,a,t}=await ready();
  // 켜기 전에는 아무것도 올리지 않는다.
- assert.equal(d.files.size,0);assert.equal(await t.as().sync(),false);
- assert.deepEqual(a.as().state(),{on:false,items:1,docs:['비상연락망'],alone:2});
+ assert.equal(d.files.size,1);assert.equal(await t.as().sync(),false);
+ assert.deepEqual(a.as().state(),{on:false,pick:0,items:1,docs:['비상연락망'],alone:2});
  await assert.rejects(t.as().share(),/permission/);
  await a.as().share();
  const file=[...d.files.values()].find(f=>f.appProperties.wdKind==='safe'),raw=JSON.stringify(file)+file.content.toString('latin1');
@@ -167,4 +174,52 @@ test('화면이 부르는 작업 이름으로는 함께 보는 자료에 닿지 
  const run=schoolSheets({login:{readConfig:()=>null},user:{email:'a@school.example'},signal:new AbortController().signal,active:()=>true});
  assert.equal(typeof run.safe.pull,'function');
  for(const op of ['safe','pull','push','readLog'])assert.ok((await run(op,{})).error,op);
+});
+test('저장하는 몇 초 사이에 다른 관리자가 먼저 저장하면 덮지 않는다',async()=>{
+ const {d,a}=await ready(),b=pc(d,'admin','second@school.example');
+ // 처음 켤 때 겹쳐도 파일이 둘로 갈리지 않는다.
+ await b.as().use('lock','save',{name:'도서관',kind:'기타',value:'y'});
+ d.mid=()=>a.as().share();await assert.rejects(b.as().share(),/changed/);
+ assert.equal([...d.files.values()].filter(f=>f.appProperties.wdKind==='safe').length,1);
+ await b.as().share();await a.as().sync();assert.equal(a.as().state().items,2);
+ d.mid=()=>a.as().use('lock','save',{name:'급식실',kind:'기타',value:'a'});
+ await assert.rejects(b.as().use('lock','save',{name:'방송실',kind:'기타',value:'b'}),/changed/);
+ await b.as().sync();await b.as().use('lock','save',{name:'방송실',kind:'기타',value:'b'});await a.as().sync();
+ for(const p of [a,b])assert.deepEqual((await p.as().use('lock','list')).items.map(i=>i.name).sort(),['과학실 문','급식실','도서관','방송실']);
+});
+test('다른 계정이 만든 파일이 안 보이면 한 번 골라 연결하고, 다음부터는 알아서 들어온다',async()=>{
+ const {d,a,t}=await ready();d.strict=true;
+ await a.as().share();
+ // 학교 폴더에는 파일 번호만 적는다. 값이나 이름은 적지 않는다.
+ const root=d.files.get(ROOT).appProperties;assert.deepEqual(Object.keys(root).sort(),['wdFileLog','wdFileSafe']);
+ await a.as().sync();
+ // 선생님: 자료는 아직 없고, 골라야 할 파일이 둘 있다고 알린다.
+ assert.equal(await t.as().sync(),false);assert.equal(t.as().state().pick,2);assert.equal(t.as().state().items,0);assert.deepEqual(d.opened,[]);
+ // 선택 창을 닫으면 그대로다. 하나만 고르면 나머지를 다시 알린다.
+ d.refuse=true;await assert.rejects(t.as().link(),/picker/);d.refuse=false;assert.equal(t.as().state().pick,2);
+ d.only=[root.wdFileSafe];assert.equal(await t.as().link(),1);d.only=null;
+ assert.equal(await t.as().sync(),true);assert.equal(t.as().state().items,1);
+ const id=(await t.as().use('lock','list')).items[0].id;
+ assert.equal((await t.as().use('lock','show',{id})).value,'가상-7788#');
+ // 기록표를 아직 못 쓰는 동안 본 기록은 남아 있다가, 연결하면 보낸다.
+ await t.as().sync();assert.equal(d.rows.length,0);
+ assert.equal(await t.as().link(),0);await t.as().sync();assert.equal(d.rows.length,1);assert.equal(t.as().state().pick,0);
+ // 그 뒤로 관리자가 고친 것은 다시 고르지 않아도 들어온다.
+ const n=d.opened.length;await a.as().use('lock','save',{name:'방송실',kind:'실 비밀번호',value:'x'});
+ assert.equal(await t.as().sync(),true);assert.equal(t.as().state().items,2);assert.equal(d.opened.length,n);
+ // 멈추면 새로 온 선생님에게 고르라고 하지 않는다.
+ await a.as().stop();const late=pc(d,'teacher','late@school.example');await late.as().sync();assert.equal(late.as().state().pick,1);
+ assert.equal(root.wdFileSafe,undefined);
+});
+test('다른 관리자의 파일이 안 보여도 하나 더 만들지 않고, 공용 계정에서는 지운 파일을 고르라고 하지 않는다',async()=>{
+ const {d,a}=await ready(),b=pc(d,'admin','second@school.example');d.strict=true;
+ await a.as().share();const files=d.files.size;
+ await b.as().use('lock','save',{name:'도서관',kind:'기타',value:'y'});
+ await assert.rejects(b.as().share(),/safePick/);assert.equal(d.files.size,files);assert.equal(b.as().state().items,1);
+ await b.as().link();await b.as().sync();await b.as().share();assert.equal(d.files.size,files);assert.equal(b.as().state().items,2);
+ // 공용 계정
+ const m=pc(d,'admin','shared@school.example',true),root=d.files.get(ROOT).appProperties;
+ for(const id of [root.wdFileSafe,root.wdFileLog]){d.files.delete(id)}
+ await m.as().sync();assert.equal(m.as().state().pick,0);assert.equal(root.wdFileSafe,undefined);
+ await m.as().use('lock','save',{name:'급식실',kind:'기타',value:'z'});await m.as().share();assert.equal(m.as().state().on,true);
 });

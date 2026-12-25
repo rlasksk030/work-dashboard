@@ -163,13 +163,15 @@ async function test(width){
  const pasteText=t=>js(`(()=>{document.activeElement?.blur?.();const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(t)});document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
  const pasted="JSON.parse(localStorage.getItem(localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2')).events.some(e=>/붙여넣기 확인/.test(e.title))";
  // 등록된 것은 화면의 ‘등록 취소’로 되돌린다.
- const tidy=async()=>{if(await js("!!document.getElementById('undoNote')")){await click('#undoNote');await wait(250)}await js("document.getElementById('clear')?.click();true");await wait(100);assert.equal(await js(pasted),false,'붙여넣기 확인용 일정이 남음')};
+ const tidy=async()=>{if(await js("!!document.getElementById('undoNote')")){await js('window.confirm=()=>true;true');await click('#undoNote');await wait(250)}await js("document.getElementById('clear')?.click();true");await wait(100);assert.equal(await js(pasted),false,'붙여넣기 확인용 일정이 남음')};
  await go('data-budget');await pasteText('작업 번호 12345678 확인');await wait(400);
  assert.notEqual(await js('location.hash'),'#sched-cal');
  await pasteText('다음 주 수요일 오후 두 시 붙여넣기 확인 회의');
  await until("location.hash==='#sched-cal'&&(document.getElementById('drop').value.includes('붙여넣기 확인')||document.getElementById('cands').textContent.includes('붙여넣기 확인')||"+pasted+")");
  await wait(300);
  // 읽기 시작 알림이 등록 결과 알림을 덮지 않는다.
+ // 일요일에는 ‘다음 주’가 어느 주인지 갈려 묻는다.
+ assert.equal(await js(pasted),new Date().getDay()!==0,'날짜가 하나로 정해지는 ‘다음 주 수요일’은 알아서 넣음');
  if(await js(pasted))assert.ok(!(await js("document.getElementById('mini-toast')?.textContent||''")).includes('쪽지 칸에서 읽어요'));
  await tidy();
  // 폰 보기의 오늘 화면에서 글 칸 밖에 붙여넣어도 ‘쪽지·캡처 붙여넣기’를 누른 것처럼 쪽지 칸이 열리고 읽힌다.

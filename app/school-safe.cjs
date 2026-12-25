@@ -46,7 +46,7 @@ function clean(x){
 }
 
 /* 학교 공유 폴더 쪽: 파일 하나를 찾고, 읽고, 통째로 바꿉니다. */
-function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base,sheets,user}){
+function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base,sheets,user,manager=()=>false,pick}){
   const fields='id,name,driveId,parents,mimeType,trashed,size,appProperties',params={supportsAllDrives:true};
   const admin=()=>{if(user.role!=='admin')fail('permission')};
   // 쓰는 도중에 학교 설정의 공유 폴더가 바뀌면 멈춥니다.
@@ -57,6 +57,40 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
     return {school,root,guard:()=>{if(check().sharedFolder!==root)fail('folder')}};
   };
   const ours=(f,kind,at)=>valid(f?.id)&&!f.trashed&&!!f.parents?.includes(at.root)&&f.appProperties?.wdKind===kind&&f.appProperties.wdSchool===at.school;
+  // 구글은 이 앱에 ‘그 계정으로 만들었거나 고른 파일’만 보여 줍니다(drive.file). 관리자가 만든 파일이 다른 선생님 계정에서는
+  // 안 보일 수 있어, 학교 폴더의 appProperties(앱 전용 칸)에 파일 번호를 적어 둡니다. 안 보이면 선생님이 구글에서 한 번 고릅니다.
+  const HINT={safe:'wdFileSafe',safelog:'wdFileLog',duty:'wdFileDuty'},told={},open=new Set();
+  const board=async at=>(await api(base+'/'+at.root,{...params,fields:'id,appProperties'}))?.appProperties||{};
+  // 적어 두지 못해도 하던 일(저장)은 막지 않습니다. 다음에 맞출 때 다시 적습니다.
+  async function tell(kind,id){
+    if(user.role!=='admin'||told[kind]===id)return;
+    try{
+      const at=place();
+      if(((await board(at))[HINT[kind]]||null)!==id)
+        await api(base+'/'+at.root,{...params,fields:'id'},'PATCH',{appProperties:{[HINT[kind]]:id}},undefined,at.guard);
+      told[kind]=id;
+    }catch{}
+  }
+  // 적혀 있는데 이 계정에서는 안 보이는 파일들. 공용 계정에서 안 보이면 지운 것이므로 고르라고 하지 않습니다.
+  async function wanted(){
+    const at=place();
+    await checkDestination(at.root);
+    if(manager())return [];
+    const notes=await board(at),list=[];
+    for(const key of Object.values(HINT)){
+      const id=notes[key];
+      if(!valid(id)||open.has(id))continue;
+      try{await api(base+'/'+id,{...params,fields:'id'});open.add(id)}
+      catch(e){if(e?.code!=='permission')throw e;list.push(id)}
+    }
+    at.guard();
+    return list;
+  }
+  async function link(){
+    const ids=await wanted();
+    if(ids.length)await pick(ids);
+    return (await wanted()).length;
+  }
   // 한 번 찾은 파일은 번호로 바로 읽습니다. 드라이브 검색은 방금 바뀐 것을 늦게 보여 줄 때가 있습니다.
   const known={};
   async function find(kind,at){
@@ -73,6 +107,14 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
     const list=r.files.filter(f=>ours(f,kind,at));
     // 둘이면 어느 것이 맞는지 알 수 없으므로 읽지도 쓰지도 않습니다.
     if(list.length>1||r.nextPageToken)fail('duplicate');
+    if(!list[0]){
+      const id=(await board(at))[HINT[kind]];
+      if(valid(id)&&!manager()){
+        // 다른 관리자가 만든 파일이 있는데 이 계정에서만 안 보이는 것이면, 없는 줄 알고 하나 더 만들지 않습니다.
+        const f=await api(base+'/'+id,{...params,fields}).catch(e=>{if(e?.code==='permission')fail('safePick');throw e});
+        if(ours(f,kind,at))list.push(f);
+      }
+    }
     if(list[0]){await teamAccess(list[0].id);known[kind]=list[0].id}
     at.guard();
     return list[0]||null;
@@ -80,9 +122,13 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
   const revOf=f=>f?.appProperties?.wdRev||'';
   // rev가 전에 받은 것과 같으면 내용은 내려받지 않습니다.
   async function pull(rev,again=false){
-    const at=place(),f=await find('safe',at);
-    if(!f)return {missing:true,rev:''};
-    if(f.appProperties.wdOff==='1')return {off:true,rev:revOf(f)};
+    let at,f;
+    try{at=place();f=await find('safe',at)}catch(e){if(e?.code==='safePick')return {pick:true};throw e}
+    if(!f){if(manager())await tell('safe',null);return {missing:true,rev:''}}
+    const off=f.appProperties.wdOff==='1';
+    // 멈춘 파일은 고르라고 하지 않게 적어 둔 번호를 지웁니다.
+    await tell('safe',off?null:f.id);
+    if(off)return {off:true,rev:revOf(f)};
     if(rev&&rev===revOf(f))return {same:true,rev};
     if(!(Number(f.size)>28)||Number(f.size)>MAX)fail('unverified');
     const url=new URL(base+'/'+f.id);url.search=new URLSearchParams({...params,alt:'media'});
@@ -113,6 +159,9 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
     if(!raw||!URL.canParse(raw))fail('rejected');
     const to=new URL(raw);
     if(to.origin+to.pathname!==url||to.username||to.password||to.hash||!to.searchParams.get('upload_id'))fail('rejected');
+    // 올리기 바로 앞에서 한 번 더 봅니다. 그사이 다른 관리자가 저장했으면 덮지 않고 멈춥니다.
+    const now=await find('safe',at);
+    if(now?.id!==f?.id||revOf(now)!==(rev||''))fail('changed');
     const done=await driveRequest(to,'PUT',bytes,{'Content-Type':'application/octet-stream'},at.guard,true);
     if([308,404].includes(done.status))fail('network');
     const {id}=await done.json();
@@ -120,6 +169,7 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
     known.safe=id;
     const saved=await find('safe',at);
     if(!saved||saved.id!==id||revOf(saved)!==next||Number(saved.size)!==bytes.byteLength)fail('unverified');
+    await tell('safe',off?null:id);
     return {rev:next};
   }
   // 누가 언제 무엇을 봤는지만 적는 표. 값은 적지 않습니다. 줄을 더하기만 하므로 여러 PC가 함께 적어도 겹쳐 쓰지 않습니다.
@@ -132,6 +182,7 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
       if(!valid(f?.id))fail('unverified');
       known.safelog=f.id;await teamAccess(f.id);
     }
+    await tell('safelog',f.id);
     if(rows.length)await api(sheets+f.id+'/values/A1:append',{valueInputOption:'RAW',insertDataOption:'INSERT_ROWS'},'POST',
       {majorDimension:'ROWS',values:rows.map(x=>[x.at,x.who,x.name,x.act])},undefined,at.guard);
   }
@@ -142,7 +193,7 @@ function safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,b
     return (values||[]).filter(r=>Array.isArray(r)&&Number.isFinite(Date.parse(r[0]))).slice(-100)
       .map(r=>({at:String(r[0]),who:String(r[1]||''),name:String(r[2]||''),act:String(r[3]||'')}));
   }
-  return {pull,push,log,readLog};
+  return {pull,push,log,readLog,tell,wanted,link};
 }
 
 /* 이 PC 쪽: 전부터 있던 잠금 정보와 학교 기본 자료를 폴더의 것과 맞춥니다.
@@ -204,7 +255,8 @@ function together({stores,user,remote,school}){
   }
   async function pull(){
     const s=state(),r=await remote.pull(s.on?s.rev:'');
-    if(r.same)return false;
+    // 관리자가 올린 파일이 있는데 이 계정에서는 안 보인다. 한 번 골라야 한다. 받아 둔 것은 그대로 둔다.
+    if(r.pick||r.same)return false;
     if(r.bundle){adopt(r.bundle,r.rev);return true}
     if(r.off){const was=s.on||Object.keys(s.ids).length>0;if(was||s.rev!==r.rev)release(r.rev);return was}
     // 파일이 보이지 않는다(드라이브에서 지웠거나 옮겼다). 받아 둔 것은 지우지 않는다. 관리자가 다시 보이게 할 수 있다.
@@ -287,7 +339,7 @@ function together({stores,user,remote,school}){
     state(){
       const s=state(),items=lockData().items,index=docData();
       const files=SHARED.filter(slot=>index.slots[slot]?.current);
-      return {on:s.on,items:items.length,docs:files.map(slot=>SLOTS[slot].name),
+      return {on:s.on,pick:s.pick||0,items:items.length,docs:files.map(slot=>SLOTS[slot].name),
         // 이 PC에만 있고 아직 함께 보지 않는 것의 수
         alone:admin?items.filter(i=>!s.on||!s.ids[i.id]).length+files.filter(slot=>!s.on||!s.docs[slot]).length:0};
     },
@@ -295,8 +347,18 @@ function together({stores,user,remote,school}){
       if(!remote)fail('connect');
       const changed=await pull();
       await flush().catch(()=>{});
+      // 고를 것이 있는지는 덤으로 봅니다. 확인하지 못했으면 전에 알던 대로 둡니다.
+      const pick=await remote.wanted().then(x=>x.length,()=>null);
+      if(pick!==null&&pick!==(state().pick||0))put({pick});
       return changed;
     }),
+    // 구글 선택 창을 여는 동안에는 줄을 세우지 않습니다. 그 사이에도 보기와 저장이 됩니다.
+    link:async()=>{
+      if(!remote)fail('connect');
+      const pick=await remote.link();
+      put({pick});
+      return pick;
+    },
     share:()=>line(async()=>{
       if(!admin)fail('permission');
       if(!remote)fail('connect');

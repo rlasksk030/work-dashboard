@@ -177,3 +177,40 @@ test('학교 폴더에 구글폼을 한 번만 만들고, 응답 집계 길로�
  f.mimeType='application/vnd.google-apps.form';
  state.noForms=true;assert.equal((await one('makeSurvey',{...input,key:randomUUID()})).error,'formMake');assert.equal(files.size,1);
 });
+test('업무분장표도 다른 계정에서 안 보이면 학교 폴더에 적힌 번호로 한 번에 고른다',async()=>{
+ const admin='lead@school.example',teacher=emails[0],sees=new Set(),opened=[],notes={};
+ const duty={id:'fixtureDutyTable1',name:'업무분장표',driveId,parents:[folder],trashed:false,mimeType:'application/vnd.google-apps.spreadsheet',appProperties:{wdSchool:'test'},capabilities:{canEdit:true}};
+ const files=[duty],cfg={clientId:'demo',school:'test',sheets:true,sharedFolder:folder,sharedDriveManager:manager,
+  members:new Map([[admin,{role:'admin'}],[teacher,{role:'teacher'}]])};
+ const acl=[{type:'user',role:'organizer',emailAddress:manager},...[admin,teacher].map(emailAddress=>({type:'user',role:'writer',emailAddress}))];
+ const ok=o=>({ok:true,status:200,json:async()=>structuredClone(o)});
+ const client=(email,role)=>{
+  // 구글의 파일별 권한: 만든 계정(공용 계정)이거나 고른 계정에만 보인다.
+  const mine=f=>role==='admin'||sees.has(f.id);
+  const send=async(url,{method,body})=>{
+   const route=url.pathname;
+   if(route==='/drive/v3/about')return ok({user:{emailAddress:role==='admin'?manager:email}});
+   if(route.endsWith('/permissions'))return ok({permissions:acl});
+   if(route.endsWith('/'+folder)){
+    if(method==='PATCH')for(const [k,v] of Object.entries(JSON.parse(body).appProperties))if(v===null)delete notes[k];else notes[k]=v;
+    return ok({id:folder,driveId,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true},appProperties:notes});
+   }
+   if(route.endsWith('/files'))return ok({files:files.filter(mine)});
+   const f=files.find(f=>f.id===route.split('/').at(-1));
+   return f&&mine(f)?ok(f):{ok:false,status:404};
+  };
+  return schoolSheets({login:{readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+300000}),
+   pickFile:async(user,signal,ids,dir)=>{assert.equal(dir,false);opened.push(ids);ids.forEach(id=>sees.add(id));return {account:user.email,key:'temporary'}}},
+   user:{email,school:'test',clientId:'demo',role,expires:Date.now()+60000},signal:new AbortController().signal,active:()=>true,send});
+ };
+ const a=client(admin,'admin'),t=client(teacher,'teacher');
+ assert.deepEqual((await t('list')).files,[]);assert.deepEqual(await t.safe.wanted(),[]);
+ assert.equal((await t('tellDuty')).error,'permission');
+ assert.deepEqual(await a('tellDuty'),{ok:true});assert.deepEqual(notes,{wdFileDuty:duty.id});
+ assert.deepEqual(await t.safe.wanted(),[duty.id]);
+ assert.equal(await t.safe.link(),0);assert.deepEqual(opened,[[duty.id]]);
+ assert.deepEqual((await t('list')).files.map(f=>f.name),['업무분장표']);
+ // 표를 지우면 적어 둔 번호도 지운다. 표가 둘이면 어느 것인지 몰라 바꾸지 않는다.
+ files.push({...duty,id:'fixtureDutyTable2'});const b=client(admin,'admin');await b('tellDuty');assert.deepEqual(notes,{wdFileDuty:duty.id});
+ files.length=0;await b('tellDuty');assert.deepEqual(notes,{});
+});
