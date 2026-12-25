@@ -65,8 +65,11 @@ async function run(){
  const seed={ui:{emptyStart:1},events:[{id:'e1',cal:'me',kind:'일정',title:'자료 준비',date:'2099-01-07',time:'14:00'},{id:'e2',cal:'school',kind:'일정',title:'서버 전용',date:'2099-01-07',external:true}],memos:['메모 비공개']};
  await js(reader,'localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(seed))+');true');
  await reader.loadFile(path.resolve('app/index.html'));
+ // 며칠 뒤 인터넷이 안 될 때 켜도 열리고, 열자마자 시간 초과로 닫히지 않는다.
+ await wait(400);assert.equal(reader.isDestroyed(),false);assert.equal(await js(reader,'window.dashApp.account.mode'),'offline');
+ const now=Date.now;Date.now=()=>now()+29*864e5;assert.ok(auth.offline());Date.now=()=>now()+31*864e5;assert.equal(auth.offline(),null);Date.now=now;
  const page=await js(reader,'document.body.innerText');assert.match(page,/자료 준비/);
- assert.match(page,/오프라인 · 읽기 전용 · \d+분 남음/);
+ assert.match(page,/오프라인 · 읽기 전용 · 30일 동안 볼 수 있어요/);
  assert.doesNotMatch(page,/서버 전용|메모 비공개/);
  assert.equal(await js(reader,'window.dashApp.team("sync").then(x=>x.error)'),'disabled');
  assert.equal(await js(reader,'window.dashApp.sheets("status").then(x=>x.error)'),'account');
@@ -112,7 +115,7 @@ async function run(){
  await until(()=>js(locked,'!document.getElementById("lgbtn").hidden&&!document.getElementById("lgbtn").disabled'),'expiry');
  assert.equal(await js(locked,'!document.getElementById("lgretry").hidden'),true,'끊긴 것이면 다시 연결 단추');
  await wait(1600);
- assert.equal(auth.offline(),null);
+ assert.equal(auth.offline(0),null);
  assert.equal(await js(locked,'window.dashApp.localAgenda()'),false);
  assert.equal(await js(locked,'window.dashApp.resumeInputs()'),null);
  // 인터넷이 돌아오면 단추를 누르지 않아도 저장된 로그인으로 돌아온다.

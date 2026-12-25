@@ -392,18 +392,28 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   // 학교 설정·공용 계정·공유 폴더가 달라지거나 구글이 연결을 더 받지 않을 때만 지웁니다.
   // 공용 계정을 쓸 수 있는 사람은 전과 같이 학교 관리자뿐이고, 교사 계정에는 쓰이지 않습니다.
   const managerLink=privateFile(path.join(userData,'school-drive-link.bin'),storage);
+  // 승인은 관리자마다 따로 보관합니다(맨 앞 하나와 others). 다른 관리자가 로그인하거나 연결해도 내 연결은 남고,
+  // 다른 관리자가 승인해 둔 연결을 대신 쓰지는 않습니다(by가 없는 예전 연결은 승인한 사람을 알 수 없어 그대로 이어 씁니다).
+  function managerAll(){
+    const saved=managerLink.read();
+    if(!saved)return [];
+    const {others,...one}=saved;
+    return [one,...(Array.isArray(others)?others:[])];
+  }
+  function managerKeep(list){
+    try{
+      if(!list.length)managerLink.clear();
+      else managerLink.write({...list[0],...(list.length>1?{others:list.slice(1,6)}:{})});
+    }catch{}
+  }
+  const othersOf=user=>{try{return managerAll().filter(x=>typeof x?.by==='string'&&x.by!==user.email)}catch{return []}};
   function managerSaved(cfg,user){
-    let saved;
-    try{saved=managerLink.read()}catch{return null}
-    if(!saved)return null;
-    // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않습니다(by가 없는 예전 연결은 승인한 사람을 알 수 없어 그대로 둡니다).
-    if((typeof saved.by==='string'&&saved.by!==user.email)||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
-       saved.account!==cfg.sharedDriveManager||saved.folder!==cfg.sharedFolder||
-       typeof saved.sub!=='string'||!saved.sub||typeof saved.refresh!=='string'||!saved.refresh){
-      try{managerLink.clear()}catch{}
-      return null;
-    }
-    return saved;
+    let all;
+    try{all=managerAll()}catch{return null}
+    const good=all.filter(x=>x&&x.school===cfg.school&&x.clientId===cfg.clientId&&x.account===cfg.sharedDriveManager&&
+      x.folder===cfg.sharedFolder&&typeof x.sub==='string'&&x.sub&&typeof x.refresh==='string'&&x.refresh);
+    if(good.length!==all.length)managerKeep(good);
+    return good.find(x=>x.by===user.email)||good.find(x=>typeof x.by!=='string')||null;
   }
   // 학교 공용 계정은 최초 관리자 본인이 직접 동의한 파일 작업에만 사용합니다.
   async function fileToken(user, interactive, signal, manager=false) {
@@ -423,7 +433,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
         {grant_type:'refresh_token',refresh_token:kept ? kept.refresh : saved.files},signal);
     }catch(e){
       // 구글이 보관한 연결을 더 받지 않으면(해제·만료) 지우고 다시 연결하게 합니다.
-      if(kept&&explain(e)===messages.grant){try{managerLink.clear()}catch{}}
+      if(kept&&explain(e)===messages.grant)managerKeep(othersOf(user));
       // 학교 망이 구글 대신 엉뚱한 답을 준 것은 연결이 풀린 것이 아니다(로그인을 되살릴 때와 같은 기준).
       if(!interactive&&e?.message===messages.exchange)fail('network');
       throw e;
@@ -445,14 +455,14 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
           claims.email?.toLowerCase()!==latest.sharedDriveManager || !Number.isFinite(claims.exp) ||
           claims.exp*1000<=Date.now()+60000 || (member.subject && member.subject!==user.subject) ||
           latest.members.get(user.email).subject!==member.subject){
-        if(kept){try{managerLink.clear()}catch{}}
+        if(kept)managerKeep(othersOf(user));
         fail('denied');
       }
       const refresh=tokens.refresh_token||kept?.refresh;
       // 보관하지 못해도 이번 연결은 그대로 씁니다. 다음에 다시 연결하면 됩니다.
       if(refresh){
-        try{managerLink.write({school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
-          folder:latest.sharedFolder,sub:claims.sub,refresh,by:user.email})}catch{}
+        managerKeep([{school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
+          folder:latest.sharedFolder,sub:claims.sub,refresh,by:user.email},...othersOf(user)]);
       }
       return {key:tokens.access_token,until:Math.min(claims.exp*1000,Date.now()+tokens.expires_in*1000)-60000};
     }
@@ -509,12 +519,14 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     const saved=session.read();
     if(saved?.verified){delete saved.verified;session.write(saved)}
   }
-  function offline(){
+  // 인터넷이 안 될 때 저장된 일정을 읽기만 하는 화면. 켜 둔 화면과 같은 기간(마지막 확인 뒤 30일)까지 연다.
+  // 구글이나 학교 명단이 거절하면 forget()으로 확인 기록이 지워져 바로 막힌다.
+  function offline(grace=30*24*3600000){
     const cfg=readConfig(),saved=session.read(),last=saved?.verified;
     if(!cfg||!last||!saved.refresh||!saved.id||!cfg.members.has(last.email)||
        saved.school!==cfg.school||saved.clientId!==cfg.clientId||last.scope!==context(cfg,last.email)||
        !Number.isFinite(last.at)||!Number.isFinite(last.until)||last.at>Date.now())return null;
-    const expires=Math.min(last.until,last.at+3600000);
+    const expires=last.at+grace;
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
