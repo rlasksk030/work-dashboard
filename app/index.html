@@ -3784,7 +3784,7 @@ if(loginContext.mode==='offline'){
  const remaining=add('span','');remaining.id='readTime';
  const countdown=()=>{
   const mins=Math.max(0,Math.ceil((loginContext.readUntil-Date.now())/60000));
-  remaining.textContent='오프라인 · 읽기 전용'+(Number.isFinite(mins)?' · '+mins+'분 남음':'');
+  remaining.textContent='오프라인 · 읽기 전용'+(Number.isFinite(mins)?' · '+(mins>1440?Math.ceil(mins/1440)+'일':mins>60?Math.ceil(mins/60)+'시간':mins+'분')+' 동안 볼 수 있어요':'');
  };
  countdown();setInterval(countdown,15000);
  const back=add('button','다시 연결');bar.append(remaining,back);back.type='button';back.className='pri';
@@ -7394,7 +7394,9 @@ $('wkf').onsubmit=e=>{e.preventDefault();const tt=$('wtm').value.trim();
  S.events.push({id:uid(),cal:'school',date:$('wd').value,time:(tt.match(/\d{1,2}:\d{2}/)||[''])[0].padStart(5,'0').replace(/^0{5}$/,''),ttxt:tt,title:$('wt').value.trim(),target:$('wtg').value.trim(),place:$('wpl').value.trim(),owner:$('wow').value.trim(),etc:$('wetc').value.trim(),sec:$('wsec').value,kind:'일정',from:'주간업무계획',done:false});
  if(!save()){S.events.pop();return}const d=$('wd').value;$('wkf').reset();$('wow').dataset.auto='';$('wd').value=d;goDate(d);renderTop()};
 /* 지금 쓰는 '주간업무계획' 시트(월별 탭: 구분·일~토, 업무/출장/주요 참고사항 줄)를 읽어 학교 달력에 넣어요. 시트는 읽기만 해요. */
-function okSecHead(a){if(!a)return'';if(a.includes('교육')&&(a.includes('활동')||a.includes('업무')))return'업무';if(a.includes('출장')||a.includes('복무'))return'출장';if((a.includes('주요')&&a.includes('참고'))||a.includes('참고사항')||a.includes('특별사항'))return'참고';return''}
+function okSecHead(a){if(!a)return'';if(a.includes('교육')&&(a.includes('활동')||a.includes('업무')))return'업무';if(a.includes('출장')||a.includes('복무'))return'출장';if((a.includes('주요')&&a.includes('참고'))||a.includes('참고사항')||a.includes('특별사항'))return'참고';
+ // 학교마다 다른 줄 이름도 받는다.
+ if(/연수|휴가|연가|외출|조퇴/.test(a))return'출장';if(/안내|공지|전달|기타|비고|참고/.test(a))return'참고';if(/업무|학사|행사|일정|교육과정/.test(a))return'업무';return''}
 // 구글 시트에서 복사한 칸의 줄바꿈, 빈 칸과 큰따옴표를 보존합니다.
 function weekClipboard(text){
  if(!text.trim())return [];
@@ -7459,6 +7461,33 @@ function weekParts(it){
 }
 // 여러 주가 든 표에서 주마다 이 달의 날짜 칸을 찾는다. 돌려주는 함수는 주 한 줄을 받아 [칸, 날짜] 목록을 준다
 // (다른 달의 주는 빈 목록, 날짜와 요일이 안 맞는 주는 mismatch 오류). 주가 하나뿐이면 null.
+// 날짜 칸 하나를 읽는다: ‘11’, ‘11일(월)’, ‘5/11(월)’, ‘5. 11.(월)’, ‘5월 11일(월)’, ‘2026-05-11’, ‘11(월) 재량휴업일’.
+function weekCell(v){
+ const t=String(v??'').replace(/\s+/g,' ').trim();
+ const f=t.match(/^(?:(?:(20\d{2}|\d{2})\s*[.\-\/년]\s*)?(\d{1,2})\s*[.\-\/월]\s*)?(\d{1,2})(?!\d)\s*(?:일(?!요일))?\s*\.?\s*(?:\(\s*([일월화수목금토])(?:요일)?\s*(?:[,·\/]\s*([^)]*))?\)|(?<=[\s일.])([일월화수목금토])(?:요일)?(?![가-힣]))?\s*(.*)$/);
+ if(!f)return null;
+ const mon=+f[2]||0,n=+f[3],memo=[f[5],f[7]].filter(Boolean).join(' ').replace(/^\((.*)\)$/,'$1').trim();
+ if(!n||n>31||f[2]&&(!mon||mon>12)||memo&&(!/^[가-힣A-Za-z][가-힣A-Za-z]/.test(memo)||memo.length>40||/^[일월화수목금토]요일$/.test(memo)))return null;
+ return {n,mon,yr:f[1]?+f[1]%100+2000:0,wd:f[4]||f[6]||'',memo}
+}
+// 날짜 줄을 찾아 첫 칸을 ‘구분’, 날짜 칸을 ‘11(월)’ 꼴로 맞춘다. 첫 칸이 ‘날짜’, ‘월일’이거나 비어 있어도 날짜가 늘어선 줄이면 날짜 줄이다.
+// 날짜 옆에 적힌 휴일 이름은 바로 아래 줄에 적힌 것으로 본다. 달이 적힌 칸은 줄의 mons에 남긴다.
+function weekRows(rows){
+ return rows.flatMap(r=>{
+  const a=String(r[0]??'').replace(/\s+/g,''),cells=r.slice(1,8).map(weekCell),all=r.slice(1,8).filter(v=>String(v??'').trim()).length,n=cells.filter(Boolean).length;
+  const head=/^(?:구분|날짜|일자|월일|일시|요일)(?:[\/·,(]?(?:요일|날짜|일자|구분)\)?)?$/.test(a);
+  if(!n||!(head||n>=3&&n===all&&cells.every(c=>!c?.memo)&&!okSecHead(a)))return [r];
+  const row=['구분',...r.slice(1,8).map((v,i)=>cells[i]?cells[i].n+(cells[i].wd?'('+cells[i].wd+')':''):v)];
+  if(cells.some(c=>c?.mon)){
+   // 달은 바뀌는 칸에만 적기도 한다. 뒤 칸은 앞 칸의 달을 잇고, 앞 칸은 날짜가 더 크면 지난달이다.
+   const k=cells.findIndex(c=>c?.mon),mons=cells.map(()=>null);let mon=cells[k].mon,yr=cells[k].yr,prev=0;
+   for(let i=k;i<cells.length;i++){const c=cells[i];if(!c)continue;if(c.mon){mon=c.mon;yr=c.yr||(c.mon===1&&mons.some(x=>x?.mon===12)?0:yr)}else if(c.n<prev){mon=mon%12+1;if(mon===1&&yr)yr++}prev=c.n;mons[i]={mon,yr}}
+   for(let i=k-1;i>=0;i--)if(cells[i])mons[i]=cells[i].n>cells[k].n?{mon:(cells[k].mon+10)%12+1,yr:0}:{mon:cells[k].mon,yr:cells[k].yr};
+   row.mons=mons
+  }
+  return cells.some(c=>c?.memo)?[row,['',...cells.map(c=>c?.memo||'')]]:[row]
+ })
+}
 function weekMonths(rows,y,m,flat,mismatch){
  const weeks=[];let days=[];
  for(const r of rows){
@@ -7521,7 +7550,8 @@ function weekMonths(rows,y,m,flat,mismatch){
  return Object.assign(pick,{unsure})
 }
 function importWeekly(rows,y,m){
- const skipped=[];let good=0;
+ rows=weekRows(rows);
+ const skipped=[],left=new Set();let good=0;
  const out=[],flat=v=>String(v??'').replace(/\s+/g,'');
  let cd=[],sec='',days=[],found=false,ignored=0;
  const mismatch='표와 선택한 연월이 달라요. 날짜를 확인해 주세요.';
@@ -7563,7 +7593,15 @@ function importWeekly(rows,y,m){
  };
  // 주가 둘 이상이면 표 전체의 날짜 흐름을 먼저 읽어 주마다 어느 달인지 정한다. 한 주씩 요일만 보면 2월과 3월처럼
  // 요일이 똑같은 달의 앞뒤 주를 이 달로 잘못 읽는다.
- const whole=weekMonths(rows,y,m,flat,mismatch);
+ // 날짜 줄마다 달이 적혀 있으면 짐작하지 않고 적힌 달을 그대로 쓴다.
+ const dayRows=rows.filter(r=>flat(r[0])==='구분'&&r.slice(1,8).some(v=>/^\d/.test(flat(v)))),fixed=dayRows.length>0&&dayRows.every(r=>r.mons);
+ const whole=fixed?null:weekMonths(rows,y,m,flat,mismatch);
+ const written=r=>r.slice(1,8).flatMap((v,i)=>{
+  const c=r.mons[i],n=parseInt(v,10);if(!c||c.mon!==m)return [];
+  const d=new Date(y,m-1,n),w=String(v).match(/\((.)\)/),wd=w?WK.indexOf(w[1]):days[i+1]>=0?days[i+1]:d.getDay();
+  if(c.yr&&c.yr!==y||d.getMonth()!==m-1||d.getDay()!==wd||w&&days[i+1]>=0&&days[i+1]!==wd)throw Error(mismatch);
+  return [[i+1,ymd(d)]]
+ });
  for(const r of rows){
   const a=flat(r[0]);
   if(a.includes('입력')&&a.includes('방법'))break;
@@ -7573,14 +7611,21 @@ function importWeekly(rows,y,m){
   if(a==='구분'){
    cd=[];sec='';
    // 한 주의 날짜만 요일과 안 맞으면 그 주만 빼고 알린다. 맞는 주가 적으면(다른 달의 표일 수 있다) 전처럼 모두 멈춘다.
-   try{cd=whole?whole(r):weekDays(r)}
+   try{
+    cd=fixed&&r.mons?written(r):whole?whole(r):weekDays(r);
+    if(!fixed&&r.mons&&cd.some(([i])=>r.mons[i-1]&&r.mons[i-1].mon!==m)){cd=[];throw Error(mismatch)}
+   }
    catch(e){if(e.message!==mismatch)throw e;skipped.push(r.slice(1,8).map(flat).filter(Boolean));continue}
    if(cd.length){good++;found=true}
    continue
   }
   const h=okSecHead(a);
   if(h)sec=h;
-  else if(a){sec='';continue}
+  else if(a){
+   // 모르는 이름의 줄은 짐작해 넣지 않는다. 글이 들어 있으면 넣지 않았다고 알린다.
+   if(cd.some(([i])=>String(r[i]??'').trim()))left.add(String(r[0]).replace(/\s+/g,' ').trim().slice(0,20));
+   sec='';continue
+  }
   if(!cd.length)continue;
   for(const [i,date] of cd){
    // 빗금이나 쉼표에서 줄이 바뀐 것은 한 일정이 이어진 것이다.
@@ -7616,8 +7661,9 @@ function importWeekly(rows,y,m){
   }
  }
  if(skipped.length&&good<3)throw Error(mismatch);
- if(!found)throw Error('첫 열에 ‘구분’이 있는 날짜 줄부터 교육활동·출장 줄까지 복사해 주세요.');
- return {out:out.sort((a,b)=>a.date.localeCompare(b.date)),ignored,skipped:skipped.map(d=>d[0]+'~'+d[d.length-1]+'일'),unsure:whole?.unsure||[]}
+ if(!found&&fixed)throw Error(mismatch);
+ if(!found)throw Error('날짜가 적힌 줄부터 교육활동·출장 줄까지 함께 복사해 주세요.');
+ return {out:out.sort((a,b)=>a.date.localeCompare(b.date)),ignored,skipped:skipped.map(d=>d[0]+'~'+d[d.length-1]+'일'),unsure:whole?.unsure||[],left:[...left]}
 }
 // 주간업무 시트에서 그 달의 탭을 고른다. ‘12월’ 탭이 하나 있으면 그것만, 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월 주간업무’)을 모두 보여 준다.
 // 본체(school-sheets.cjs)도 같은 규칙으로 다시 확인한다.
@@ -7709,7 +7755,8 @@ function showWeekImport(auto,at){
   const available=find();$('wiOnline').hidden=!available.length;
   const linked=weeklyChosenList(),m=+$('wiMonth').value.split('-')[1];
   $('wiLinkNote').hidden=!(linked.length&&!available.some(x=>x.chosen));
-  if(!$('wiLinkNote').hidden)$('wiLinkNote').textContent=!drive.connected?'설정에서 연결한 주간업무 시트는 학교 드라이브에 연결하면 바로 읽을 수 있어요.':
+  if(!$('wiLinkNote').hidden)$('wiLinkNote').textContent=!isAdmin()?'연결한 시트에서 바로 읽기는 학교 관리자만 할 수 있어요. 시트에서 그 달의 표를 복사해 아래 칸에 붙여넣어 주세요.':
+   drive.connected&&!drive.managerMode?'학교 공용 계정을 연결하면 시트에서 바로 읽을 수 있어요. 지금은 표를 복사해 아래 칸에 붙여넣어 주세요.':!drive.connected?'설정에서 연결한 주간업무 시트는 학교 드라이브에 연결하면 바로 읽을 수 있어요.':
    linked.some(id=>books.has(id))?'연결한 주간업무 시트에 이름에 ‘'+m+'월’이 들어간 탭이 없어요(‘'+m+'월’ 탭이 둘이면 하나만 남겨 주세요). 탭 이름을 확인해 주세요.':'연결한 주간업무 시트를 확인하고 있어요. 잠시 뒤 다시 열어 주세요.';
   doc.innerHTML=available.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join('');
   read.disabled=!!paste.value;
@@ -7724,11 +7771,12 @@ function showWeekImport(auto,at){
   if(!rows.length){$('wiStatus').textContent='표가 비어 있어요.';return}
   const [year,m]=month.value.split('-').map(Number);
   if(!month.validity.valid||!m)throw Error('가져올 달을 확인해 주세요.');
-  const {out,ignored,skipped,unsure}=importWeekly(rows,year,m);
+  const {out,ignored,skipped,unsure,left}=importWeekly(rows,year,m);
   list=weekCandidates(out);
   $('wiStatus').textContent='새 일정 '+list.length+'건 · 중복 '+(out.length-list.length)+'건 제외'+(ignored?' · 링크·예시 등 '+ignored+'줄 제외':'')+
    (skipped.length?' · 날짜와 요일이 맞지 않는 주('+skipped.join(', ')+')는 빼 두었어요. 시트의 날짜를 확인해 주세요.':'')+
-   (unsure.length?' · '+unsure.join(', ')+' 주는 앞뒤 달의 것으로 보고 뺐어요. 이 달의 주라면 직접 넣어 주세요.':'');
+   (unsure.length?' · '+unsure.join(', ')+' 주는 앞뒤 달의 것으로 보고 뺐어요. 이 달의 주라면 직접 넣어 주세요.':'')+
+   (left.length?' · ‘'+left.join('’, ‘')+'’ 줄은 무엇인지 몰라 넣지 않았어요. 필요하면 직접 넣어 주세요.':'');
   $('wiRows').innerHTML=list.map(({event:e,review},i)=>'<label><input type="checkbox" id="wi'+i+'" '+(review?'':'checked')+'><span><small>'+esc(md(pd(e.date)))+' · '+esc(WSEC.find(s=>s[0]===e.sec)?.[1])+(review?' · 확인 필요':'')+'</small><b>'+esc(e.title)+'</b><small>'+esc([e.ttxt,e.place,e.owner,e.target,e.etc].filter(Boolean).join(' · '))+'</small></span></label>').join('');
   count()
  }
@@ -10885,12 +10933,14 @@ $('chips').innerHTML=CH.map(c=>`<button class="sm" type="button" data-q="${esc(c
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b){$('q').value=b.dataset.q;ask(b.dataset.q)}});
 $('askf').onsubmit=e=>{e.preventDefault();const q=$('q').value.trim();if(q)ask(q)};
 const fmtE=e=>`- ${md(pd(e.date))}${e.time?' '+e.time:''} ${e.title} (${CALN[e.cal]}${e.kind==='마감'?', 마감':''}${e.done?', 완료':''}${e.from?', '+e.from:''})`;
-function localAnswer(q){const T=trainingData();
+function localAnswer(q){
+ // 연수 화면과 같은 목록을 본다(시트의 연수와 ‘＋ 연수 등록’으로 넣은 연수 모두).
+ const T={list:trainList()};
  if(/(준비|체크리스트|제출|파일)/.test(q)&&/(안|아직|누가|남)/.test(q)&&S.checklists.some(c=>c.owner===V)){const C=S.checklists.filter(c=>c.owner===V).filter(c=>c.title.split(/\s+/).some(w=>w.length>=2&&q.includes(w)));const L=C.length?C:S.checklists.filter(c=>c.owner===V);
   return L.map(c=>{const left=c.items.filter(i=>!i.done);return`${c.title} (${c.items.length-left.length}/${c.items.length} 완료)\n${left.length?left.map(i=>`- ${i.who}: ${i.text}`).join('\n'):'- 모두 끝냈어요.'}`}).join('\n\n')}
  if(/(워크숍|회의|참여|참석|조사|행사)/.test(q)&&S.polls.some(p=>p.owner===V)){const O=S.polls.filter(p=>p.owner===V);const P=O.filter(p=>q.includes(p.type)||q.includes(p.title.slice(0,4)));const L=P.length?P:O;
   return L.map(p=>{const g=v=>p.targets.filter(n=>(p.answers[n]||'')===v);return`${p.title} (${md(pd(p.date))})\n- 가능 ${g('가능').length}명: ${g('가능').join(', ')||'없음'}\n- 불가능 ${g('불가').length}명: ${g('불가').join(', ')||'없음'}\n- 아직 ${g('').length}명: ${g('').join(', ')||'없음'}`}).join('\n\n')}
- if(/연수/.test(q)&&T&&/(안|미|누가|아직)/.test(q)){const one=T.list.find(x=>q.includes(x.name.split('·')[0]));const L=one?[one]:T.list;
+ if(/연수/.test(q)&&T.list.length&&/(안|미|누가|아직)/.test(q)){const qf=q.replace(/\s/g,''),part=n=>String(n).split('·')[0].replace(/\s/g,''),named=T.list.filter(x=>part(x.name)&&(qf.includes(part(x.name))||part(x.name).replace(/연수$/,'').length>1&&qf.includes(part(x.name).replace(/연수$/,''))));const L=named.length?named:T.list;
   const lines=L.filter(x=>x.miss.length).map(x=>`- ${x.name}: ${x.miss.join(', ')}`);return lines.length?`아직 이수 표시가 없는 분이에요.\n${lines.join('\n')}`:'모두 이수했어요.'}
  if(/예산|남았|잔액|집행/.test(q)){const P=budParts();const ks=/학급/.test(q)?['cls']:/업무/.test(q)?['work']:['work','cls'];const L=ks.filter(k=>P[k].items.length);if(L.length)return L.map(k=>{const D=P[k];return`${BK[k]}: ${won(D.B)} 가운데 ${won(D.X)}을 썼고 ${won(D.B-D.X)}이 남았어요.\n${D.items.map(i=>`- ${i.name}: ${won(i.b-i.x)} 남음`).join('\n')}`}).join('\n\n')}
  if(/담당|누가\s*맡|맡은/.test(q)){const D=dutyRows();if(D.length){const w=q.replace(/(담당|누구|누가|예요|이에요|야|맡아|맡은|맡고|있어|사람|업무|\?)/g,' ').split(/\s+/).map(x=>x.replace(/(은|는|이|가|을|를)$/,'')).filter(x=>x.length>=2);
@@ -12636,12 +12686,15 @@ async function bulkDl(id){const c=S.checklists.find(x=>x.id===id);const L=c.item
  try{const r=await saveText(`${c.title}_제출파일목록.txt`,txt,'text/plain;charset=utf-8');m.textContent=r==='cancel'?'저장을 취소했어요.':'파일 이름 목록을 저장했어요.';return}catch{}
  try{await navigator.clipboard.writeText(txt);m.textContent='파일 이름 목록을 복사했어요.'}catch{m.textContent=L.join(', ')}}
 /* ---------- 인수인계·작년 이맘때 ---------- */
-function handover(w){const keys=workKeys(w).concat([w.name]),hit=t=>keys.some(k=>String(t).includes(k));const y0=ymd(addD(TODAY,-365));
- const E=S.events.filter(e=>e.date>=y0&&e.kind!=='학사'&&e.cal==='school'&&(hit(e.title)||e.owner===w.owner)).sort(byTime);
- const C=S.checklists.filter(c=>hit(c.title)||c.owner===w.owner),P=S.plans.filter(p=>hit(p.title)),G=S.guides.filter(g=>hit(g.title)||g.owner===w.owner);
+function handover(w){
+ // 담당자를 비워 둔 업무는 이름과 연결된 것만 모은다(빈칸끼리 같다고 보면 상관없는 자료가 모두 들어온다).
+ const own=String(w.owner||'').trim(),mine=o=>!!own&&String(o||'').trim()===own;
+ const keys=workKeys(w).concat([w.name]),hit=t=>keys.some(k=>String(t).includes(k));const y0=ymd(addD(TODAY,-365));
+ const E=S.events.filter(e=>e.date>=y0&&e.kind!=='학사'&&e.cal==='school'&&(hit(e.title)||mine(e.owner))).sort(byTime);
+ const C=S.checklists.filter(c=>hit(c.title)||mine(c.owner)),P=S.plans.filter(p=>hit(p.title)),G=S.guides.filter(g=>hit(g.title)||mine(g.owner));
  const eid=new Set(E.map(e=>e.id)),rel=o=>(o.rel||[]).some(i=>eid.has(i));
  const F=S.folders.flatMap(f=>fAll(f,[]).filter(({x,path})=>hit(x.name)||rel(x)||path.some(hit)).map(({x,path})=>({f,x,path,where:[f.name,...path].join(' › ')})));
- const SH=S.sheets.filter(x=>hit(x.name)||rel(x)||String(x.owner).includes(w.owner));
+ const SH=S.sheets.filter(x=>hit(x.name)||rel(x)||!!own&&String(x.owner||'').includes(own));
  const FO=[...new Map(F.map(o=>[o.where,o])).values()].map(o=>({where:o.where,url:o.f.url||'',fid:o.f.id}));
  return{E,C,P,F,SH,G,FO}}
 const hoUrl=u=>/^https:\/\/(docs|drive)\.google\.com\//.test(u||'')?u:'';
@@ -13634,9 +13687,9 @@ function mParse(t){
  // ‘금 2시 회의’처럼 맨 앞에 요일을 한 글자로 적고 시각을 붙이면 가장 가까운 그 요일로 읽는다.
  const text=withinDay(hangulHour(t.trim()).replace(/오\s+([전후])/g,'오$1')).replace(/^([월화수목금토일])\s+(?=(?:오[전후]\s*)?\d{1,2}\s*(?:시|:\d))/,'$1요일 ');
  const fd=noteDate(text,'');
- const weekday=text.match(/\(\s*([월화수목금토일])(?:요일)?\s*\)/)?.[1];
+ const weekday=text.match(/\(\s*([월화수목금토일])(?:요일)?\s*\)/)?.[1]||fd&&/\d/.test(fd.m)&&text.slice(text.indexOf(fd.m)+fd.m.length).match(/^\s*([월화수목금토일])(?:요일|욜)/)?.[1];
  // ‘4/21 수 5교시’처럼 날짜 뒤에 요일을 한 글자로 적은 것은 업무명에 남기지 않는다.
- const one=fd&&/\d/.test(fd.m)&&text.slice(text.indexOf(fd.m)+fd.m.length).match(/^\s*[월화수목금토일](?=\s+(?:\d|오[전후]))/)?.[0]||'';
+ const one=fd&&/\d/.test(fd.m)&&text.slice(text.indexOf(fd.m)+fd.m.length).match(/^\s*[월화수목금토일](?:(?:요일|욜)|(?=\s+(?:\d|오[전후])))/)?.[0]||'';
  let title=fd?text.replace(fd.m+one,' ').replace(/\(\s*[월화수목금토일](?:요일)?\s*\)/,' ').replace(/^\s*까지\s*/,''):text;
  const tm=noteTimes(title),[start,end]=tm.tokens;
  const error=fd?.invalid?'날짜가 맞지 않아요.':fd&&weekday&&WK[fd.d.getDay()]!==weekday?'날짜와 요일이 달라요.':/^\s*(?:\(\s*[월화수목금토일]\s*\)\s*)?[~～∼–-]\s*\d/.test(fd?dateText(text).slice(dateText(text).indexOf(fd.m)+fd.m.length):'')?'여러 날이에요. 쪽지로 넣어 주세요.':noteDate(title,'')?'날짜가 두 개예요. 쪽지로 넣어 주세요.':
@@ -13656,7 +13709,9 @@ function mParse(t){
  // 쪽지 문장을 그대로 넣으면 ‘~해 주세요’ ‘바랍니다’ 같은 끝말은 쪽지와 같은 방식으로 다듬는다.
  if(/(?:니다|세요|어요|에요|예요|해요|십시오|드려요)[.!~]*$/.test(title)){const neat=cleanTitle(title,null,null);if(neat!=='(제목 없음)')title=neat}
  // ‘취소되었습니다’처럼 알리는 글은 새 일정으로 넣지 않는다. 쪽지로 넣으면 기존 일정과 견주어 확인한다. ‘취소 안내문 작성’ 같은 내 할 일은 그대로 넣는다.
- const notice=/(?:취소|연기|변경|정정)\s*(?:되었|됐|됩니다|되어|됨|합니다|하였|했|입니다|예요|이에요)|열리지\s*않|(?:진행|개최|실시)하지\s*않|(?:제출|참석|신청|회신)하지\s*않아도|미실시|미개최/.test(text)?'취소·변경 안내예요. 쪽지로 넣어 기존 일정을 확인해 주세요.':'';
+ const notice=/(?:취소|연기|변경|정정)\s*(?:되었|됐|됩니다|되어|됨|합니다|하였|했|입니다|예요|이에요)|열리지\s*않|(?:진행|개최|실시)하지\s*않|(?:제출|참석|신청|회신)하지\s*않아도|미실시|미개최/.test(text)?'취소·변경 안내예요. 쪽지로 넣어 기존 일정을 확인해 주세요.':
+  // 정해지지 않았거나 묻는 말도 바로 넣지 않는다. ‘미정자 확인’, ‘우천 시 대체 계획 작성’처럼 내가 할 일의 이름이면 그대로 넣는다.
+  /(?:미정|미확정|보류|유보|잠정)(?:\s*(?:상태|중))?(?:입니다|이에요|예요|임|이라고?\s*(?:합니다|해요))?\s*[.)!~]*$|\(\s*(?:미정|보류|잠정|미확정|추후[^)]*)\s*\)|추후(?:에)?\s*(?:안내|공지|통보|결정|확정|협의)\s*(?:합니다|할게요|하겠습니다|드리겠습니다|드려요|예정|됩니다|함)?\s*[.)!~]*$|(?:우천|비가?\s*[오올])[^,]{0,6}(?:시|면|경우)(?:에는|에|엔)?\s*(?:취소|연기|순연|실내|강당|체육관|교실)(?!.*(?:작성|준비|안내문|검토|확인|제출|마련))|(?<![가-힣])없(?:음|습니다|어요|대요|답니다)\s*[.)!~]*$|(?:[?？]|(?:인가|나|까|을까|ㄹ까|는지)요)\s*[.!~]*$/.test(text)?'아직 정해지지 않았거나 묻는 말이 있어요. 쪽지로 넣어 확인해 주세요.':'';
  return {title,time:start?.time||'',ttxt:tm.ttxt||(open?start.time+'~':start?.time)||slotLabel(slot)||half?.[1]||'',date:fd&&!fd.invalid?ymd(fd.d):'',kind:deadline?'마감':'일정',place:venue?.title.trim()?venue.place:'',error:error||notice||(!title&&text?'업무명도 적어 주세요.':'')}
 }
 function previewQuick(f){

@@ -519,12 +519,14 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     const saved=session.read();
     if(saved?.verified){delete saved.verified;session.write(saved)}
   }
-  function offline(){
+  // 인터넷이 안 될 때 저장된 일정을 읽기만 하는 화면. 켜 둔 화면과 같은 기간(마지막 확인 뒤 30일)까지 연다.
+  // 구글이나 학교 명단이 거절하면 forget()으로 확인 기록이 지워져 바로 막힌다.
+  function offline(grace=30*24*3600000){
     const cfg=readConfig(),saved=session.read(),last=saved?.verified;
     if(!cfg||!last||!saved.refresh||!saved.id||!cfg.members.has(last.email)||
        saved.school!==cfg.school||saved.clientId!==cfg.clientId||last.scope!==context(cfg,last.email)||
        !Number.isFinite(last.at)||!Number.isFinite(last.until)||last.at>Date.now())return null;
-    const expires=Math.min(last.until,last.at+3600000);
+    const expires=last.at+grace;
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }

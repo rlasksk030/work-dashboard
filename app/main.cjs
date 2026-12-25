@@ -139,7 +139,7 @@ ipcMain.handle('school:local-agenda',e=>{
   if(account.mode==='offline'){createWindow({mode:'gate',retry:true});return true}
   if(account.mode!=='gate'||!account.offerOffline)return false;
   try{
-    const next=login.offline();
+    const next=login.offline(graceFor());
     if(next){createWindow(next);return true}
   }catch{}
   return false;
@@ -272,9 +272,9 @@ ipcMain.handle('school:login', async (e, restore) => {
     const retryable=temporary(error);
     if(!retryable&&restore)forgetApproval();
     if(restore&&retryable){
-      try{account.offerOffline=!!login.offline()}catch{}
+      try{account.offerOffline=!!login.offline(graceFor())}catch{}
     }
-    const hint=restore&&retryable&&!account.offerOffline?' 오프라인 일정은 마지막 승인 후 1시간 안에만 열 수 있어요. 인터넷 연결을 확인해 주세요.':'';
+    const hint=restore&&retryable&&!account.offerOffline?' 저장된 일정은 이 PC에서 로그인을 확인한 뒤 30일 안에만 볼 수 있어요. 인터넷 연결을 확인해 주세요.':'';
     return {message:explain(error,fallback)+hint,retryable:!!restore&&retryable,offline:!!account.offerOffline};
   }
   finally { if (attempt === request) attempt = null; }
@@ -514,6 +514,8 @@ function scheduleRenewal(user,delay,quiet){
   clearTimeout(renewal);clearTimeout(expiresTimer);renewal=null;
   if(!['school','offline'].includes(user.mode))return;
   const remaining=user.expires-Date.now();
+  // 오프라인 화면은 며칠씩 열어 둘 수 있다. 타이머는 24일을 넘기면 바로 울리므로 하루씩 나누어 건다.
+  if(user.mode==='offline'&&remaining>86400000){expiresTimer=setTimeout(()=>scheduleRenewal(user),86400000).unref();return}
   expiresTimer=setTimeout(()=>due(user),Math.max(1,remaining)).unref();
   if(user.mode==='offline'||remaining<1200&&!delay)return;
   renewal=setTimeout(async()=>{

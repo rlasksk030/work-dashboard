@@ -202,6 +202,12 @@ app.whenReady().then(async()=>{
   assert.deepEqual(await now(),[[300000,50000]]);
   await js("showBudgetList(Object.assign([{n:'가상 독서',b:320000,x:50000}],{spent:true}));document.getElementById('budgo').click()");
   assert.deepEqual(await now(),[[320000,50000]]);
+  // 5차: 직접 등록한 연수도 묻는 말에 답하고, 담당자가 빈 업무의 인수인계에 상관없는 자료를 섞지 않는다.
+  await js("saveLists({trainings:[{id:'t79',name:'아동학대 예방 연수',target:['가온별','나래솔'],extra:[],by:'가온별',mgr:'가온별',done:{'가온별':1}},{id:'t80',name:'청렴 연수',target:['다은결'],extra:[],by:'가온별',done:{}}]})");
+  const said=await js("localAnswer('아동학대 예방 연수 누가 아직 안 들었어?')");
+  assert.match(said,/아동학대 예방 연수: 나래솔/);assert.doesNotMatch(said,/청렴|다은결/);
+  const pack=await js("(()=>{const h=handover({id:'w1',name:'없는 가상 업무',owner:''}),o=handover({id:'w1',name:'없는 가상 업무'});return [h.E,h.C,h.G,h.SH,o.E,o.SH].map(x=>x.length)})()");
+  assert.deepEqual(pack,[0,0,0,0,0,0]);
   log('백 원 단위·다른 사람 지출·학년 범위·띄어 쓴 이름을 읽고, 예산표에서 사업별 예산을 정리');
  }
  // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
