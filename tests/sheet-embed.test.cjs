@@ -2,7 +2,7 @@
 // 창 안의 구글 시트(본체 쪽)를 가짜 화면으로 확인합니다. 실제 구글에는 연결하지 않습니다.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
-const {embedSheets,googleUrl,refusedUrl,sheetUrl}=require('../app/sheet-workspace.cjs');
+const {embedSheets,googleUrl,refusedUrl,sheetUrl,docUrl}=require('../app/sheet-workspace.cjs');
 const id='fixtureBookNumber0123456789';
 function fixture(){
  const made=[],opened=[],told=[];
@@ -290,4 +290,20 @@ test('저장해 둔 통합 로그인 아이디: 보관함이 없거나 통합 �
  assert.equal((await embed.handle('loginSave',{user:'teacher01',secret:'fixture-pass'})).error,'storage');
  assert.equal((await embed.handle('loginFill')).error,'origin');
  assert.equal((await embed.handle('loginForget')).forgot,true);
+});
+
+test('구글폼은 고치기·응답 주소만 열고, 같은 폼이라도 화면이 다르면 새로 연다',async()=>{
+ const at='https://docs.google.com/forms/d/';
+ assert.equal(docUrl(id,0,'formEdit'),at+id+'/edit');assert.equal(docUrl(id,0,'formView'),at+id+'/viewform');assert.equal(docUrl(id,0,'formLink'),at+'e/'+id+'/viewform');
+ assert.equal(docUrl(id,61),sheetUrl(id,61));
+ for(const bad of [['short',0,'formEdit'],[id+'/../x',0,'formView'],[id,0,'constructor'],[id,0,''],[id,0,null],[id,0,'edit']])assert.throws(()=>docUrl(...bad));
+ const {embed,made,opened}=fixture();
+ assert.deepEqual(await embed.handle('open',{id,tab:0,kind:'other'}),{error:'invalid'});assert.equal(made.length,0);
+ const s=await embed.handle('open',{id,tab:0,kind:'formEdit'}),wc=made[0].webContents;
+ assert.equal(s.kind,'formEdit');
+ await embed.handle('open',{id,tab:0,kind:'formEdit'});assert.equal(wc.loads.length,1);
+ await embed.handle('open',{id,tab:0,kind:'formView'});assert.deepEqual(wc.loads,[at+id+'/edit',at+id+'/viewform']);
+ await embed.handle('external');assert.deepEqual(opened,[at+id+'/viewform']);
+ wc.emit('did-navigate-in-page',{},at+id+'/viewform#gid=77',true);assert.equal(embed.snapshot().tab,0);
+ const back=await embed.handle('open',{id,tab:61});assert.equal(back.kind,undefined);assert.equal(wc.loads.at(-1),sheetUrl(id,61));
 });

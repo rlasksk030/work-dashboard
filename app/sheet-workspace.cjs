@@ -272,7 +272,14 @@ const loginStep={
     if(p.form&&b.form===p.form&&typeof p.form.requestSubmit==='function'&&(b.type==='submit')){p.form.requestSubmit(b);return 'form-submit'}
     b.click();return 'button'})()`
 };
-function embedSheets({window,partition,openExternal,notify,View,keep,trusted=googleUrl,urlFor=sheetUrl}){
+// 창 안에서 여는 구글폼의 세 가지 화면: 질문 고치기, 응답하기(파일 번호), 응답하기(게시한 응답자 주소의 번호).
+const FORMS={formEdit:['','/edit'],formView:['','/viewform'],formLink:['e/','/viewform']};
+function docUrl(id,tab,kind){
+  if(kind===undefined)return sheetUrl(id,tab);
+  if(!Object.hasOwn(FORMS,kind)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{10,180}$/.test(id))throw Error('invalid');
+  return 'https://docs.google.com/forms/d/'+FORMS[kind][0]+id+FORMS[kind][1];
+}
+function embedSheets({window,partition,openExternal,notify,View,keep,trusted=googleUrl,urlFor=docUrl}){
   // sso: 학교 통합 로그인 화면을 거치는 중이면 그 화면의 주소(호스트). last: 가장 최근에 받아들인 이동의 주소.
   // home: 구글 로그인 화면이 처음 넘긴 통합 로그인 화면의 기관 주소. 로그인 동안에는 이 기관 안의 이동만 창 안에서 잇는다. away: 그 밖으로 가려다 막힌 주소.
   // pops: 통합 로그인 화면이 따로 연 창. 로그인하는 동안, 그 기관 주소만 받고, 구글 화면으로 돌아오면 닫는다.
@@ -311,7 +318,7 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
     const three=p.at(-1)==='kr'?KR2.has(p.at(-2)):p.at(-1).length===2&&p.at(-2).length<=3;
     return p.slice(three?-3:-2).join('.')};
   const alive=()=>!!view&&!view.webContents.isDestroyed()&&!!owner&&!owner.isDestroyed();
-  const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,zoom,fail,loading,visible:shown,created,
+  const snapshot=()=>({available:true,open:alive(),id:doc?.id,tab:doc?.tab,...(doc?.kind?{kind:doc.kind}:{}),zoom,fail,loading,visible:shown,created,
     signin:alive()&&(!!sso||/^accounts\./.test(hostOf(view.webContents.getURL()))),...(alive()&&sso?{sso}:{}),...(alive()&&sso&&away?{away,...(sent===null?{}:{awaySent:sent})}:{}),
     ...(alive()&&pops.length?{popup:pops.length}:{}),...(alive()&&sso&&full?{popupFull:true}:{}),...loginState()});
   const hostOf=value=>{try{return new URL(value).hostname}catch{return ''}};
@@ -420,7 +427,7 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
       tell();
     });
     wc.on('did-navigate-in-page',(_,url,main)=>{
-      if(!current()||!main||!doc)return;
+      if(!current()||!main||!doc||doc.kind)return;
       // 구글 화면 안에서 다른 탭으로 옮기면 그 탭 번호를 기억합니다.
       const gid=/[#&?]gid=(\d{1,10})/.exec(url)?.[1];
       if(gid!==undefined&&+gid<=2147483647&&+gid!==doc.tab){doc.tab=+gid;tell()}
@@ -443,14 +450,14 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
     if(op==='state')return snapshot();
     if(op==='open'){
       let url;
-      try{url=urlFor(x.id,x.tab)}catch{return {error:'invalid'}}
+      try{url=urlFor(x.id,x.tab,x.kind)}catch{return {error:'invalid'}}
       const name=partition();
       if(typeof name!=='string'||!name)return {error:'account'};
       if(!alive()||space!==name)make(win,name);
-      const same=doc?.id===x.id&&!fail;
+      const same=doc?.id===x.id&&doc.kind===x.kind&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.
-        if(!same){doc={id:x.id,tab:x.tab,entered:false};fail='';sso='';last='';home='';away='';sent=null;full=false;closePops()}
+        if(!same){doc={id:x.id,tab:x.tab,kind:x.kind,entered:false};fail='';sso='';last='';home='';away='';sent=null;full=false;closePops()}
         else doc.tab=x.tab;
         view.webContents.loadURL(url).catch(()=>{});
       }
@@ -547,14 +554,14 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
     }
     if(op==='reload'){
       if(!doc)return {error:'closed'};
-      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';home='';away='';sent=null;full=false;closePops();doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab)).catch(()=>{})}
+      if(fail||!trusted(wc.getURL())){fail='';sso='';last='';home='';away='';sent=null;full=false;closePops();doc.entered=false;wc.loadURL(urlFor(doc.id,doc.tab,doc.kind)).catch(()=>{})}
       else wc.reload();
       return snapshot();
     }
     if(op==='external'){
       if(!doc)return {error:'closed'};
       // 지금 보던 탭을 기본 브라우저에서 엽니다.
-      try{await openExternal(urlFor(doc.id,doc.tab))}catch{return {error:'browser'}}
+      try{await openExternal(urlFor(doc.id,doc.tab,doc.kind))}catch{return {error:'browser'}}
       return {opened:true};
     }
     if(op==='close'){close();return snapshot()}
@@ -562,4 +569,4 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
   }
   return {handle,close,snapshot,view:()=>view};
 }
-module.exports={workspacePage,launchWorkspace,embedSheets,googleUrl,refusedUrl,sheetUrl};
+module.exports={workspacePage,launchWorkspace,embedSheets,googleUrl,refusedUrl,sheetUrl,docUrl};

@@ -34,6 +34,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
   const file={driveId:'fixtureFile',name:x.name,url:'https://drive.google.com/file/d/fixtureFile/view'};
   files.push(file);return {file};
  }
+ if(op==='list')return {files:[]};
  if(op==='surveys')return {items:[]}; // 방금 만든 파일이 아직 드라이브 검색에 보이지 않는 경우
  if(op==='makeSurvey'&&x.confirmed&&x.folder===folderId){
   const item={id:'surveyFixture'+items.length,...x,name:x.title,mine:null,counts:[0,0]};

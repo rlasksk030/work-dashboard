@@ -635,7 +635,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyPick','weeklyKind','name','size','people','tab','acl','folder',
+      'exists','depth','survey','link','formMake','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyPick','weeklyKind','name','size','people','tab','acl','folder',
       'pickFolder','folderAccess','outsider','manager','staffRole','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
