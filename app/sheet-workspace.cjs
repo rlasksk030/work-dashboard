@@ -230,11 +230,19 @@ const p=pws.length===1?pws[0]:null,box=p?(p.form||document):null,all=box?[...box
 const u=p?all.slice(0,all.indexOf(p)).reverse().find(e=>['text','email','tel',''].includes((e.getAttribute('type')||'').toLowerCase()))||null:null;
 const about=p?[p.name,p.id,p.placeholder,p.getAttribute('aria-label')||'',p.getAttribute('autocomplete')||'',...[...(p.labels||[])].map(e=>e.textContent)].join(' '):'';
 const other=/인증서|공동\\s*인증|간편\\s*인증|현재\\s*비밀번호|기존\\s*비밀번호|새\\s*비밀번호|비밀번호\\s*(확인|변경)|\\bpin\\b|new-password|one-time/i.test(about);
-// 묶음(form)이 없는 화면에서는 비밀번호 칸과 단추를 함께 담은 가장 가까운 자리만 보고, 그 단추가 로그인일 때만 받는다. 화면 위쪽에 적힌 내 아이디만으로는 넣지 않는다.
-const shows=name=>{let near=box;if(box===document){const btn='button,input[type=submit],input[type=button],[role=button]',find=e=>[...e.querySelectorAll(btn)].filter(vis);
-  near=p.parentElement;while(near&&near!==document.body&&!find(near).length)near=near.parentElement;
-  if(!near||!find(near).some(e=>/^(로그인(하기)?|login|log\\s*in|sign\\s*in|다음|next)$/i.test((e.value||e.textContent||'').trim())))return false}
-  const t=[near.innerText,...[...near.querySelectorAll('input:not([type=password])')].map(e=>e.value)].join(' ');return t.split(/[^A-Za-z0-9._@-]+/).some(x=>x===name||x.split('@')[0]===name)};`;
+// 단추의 이름(그림 단추는 대신 적어 둔 말). ‘보기’처럼 비밀번호를 보여 주는 단추와 이름 없는 단추는 세지 않는다.
+const label=e=>((e.matches('input')?e.value:e.textContent)||'').trim()||(e.getAttribute('aria-label')||e.alt||e.querySelector('img')?.alt||e.title||'').trim();
+const btns=e=>[...e.querySelectorAll('button,input[type=submit],input[type=button],input[type=image],[role=button]')].filter(vis);
+// 아이디 칸이 없을 때, 화면에 저장한 아이디가 적힌 로그인 화면인지 본다. 비밀번호 칸과 단추를 함께 담은 가장 가까운 자리를 찾아,
+// 그 단추가 ‘로그인’이면 화면 전체에서, ‘다음’·‘확인’이면 그 자리에서만 아이디를 찾는다(‘확인’은 묶음(form) 안에서만).
+// 화면 위쪽에 적힌 내 아이디만으로는 넣지 않는다(문서 비밀번호, 비밀번호 확인 화면).
+const shows=name=>{const real=e=>btns(e).map(label).filter(t=>t&&!/보기|표시|숨기|지우기|show|hide|clear/i.test(t)),end=box===document?document.body:box;
+  let near=p.parentElement;while(near&&near!==end&&!real(near).length)near=near.parentElement;
+  if(!near||near===document.body)return false;
+  const names=real(near),login=names.some(t=>/^(로그인(하기)?|login|log\\s*in|sign\\s*in)$/i.test(t));
+  if(!login&&box===document&&!names.some(t=>/^(다음|next)$/i.test(t)))return false;
+  const at=login?end:near,t=[at.innerText,...[...at.querySelectorAll('input:not([type=password])')].map(e=>e.value)].join(' ');
+  return t.split(/[^A-Za-z0-9._@-]+/).some(x=>x===name||x.split('@')[0]===name)};`;
 const loginStep={
   // 아이디 칸이 없으면 화면에 저장한 아이디가 적혀 있을 때만 로그인 화면으로 본다(인증서 비밀번호, 현재 비밀번호 확인 화면에는 넣지 않는다).
   user:name=>`(()=>{${LOGIN_FIND}if(!p||other)return 'form';if(!u)return shows(${JSON.stringify(name)})?'nouser':'form';u.focus();u.select();return document.activeElement===u?'ok':'focus'})()`,
@@ -254,9 +262,8 @@ const loginStep={
   enter:`(()=>{${LOGIN_FIND}if(window.__wdEnter!==false||!p)return false;window.__wdEnter=true;
     for(const type of ['keydown','keypress','keyup'])p.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));return true})()`,
   go:`(()=>{${LOGIN_FIND}if(!p)return 'form';const word=/로그인|login|log\\s*in|sign\\s*in/i;
-    const text=e=>(e.value||e.textContent||e.getAttribute('aria-label')||'').trim();
-    const list=[...box.querySelectorAll('button,input[type=submit],input[type=button],[role=button]')].filter(e=>vis(e));
-    const b=list.find(e=>(e.type==='submit'||e.matches('input[type=submit]'))&&p.form&&e.form===p.form)||list.find(e=>word.test(text(e))&&text(e).length<=12);
+    const list=btns(box);
+    const b=list.find(e=>e.type==='submit'&&p.form&&e.form===p.form)||list.find(e=>word.test(label(e))&&label(e).length<=12);
     if(!b){
       if(p.form&&typeof p.form.requestSubmit==='function'){p.form.requestSubmit();return 'form-submit'}
       // 본체가 누르는 Enter가 닿았는지 알 수 있게 한 번만 듣는다.

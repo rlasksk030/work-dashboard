@@ -12,7 +12,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
 const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
 const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
-let offline=false;const sent=[];
+let offline=false,away=false;const sent=[],later=[];
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -24,6 +24,7 @@ ipcMain.handle('school:setup',()=>({fields:null}));
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newRequest'){
   if(offline)return {error:'storage'};
+  if(away){later.push(x);return {offline:true,drafts:[],queued:true}}
   assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
   const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
   for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
@@ -126,5 +127,17 @@ app.whenReady().then(async()=>{
  data.answers.find(a=>a.request_id===data.requests.find(r=>/화분/.test(r.title)).id).answer='done';
  await click('#teamRefresh');await wait(600);assert.equal((await pots()).filter(i=>i.done).length,1);
  log('같은 제목으로 두 번 맡긴 일은 끝낸 것만 완료');
+ // 인터넷이 끊긴 채 보내면 보관했다고 알리고, 제목과 기한이 같은 예전 요청에 잇지 않는다.
+ const add=(title,date)=>{const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:date,title,kind:'check'});data.answers.push({request_id:id,respondent_id:ids[1],revision:1,answer:null});return id};
+ const title=data.requests.find(r=>/화분/.test(r.title)).title,older=add(title,iso(day(9)));await click('#teamRefresh');await wait(500);
+ await paste(note);await until('!!document.querySelector("#cands [data-assigngo]")','끊긴 채 보낼 칸');
+ away=true;await js("document.querySelector('#cands details').open=true");await click('#cands [data-assigngo]');await until('!document.querySelector("#cands [data-assign]")');
+ assert.match(await js('document.body.textContent'),/1건을 이 PC에 보관했어요/);
+ assert.equal((await pots()).filter(i=>!i.req).length,1,'아직 이어지지 않음');
+ away=false;data.answers.find(a=>a.request_id===older).answer='done';await click('#teamRefresh');await wait(600);
+ assert.equal((await pots()).filter(i=>i.done).length,1,'예전 요청이 끝나도 완료로 바꾸지 않음');
+ const fresh=add(later[0].title,later[0].date);await click('#teamRefresh');await wait(600);
+ assert.ok((await pots()).some(i=>i.req===fresh)&&!(await pots()).some(i=>i.req===older));
+ log('인터넷이 끊긴 채 보낸 일은 보관했다고 알리고, 연결된 뒤 새 요청에 이어짐');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});
