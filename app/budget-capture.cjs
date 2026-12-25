@@ -85,7 +85,8 @@ function vote(list){
   return {amt:sure&&!rival?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }
 const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);
-const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ');
+// ‘활동’은 글꼴에 따라 ‘환동’으로 읽힌다. 예산 이름에 ‘환동’은 없으므로 바로잡는다(‘환동해’는 둔다).
+const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ').replace(/환(\s?)동(?!해)/g,'활$1동');
 
 // 예산세부항목 명세서(지출결의서에 붙는 표)
 function statement(rows,all){
@@ -98,7 +99,9 @@ function statement(rows,all){
   const top=rows.slice(start+1,etc<0?rows.length:etc),bottom=etc<0?[]:rows.slice(etc+1);
   const isSum=r=>/^합계/.test(flat(r[0].t));
   const sumRow=top.find(isSum);
-  const money=top.filter(r=>!isSum(r)).flatMap(r=>inRow(all,r));
+  // 꺾인 글자가 ‘2000’ 같은 수로 잘못 읽히기도 한다. 합계 줄의 금액 칸과 같은 자리에 있는 것만 금액으로 본다.
+  const under=(sumRow?inRow(all,sumRow):[]).filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
+  const money=top.filter(r=>!isSum(r)).flatMap(r=>inRow(all,r)).filter(m=>!under.length||under.some(s=>m.x<s.x2&&m.x2>s.x));
   // 지출결의금액은 금액 줄의 맨 오른쪽 칸입니다. 줄이 하나일 때는 그 줄과 합계 줄, 아래 표의 금액이 모두 같은 값입니다.
   const rightmost=list=>list.length?[list[list.length-1]]:[];
   const lines=top.filter(r=>!isSum(r)&&inRow(all,r).length&&!textCells(r).length);
@@ -111,7 +114,11 @@ function statement(rows,all){
   const left=r=>r.filter(c=>c.x<edge);
   const names=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head));
   const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
-  const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
+  // 긴 사업 이름은 칸 안에서 두 줄로 꺾인다. 그러면 글자 줄이 둘보다 많거나 적게 나오고, 아래 과목 줄을 사업으로 잘못 고를 수 있다.
+  // 이때는 folded로 알려 칸마다 다시 읽게 하고, 줄이 하나뿐이면 사업 이름을 비워 둔다.
+  const wordy=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).some(c=>!head(c)));
+  const folded=lines.length<=1&&(names.length!==2||wordy.length!==2),lone=folded&&names.length<2;
+  const biz=lone?[]:pair[0]?.map(c=>tidy(c.t))||[],item=pair[lone?0:1]?.map(c=>tidy(c.t))||[];
   const paid=[],people=[];
   for(const r of bottom){
     const t=textCells(r),n=inRow(all,r);
@@ -125,7 +132,7 @@ function statement(rows,all){
   const help=['예산세부항목 명세서',biz.length?'사업 '+biz.filter(Boolean).join(' › '):'',item.length?'과목 '+item.filter(Boolean).join(' › '):'',
     people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':'',
     rival?'합계와 금액이 서로 다르게 적혀 있어요.':''].filter(Boolean);
-  return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:[...biz].reverse().concat(item),...picked,date:'',dates:[],help};
+  return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:lone?[]:[...biz].reverse().concat(item),...picked,date:'',dates:[],help,...(folded?{folded}:{})};
 }
 
 // K-에듀파인 품의 등록 화면
@@ -211,4 +218,30 @@ function budgetFromTable(table){
   }
   return {text,fields};
 }
-module.exports={budgetFromTable,amountOf,hangulNumber};
+// 칸마다 읽은 글은 낱글자 사이가 벌어진다(‘교 육 활동’). 한 글자만 떨어진 곳을 붙인다.
+const close=t=>{let s=tidy(t),was;do{was=s;s=s.replace(/(^|\s)([가-힣]) (?=[가-힣])/g,'$1$2')}while(s!==was);return s};
+// 표의 선으로 나눈 칸(grid)에서 합계 바로 위 두 줄이 사업 줄과 과목 줄이다. 칸 수가 맞지 않으면 쓰지 않는다.
+function namesFromGrid(grid){
+  const at=(grid||[]).findIndex(r=>/^합계/.test(flat(r[0]||'')));
+  if(at<2)return null;
+  const words=r=>r.filter(t=>hangul(t)>=2&&amountOf(t)===null).map(close);
+  const biz=words(grid[at-2]),item=words(grid[at-1]);
+  return biz.length===3&&item.length===3?{biz,item}:null;
+}
+// 캡처 하나를 읽어 예산 칸을 채운다. 사업 이름이 두 줄로 꺾인 명세서만 칸마다 한 번 더 읽는다(몇 초 더 걸린다).
+async function readBudget(pixels,width,height,{readTable,readGrid}){
+  const table=await readTable(pixels,width,height);
+  if(!table)return null;
+  const out=budgetFromTable(table),f=out.fields;
+  if(f?.folded){
+    const found=namesFromGrid(await readGrid(pixels,width,height));
+    if(found){
+      const {biz,item}=found,parts=f.help.split(' · ').filter(t=>!/^(?:사업|과목) /.test(t));
+      parts.splice(1,0,'사업 '+biz.join(' › '),'과목 '+item.join(' › '));
+      Object.assign(f,{bizTxt:biz[2],bizNames:[...biz].reverse().concat(item),help:parts.join(' · ')});
+    }
+    delete f.folded;
+  }
+  return out;
+}
+module.exports={budgetFromTable,readBudget,namesFromGrid,amountOf,hangulNumber};

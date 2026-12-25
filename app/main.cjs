@@ -215,9 +215,8 @@ ipcMain.handle('dash:carry',async e=>{
 ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
   if(!canUse(e))return null;
   const owner=account;
-  const table=await require('./read-capture.cjs').readTable(pixels,width,height);
-  if(!table||!canUse(e)||account!==owner)return null;
-  return require('./budget-capture.cjs').budgetFromTable(table);
+  const out=await require('./budget-capture.cjs').readBudget(pixels,width,height,require('./read-capture.cjs'));
+  return canUse(e)&&account===owner?out:null;
 });
 const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};
 ipcMain.on('school:state', e => {
