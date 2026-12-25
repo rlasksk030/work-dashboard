@@ -3933,7 +3933,7 @@ function cleanTitle(s,dm,tm){s=s.replace(HEADSUP,' ').replace(/(?:을|를|이|�
   .replace(/(^|\s)모(?:여\s*주(?:세요|시기\s*바랍니다|십시오)|일게요|이겠습니다|입니다|입시다|여요|이세요|이시기\s*바랍니다)$/,'$1모임').replace(/(?:이|가)?\s*예정되어\s*있습니다$/,'').replace(/(출장|방문)\s*(?:갑니다|다녀옵니다|있습니다)$/,'$1').replace(/(로|에)\s+와\s*주(?:세요|시기\s*바랍니다|십시오)$/,'$1 오기')
   .replace(/\s*(?:을|를)?\s*(?:안내\s*드립니다|안내\s*드려요|안내\s*합니다|알려\s*드립니다)$/,'')
   .replace(/해야\s*(?:해요?|합니다|함|한다|돼요?|됩니다|됨)$/,'').replace(/(?<=^|\s)(내|보내|올려|마쳐)야\s*(?:해요?|합니다|함|한다|돼요?|됩니다|됨)$/,'$1')
-  .replace(/\s*(부탁\s*드립니다|부탁\s*드려요|부탁해요|부탁합니다)$/,'')
+  .replace(/\s*주시고$/,'').replace(/\s*(부탁\s*드립니다|부탁\s*드려요|부탁해요|부탁합니다)$/,'')
   .replace(/\s*주(세요|시기\s*바랍니다|십시오|시면\s*됩니다|시길\s*바랍니다|실\s*수\s*있을까요|시겠어요|시겠습니까)\??$/,'')
   .replace(/\s*(하시기\s*바랍니다|오시기\s*바랍니다|바랍니다|있습니다|예정입니다|열립니다|엽니다|실시합니다|진행합니다|입니다|합니다|됩니다)$/,'').replace(/\s*예정대로$/,'')
   .replace(/\s+/g,' ').trim();
@@ -4554,12 +4554,17 @@ function parseText(text,defCal){
    // 취소·변경 안내의 ‘예정이던’ ‘예정된’은 업무명이 아니다.
    if(status)titleText=titleText.replace(/^\s*(?:원래\s*)?예정(?:이던|된|이었던|되어\s*있던)\s*/,'');
    if(/전교직원/.test(s)&&/연수/.test(text)&&!/(?:연수|회의|협의|행사|교육|제출)/.test(titleText)&&/연수\s*안\s*내/.test(text))titleText+=' 연수';
-   const venue=!place&&noteVenue(titleText);
+   // ‘10시 강당입니다’처럼 시각 바로 뒤에 적힌 곳은 장소이다.
+   const spot=!place&&rest.match(new RegExp('(?:시|분|반|[:：]\\d{2})\\s+('+PLACE+')\\s*(?:입니다|이에요|예요|에서)?[.!~\\s]*$'));
+   const venue=!place&&(noteVenue(titleText)||spot&&{place:spot[1],title:titleText.replace(new RegExp(spot[1]+'\\s*(?:입니다|이에요|예요|에서)?[.!~\\s]*$'),' ')});
    if(venue)titleText=venue.title;
    const dueLabel=titleText.match(/^\s*(신청|회신|접수|제출)(기한|마감|기간)\s*[:：]/);
    if(dueLabel)titleText=titleText.replace(dueLabel[0],dueLabel[1]+' ');
    const training=/미이수/.test(s)&&/연수|교육/.test(s);
    let title=cleanTitle(titleText.replace(slot,' ').trim().replace(/^[-·]\s*/,''),null,null).replace(/^에\s+/,'');
+   // ‘예방교육 실적: 1/8까지’의 쌍점은 날짜를 빼면 필요 없다. ‘일시: 1/8’ 같은 이름표는 따로 다룬다.
+   const label=fd?body.slice(0,at):'';
+   if(/[가-힣]\s*[:：]\s*$/.test(label)&&!/(?:일시|일자|날짜|기한|기간|마감일?|제출일|일정)\s*[:：]\s*$/.test(label))title=title.replace(/\s*[:：]\s+/,' ');
    if(/제출|회신|신청|입력|보고/.test(title))title=title.replace(/^(자료|서류|명단|신청서|결과|의견)[은는을를]\s+/,'$1 ');
    if(/까지(?:입니다|이에요|예요|임)/.test(s))title=title.replace(/([가-힣]{2,})(?:은|는)$/,'$1');
    if(training){const nm=s.match(/\(([^)]*(?:연수|교육))\)/)?.[1];title=(nm?'필수 연수('+nm+')':'필수 연수')+' 이수하기'}
@@ -6294,8 +6299,11 @@ function okKnown(start,times){
  const count=new Map(),seen=new Set();
  if(dateModel().enabled)for(const e of S.events)for(const raw of e.oks||[]){
   const no=raw[0]==='!',key=no?raw.slice(1):raw,once=key+'\n'+(e.src||e.id);
-  if(!key.startsWith(start)||seen.has(once))continue;
-  seen.add(once);count.set(key,no?0:(count.get(key)||0)+1)
+  if(!key.startsWith(start))continue;
+  // 다르게 고른 것은 같은 쪽지에서 나왔어도 늘 센다.
+  if(no){count.set(key,0);continue}
+  if(seen.has(once))continue;
+  seen.add(once);count.set(key,(count.get(key)||0)+1)
  }
  return new Set([...count].filter(([,n])=>n>=times).map(([k])=>k))
 }
@@ -6338,9 +6346,8 @@ function okOf(c,made){
  return keys.length?{oks:[...new Set(keys)].slice(0,12)}:{}
 }
 // 배운 대로 넣은 것을 교사가 취소하거나 고치면 틀리게 배운 것이므로 잊는다.
-function forgetOk(keys){
- if(keys?.length)S.events=S.events.map(e=>e.oks?.some(k=>keys.includes(k))?{...e,oks:e.oks.filter(k=>!keys.includes(k))}:e)
-}
+const withoutOk=(list,keys)=>keys?.length?list.map(e=>e.oks?.some(k=>keys.includes(k))?{...e,oks:e.oks.filter(k=>!keys.includes(k))}:e):list;
+function forgetOk(keys){S.events=withoutOk(S.events,keys)}
 // 등록할 때 처음 읽은 것과 달라졌거나, 배운 대로 넣은 것이면 그 일정에 처음 제목을 남긴다.
 const wasOf=c=>c?.first&&canTeach(c.first.title)&&dateModel().enabled&&(c.fix||wasKey(c.title)!==wasKey(c.first.title)||c.kind!==c.first.kind)?{was:{t:wasKey(c.first.title),k:c.first.kind}}:{};
 function suggestDay(x,anchor,text){
@@ -6750,6 +6757,7 @@ dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefa
 // (후보의 기본 선택을 푸는 noteStatus는 좁게 잡는다. 이 함수는 등록을 미루기만 하고 후보는 그대로 둔다.)
 function noteUnsure(text,list=[],okay=null,hourKnown=false){
  let body=noteBody(text);
+ if(oldTerm(body,list.map(x=>x.date).filter(Boolean)))return '적힌 학년도나 해가 날짜와 맞지 않아요.';
  // 교사가 전에 같은 문장을 보고도 그대로 등록한 적이 있으면 그 문장은 다시 묻지 않는다.
  if(okay?.size)for(const s of okParts(body))if(okay.has(okSay(s)))body=body.replace(s,' ');
  const word=unsureWord(body);
@@ -6772,6 +6780,16 @@ function noteUnsure(text,list=[],okay=null,hourKnown=false){
  }
  return ''
 }
+// ‘2020학년도’ ‘2020년 겨울방학’이라고 적힌 글의 날짜가 그 해와 동떨어졌으면 예전 글일 수 있다. 요일이 우연히 맞아도 묻는다.
+// 새 학년도 준비는 앞선 12월부터 하므로 그때부터 그 학년도로 본다.
+function oldTerm(text,days){
+ const terms=[...text.matchAll(/(20\d{2})\s*학년도/g)].map(m=>+m[1]),named=[...text.matchAll(/(20\d{2})\s*년(?!\s*\d{1,2}\s*월)/g)].map(m=>+m[1]);
+ return days.some(day=>{
+  const d=pd(day),y=d.getFullYear();
+  return terms.length>0&&!terms.some(t=>d>=new Date(t-1,11,1)&&d<new Date(t+1,2,1))||
+   named.length>0&&!terms.length&&!named.some(n=>n===y||n===y-1&&d.getMonth()<2)
+ })
+}
 // 늘 쓰는 당부를 덜어 낸 본문
 function noteBody(text){
  return String(text||'').replace(/^보낸 시각:.*$/m,' ').replace(/[（［]/g,'(').replace(/[）］]/g,')')
@@ -6791,8 +6809,8 @@ const endsSolid=w=>{const k=w.charCodeAt(w.length-1)-0xAC00;return k>=0&&k<11172
 const okParts=t=>String(t||'').split(/[\n,，()\[\]]+|(?<=[가-힣])[.!~]+(?=\s|$)|(?<=[?？])/).map(s=>s.trim()).filter(Boolean);
 const okSay=s=>'s:'+s.normalize('NFC').replace(/[^가-힣a-zA-Z]/g,'').toLowerCase();
 // 취소·변경·미정이나 질문, 일정이 열리지 않는다는 말은 몇 번을 확인해도 배우지 않고 늘 묻는다.
-const OKNEVER=/휴강|폐강|휴회|폐회|폐지|무산|철회|백지화|보류|유보|순연|잠정|중지|중단|미정|불투명|불확실|불가|미실시|미개최|미시행|미운영|미진행|가능성|수도있|혹시|아마|우천|따라|확정|추후|공지|다시안내|재안내|변동|조정|취소|연기|변경|정정|대신|대체|[?？]/;
-const OKMAIN=/(?:회의|협의|협의회|연수|행사|모임|교육|훈련|수업|출장|일정|대회|평가회|발표회|점검|검사|제출|신청|참석|참여|등록|회신|진행|실시|운영|개최)(?:은|는|이|가|을|를|도|하지|되지|할|될)*(?:없|않|안|못|마|말)/;
+const OKNEVER=/휴강|폐강|휴회|폐회|폐지|무산|철회|백지화|보류|유보|순연|잠정|중지|중단|미정|불투명|불확실|불가|미실시|미개최|미시행|미운영|미진행|가능성|수도있|혹시|아마|우천|따라|확정|추후|공지|다시안내|재안내|변동|조정|취소|연기|변경|정정|대신|대체|곤란|어렵|어려|불참|안모|안열|안되|안됩|못모|못열|열리지|모이지|[?？]/;
+const OKMAIN=/(?:회의|협의|협의회|연수|행사|모임|교육|훈련|수업|출장|일정|대회|평가회|발표회|점검|검사|제출|신청|참석|참여|등록|회신|진행|실시|운영|개최).{0,8}(?:없|않|안|못|마|말)/;
 function okTeach(text){
  return okParts(noteBody(text)).filter(s=>{
   const flat=s.replace(/\s/g,'');
@@ -6837,27 +6855,43 @@ function autoNote(capture=false){
  const okay=okKnown('s:',2),used=[...new Set(okParts(noteBody(lastText)).map(okSay).filter(k=>okay.has(k)))];
  const why=main.length?noteUnsure(lastText,main,okay,main.length===1&&!!main[0].hourKnown)||(main.some(c=>c.fix?.n<2)?'전에 고치신 대로 바꿔 두었어요.':''):'';
  if(why){$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:why+' 알아서 넣지 않았어요. 아래 내용을 확인한 뒤 등록해 주세요.'}));return false}
- if(noteStatus(lastText)||!clearDates(lastText,main,!capture))return false;
+ if(noteStatus(lastText))return false;
+ if(!clearDates(lastText,main,!capture)){
+  // 멈춘 까닭이 후보에 적혀 있지 않으면 알린다.
+  if(main.length&&!main.some(c=>c.warn||c.choice))$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:'날짜나 제목을 확인한 뒤 등록해 주세요.'}));
+  return false
+ }
  for(const c of cands)c.used=[...(c.used||[]),...used];
  noteAuto=true;try{register(true)}finally{noteAuto=false}
  return !lastText
 }
 // 넣은 글이 쓴 돈이면 예산으로, 계획서이면 계획서로, 나머지는 쪽지로 읽는다.
 // ‘색종이 12,000원 샀고 12일까지 정산서 제출해야 해’: 쓴 돈은 예산으로, 나머지는 쪽지로 나눈다.
+const spLines=t=>t.split(/(?<=[가-힣][.!~])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
 function spendMix(t){
  if(t.length>300||!t.match(SPMONEY)||planLike(t))return null;
  const m=t.match(/^([\s\S]{2,120}?(?:샀|썼|긁었|냈|(?:결제|구입|구매|지출|사용)했))(?:고|는데|으며|지만)[\s,]+([\s\S]{5,})$/);
  const cut=m?[[m[1]+'어'],[m[2]]]:[[],[]];
- if(!m)for(const s of t.split(/(?<=[가-힣][.!~])\s+|\n+/).filter(x=>x.trim()))cut[spendLike(s)?0:1].push(s.trim());
+ if(!m)for(const s of spLines(t))cut[spendLike(s)?0:1].push(s);
  const paid=cut[0].join('\n'),rest=cut[1].join('\n');
- return paid&&rest&&spendLike(paid)&&noteLike(rest)&&!rest.match(SPMONEY)?{paid,rest}:null
+ const ok=(a,b)=>a&&b&&spendLike(a)&&noteLike(b)&&!(b.match(SPMONEY)&&spent(b));
+ // 산 것을 뒤에서 환불하거나 취소했을 수 있으면 예산에 넣기 전에 묻는다.
+ const why=/환불|반품|취소|반납|교환/.test(t)?'환불이나 취소라는 말이 함께 있어요.':'';
+ if(ok(paid,rest))return {paid,rest,why};
+ if(!m)return null;
+ // ‘풀 3,000원 샀고 가위 5,000원도 샀어. 15일까지 …’처럼 산 것이 여럿이면 문장으로 나눈다.
+ const by=[[],[]];for(const s of spLines(t))by[spendLike(s)?0:1].push(s);
+ const a=by[0].join('\n'),b=by[1].join('\n');
+ return ok(a,b)?{paid:a,rest:b,why}:null
 }
 function afterInput(){
  let t=$('drop').value.trim();
  $('spnote').replaceChildren();delete $('spnote').dataset.say;
  const mix=spNames().length?spendMix(t):null;
  // 다른 사람이 보낸 듯한 ‘결제했습니다’는 내가 쓴 돈인지 한 번 묻는다.
- if(mix&&!saySpend(mix.paid,$('spnote'),$('auto').checked&&!/니다/.test(mix.paid)))$('drop').value=t=mix.rest;
+ if(mix&&!saySpend(mix.paid,$('spnote'),$('auto').checked&&!/니다/.test(mix.paid),mix.why))$('drop').value=t=mix.rest;
+ else if(!mix&&spNames().length&&t.length<=300&&t.match(SPMONEY)&&spent(t)&&!spendLike(t)&&!planLike(t))
+  $('spnote').append(Object.assign(document.createElement('p'),{className:'small',textContent:'쓴 돈도 적혀 있는 것 같지만 예산에는 넣지 않았어요. 넣으려면 쓴 돈만 따로 적어 주세요.'}));
  if(spendLike(t)&&spNames().length){$('candbtns').hidden=true;if(!saySpend(t,$('cands'),$('auto').checked)){cands=[];lastText='';$('drop').value='';return}}
  if(planLike(t)){$('drop').value='';extract();location.hash='data-plan';planFromText(t);return}
  extract();autoNote()
@@ -11227,7 +11261,7 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
   }
   renderTop();openEv(e.id);toastMsg('일정을 고쳤어요.')
  };
- const edl=$('evdelx');if(edl)edl.onclick=()=>{if(edl.dataset.arm!=='1'){edl.dataset.arm='1';edl.textContent='한 번 더 누르면 지워요';return}const state=S,pos=S.events.indexOf(e);if(pos<0)return;if(!saveLists({events:S.events.filter(x=>x.id!==e.id)})){edl.dataset.arm='';edl.textContent='일정 지우기';return}
+ const edl=$('evdelx');if(edl)edl.onclick=()=>{if(edl.dataset.arm!=='1'){edl.dataset.arm='1';edl.textContent='한 번 더 누르면 지워요';return}const state=S,pos=S.events.indexOf(e);if(pos<0)return;if(!saveLists({events:withoutOk(S.events.filter(x=>x.id!==e.id),e.date>=ymd(TODAY)?e.oku:null)})){edl.dataset.arm='';edl.textContent='일정 지우기';return}
  $('evd').hidden=true;renderTop();
  actionToast('일정을 지웠어요.','되돌리기','undo-delete',()=>{
   if(state!==S||S.events.some(x=>x.id===e.id))return;
@@ -11325,6 +11359,20 @@ function itemDue(cell){
  const d=planDates(cell),due=d?.days.at(-1)||'';
  return {due,warn:due?d.warn:'기한을 확인해 주세요.',dueRead:true}
 }
+// ‘기간: 1. 18.(월) ~ 1. 20.(수)’처럼 행사 기간이 닷새 안이고 주말이 끼지 않으면 날마다 열리는 것으로 본다.
+// ‘중 하루’ ‘매주 수요일’처럼 다른 말이 붙으면 필요한 날을 고르게 한다.
+function wholeSpan(d,text){
+ if(!d||d.warn!=='여러 날 중 필요한 날짜만 선택하세요.'||d.days.length>5||d.days.some(x=>pd(x).getDay()%6===0))return d;
+ const left=text.replace(/\(?\s*(?:총\s*)?(\d{1,2})\s*일\s*간\s*\)?/,(x,n)=>+n===d.days.length?' ':x)
+  .replace(/[월화수목금]요일|\(\s*[월화수목금]\s*\)|오전|오후|교시|부터|까지|[년월일시분]/g,'');
+ return /[가-힣]/.test(left)?d:{...d,warn:''}
+}
+// 줄 맨 앞이 업무분장표의 이름이면 그 사람들과 맡은 일을 돌려준다.
+function nameLine(line){
+ const m=line.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,30}?)\s*[:：]\s*(.{2,})$/);if(!m)return null;
+ const names=staffNames().filter(n=>n.length>1&&n!==V),who=m[1].split(/\s*[,·\/]\s*|\s+및\s+/).map(x=>x.replace(/\s*(?:선생님|교사|부장님?|쌤)$/,'').trim());
+ return who.every(n=>names.includes(n))?{who,text:m[2].trim()}:null
+}
 function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
  const tl=R.find(r=>r.length===1&&/계획|운영|추진/.test(r[0])&&r[0].length<60)||R[0]||[''];const title=tl[0].replace(/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d{1,2})\s*[.)]\s+/,'').trim();
  const ev=[],it=[];let hd=null,ahd=null,main=null,mainDates=null,place='',above='';
@@ -11341,10 +11389,12 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
  for(const r of R){const j=r.join(' ');
   if(r.length>=2&&r.some(c=>/^(일\s*시|일\s*자|날\s*짜|기\s*간|시\s*기|추진\s*일정)$/.test(c.replace(/\s/g,'').replace(/(.)/g,'$1 ').trim())||/^(일시|일자|날짜|기간|시기|언제)$/.test(c.replace(/\s/g,'')))){
    const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));hd={d:ix(/^(일시|일자|날짜|기간|시기|언제)$/),c:ix(/내용|업무|행사|추진|할일|활동/),o:ix(/담당|책임|주관|맡은/),t:ix(/^(시간|시각|교시|운영시간|시작시간)$/),n:r.length};ahd=null;above='';continue}
-  if(r.length>=2&&r.some(c=>/^(담당|담당자|책임자|성명|이름)$/.test(c.replace(/\s/g,'')))&&!r.some(c=>findDate(c))){const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));ahd={o:ix(/^(담당|담당자|책임자|성명|이름)$/),c:ix(/역할|업무|내용|분야|구분/),x:ix(/세부|비고|내용/),d:ix(/^(기한|마감|마감일|제출일|제출기한|완료일|완료기한|처리기한)$/)};hd=null;continue}
-  if(r.length===1){const m=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?(일\s*시|일\s*자|행사\s*일|날\s*짜|기\s*간)\s*[:：]\s*(.+)$/);if(m){mainDates=planDates(m[2]);main=mainDates?.days[0]||null;continue}
+  if(r.length>=2&&r.some(c=>/^(담당|담당자|책임자|성명|이름)$/.test(c.replace(/\s/g,'')))&&!r.some(c=>findDate(c))){const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));ahd={o:ix(/^(담당|담당자|책임자|성명|이름)$/),c:ix(/역할|업무|내용|분야|구분|활동|프로그램|순서|할일/),x:ix(/세부|비고|내용/),t:ix(/^(시간|시각)$/),d:ix(/^(기한|마감|마감일|제출일|제출기한|완료일|완료기한|처리기한)$/)};hd=null;continue}
+  if(r.length===1){const m=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?(일\s*시|일\s*자|행사\s*일|날\s*짜|기\s*간)\s*[:：]\s*(.+)$/);if(m){mainDates=wholeSpan(planDates(m[2]),m[2]);main=mainDates?.days[0]||null;continue}
    const pm=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?장\s*소\s*[:：]\s*(.+)$/);if(pm){place=pm[1].trim();continue}
-   const am=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,14})\s*[:：]\s*([^:：]+)$/);if(am&&!/대\s*상|목\s*적|방\s*침|근\s*거|예\s*산|참\s*석/.test(am[1])){const W=whoIn(am[2]);if(W.length&&!findDate(j)){W.forEach(w=>it.push({on:true,who:w,text:am[1].trim(),due:''}));continue}}}
+   const am=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,14})\s*[:：]\s*([^:：]+)$/);if(am&&!/대\s*상|목\s*적|방\s*침|근\s*거|예\s*산|참\s*석/.test(am[1])){const W=whoIn(am[2]);if(W.length&&!findDate(j)){W.forEach(w=>it.push({on:true,who:w,text:am[1].trim(),due:''}));continue}}
+   // ‘가온별: 사회 및 시나리오 작성’처럼 이름이 앞에 오는 역할 줄
+   const nm=findDate(j)?null:nameLine(j);if(nm){nm.who.forEach(w=>it.push({on:true,who:w,text:nm.text,due:''}));continue}}
   if(hd&&r.length>=2){const dc=r[hd.d]||'';let fd=planDates(dc)||planDates(j);
    // 날짜 칸이 빈 줄(위 칸과 합친 표)은 버리지 않는다. 윗줄 날짜를 넣어 두고 확인을 받는다.
    if(!fd&&!dc&&above&&hd.d>=0&&(hd.c>=0?r[hd.c]:r.some(Boolean)))fd={days:[above],time:'',warn:'날짜 칸이 비어 있어 윗줄 날짜를 넣었어요. 확인하세요.'};
@@ -11367,12 +11417,12 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
      fd.days=[choice.date];fd.warn=choice.review
     }
     const ow=shifted?[]:hd.o>=0?whoIn(r[hd.o]):whoIn(j);include(fd,{choice,title:c.replace(/^\s*\(?\d{1,2}[.)]\s+/,''),owner:ow.join(', '),ownerTxt:shifted?'':hd.o>=0?r[hd.o]:''},j);continue}}
-  if(ahd&&r.length>=2){const W=whoIn(r[ahd.o]||'');const c=[r[ahd.c],ahd.x>=0&&ahd.x!==ahd.c?r[ahd.x]:''].filter(Boolean).join(' - ');if(W.length&&c){const at=itemDue(ahd.d>=0?r[ahd.d]:'');W.forEach(w=>it.push({on:true,who:w,text:c,...at}));continue}}
+  if(ahd&&r.length>=2){const W=whoIn(r[ahd.o]||'');const c=[r[ahd.c],ahd.x>=0&&ahd.x!==ahd.c?r[ahd.x]:''].filter(Boolean).join(' - ')+(ahd.t>=0&&r[ahd.t]&&r[ahd.c]?' ('+r[ahd.t]+')':'');if(W.length&&c){const at=itemDue(ahd.d>=0?r[ahd.d]:'');W.forEach(w=>it.push({on:true,who:w,text:c,...at}));continue}}
   if(r.length>=2){const fd=planDates(j);const W=whoIn(j);if(fd){const cells=r.filter(x=>!findDate(x)&&!whoIn(x).length);include(fd,{title:(cells.sort((a,b)=>b.length-a.length)[0]||'').trim(),owner:W.join(', '),ownerTxt:''},j);continue}
    if(W.length){const c=r.filter(x=>!whoIn(x).length).join(' - ');if(c)W.forEach(w=>it.push({on:true,who:w,text:c,due:''}))}}}
  const evName=title.replace(/\s*(운영|추진|시행|세부)?\s*계획(서)?\s*(\(예시\))?\s*$/,'').replace(/^\d{4}\s*학년도\s*/,'').trim()||title;
- // 여러 날의 기간 안에 날짜별 일정표가 따로 있으면 일정표대로 넣는다. 빈 날까지 하루씩 만들지 않는다.
- const span=mainDates?.days.filter(Boolean)||[],detailed=span.length>1&&ev.some(x=>span.includes(x.date));
+ // 여러 날의 기간 첫날과 끝날이 모두 일정표에 있으면 일정표대로 넣는다. 개회식 하루만 있으면 나머지 날을 보여 주고 묻는다. 빈 날까지 하루씩 만들지 않는다.
+ const span=mainDates?.days.filter(Boolean)||[],planned=new Set(ev.map(x=>x.date)),detailed=span.length>1&&planned.has(span[0])&&planned.has(span.at(-1));
  if(mainDates&&!detailed)include({...mainDates,days:mainDates.days.filter(day=>!day||!ev.some(x=>x.date===day))},{title:evName,owner:'',ownerTxt:'',main:true},title);
  ev.forEach(x=>{if(!x.title)x.title=evName;if(x.date===main&&!x.place)x.place=place});
  const due=main||ev.filter(x=>x.on).map(x=>x.date).sort().pop()||'';
@@ -11420,6 +11470,7 @@ function planWhy(rows,D){
  if(risky)return '‘'+risky[0]+'’ 표시가 있어요.';
  if(all.some(x=>x.warn||x.choice||x.on===false||!x.day||x.day<ymd(TODAY)||!x.title?.trim()||x.title.includes('제목 없음')||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))return '표시된 줄을 확인해 주세요.';
  if(D.events.some(x=>roughTitle(x.title)))return '일정 이름을 확인해 주세요.';
+ if(oldTerm(text,all.map(x=>x.day)))return '적힌 학년도나 해가 날짜와 맞지 않아요. 올해 계획서인지 확인해 주세요.';
  const term=text.match(/(20\d{2})\s*학년도/)?.[1],years=new Set(),seen=new Set(D.span||[]),bare=[];
  for(const m of text.matchAll(/(?<!\d)(?:(20\d{2})\s*[년./-]\s*)?(\d{1,2})\s*[월./-]\s*(\d{1,2})(?!\d)(?:\s*일)?\.?\s*(?:\(\s*([월화수목금토일])(?:요일|욜)?\s*\))?/g)){
   const d=m[1]?new Date(+m[1],+m[2]-1,+m[3]):guessYear(+m[2],+m[3]);
@@ -11847,7 +11898,8 @@ function offerNoteAssign(duty,date){
 function planLike(t){
  const L=String(t||'').split(/\r?\n/).filter(l=>l.trim());if(L.length<4||!L.slice(0,6).some(l=>/계획(?:서|안)?(?:\s*\([^)]*\))?\s*$/.test(l.trim())&&l.length<60))return false;
  const names=staffNames().filter(n=>n.length>=2);
- return L.some(l=>/\t|\s\|\s/.test(l)&&/담당|성명|이름/.test(l)&&/일시|일자|날짜|기간|시기|역할|업무|내용|기한/.test(l.replace(/\s/g,'')))||
+ return L.some(l=>/\t|\s\|\s/.test(l)&&/담당|성명|이름/.test(l)&&/일시|일자|날짜|기간|시기|역할|업무|내용|기한|시간|활동|프로그램/.test(l.replace(/\s/g,'')))||
+  L.filter(l=>nameLine(l)).length>=2||
   L.some(l=>/(?:업무|역할)\s*분[담장]/.test(l))&&L.filter(l=>/^[^:：]{2,20}[:：]/.test(l)&&names.some(n=>l.split(/[:：]/).slice(1).join(':').includes(n))).length>=2
 }
 const planRows=t=>t.split(/\r?\n/).map(l=>l.split(/\t|\s\|\s/).map(x=>x.trim()));
@@ -11875,15 +11927,23 @@ function drawSay(el){
  const P=budParts();el.dataset.say='1';
  const done=S.spends.filter(x=>spAdded.has(x.id)).map(x=>{const k=x.kind||'work',it=P[k].items.find(i=>i.name===x.biz);
   return '<div class="small sayRow"><b>'+esc(x.title)+' '+esc(won(x.amt))+'</b> <span>'+esc(md(pd(x.date)))+'</span> <select data-saymove="'+esc(x.id)+'" aria-label="'+esc(x.title)+' 사업 바꾸기">'+spOptions(k+'|'+x.biz)+'</select>'+(it?it.x>it.b?' <b>예산보다 '+esc(won(it.x-it.b))+' 더 썼어요</b>':' <span>남은 돈 '+esc(won(it.b-it.x))+'</span>':'')+' <button type="button" class="sm" data-sayundo="'+esc(x.id)+'">등록 취소</button></div>'}).join('');
- const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':'어느 예산에서 썼나요? '+[...spNames()].sort((a,b)=>(b===(d.biz||d.near))-(a===(d.biz||d.near))).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+'</button>').join(' '))+'</div>').join('');
+ const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':(d.why?esc(d.why)+' 내 예산에 넣으려면 고르세요. ':'어느 예산에서 썼나요? ')+[...spNames()].sort((a,b)=>(b===(d.biz||d.near))-(a===(d.biz||d.near))).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+'</button>').join(' '))+'</div>').join('');
  const skip=spSkip.map(t=>'<div class="small">'+esc(t)+'은 넣지 않았어요.</div>').join('');
  el.innerHTML=done||ask||skip?'<div class="capbox">'+(done?'<b class="small">예산에 넣었어요.</b>'+done:'')+ask+skip+'</div>':''
 }
 // 금액·날짜·사업이 모두 분명한 것은 바로 넣고, 사업만 모르면 한 번 묻고, 나머지는 확인 칸으로 보낸다.
-function saySpend(text,el,auto=true){
+// 다른 선생님이 산 것으로 적혀 있으면 그 이름을 돌려준다.
+function spOther(text){
+ const me=myName(),m=[...text.matchAll(/([가-힣]{2,4})\s*(?:선생님|쌤|샘|부장님?|교감님?|교장님?|주무관님?|실무사님?)\s*(?:이|가|은|는|께서)(?=\s)/g)].find(x=>x[1]!==me);
+ if(m)return m[0].replace(/\s*(?:이|가|은|는|께서)$/,'');
+ return staffNames().find(n=>n.length>1&&n!==me&&n!==V&&new RegExp('(?<![가-힣])'+n.replace(/[^가-힣A-Za-z]/g,'')+'(?:이|가|은|는|께서)(?=\\s)').test(text))||''
+}
+function saySpend(text,el,auto=true,why=''){
  const L=spendSay(text);if(!L.length)return '금액을 찾지 못했어요. 예) 어제 색종이 12,000원 샀어';
  if(!spNames().length)return '예산 사업이 아직 없어요. 아래에서 사업과 금액을 먼저 적어 주세요. 적은 글은 그대로 뒀어요.';
  spAdded.clear();spAsk=[];spSkip=[];
+ const other=spOther(text);if(other)why='‘'+other+'’ 이름이 적혀 있어 내 지출인지 확인이 필요해요.';
+ if(why){auto=false;for(const d of L)d.why=why}
  for(const d of L){if(auto&&!d.doubt.length&&d.biz){if(!putSpend(d))spSkip.push(d.title+' '+won(d.amt));continue}spAsk.push(d)}
  for(const id of ['sayout','cands','spnote'])if($(id)!==el&&$(id).dataset.say){delete $(id).dataset.say;$(id).replaceChildren()}
  drawSay(el);drawBudget();if(curView==='home')renderHome();return ''

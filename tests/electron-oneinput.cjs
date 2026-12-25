@@ -137,12 +137,43 @@ app.whenReady().then(async()=>{
   assert.deepEqual(n.events.slice(b.events.length).map(e=>[e.date,e.title]),[[iso(day(18)),'정산서 제출']]);
   log('쓴 돈과 할 일이 섞인 글은 예산과 일정에 함께 등록');
  }
+ // 뒤에 환불이 따라오거나 다른 선생님이 산 것은 예산에 바로 넣지 않고 묻는다. 할 일은 그대로 넣는다.
+ for(const [t,why] of [['학습 지원 도화지 7,100원 샀는데 환불해야 해. '+ko(day(18))+'까지 결과표 제출해 주세요',/환불이나 취소/],['나래솔 선생님이 학습 지원 도화지 7,200원 샀고 '+ko(day(17))+'까지 명단표 제출해 주세요',/‘나래솔 선생님’/],['나래솔이 학습 지원 도화지 7,300원 샀어',/‘나래솔’/]]){
+  const b=(await state()).spends.length;await paste(t);assert.equal((await state()).spends.length,b,t);
+  assert.match(await js('document.getElementById("spnote").textContent+document.getElementById("cands").textContent'),why,t)
+ }
+ {
+  const b=(await state()).spends.length;await js("document.querySelector('[data-saybiz]').click();true");await wait(200);assert.equal((await state()).spends.length,b+1,'고르면 넣는다');
+  await js("document.querySelector('[data-sayundo]').click();true");await wait(200);
+  // 산 것이 둘이고 할 일이 이어져도 모두 넣는다. 나누지 못하면 예산에 넣지 않았다고 알린다.
+  await paste('학습 지원 도화지 7,400원 샀고 학습 지원 가위 5,100원도 샀어. '+ko(day(16))+'까지 물품표 제출해 주세요');
+  const n=await state();assert.deepEqual(n.spends.slice(0,n.spends.length-b).map(x=>x.amt).sort(),[5100,7400]);
+  await js("document.getElementById('drop').value='';true");
+  log('환불·다른 선생님의 지출은 묻고, 여러 지출과 할 일은 함께 등록');
+ }
  // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
  {
   const week=d=>'일월화수목금토'[d.getDay()],short=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+week(d)+')',wrong=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+'일월화수목금토'[(d.getDay()+6)%7]+')';
   const table=(name,f)=>[name+' 운영 계획','1. 목적: 함께하기','2. 일시: '+dot(day(26))+' 10:00','3. 장소: 강당','4. 추진 일정','일시\t추진 내용\t담당',f(day(22))+'\t안내판 만들기\t가온별',f(day(24))+'\t예행연습\t나래솔'].join('\n');
   let b=(await state()).events.length;await paste(table('은하 발표회',short));await until('document.getElementById("planmsg").textContent.includes("추가했어요")','요일만 적힌 계획서');
   assert.deepEqual((await state()).events.slice(b).map(e=>e.date+' '+e.title).sort(),[iso(day(22))+' 안내판 만들기',iso(day(24))+' 예행연습',iso(day(26))+' 은하 발표회']);
+  // 요일이 맞아도 적힌 학년도가 다르면 예전 계획서일 수 있다. 기간 가운데 하루만 표에 있으면 나머지 날을 묻는다.
+  b=(await state()).events.length;await paste('2020학년도 '+table('산들 발표회',short).replace('2. 일시: '+dot(day(26))+' 10:00','2. 대상: 모두').replace('안내판 만들기','초대장 만들기').replace('예행연습','무대 점검'));await until('/학년도나 해가/.test(document.getElementById("planmsg").textContent)','예전 학년도');
+  await js("location.hash='data-plan'");await wait(200);await click('#plancancel');
+  // 기간이 짧고 분명하면 표에 없는 날도 함께 넣는다. ‘중 하루’라고 적히면 날을 고르게 한다.
+  let mon=day(20);while(mon.getDay()!==1)mon.setDate(mon.getDate()+1);const at=n=>{const d=new Date(mon);d.setDate(d.getDate()+n);return d};
+  const camp=(name,tail)=>[name+' 운영 계획','기간: '+dot(at(0))+' ~ '+dot(at(3))+tail,'일시\t추진 내용\t담당',dot(day(10))+'\t'+name+' 안내장 배부\t가온별',dot(at(0))+'\t'+name+' 개회식\t나래솔'].join('\n');
+  await paste(camp('바람 캠프',' 중 하루'));await until('/여러 날/.test(document.getElementById("planmsg").textContent)','고를 날');
+  assert.equal((await state()).events.length,b);await js("location.hash='data-plan'");await wait(200);await click('#plancancel');
+  await paste(camp('구름 캠프',''));await until('/새 일정 5개/.test(document.getElementById("planmsg").textContent)','기간 전체');
+  assert.deepEqual((await state()).events.filter(e=>/구름 캠프/.test(e.title)&&e.date>=iso(at(0))).map(e=>e.date+e.title).sort(),[iso(at(0))+'구름 캠프 개회식',...[1,2,3].map(n=>iso(at(n))+'구름 캠프')]);
+  // 이름이 앞에 오는 역할 줄과 시간표의 담당도 사람마다 할 일로 나눈다.
+  const last=async()=>(await state()).checklists[0].items.map(x=>x.who+':'+x.text);
+  await paste(['별빛 졸업식 운영 계획','일시: '+dot(day(27))+' 10:00','장소: 강당','담당 업무','- 가온별: 사회 대본 작성','- 나래솔: 음향, 영상 준비','- 다은결 선생님: 좌석 배치'].join('\n'));await wait(300);
+  assert.deepEqual(await last(),['나:사회 대본 작성','나래솔:음향, 영상 준비','다은결:좌석 배치']);
+  await paste(['별빛 공개수업 운영 계획','일자: '+dot(day(28)),'시간\t활동\t담당','09:00~09:20\t등록 안내\t나래솔','09:20~10:00\t공개수업\t가온별'].join('\n'));await wait(300);
+  assert.deepEqual(await last(),['나래솔:등록 안내 (09:00~09:20)','나:공개수업 (09:20~10:00)']);
+  log('역할 줄·시간표·짧은 기간이 적힌 계획서도 한 번에 등록');
   b=(await state()).events.length;await paste(table('바다 발표회',wrong));await until('/요일/.test(document.getElementById("planmsg").textContent)','요일이 다른 계획서');
   assert.equal((await state()).events.length,b,'요일이 어긋나면 등록하지 않음');await js("location.hash='data-plan'");await wait(200);await click('#plancancel');
   log('해가 없는 계획서 표는 요일로 확인하고, 어긋나면 멈춤');
