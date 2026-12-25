@@ -7,9 +7,11 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
  const field=q=>js('document.querySelector('+JSON.stringify(q)+').value');
  const visible=q=>js('!!document.querySelector('+JSON.stringify(q)+')?.offsetWidth');
  const failures=[];
+ // ONLY=33 처럼 주면 그 번호로 시작하는 항목만 돈다(고치는 동안 쓰는 것).
  async function check(name,fn){
+  if(process.env.ONLY&&!process.env.ONLY.split(',').includes(name.split(' ')[0]))return;
   try{await fn();console.log('PASS',width,name)}
-  catch(e){failures.push(name);console.log('FAIL',width,name,String(e.message).slice(0,110))}
+  catch(e){failures.push(name);console.log('FAIL',width,name,String(e.message).replace(/\s+/g,' ').slice(0,300))}
  }
  const block=()=>js('window.writer=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException("test","QuotaExceededError")};true');
  const resume=()=>js('Storage.prototype.setItem=window.writer;true');
@@ -174,5 +176,30 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
   await click('#planreg');d=await state();assert.equal(d.plans.length,1);assert.equal(d.checklists.length,1);assert.equal(d.checklists[0].items.length,2);
   await click('#plantextgo');await click('#plancancel');assert.equal(await js('document.getElementById("planmsg").textContent'),'');
  });
+ // 낯선 표: 처음 한 번만 줄마다 무엇인지 고르고, 같은 구성의 표는 다음부터 묻지 않는다. 잘 읽히는 표에는 고르는 칸이 뜨지 않는다.
+ const mapShown=()=>js('!document.querySelector("#wiMap").hidden'),pick=(name,v)=>js('(()=>{const s=[...document.querySelectorAll("#wiLines label")].find(l=>l.querySelector("b").textContent.startsWith('+JSON.stringify(name)+')).querySelector("select");s.value='+JSON.stringify(v)+';s.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ const names=()=>js('[...document.querySelectorAll("#wiRows b")].map(b=>b.textContent)'),errorText=()=>js('document.querySelector("#sheetError").textContent');
+ await check('33 모르는 줄은 한 번만 묻고 기억한다',async()=>{
+  await seed([]);
+  await table(rows+'회의 / 2시 반 / 강당');assert.equal(await mapShown(),false,'잘 읽히는 표');await stop();
+  const odd=(a,b)=>'\t월\t화\t수\t목\t금\n1주\t21\t22\t23\t24\t25\n교육활동\t'+a+'\n우리 학교 소식\t\t'+b+'\n급식\t비빔밥';
+  await table(odd('가 협의','나 행사'));assert.equal(await mapShown(),true);assert.deepEqual(await names(),['가 협의'],'고르기 전에도 읽힌 것은 보인다');
+  await pick('우리 학교 소식','work');await shot('wimap','#sheetDialog');
+  await click('#wiUse');assert.deepEqual(await names(),['가 협의','나 행사']);assert.equal(await mapShown(),false);await stop();
+  const kept=JSON.stringify((await state()).ui.weekMaps);assert.ok(kept.includes('우리학교소식')&&!/나 행사|가 협의|비빔밥/.test(kept),'줄 이름만 기억한다 '+kept);
+  await table(odd('다 협의','라 행사'));assert.equal(await mapShown(),false,'두 번째에는 묻지 않는다');assert.deepEqual(await names(),['다 협의','라 행사']);
+  await click('#wiRemap');assert.equal(await mapShown(),true);
+  await click('#sheetAccept');assert.equal((await state()).events.length,2);
+ });await stop();
+ await check('34 날짜가 세로로 내려가는 표',async()=>{
+  await seed([]);
+  const tall=(a,b)=>'날짜\t요일\t내용\t시간\t장소\n21\t월\t'+a+'\t14:00\t회의실\n22\t화\t'+b+'\n23\t수';
+  await table(tall('가 협의','나 행사'));assert.equal(await mapShown(),true);assert.equal(await js('document.querySelector("#wiShape").value'),'v');assert.deepEqual(await names(),[]);
+  await pick('날짜','skip');await click('#wiUse');assert.match(await errorText(),/날짜가 적힌 칸을 골라/);assert.equal(await mapShown(),true,'고른 것은 그대로');
+  await pick('날짜','date');await shot('wimap-tall','#sheetDialog');await click('#wiUse');assert.deepEqual(await names(),['가 협의','나 행사']);await stop();
+  await table(tall('다 협의','라 행사'));assert.equal(await mapShown(),false);
+  await click('#sheetAccept');assert.deepEqual((await state()).events.map(e=>[e.date,e.time,e.place,e.title]),[['2026-12-21','14:00','회의실','다 협의'],['2026-12-22','','','라 행사']]);
+  await table(tall('마','바'),'2026-11');assert.match(await errorText()+await js('document.querySelector("#wiStatus").textContent'),/연월이 달라요|찾지 못했어요/);
+ });await stop();
  assert.deepEqual(failures,[]);
 });

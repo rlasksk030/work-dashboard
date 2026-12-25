@@ -1,7 +1,7 @@
 'use strict';
 // 품의 화면과 예산 명세서 캡처에서 내용 뽑기. 가상 자료만 씁니다(예시초등학교, (주)예시상사).
 const test=require('node:test'),assert=require('node:assert/strict');
-const {budgetFromTable,amountOf,hangulNumber}=require('../app/budget-capture.cjs');
+const {budgetFromTable,amountOf,hangulNumber,readBudget}=require('../app/budget-capture.cjs');
 const {flatten,derule,rows,text}=require('../app/capture-table.cjs');
 // 줄(y)과 칸(x)을 주면 읽기 엔진이 돌려주는 것과 같은 모양의 칸을 만든다.
 const cell=(x,t,y)=>({x,x2:x+t.length*22,y,h:24,t});
@@ -261,4 +261,33 @@ test('빼는 금액: 통화 기호가 낀 괄호와 뒤에 붙은 부호도 금�
   const {amountOf}=require('../app/budget-capture.cjs');
   for(const t of ['(₩120,000)','120,000-','₩-120,000','△ 120,000'])assert.equal(amountOf(t),null,t);
   for(const [t,v] of [['₩120,000',120000],['120,000',120000]])assert.equal(amountOf(t),v,t);
+});
+
+// 긴 사업 이름이 칸 안에서 두 줄로 꺾인 명세서(가상). 빠른 읽기에서는 줄이 어긋나고, 칸마다 읽으면 온전하다.
+const foldedRows=[
+  row(26,[582,'예산세부항목명세서']),
+  row(120,[117,'정책사업'],[412,'단위사업'],[751,'세부사업']),
+  row(152,[1084,'원인행위금액'],[1373,'지출결의금액']),
+  row(182,[158,'목'],[438,'세목'],[724,'원가통계비목']),
+  row(238,[608,'기초학력 향상지원']),
+  row(262,[20,'기본적교육활동'],[360,'교과 환동'],[608,'ㅁ'],[821,'우']),
+  row(295,[138,'2000'],[610,'맞춤형교육활동운영'],[1187,'135,400'],[1476,'135,400']),
+  row(342,[19,'학교운영비'],[360,'교육운영비'],[608,'교육운영비']),
+  row(404,[480,'합계'],[1187,'135,400'],[1476,'135,400']),
+];
+test('예산 명세서: 두 줄로 꺾인 사업 이름은 칸마다 다시 읽고, 못 읽으면 과목 이름을 사업으로 넣지 않는다',async()=>{
+  const grid=[['예 산세 부항목명세서'],['원 인 행 위 금액','','','','',''],['기본적 교 육 활동','교과 환 동','기초학력 향상 지원 맞춤형 교 육 활동 운영','','135,400','135,400'],
+    ['학교운영비','교육운영비','교육운영비','','135,400','135,400'],['합계','','','','135,400','135,400']];
+  let again=0;const read=g=>readBudget(null,1,1,{readTable:async()=>({rows:foldedRows,digits:foldedRows}),readGrid:async()=>{again++;return g}});
+  const f=(await read(grid)).fields;
+  assert.equal(again,1);assert.equal(f.bizTxt,'기초학력 향상 지원 맞춤형 교육 활동 운영');
+  assert.deepEqual(f.bizNames.slice(0,3),['기초학력 향상 지원 맞춤형 교육 활동 운영','교과 활동','기본적 교육 활동']);
+  assert.match(f.help,/^예산세부항목 명세서 · 사업 기본적 교육 활동 › 교과 활동 › 기초학력/);assert.equal(f.amt,135400);assert.equal('folded' in f,false);
+  const miss=(await read(null)).fields;
+  assert.equal(miss.bizTxt,'');assert.deepEqual(miss.bizNames,[]);assert.match(miss.help,/과목 학교운영비/);
+});
+test('예산 명세서: 한 줄짜리 사업 이름은 다시 읽지 않는다',async()=>{
+  const rows=foldedRows.filter((_,i)=>![4,6].includes(i)).map(r=>r.some(c=>c.t==='ㅁ')?row(262,[20,'기본적교육활동'],[360,'교과 활동'],[608,'과학교육운영']):r);
+  const f=(await readBudget(null,1,1,{readTable:async()=>({rows,digits:rows}),readGrid:async()=>{throw Error('다시 읽으면 안 된다')}})).fields;
+  assert.equal(f.bizTxt,'과학교육운영');
 });

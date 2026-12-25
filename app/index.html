@@ -2007,6 +2007,38 @@ body.booting>:not(#loginx){display:none!important}
 #wiRows :is(small,b){display:block;overflow-wrap:anywhere}
 #wiRows small,#wiStatus{font-size:.8125rem;color:#455e72}
 #wiStatus:not(:empty){margin:12px 0 4px}
+#wiMap:not([hidden]){margin:14px 0;padding-top:12px;border-top:1px solid var(--line)}
+#wiLines{margin:8px 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#wiLines label{grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;min-height:48px}
+#wiLines label:last-child{border-bottom:0}
+#wiLines :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wiLines small{font-size:.8125rem;color:#455e72}
+#sheetDialog #wiLines select{margin:0}
+/* 주간업무 한 장 인쇄(A4 세로, 여백 12mm). 화면 밖에서 종이 너비로 미리 재어 글자 크기를 정하므로 모양은 화면과 인쇄가 같다 */
+@page{size:A4 portrait;margin:12mm}
+#weekPrint{position:absolute;left:-10000px;top:0;width:186mm;color:#17181b;background:#fff;font-size:10.5pt;line-height:1.42}
+#weekPrint *{font-variant-numeric:normal!important;font-feature-settings:normal!important;letter-spacing:0!important}
+#weekPrint h1{font-size:1.45em;margin:0 0 3mm}
+#weekPrint h2{font-size:1.1em!important;font-weight:700!important;color:#17181b!important;margin:5mm 0 1.5mm}
+#weekPrint table{width:100%;border-collapse:collapse;table-layout:fixed}#weekPrint :is(table,thead,tbody,tr){font-size:inherit!important;line-height:inherit!important}
+#weekPrint :is(th,td){height:auto;padding:.3em .5em!important;border:0!important;border-bottom:1px solid #e1e5ea!important;background:none!important;text-align:left;vertical-align:top;font-size:1em!important;font-weight:400!important;line-height:inherit!important;color:#17181b!important;word-break:keep-all;overflow-wrap:anywhere;white-space:normal!important}
+#weekPrint thead th{border-top:1.5px solid #17181b!important;border-bottom:1.5px solid #17181b!important;font-weight:700!important}
+#weekPrint tbody th{font-weight:700!important;border-bottom-color:#9aa4b0!important}#weekPrint tbody tr:last-child td{border-bottom-color:#9aa4b0!important}
+#weekPrint tbody th small{display:block;font-size:.88em;font-weight:400;color:#a1272f}
+#weekPrint td.none{color:#5b6571!important}
+#weekPrint thead{display:table-header-group}#weekPrint tr{break-inside:avoid}#weekPrint h2{break-after:avoid}
+@media print{
+ body.weekPrinting>*:not(#weekPrint){display:none!important}
+ html:has(body.weekPrinting),body.weekPrinting{display:block!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important}
+ body.weekPrinting>#weekPrint{position:static;width:auto}
+}
+/* 방금 넣은 묶음: 주간업무 가져오기 목록과 같은 장부 모양 */
+#batchRows{max-height:46dvh;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+#batchRows label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0;min-height:44px;cursor:pointer}
+#batchRows label:last-child{border-bottom:0}
+#batchRows :is(small,b){display:block;overflow-wrap:anywhere}
+#batchRows small{font-size:.8125rem;color:#455e72}
+#batchRows label:has(input:not(:checked)) b{text-decoration:line-through;color:#455e72}
 #sheetDialog::backdrop{background:rgb(27 42 62 / 32%)}
 #sheetDialog h3{font-size:1.1875rem;margin:0 0 15px}
 #sheetDialog label,#sheetDialog p,#sheetDialog small,#sheetDialog fieldset,#sheetDialog select{min-width:0;overflow-wrap:anywhere;white-space:normal}
@@ -3173,6 +3205,8 @@ body #calScope#calScope button{border:0!important;box-shadow:none!important}
 body #mapp#mapp#mapp .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
+/* ‘인쇄’까지 여섯 개가 390 폭에서도 한 줄에 놓이게 좌우 여백만 줄인다(누르는 높이는 그대로) */
+@media(max-width:430px){body #wkedit .wkh .wktools.wktools{gap:2px 0!important}body #wkedit .wkh .wktools.wktools button{padding-inline:6px!important}}
 /* 12. 새로 만들기: 단추는 글자 크기에 맞게, 날짜와 구분은 가까이 */
 #mform{grid-template-columns:minmax(0,1fr) auto!important;grid-auto-flow:dense}
 #mform>*{grid-column:1/-1}
@@ -3879,7 +3913,34 @@ const md=d=>`${d.getMonth()+1}월 ${d.getDate()}일(${WK[d.getDay()]})`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
 const $=id=>document.getElementById(id);
-const HOL={'01-01':'신정','03-01':'삼일절','05-05':'어린이날','06-06':'현충일','08-15':'광복절','10-03':'개천절','10-09':'한글날','12-25':'성탄절'};const holOf=d=>HOL[ymd(d).slice(5)]||'';const offDay=d=>d.getDay()%6===0||!!holOf(d);
+// 관공서의 공휴일. 음력 휴일은 음력 달력(dangi)으로 찾고, 겹친 날의 대체공휴일은 규정대로 셈한다.
+// 설날·추석 연휴는 일요일이나 다른 공휴일과, 국경일·노동절·부처님오신날·어린이날·성탄절은 토·일요일이나 다른 공휴일과 겹치면 다음 평일에 쉰다.
+// 신정과 현충일은 대체하지 않는다. 노동절과 제헌절은 2026년부터 공휴일이다. 선거일과 임시공휴일은 미리 알 수 없어 나이스 학사일정에 있을 때만 안다.
+const HOLS=new Map();
+const LUNAR=new Intl.DateTimeFormat('en-u-ca-dangi',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'});
+function holYear(y){
+ if(HOLS.has(y))return HOLS.get(y);
+ const lunar=(want,from)=>{for(let i=0;i<50;i++){const t=Date.UTC(y,from[0]-1,from[1]+i,3);if(LUNAR.format(t)===want)return new Date(t).toISOString().slice(0,10)}return ''};
+ const near=(k,n)=>k&&new Date(Date.parse(k+'T03:00Z')+n*864e5).toISOString().slice(0,10),dow=k=>new Date(k+'T03:00Z').getUTCDay();
+ const list=[],put=(k,name,rule)=>{if(k)list.push({k,name,rule})},fix=(md,name,rule)=>put(y+'-'+md,name,rule);
+ const seol=lunar('1/1',[1,18]),chu=lunar('8/15',[9,4]);
+ fix('01-01','신정','');fix('03-01','삼일절','all');fix('05-05','어린이날','all');fix('06-06','현충일','');fix('08-15','광복절','all');fix('10-03','개천절','all');fix('10-09','한글날','all');fix('12-25','성탄절','all');
+ if(y>=2026){fix('05-01','노동절','all');fix('07-17','제헌절','all')}
+ put(lunar('4/8',[4,24]),'부처님오신날','all');
+ for(const [k,name] of [[seol,'설날'],[chu,'추석']])for(const n of [-1,0,1])put(near(k,n),n?name+' 연휴':name,'sun');
+ list.sort((a,b)=>a.k.localeCompare(b.k));
+ const out=new Map();for(const h of list)out.set(h.k,out.has(h.k)?out.get(h.k)+'·'+h.name:h.name);
+ const same=new Set();
+ for(const h of list){
+  const twin=!same.has(h.k)&&list.some(o=>o!==h&&o.k===h.k),d=dow(h.k);
+  if(!h.rule||!(d===0||d===6&&h.rule==='all'||twin))continue;
+  if(twin)same.add(h.k);
+  let k=near(h.k,1);while(out.has(k)||dow(k)%6===0)k=near(k,1);
+  out.set(k,'대체공휴일')
+ }
+ HOLS.set(y,out);return out
+}
+const holOf=d=>holYear(d.getFullYear()).get(ymd(d))||'';const offDay=d=>d.getDay()%6===0||!!holOf(d);
 const wd=(n,start=TODAY)=>{let d=new Date(start);while(offDay(d))d=addD(d,1);let c=0;while(c<n){d=addD(d,1);if(!offDay(d))c++}return d};
 const CALN={school:'학교 주간업무',me:'내 업무'};
 const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
@@ -5188,7 +5249,7 @@ async function teamSync(op='sync',input){
       title:x.title,place:x.place,from:'공동 업무',kind:'일정',external:true}));
     sharedEvents.push(...assignedRequests().map(r=>({id:'deadline-'+r.id,teamRequest:r.id,cal:'me',date:r.due,time:'',
      title:r.title,from:'공동 업무',kind:'마감',external:true,done:!!r.answer&&r.answer!=='pending'})));
-    teamList();drawTodo();drawCal();drawWeekList();drawNext();drawBell();desktopNotices();
+    teamList();drawTodo();drawCal();drawWeekList();drawNext();drawBell();morningAlert();desktopNotices();
     if(curView==='sched-week'&&!wkEditId&&!document.querySelector('#wkform:focus-within')&&
       ![...document.querySelectorAll('#wkform input')].some(i=>i.value))drawWeekEdit();
     if(curView==='home')renderHome();
@@ -5609,8 +5670,10 @@ $('sfToLogin').onclick=async()=>{
  const r=await setupApi()?.('login').catch(()=>null);
  if(!r?.ok)$('sfStatus').textContent='로그인 화면을 열지 못했어요. 프로그램을 다시 열어 주세요.';
 };
+// 임시공휴일이 나이스에 있을 수 있어, 아침 알림은 이 확인이 끝난 뒤에 울린다.
+let neisSeen=false;
 async function neisRefresh(force=false){
- if(!schoolMode||!window.dashApp?.neis)return;
+ if(!schoolMode||!window.dashApp?.neis){neisSeen=true;return}
  const b=$('neisRefresh'),hint=$('neisHint');
  b.disabled=true;
  try{
@@ -5622,7 +5685,7 @@ async function neisRefresh(force=false){
   hint.textContent=(n.items?n.year+'학년도 '+n.items.length+'건 · '+new Date(n.at).toLocaleDateString('ko-KR')+' 확인. ':'')+
    (n.notice||(!n.enabled?'나이스 연결 전이에요.':''));
  }catch{hint.textContent='나이스에 연결하지 못했어요. 기존 일정은 유지해요.'}
- finally{b.disabled=false}
+ finally{b.disabled=false;neisSeen=true;morningAlert()}
 }
 $('neisRefresh').onclick=()=>neisRefresh(true);
 function sharedNotices(push,st,t){
@@ -5645,19 +5708,72 @@ async function desktopNotices(){
  const key='work-dash-alerts-v1';
  try{
   const sent=JSON.parse(localStorage.getItem(key)||'{}'),seen=new Set(sent.day===today?sent.keys:[]);
-  const keys=notifs().filter(x=>!x.read&&!x.key.startsWith('cancel:')&&!seen.has(x.key)).map(x=>x.key);
+  // 오늘 마감은 아침 알림이 먼저 알린다. 아침 알림이 울릴 날이면 그때까지 여기서는 뺀다(같은 마감을 두 번 울리지 않는다).
+  const later=morningWaits(new Date())?new Set(morningList(today).flatMap(x=>x.keys)):new Set();
+  const keys=notifs().filter(x=>!x.read&&!x.key.startsWith('cancel:')&&!seen.has(x.key)&&!later.has(x.key)).map(x=>x.key);
   if(!keys.length)return;
   sendingAlert=true;
   if(await window.dashApp.notify(keys.length))localStorage.setItem(key,JSON.stringify({day:today,keys:[...seen,...keys].slice(-2000)}));
  }catch{}finally{sendingAlert=false}
 }
+/* 아침 알림(나나 요청): 알림 설정에서 켠 사람에게만, 평일 아침에 오늘 마감을 하루 한 번 윈도우 알림으로 알린다. 토·일요일과 공휴일에는 울리지 않는다.
+   잠금 정보는 읽지 않는다. 학생·상담·비밀번호·연락처로 보이는 말이나 교직원 명단에 없는 이름이 있으면 제목을 빼고 건수만 알린다. */
+const MORNING_KEY='work-dash-morning-v1',morningStart=Date.now();
+const morningHidden=t=>/학생|상담|학부모|보호자|아동|유아|원아|학폭|폭력|학대|징계|선도|비밀번호|비번|패스워드|암호|계정|아이디|인증|주민|연락처|전화|휴대|주소|병원|진단|질병|투약|건강|장애|특수|위기|결석|유예|수급|저소득|한부모|다문화|자살|자해|성적|평가\s*결과|급여|인사기록|비공개|대외비|@|\d{2,4}[-. ]\d{3,4}[-. ]\d{4}|\d{6,}/i.test(t);
+function morningTitle(t){
+ const s=String(t||'').replace(/\s+/g,' ').trim(),known=new Set(staffNames().map(nameKey));
+ if(!s||morningHidden(s)||s.split(/[^가-힣]+/).some(w=>[w,w.replace(/(?:에게|이랑|선생님|님|군|양|이|가|은|는|을|를|의|와|과)$/,'')].some(x=>strangerName(x,known))))return '';
+ return s.length>24?s.slice(0,23)+'…':s
+}
+// 오늘 쉬는 날인지: 주말, 공휴일, 나이스 학사일정에 적힌 선거일·임시공휴일.
+const morningRest=(d,k=ymd(d))=>offDay(d)||[...neisEvents,...S.events.filter(e=>e.kind==='학사')].some(e=>e.date===k&&/선거일|임시\s*공휴일|대체\s*공휴일/.test(e.title));
+const morningSent=k=>{try{return JSON.parse(localStorage.getItem(MORNING_KEY)||'{}').day===k}catch{return false}};
+const morningOn=()=>!!(loginContext.windows&&window.dashApp?.morning&&!previewMode&&!restorePreview&&nSet().morning?.on);
+const morningWaits=d=>morningOn()&&!morningRest(d)&&!morningSent(ymd(d));
+// 오늘이 기한인 내 일: 내 마감, 함께하는 마감, 받은 요청, 배정표의 내 몫. keys는 종 모양 알림과 같은 열쇠다.
+function morningList(k){
+ const d=pd(k),mine=e=>(e.cal==='me'&&V==='나')||e.owner===V||(e.with||[]).includes(V);
+ return [...allEvents(d,d).filter(e=>e.date===k&&e.kind==='마감'&&!e.done&&!e.rep&&(e.teamRequest||mine(e))).map(e=>({text:e.title,keys:['d:'+e.id+':0',...(e.teamRequest?['team:'+e.teamRequest+':'+k]:[])]})),
+  ...S.checklists.flatMap(c=>c.items.filter(i=>i.who===V&&!i.done&&(i.due||c.due)===k&&!(i.eid&&S.events.some(e=>e.id===i.eid&&e.kind==='마감'))).map(i=>({text:i.text,keys:['dc:'+c.id+':0','a:'+i.id]})))]
+}
+let morningBusy=false;
+async function morningAlert(){
+ const now=new Date(),k=ymd(now);
+ if(morningBusy||!morningWaits(now)||nQuietNow())return;
+ const [h,m]=String(nSet().morning.at||'08:40').split(':').map(Number);
+ if(now.getHours()*60+now.getMinutes()<h*60+m)return;
+ // 늦게 켰으면 학교 자료를 받은 뒤에 알린다. 연결이 안 되면 1분만 기다린다.
+ if((window.dashApp.team&&!teamData||!neisSeen)&&Date.now()-morningStart<60000)return;
+ morningBusy=true;
+ try{
+  const list=morningList(k);
+  if(list.length&&!await window.dashApp.morning({count:list.length,titles:list.map(x=>morningTitle(x.text)).filter(Boolean).slice(0,2)}))return;
+  localStorage.setItem(MORNING_KEY,JSON.stringify({day:k}));
+  // 방금 알린 마감은 건수 알림에서 다시 울리지 않는다.
+  if(list.length){
+   const sent=JSON.parse(localStorage.getItem('work-dash-alerts-v1')||'{}'),seen=sent.day===k?sent.keys:[];
+   localStorage.setItem('work-dash-alerts-v1',JSON.stringify({day:k,keys:[...new Set([...seen,...list.flatMap(x=>x.keys)])].slice(-2000)}))
+  }
+ }catch{}finally{morningBusy=false}
+}
+document.addEventListener('change',e=>{
+ if(e.target.id!=='mornOn'&&e.target.id!=='mornAt')return;
+ const st=nSet(),old=st.morning,at=$('mornAt').value||old.at;
+ st.morning={on:$('mornOn').checked?1:0,at};
+ if(!save()){st.morning=old;drawNpanel();return}
+ $('mornAt').disabled=!st.morning.on;morningAlert()
+});
 document.addEventListener('change',e=>{if(e.target.id==='deskNotify'){
  nSet().desktop=e.target.checked;save();desktopNotices();
 }});
 function startExtras(){
  startTeam();neisRefresh();
  if(schoolMode)setInterval(()=>neisRefresh(false),3600000);
- if(loginContext.windows){window.dashApp.onBell(()=>nOpen(true));setInterval(desktopNotices,60000);desktopNotices()}
+ if(loginContext.windows){
+  window.dashApp.onBell(()=>nOpen(true));setInterval(desktopNotices,60000);desktopNotices();
+  window.dashApp.onToday?.(()=>{nOpen(false);location.hash='home'});
+  setInterval(morningAlert,20000);setTimeout(morningAlert,1500)
+ }
 }
 
 /* ---------- menu (큰 메뉴 → 작은 메뉴) ---------- */
@@ -6080,24 +6196,122 @@ function sayLearned(fresh){
   keys.length?'고르신 것을 기억했어요. 한 번 더 똑같이 고르시면 그다음부터는 묻지 않고 넣을게요.':'';
  if(say)$('undoNote')?.before(Object.assign(document.createElement('p'),{id:'okNote',className:'small',textContent:say}))
 }
+let noteUndo=null;
 function offerNoteUndo(before,raw,undoLearning,shots,used=[]){
- const after=noteDigest();
+ const mark=noteUndo={after:noteDigest(),undoLearning};
  const btn=document.createElement('button');btn.type='button';btn.className='sheetText';btn.id='undoNote';btn.textContent='등록 취소';
  btn.onclick=()=>{
-  if($('drop').value.trim()||after!==noteDigest())return toastMsg('등록 뒤 다른 내용이 바뀌었어요. 기존 업무를 보호하려고 취소를 멈췄어요.');
+  if($('drop').value.trim()||mark.after!==noteDigest())return toastMsg('등록 뒤 다른 내용이 바뀌었어요. 기존 업무를 보호하려고 취소를 멈췄어요.');
   if(!confirm('방금 쪽지로 등록한 내용을 되돌리고 쪽지를 다시 볼까요?'))return;
   const now=noteCheckpoint(),prefs=S.ui.sheetFolders;
   rewindNote(before);
   if(prefs)S.ui.sheetFolders={...prefs,bindings:before.folders?.bindings};
   forgetOk(used);
   if(!save()){rewindNote(now);return}
-  undoLearning?.();$('drop').value=raw;extract();
+  mark.undoLearning?.();batch=null;$('drop').value=raw;extract();
   // 손글씨 쪽지였으면 원본도 다시 보여 준다. 숫자를 견줘 볼 원본 없이 글만 돌아오면 안 된다.
   for(const shot of shots||[])handSrc(shot);
   renderTop();$('drop').focus();
  };
  $('cands').append(btn)
 }
+// ---- 방금 넣은 묶음에서 일부만 빼기 (나나 요청) ----
+// 여러 건을 한꺼번에 넣은 뒤 잘못 들어간 것만 골라 뺀다. 넣은 뒤에 고쳤거나 다른 선생님께 이미 보낸 것은 건드리지 않는다.
+// 이 창이 열려 있는 동안 마지막 묶음 하나만 기억한다(원문은 담지 않는다).
+let batch=null;
+const batchShot=o=>{const {oks,oku,ord,...rest}=o;return JSON.stringify(rest)};
+function batchFind(r){
+ return r.type==='event'?S.events.find(e=>e.id===r.id):r.type==='memo'?S.memos.find(m=>m.id===r.id):
+  S.checklists.find(c=>c.id===batch?.ck)?.items.find(i=>i.id===r.id)
+}
+const batchRows=()=>(batch?.rows||[]).map(r=>({...r,now:batchFind(r)})).filter(r=>r.now);
+// 저장한 뒤에 부른다. 그때의 모습(shot)을 적어 두었다가 뺄 때 견준다.
+function keepBatch(b){
+ batch=b;for(const r of b.rows)r.shot=batchShot(batchFind(r)||{});
+ return b.rows.length
+}
+const batchLabel=n=>'방금 넣은 '+n+'건 보기';
+const batchButton=()=>batch?.rows.length?'<button type="button" class="sheetText" data-batch>'+batchLabel(batch.rows.length)+'</button>':'';
+function openBatch(){
+ const mine=batch,rows=batchRows();
+ if(!rows.length)return toastMsg('방금 넣은 것이 남아 있지 않아요.');
+ const why=r=>r.now.sent?'이미 보낸 할 일이라 여기서 빼지 않아요.':batchShot(r.now)!==r.shot?'넣은 뒤에 바뀌어 여기서 빼지 않아요.':'';
+ sForm('방금 넣은 '+rows.length+'건','<p class="small">뺄 것만 체크를 풀어 주세요. 나머지는 그대로 둬요.</p><div id="batchRows">'+rows.map(r=>{
+  const no=why(r);
+  return '<label><input type="checkbox" checked data-batchrow="'+esc(r.id)+'"'+(r.of?' data-of="'+esc(r.of)+'"':'')+(no?' disabled':'')+'><span><b>'+esc(r.name)+'</b><small>'+esc(r.sub+(no?' · '+no:''))+'</small></span></label>'
+ }).join('')+'</div>','뺄 것을 골라 주세요',()=>{
+  if(mine!==batch)throw Error('그 사이 다른 것을 넣었어요. 다시 열어 주세요.');
+  const ids=new Set([...$('batchRows').querySelectorAll('input:not(:checked)')].map(i=>i.dataset.batchrow));
+  if(ids.size)dropBatch(ids)
+ });
+ const go=$('sheetAccept'),count=()=>{const n=$('batchRows').querySelectorAll('input:not(:checked)').length;go.disabled=!n;go.textContent=n?n+'건 빼기':'뺄 것을 골라 주세요'};
+ $('sheetCancel').textContent='닫기';
+ // 일정을 빼면 그 일정에 딸린 할 일도 함께 빼 둔다. 할 일만 남기고 싶으면 다시 체크하면 된다.
+ $('batchRows').onchange=e=>{
+  for(const i of $('batchRows').querySelectorAll('input[data-of]:not(:disabled)'))if(i.dataset.of===e.target.dataset.batchrow)i.checked=e.target.checked;
+  count()
+ };
+ count()
+}
+function dropBatch(ids){
+ const b=batch,gone=b.rows.filter(r=>ids.has(r.id)),now=gone.map(batchFind);
+ if(now.some((o,i)=>!o||o.sent||batchShot(o)!==gone[i].shot))throw Error('그 사이 바뀐 것이 있어요. 창을 닫고 다시 열어 주세요.');
+ const pick=t=>new Set(gone.filter(r=>r.type===t).map(r=>r.id)),evs=pick('event'),memos=pick('memo'),items=pick('item');
+ const before=Object.fromEntries(['events','memos','checklists','plans','trainings','logs'].map(k=>[k,S[k]])),prefs=S.ui.sheetFolders;
+ const clean=!!b.note&&noteUndo?.after===noteDigest(),left=list=>(list||[]).filter(id=>!evs.has(id));
+ const out=S.events.filter(e=>evs.has(e.id));
+ S.events=S.events.filter(e=>!evs.has(e.id));
+ S.memos=S.memos.filter(m=>!memos.has(m.id));
+ if(evs.size){
+  // 하나라도 뺐으면 그 글을 그대로 믿은 것이 아니다. 함께 넣은 일정에 적어 둔 문장도 배우지 않는다. 배운 대로 넣은 것이었으면 그 배움을 잊는다.
+  const mates=new Set(b.rows.filter(r=>r.type==='event').map(r=>r.id)),bad=new Set(out.flatMap(e=>e.oku||[]));
+  S.events=S.events.map(e=>{
+   const oks=e.oks?.filter(k=>!bad.has(k)&&!(mates.has(e.id)&&k.startsWith('s:')));
+   if(!oks||oks.length===e.oks.length)return e;
+   const copy={...e,oks};if(dateLinks.has(e))dateLinks.set(copy,dateLinks.get(e));return copy
+  });
+  S.trainings=S.trainings.filter(t=>!(b.trained?.includes(t.id)&&!S.events.some(e=>e.trid===t.id)&&!Object.keys(t.done||{}).length));
+  S.logs=S.logs.flatMap(l=>{
+   if(!l.eids?.some(id=>evs.has(id)))return [l];
+   const eids=left(l.eids),titles=(l.titles||[]).slice();
+   for(const e of out){const i=titles.indexOf(e.title);if(i>=0)titles.splice(i,1)}
+   return eids.length||l.id!==b.log?[{...l,eids,titles}]:[]
+  });
+  S.plans=S.plans.map(p=>[...(p.eids||[]),...(p.rel||[])].some(id=>evs.has(id))?{...p,eids:left(p.eids),rel:left(p.rel)}:p);
+  if(prefs?.bindings){
+   const bindings={...prefs.bindings};for(const id of evs)delete bindings['e:'+id];
+   S.ui.sheetFolders={...prefs,bindings}
+  }
+ }
+ S.checklists=S.checklists.flatMap(c=>{
+  const rel=c.rel?.some(id=>evs.has(id))?left(c.rel):c.rel;
+  if(c.id!==b.ck||!items.size)return [rel===c.rel?c:{...c,rel}];
+  const rest=c.items.filter(i=>!items.has(i.id));
+  return rest.length||!b.ckNew?[{...c,items:rest,rel}]:[]
+ });
+ if(b.plan){
+  const has=S.checklists.some(c=>c.id===b.ck);
+  S.plans=S.plans.map(p=>p.id===b.plan&&p.ck&&!has?{...p,ck:undefined}:p)
+   .filter(p=>p.id!==b.plan||!b.planNew||p.eids.length||p.ck||p.rows.length)
+ }
+ if(!save()){Object.assign(S,before);S.ui.sheetFolders=prefs;throw Error('저장하지 못해 그대로 두었어요. 저장 공간을 확인해 주세요.')}
+ // 날짜 보정은 이 묶음이 가르친 것을 되돌린 뒤 남은 것으로만 다시 센다. 그 사이 다른 것을 배웠으면 되돌릴 수 없어 그대로 둔다.
+ if(evs.size&&b.pairs){
+  const rest=b.pairs.filter(([,e])=>!evs.has(e.id));
+  if(rest.length<b.pairs.length&&(!b.unlearn||b.unlearn()))b.unlearn=learnDays(rest);
+  b.pairs=rest
+ }
+ b.rows=b.rows.filter(r=>!ids.has(r.id));
+ if(b.note){if(evs.size)$('okNote')?.remove();if(clean){noteUndo.after=noteDigest();noteUndo.undoLearning=b.unlearn}}
+ for(const el of document.querySelectorAll('[data-batch]')){
+  const say=el.parentElement.querySelector('.batchSay')||Object.assign(document.createElement('span'),{className:'small batchSay'});
+  say.textContent=' 그중 '+gone.map(r=>'‘'+r.name+'’').join(', ')+'은(는) 뺐어요.';el.after(say);
+  if(b.rows.length)el.textContent=batchLabel(b.rows.length);else el.remove()
+ }
+ renderTop();drawChecklists();drawPlans();if(b.ck)drawAssign(b.ck);
+ toastMsg(gone.length+'건을 뺐어요.')
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-batch]'))openBatch()});
 function noteExtras(c,i){
  if(c.status||c.kind!=='일정'||!/출장|연수/.test(c.title+' '+c.src))return '';
  const options=/출장/.test(c.title+' '+c.src)?['출장 신청','준비물 확인','결과 보고']:['준비물 확인','이수증 챙기기'];
@@ -6402,7 +6616,8 @@ function learnDays(pairs){
  const key=dateKey();
  return ()=>{
   const now=dateModel();
-  if(dateKey()===key&&now.count===model.count&&JSON.stringify(now.weights)===JSON.stringify(model.weights))writeDateModel({...previous,enabled:now.enabled})
+  if(dateKey()===key&&now.count===model.count&&JSON.stringify(now.weights)===JSON.stringify(model.weights))return writeDateModel({...previous,enabled:now.enabled});
+  return false
  }
 }
 showDateModel();
@@ -6465,7 +6680,7 @@ function register(withEvents,submit=false){
   }else{fresh.push(ev);ids.push(ev.id)}
  }
  const rollback=noteCheckpoint(),raw=lastText;
- const links=[],steps=[];
+ const links=[],steps=[],stepOf=new Map(),pairs=fresh.map(ev=>[made[evs.indexOf(ev)],ev]);
  for(const [i,c] of made.entries()){
   if(c.tabKey&&!taskTabs().some(x=>x.key===c.tabKey))return toastMsg('시트 목록이 달라졌어요. 탭을 다시 골라 주세요.');
   const request=sharedEvents.find(e=>e.id===ids[i])?.teamRequest;
@@ -6476,7 +6691,7 @@ function register(withEvents,submit=false){
   }
   for(const label of c.kind==='일정'?c.steps||[]:[]){
    const text=c.title+' · '+label;
-   if(![...S.memos,...steps].some(m=>m.task&&!m.done&&m.text===text))steps.push({id:uid(),text,task:true,at:new Date().toISOString()})
+   if(![...S.memos,...steps].some(m=>m.task&&!m.done&&m.text===text)){const id=uid();stepOf.set(id,ids[i]);steps.push({id,text,task:true,at:new Date().toISOString()})}
   }
  }
  for(const b of links)changeTaskTab(b.id,b.key);
@@ -6501,7 +6716,16 @@ function register(withEvents,submit=false){
  $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>${sharedCount?'공동 업무에 있는 항목을 포함해 ':''}같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  if(steps.length)$('cands').insertAdjacentHTML('beforeend','<p class="small">기한 없는 내 할 일에 '+steps.length+'건을 더 담았어요.</p>');
  for(const {id} of links)$('cands').insertAdjacentHTML('beforeend',sheetAction(id,''));
- if(fresh.length||upd.length||links.length||steps.length)offerNoteUndo(rollback,raw,learnDays(fresh.map(ev=>[made[evs.indexOf(ev)],ev])),shots,fresh.flatMap(e=>e.oku||[]));
+ if(fresh.length||upd.length||links.length||steps.length){
+  const unlearn=learnDays(pairs);
+  offerNoteUndo(rollback,raw,unlearn,shots,fresh.flatMap(e=>e.oku||[]));
+  const trained=S.trainings.filter(t=>!rollback.trainings.includes(t)).map(t=>t.id),log=S.logs[0];
+  const n=keepBatch({note:true,pairs,unlearn,trained,log:log&&!rollback.logs.includes(log)?log.id:'',rows:[
+   ...fresh.map(e=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,CALN[e.cal]].filter(Boolean).join(' · ')})),
+   ...steps.map(m=>({type:'memo',id:m.id,name:m.text,sub:'기한 없는 내 할 일',of:fresh.some(e=>e.id===stepOf.get(m.id))?stepOf.get(m.id):''}))]});
+  // 한 건이면 ‘등록 취소’와 같은 일이라 두지 않는다.
+  if(n>1)$('undoNote').insertAdjacentHTML('beforebegin',batchButton()+' ')
+ }else batch=null;
  sayLearned(fresh);
  if(duty.length)offerNoteAssign(duty,dutyDate);
  const first=fresh[0]||upd[0];
@@ -6510,6 +6734,7 @@ function register(withEvents,submit=false){
   actionToast('이 PC에 일정 '+rows+'건을 반영했어요.','달력에서 보기','view-note',()=>{
    location.hash='sched-cal';goDate(day);setTimeout(()=>$('dayview').scrollIntoView({block:'center'}),0);
   },10000);
+  if(batch?.rows.length>1)$('mini-toast').insertAdjacentHTML('beforeend',batchButton());
  }
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
@@ -7638,6 +7863,7 @@ function importWeekly(rows,y,m){
    if(!raw||WK.includes(raw))continue;
    // 날짜 아래의 빈 분류 줄에는 공휴일·안내가 올 수 있습니다.
    for(let it of raw.split(/\r?\n/)){
+    const whole=it.trim();
     // 앞 번호를 뗀다. 숫자로 시작하는 이름(‘2. 2학기 워크숍’, ‘1.2027 연수’)도 떼되 ‘12. 24. 졸업’ 같은 날짜는 그대로 둔다.
     // ‘3. 1절’, ‘5. 18 계기교육’처럼 달과 날로 읽히는 것도 그대로 둔다.
     const dated=/^\s*(?:0?[1-9]|1[0-2])\s*\.\s*(?:0?[1-9]|[12]\d|3[01])(?:절|일(?![가-힣])|\s|\(|$|민주화|혁명|운동|의거|광복|추모|계기|기념)/.test(it);
@@ -7648,8 +7874,11 @@ function importWeekly(rows,y,m){
     // 학년·날짜의 빗금은 제목에 남기고, 시각과 맞닿은 기존 간편 표기도 읽습니다.
     const f=weekParts(it),title=f.shift(),last=f[f.length-1];
     if(!title)continue;
+    // 세로 표에서 시각·장소·담당자가 다른 칸에 적혀 있으면 그 칸의 글을 쓴다. 한 칸에 일정이 여러 줄이면 줄끼리 짝을 맞추고, 짝이 안 맞으면 그대로 비고에 남긴다.
+    const side=k=>{const t=r.extra?.[k];if(!t)return '';const n=raw.split(/\r?\n/).filter(v=>v.trim()).length,v=t.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+     if(n===1)return v.join(' ');if(v.length===n)return v[raw.split(/\r?\n/).filter(v=>v.trim()).findIndex(v=>v.trim()===whole)]||'';f.push(v.join(' '));return ''};
     const pick=re=>{const j=f.findIndex(x=>re.test(x));return j<0?'':f.splice(j,1)[0]};
-    const when=pick(/\d{1,2}\s*[:：]\s*\d{2}|교시|\d\s*시(?!간)|종일/),value=weekTimeValue(when);
+    const when=side('time')||pick(/\d{1,2}\s*[:：]\s*\d{2}|교시|\d\s*시(?!간)|종일/),value=weekTimeValue(when);
     // 시각을 알 수 없는 한 건 때문에 달 전체를 멈추지 않는다. 적힌 글은 남기고 시각을 비워 ‘확인 필요’로 보여 준다.
     // 따로 적은 시각이 없고 이름 안에 시각이 하나만 있으면(‘점검(09:00~09:30 방문)’) 그 시각을 쓴다. 이름은 그대로 둔다.
     const inner=when?[]:[...title.matchAll(/\d{1,2}:\d{2}(?:\s*[~∼～-]\s*(?:\d{1,2}:\d{2})?)?/g)];
@@ -7657,9 +7886,9 @@ function importWeekly(rows,y,m){
     // ‘학생교육문화관’처럼 장소 이름에 든 ‘학생’을 대상으로 보지 않게 장소를 먼저 고른다.
     // 맨 뒤의 ‘김영실’, ‘이병관’은 방 이름이 아니라 담당자다.
     const person=f.length&&f[f.length-1]===last&&/^[김이박최정강조윤장임한오서신권황안송홍][가-힣][실관청]$/.test(last)&&!/^(?:정보|정독|정비|조리|조형|강의|안내|안전|홍보|서예|한문|한옥|박물|이과|신축|장구|장애|장학|오락|임시|임원|이용|조정)/.test(last)?f.pop():'';
-    const place=pick(/실$|관$|터$|교실|센터|공원|카페|청$|강당|운동장|도서관|지구|학교$/),target=pick(/학년|학생|교직원|전교생|전체|대상|반$/);
+    const place=side('place')||pick(/실$|관$|터$|교실|센터|공원|카페|청$|강당|운동장|도서관|지구|학교$/),target=pick(/학년|학생|교직원|전교생|전체|대상|반$/);
     // 맨 뒤에 적힌 것만 담당자로 본다(뒤에 시각이 더 있으면 장소일 수 있다).
-    const owner=person?person:f.length&&f[f.length-1]===last&&/^[가-힣]{2,5}(?:\s*,\s*[가-힣]{2,5})*$/.test(last)?f.pop():'';
+    const owner=side('owner')||(person?person:f.length&&f[f.length-1]===last&&/^[가-힣]{2,5}(?:\s*,\s*[가-힣]{2,5})*$/.test(last)?f.pop():'');
     out.push({id:uid(),cal:'school',date,time:value===null?'':wkTime(ttxt),ttxt,title,target,place,owner,etc:f.join(' · '),sec:sec||(numbered?'업무':'참고'),kind:'일정',from:'주간업무계획 시트',done:false});
     if(out.length>500)throw Error('일정이 많아요. 한 주씩 나누어 복사해 주세요.')
    }
@@ -7667,8 +7896,107 @@ function importWeekly(rows,y,m){
  }
  if(skipped.length&&good<3)throw Error(mismatch);
  if(!found&&fixed)throw Error(mismatch);
- if(!found)throw Error('날짜가 적힌 줄부터 교육활동·출장 줄까지 함께 복사해 주세요.');
- return {out:out.sort((a,b)=>a.date.localeCompare(b.date)),ignored,skipped:skipped.map(d=>d[0]+'~'+d[d.length-1]+'일'),unsure:whole?.unsure||[],left:[...left]}
+ if(!found)throw Error(WEEK_NODATE);
+ return {out:out.sort((a,b)=>a.date.localeCompare(b.date)),ignored,skipped:skipped.map(d=>d.length>1?d[0]+'~'+d[d.length-1]+'일':d[0]),unsure:whole?.unsure||[],left:[...left]}
+}
+// ---- 낯선 모양의 주간업무 표 (나나 요청) ----
+// 날짜 줄을 못 찾았거나 모르는 줄이 있을 때만 앞 10줄을 보여 주고 무엇인지 고르게 한다. 고른 것(줄·칸 이름 → 구분)만 이 계정에 기억하고 표의 내용은 저장하지 않는다.
+const WEEK_NODATE='날짜가 적힌 줄부터 교육활동·출장 줄까지 함께 복사해 주세요.';
+const WEEK_PICK={h:[['date','날짜'],['work','교육활동'],['trip','출장'],['note','특별사항'],['same','윗줄과 같음'],['skip','넣지 않음']],
+ v:[['date','날짜'],['wday','요일'],['work','교육활동'],['trip','출장'],['note','특별사항'],['time','시각'],['place','장소'],['owner','담당자'],['skip','넣지 않음']]};
+const weekFlat=v=>String(v??'').replace(/\s+/g,'');
+// ‘1주’, ‘2주’처럼 숫자만 다른 이름은 같은 것으로 본다.
+const weekKey=v=>weekFlat(v).replace(/\d+/g,'#').slice(0,20);
+const weekWday=v=>/^\(?[일월화수목금토](?:요일)?\)?$/.test(weekFlat(v));
+const weekDays=r=>r.filter(v=>weekCell(v)).length;
+const weekDateRow=r=>{const from=r.findIndex(v=>weekCell(v));return weekDays(r)>=2&&r.slice(from).filter(v=>weekFlat(v)&&!weekCell(v)).length<=1};
+// 날짜가 세로로 내려가면 그 칸 번호, 가로로 놓였으면 -1. 한 칸에 날짜가 셋 이상이고 가로로 늘어선 날짜 줄은 없어야 한다.
+function weekDateCol(rows){
+ if(rows.some(r=>weekDays(r)>=3))return -1;
+ const n=[0,1,2].map(i=>rows.filter(r=>weekCell(r[i])).length),best=Math.max(...n);
+ return best>=3?n.indexOf(best):-1
+}
+// 가로 표에서 이름 칸이 여럿이면(‘12월’, ‘구분’, 날짜…) 날짜가 시작하는 칸 앞까지를 이름으로 묶는다.
+function weekSide(rows){
+ const at=rows.filter(weekDateRow).map(r=>r.findIndex(v=>weekCell(v))),lead=at.length?Math.max(1,Math.min(...at)):1;
+ return rows.map(r=>[r.slice(0,lead).map(v=>String(v??'').trim()).filter(Boolean).join(' '),...r.slice(lead)])
+}
+// 고를 줄(가로) 또는 칸(세로)의 목록. guess는 이름으로 짐작한 구분, sure는 묻지 않아도 되는 것.
+function weekShape(rows,shape){
+ const col=weekDateCol(rows);shape=shape||(col>=0?'v':'h');
+ const sec=a=>({업무:'work',출장:'trip',참고:'note'})[okSecHead(a)];
+ if(shape==='h'){
+  const list=weekSide(rows);let from=list.findIndex(weekDateRow);if(from<0)from=0;
+  return {shape,items:list.map((r,i)=>{
+   const a=weekFlat(r[0]),date=weekDateRow(r),filled=r.slice(1).some(v=>weekFlat(v)),day=r.slice(1).filter(weekWday).length>=3;
+   if(!a&&!filled||day)return null;
+   const guess=date?'date':!a?'same':sec(a)||'skip';
+   return {row:i,key:(date?'d:':'')+weekKey(r[0]),label:r[0]||(date?'날짜 줄':'이름 없는 줄'),text:r.slice(1).map(v=>String(v??'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,5).join(' · '),guess,sure:guess!=='skip'||!filled||i<from}
+  }).filter(Boolean)}
+ }
+ const dates=Math.max(col,0),first=rows.findIndex(r=>weekCell(r[dates])),head=rows.slice(0,Math.max(first,0)).filter(r=>r.filter(v=>weekFlat(v)).length>=2).pop()||[];
+ const width=Math.max(...rows.map(r=>r.length),0),items=[];
+ for(let i=0;i<width;i++){
+  const body=rows.slice(Math.max(first,0)).map(r=>String(r[i]??'').replace(/\s+/g,' ').trim()).filter(Boolean),a=weekFlat(head[i]);
+  if(!a&&!body.length)continue;
+  const guess=i===dates?'date':body.length&&body.every(weekWday)?'wday':/장소/.test(a)?'place':/시간|시각|일시/.test(a)?'time':/담당|주관|부서/.test(a)?'owner':sec(a)||(/내용|활동|주요/.test(a)?'work':'skip');
+  items.push({col:i,key:'c:'+(weekKey(a)||'#'+i),label:head[i]?String(head[i]).trim():(i+1)+'번째 칸',text:body.slice(0,4).join(' · '),guess,sure:guess==='date'||guess==='wday'})
+ }
+ return {shape,items}
+}
+// 기억해 둔 모양이 이 표에도 맞는지: 짐작할 수 없는 줄·칸을 모두 알고 있어야 한다.
+const weekMapFits=(rows,map)=>{const s=weekShape(rows,map.shape);return (map.shape==='v')===(weekDateCol(rows)>=0)&&s.items.length>0&&s.items.every(x=>x.sure||map.roles[x.key])};
+// 고른 구분대로 ‘구분·날짜 / 교육활동 / 출장 / 특별사항’ 줄의 표로 고쳐 쓴다. 그 뒤는 평소와 같은 길(importWeekly)로 읽는다.
+function weekAs(rows,map,year,month){
+ const name={work:'교육활동',trip:'출장',note:'참고사항'},items=weekShape(rows,map.shape).items,role=x=>map.roles[x.key]||x.guess;
+ if(map.shape==='h'){
+  const list=weekSide(rows),by=new Map(items.map(x=>[x.row,x])),out=[];let last='',begun=false;
+  for(const [i,r] of list.entries()){
+   const x=by.get(i),a=weekFlat(r[0]);
+   if(!x){if(r.some(v=>weekFlat(v)))out.push(['',...r.slice(1)]);continue}
+   if(a.includes('입력')&&a.includes('방법'))break;
+   let k=role(x);if(k==='same')k=last;
+   if(k==='date'){out.push(['구분',...r.slice(1)]);begun=true;last='';continue}
+   last=k;
+   if(name[k])out.push([name[k],...r.slice(1)]);
+   else if(k!=='skip'&&begun)out.push(['',...r.slice(1)]);
+  }
+  return out
+ }
+ const at=k=>items.filter(x=>role(x)===k).map(x=>x.col),date=at('date')[0],wday=at('wday')[0];
+ if(date===undefined)throw Error('날짜가 적힌 칸을 골라 주세요.');
+ const first=rows.findIndex(r=>weekCell(r[date]));if(first<0)throw Error('날짜로 고른 칸에서 날짜를 읽지 못했어요. 다른 칸을 골라 주세요.');
+ const cols=[...at('work').map(c=>[c,'work']),...at('trip').map(c=>[c,'trip']),...at('note').map(c=>[c,'note'])],extra=['time','place','owner'].map(k=>[k,at(k)]);
+ // 시각·장소·담당자 칸은 바로 왼쪽에 있는 일정 칸의 것이다(왼쪽에 없으면 첫 일정 칸).
+ const host=c=>Math.max(...cols.map(([i])=>i).filter(i=>i<c),-1)<0?Math.min(...cols.map(([i])=>i)):Math.max(...cols.map(([i])=>i).filter(i=>i<c));
+ if(!cols.length)throw Error('일정 이름이 적힌 칸을 교육활동·출장·특별사항 가운데 하나로 골라 주세요.');
+ const days=[],lost=[];let now=null,ahead=0;
+ for(const r of rows.slice(first)){
+  const raw=String(r[date]??'').trim(),c=weekCell(raw),only=weekFlat(raw).match(/^(\d{1,2})월$/),any=cols.some(([i])=>weekFlat(r[i]));
+  if(only&&+only[1]<=12){ahead=+only[1];now=null;if(!any)continue}
+  if(c){days.push(now={n:c.n,mon:c.mon||ahead,yr:c.yr,wd:c.wd||weekFlat(r[wday]).replace(/[()]|요일/g,''),memo:c.memo,rows:[]});ahead=0}
+  else if(raw){now=null;if(any&&weekFlat(rows[Math.max(first-1,0)][date])!==weekFlat(raw))lost.push(raw.replace(/\s+/g,' ').slice(0,20));continue}
+  if(now&&any)now.rows.push(r)
+ }
+ // 최신 날짜를 위에 적은 표는 뒤집어 읽는다. 날짜가 줄어드는 곳에서 달이 바뀐다.
+ const steps=days.slice(1).reduce((a,d,i)=>a+Math.sign(d.n-days[i].n),0),list=steps<0?[...days].reverse():days;
+ let part=0;const size=[0];
+ list.forEach((d,i)=>{if(i&&d.n<list[i-1].n)size[++part]=0;d.part=part;size[part]++});
+ const said=list.find(d=>d.mon);let base,mon;
+ if(said){base=said.part;mon=said.mon}
+ else{const most=Math.max(...size);if(size.filter(n=>n===most).length>1)throw Error('어느 달의 날짜인지 알 수 없어요. 한 달 표만 복사하거나 날짜에 달을 적어 주세요.');base=size.indexOf(most);mon=month}
+ const out=[];
+ for(const d of list){
+  const m=d.mon||((mon-1+d.part-base)%12+12)%12+1;
+  out.push(['구분',(d.yr?d.yr+'년 ':'')+m+'월 '+d.n+'일'+(/^[일월화수목금토]$/.test(d.wd)?'('+d.wd+')':'')+(d.memo?' '+d.memo:'')]);
+  for(const r of d.rows)for(const [i,k] of cols){
+   if(!weekFlat(r[i]))continue;
+   const row=[name[k],r[i]];
+   row.extra=Object.fromEntries(extra.map(([key,from])=>[key,from.filter(c=>host(c)===i).map(c=>String(r[c]??'').trim()).filter(Boolean).join(', ')]));
+   out.push(row)
+  }
+ }
+ return Object.assign(out,{lost,loose:!said&&!list.some(d=>/^[일월화수목금토]$/.test(d.wd))})
 }
 // 주간업무 시트에서 그 달의 탭을 고른다. ‘12월’ 탭이 하나 있으면 그것만, 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월 주간업무’)을 모두 보여 준다.
 // 본체(school-sheets.cjs)도 같은 규칙으로 다시 확인한다.
@@ -7736,7 +8064,7 @@ function showWeekImport(auto,at){
   '<p class="small">학생 개인정보·비공개 자료가 없는 표만 사용하세요. 선택한 일정만 이 PC의 주간업무와 달력에 함께 보여요. 원본은 그대로예요.</p>'+
   '<div id="wiOnline" hidden><label>학교 주간업무<select id="wiDoc"></select></label><button type="button" id="wiRead">이 달 읽기</button></div><p class="small" id="wiLinkNote" hidden></p>'+
   '<label id="wiPaste">월별 탭에서 복사한 표<textarea id="wiText" class="workField" rows="3" maxlength="250001" placeholder="첫 열의 구분과 날짜를 포함해 A~H열을 붙여넣으세요." autofocus></textarea></label>'+
-  '<div id="wiStatus" role="status" class="small"></div><div id="wiRows"></div></div>','선택한 일정 넣기',()=>{
+  '<div id="wiMap" hidden></div><div id="wiStatus" role="status" class="small"></div><div id="wiRows"></div></div>','선택한 일정 넣기',()=>{
    check();
    if(loading||!list.length)throw Error('등록할 일정이 없어요.');
    if(source&&!find().some(x=>x.id===source.id&&x.tab===source.tab&&x.year===source.year&&x.month===source.month))throw Error('시트 연결이 바뀌었어요. 다시 읽어 주세요.');
@@ -7753,7 +8081,7 @@ function showWeekImport(auto,at){
   });
  const paste=$('wiText'),month=$('wiMonth'),doc=$('wiDoc'),read=$('wiRead'),form=$('sheetForm');
  function clear(){
-  list=[];input=null;$('wiRows').replaceChildren();$('wiStatus').textContent='';$('sheetError').textContent='';$('sheetAccept').disabled=true
+  list=[];input=null;$('wiMap').replaceChildren();$('wiMap').hidden=true;$('wiRows').replaceChildren();$('wiStatus').textContent='';$('sheetError').textContent='';$('sheetAccept').disabled=true
  }
  function refresh(){
   clear();source=null;
@@ -7771,19 +8099,65 @@ function showWeekImport(auto,at){
   const n=$('wiRows').querySelectorAll('input:checked').length;
   $('sheetAccept').disabled=!n;$('sheetAccept').textContent=n?n+'건 넣기':'선택한 일정 넣기'
  }
- function preview(rows){
+ function preview(rows,remap){
   clear();input=rows;
   if(!rows.length){$('wiStatus').textContent='표가 비어 있어요.';return}
   const [year,m]=month.value.split('-').map(Number);
   if(!month.validity.valid||!m)throw Error('가져올 달을 확인해 주세요.');
-  const {out,ignored,skipped,unsure,left}=importWeekly(rows,year,m);
+  let got=null,used=null,ask=remap===true;
+  try{got=importWeekly(rows,year,m)}catch(e){if(e.message!==WEEK_NODATE)throw e}
+  if(!got||got.left.length||remap){
+   // 전에 고른 모양이 이 표에도 맞으면 묻지 않고 그대로 읽는다.
+   const map=remap&&remap!==true?remap:weekMaps().find(x=>weekMapFits(rows,x));
+   if(map)try{const now=weekAs(rows,map,year,m);got={...importWeekly(now,year,m)};got.left=[...got.left,...(now.lost||[])];got.loose=now.loose;used=map}
+   catch(e){if(remap&&remap!==true)throw e.message===WEEK_NODATE?Error('날짜로 고른 줄에서 날짜를 읽지 못했어요. 다른 줄을 골라 주세요.'):e}
+   ask=ask||!used
+  }
+  if(ask)drawMap(rows);
+  if(!got){$('wiStatus').textContent='날짜 줄을 찾지 못했어요. 위에서 줄마다 무엇인지 골라 주세요.';count();return}
+  const {out,ignored,skipped,unsure,left}=got;
   list=weekCandidates(out);
   $('wiStatus').textContent='새 일정 '+list.length+'건 · 중복 '+(out.length-list.length)+'건 제외'+(ignored?' · 링크·예시 등 '+ignored+'줄 제외':'')+
    (skipped.length?' · 날짜와 요일이 맞지 않는 주('+skipped.join(', ')+')는 빼 두었어요. 시트의 날짜를 확인해 주세요.':'')+
    (unsure.length?' · '+unsure.join(', ')+' 주는 앞뒤 달의 것으로 보고 뺐어요. 이 달의 주라면 직접 넣어 주세요.':'')+
-   (left.length?' · ‘'+left.join('’, ‘')+'’ 줄은 무엇인지 몰라 넣지 않았어요. 필요하면 직접 넣어 주세요.':'');
+   (left.length?' · ‘'+left.join('’, ‘')+'’ 줄은 무엇인지 몰라 넣지 않았어요. '+(ask?'위에서 고르면 함께 넣어요.':'필요하면 직접 넣어 주세요.'):'')+
+   (got.loose?' · 표에 달과 요일이 없어 '+m+'월로 읽었어요. 날짜를 확인해 주세요.':'')+(used?' · 고른 모양대로 읽었어요. ':'');
+  if(used&&!ask){const b=document.createElement('button');b.type='button';b.className='sheetText';b.id='wiRemap';b.textContent='모양 다시 고르기';b.onclick=()=>preview(rows,true);$('wiStatus').append(b)}
   $('wiRows').innerHTML=list.map(({event:e,review},i)=>'<label><input type="checkbox" id="wi'+i+'" '+(review?'':'checked')+'><span><small>'+esc(md(pd(e.date)))+' · '+esc(WSEC.find(s=>s[0]===e.sec)?.[1])+(review?' · 확인 필요':'')+'</small><b>'+esc(e.title)+'</b><small>'+esc([e.ttxt,e.place,e.owner,e.target,e.etc].filter(Boolean).join(' · '))+'</small></span></label>').join('');
   count()
+ }
+ // 기억한 모양: 연결한 시트는 시트마다 하나, 붙여넣은 표는 줄 이름 구성마다 하나(최근 20가지).
+ function weekMaps(){
+  const w=S.ui.weekMaps||{};
+  return source&&w.books?.[source.id]?[w.books[source.id],...(w.pasted||[])]:w.pasted||[]
+ }
+ function keepMap(map){
+  const old=S.ui.weekMaps,w={books:{...old?.books},pasted:[...old?.pasted||[]]},same=x=>x.shape===map.shape&&Object.keys(x.roles).sort().join('\n')===Object.keys(map.roles).sort().join('\n');
+  if(source)w.books[source.id]=map;else w.pasted=[map,...w.pasted.filter(x=>!same(x))].slice(0,20);
+  S.ui.weekMaps=w;
+  if(!save()){S.ui.weekMaps=old;toastMsg('고른 모양을 기억하지 못했어요. 다음에 다시 물어볼게요.')}
+ }
+ function drawMap(rows,shape){
+  const {items,shape:now}=weekShape(rows,shape),known=weekMaps().find(x=>x.shape===now)?.roles||{},seen=new Set();
+  // 앞 10줄과, 그 뒤에 처음 나오는 모르는 줄만 보여 준다. 이름이 같은 줄은 한 번 고르면 함께 바뀐다.
+  const show=items.filter(x=>{const first=!seen.has(x.key);seen.add(x.key);return now==='v'||x.row<10||first&&!x.sure}).slice(0,40);
+  $('wiMap').hidden=false;
+  $('wiMap').innerHTML='<b>표의 모양을 한 번만 알려 주세요</b><p class="small">다음부터는 묻지 않아요. 줄 이름만 기억하고 표의 내용은 저장하지 않아요.</p>'+
+   '<label>날짜가 놓인 방향<select id="wiShape"><option value="h">가로 (줄마다 교육활동·출장)</option><option value="v">세로 (왼쪽에 날짜, 위에 칸 이름)</option></select></label>'+
+   '<div id="wiLines">'+show.map(x=>'<label><span><b>'+esc(x.label)+'</b><small>'+esc(x.text||'내용 없음')+'</small></span><select data-wikey="'+esc(x.key)+'" aria-label="'+esc(x.label)+'의 구분">'+
+    WEEK_PICK[now].map(([k,t])=>'<option value="'+k+'"'+((known[x.key]||x.guess)===k?' selected':'')+'>'+t+'</option>').join('')+'</select></label>').join('')+'</div>'+
+   '<button type="button" id="wiUse">이 모양으로 읽기</button>';
+  $('wiShape').value=now;$('wiShape').onchange=e=>drawMap(rows,e.target.value);
+  $('wiLines').onchange=e=>{for(const s of $('wiLines').querySelectorAll('select'))if(s.dataset.wikey===e.target.dataset.wikey)s.value=e.target.value};
+  $('wiUse').onclick=()=>{
+   const map={shape:now,roles:Object.fromEntries([...$('wiLines').querySelectorAll('select')].map(s=>[s.dataset.wikey,s.value]))},[year,m]=month.value.split('-').map(Number);
+   $('sheetError').textContent='';
+   // 읽히는지 먼저 본다. 안 되면 고른 것을 그대로 두고 까닭만 알린다.
+   try{check();importWeekly(weekAs(rows,map,year,m),year,m)}
+   catch(e){$('sheetError').textContent=e.message===WEEK_NODATE?'날짜로 고른 줄에서 날짜를 읽지 못했어요. 다른 줄을 골라 주세요.':e.message;return}
+   keepMap(map);
+   try{preview(rows,map)}catch(e){$('sheetError').textContent=e.message}
+  }
  }
  function parse(){
   clear();source=null;read.disabled=!!paste.value;
@@ -11036,7 +11410,7 @@ function parseBackup(txt){
   if(sh.gsId||sh.publish){sh.own=true;sh.live=false;sh.url='';delete sh.sid}
   for(const k of ['gsId','gsBase','team','publish','pending','pendingShare','shareCheck','audience','cuts','editable','managed','trashable','clash','draftChoice'])delete sh[k];
  }
- if(v.ui)delete v.ui.sheetFolders;
+ if(v.ui){delete v.ui.sheetFolders;if(v.ui.weekMaps)v.ui.weekMaps={...v.ui.weekMaps,books:{}}}
  fill(v);
  if(!previewMode)v=withoutExamples(v)||v;
  v.locks=S.locks;v.lockLog=S.lockLog;
@@ -11594,9 +11968,9 @@ const NOTNAME2=/^(?:강사|강당|공동|공통|공용|전원|전담|전교|전�
 // 네 글자는 ‘안전교육’, ‘서류제출’처럼 일의 이름이 대부분이라, 두 글자 성으로 시작하는 것만 사람으로 본다.
 const TWOSURNAME=/^(?:남궁|황보|제갈|선우|사공|서문|독고|동방)[가-힣]{2}$/;
 // 담당 칸에 적혔지만 업무분장표에 없어 할 일을 나누지 못한 이름. 말없이 빠지지 않게 알린다.
+const strangerName=(w,known)=>(TWOSURNAME.test(w)||/^[가-힣]{3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두|의점|안내|신청|보고|자료|장소|주제|예산|운동|교실|강당|고무|종이/.test(w);
 function planStrangers(rows){
- const known=new Set(staffNames().map(nameKey)),out=new Set();let at=-1;
- const stranger=w=>(TWOSURNAME.test(w)||/^[가-힣]{3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두|의점|안내|신청|보고|자료|장소|주제|예산|운동|교실|강당|고무|종이/.test(w);
+ const known=new Set(staffNames().map(nameKey)),out=new Set(),stranger=w=>strangerName(w,known);let at=-1;
  // ‘재료 배부: 박서연’ ‘박서연: 뒷정리’처럼 글로 적은 역할. 계획서가 역할을 나누는 글일 때만 본다.
  if(rows.some(r=>/역\s*할|분\s*장|분\s*담|담\s*당/.test(r.join(' '))||nameLine(r.join(' '))))for(const r of rows){
   const m=r.length<2&&String(r[0]||'').match(/^[^가-힣A-Za-z]*([^:：]{2,20}?)\s*[:：]\s*(.{2,40})$/);if(!m)continue;
@@ -11719,13 +12093,13 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  }
  const existing=planMatch;
  const rollback={events:S.events.slice(),plans:S.plans.slice(),checklists:S.checklists.slice()};
- const planPairs=[];let added=0;
+ const planPairs=[],itemOf=new Map();let added=0;
  for(const x of chosen){
   const old=existing(x);if(old){if(!eids.includes(old.id))eids.push(old.id);continue}
   // 시간 글은 읽은 시작 시각을 그대로 둔 때(범위)와 시각 없이 교시만 있는 때에만 함께 넣는다.
   const ttxt=x.ttxt&&(x.time?x.ttxt.startsWith(x.time+'~'):!/\d:\d/.test(x.ttxt))?x.ttxt:'';
   const ev={id:uid(),cal:'school',date:x.date,time:x.time,...(ttxt?{ttxt}:{}),title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
- const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>({id:uid(),who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''})).filter((x,j,all)=>{
+ const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>{const id=uid(),of=x.linked&&planPairs.find(([p])=>p===x.event)?.[1].id;if(of)itemOf.set(id,of);return {id,who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''}}).filter((x,j,all)=>{
   const same=y=>y.who===x.who&&y.text===x.text;
   return all.findIndex(same)===j&&!oldCk?.items.some(same)
  });
@@ -11737,8 +12111,15 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  if(prior)S.plans=S.plans.map(p=>p===prior?{...prior,eids,ck:ck?.id,rel:[...new Set([...(prior.rel||[]),...eids])]}:p);
  else S.plans.unshift({id:pid,title:D.title,file:D.file||'붙여넣은 글',at:new Date().toISOString(),by:V,rows:keep?D.rows.slice(0,400):[],eids,ck:ck&&ck.id,rel:eids.slice()});
  if(!save()){Object.assign(S,rollback);$('planrmsg').textContent='저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.';return}
- learnDays(planPairs);planSel=pid;planDraft=null;drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
- $('planmsg').textContent=`새 일정 ${added}개와 할 일 ${items.length}개를 이 PC에 추가했어요.`;$('plansend').innerHTML=ck?assignHTML(ck):'';if(upload&&D.source)requestFiles([D.source],{events:eids})});
+ const unlearn=learnDays(planPairs);planSel=pid;planDraft=null;drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
+ $('planmsg').textContent=`새 일정 ${added}개와 할 일 ${items.length}개를 이 PC에 추가했어요.`;
+ // 계획서는 등록을 취소할 길이 없었다. 넣은 것이 하나라도 있으면 골라서 뺄 수 있게 한다.
+ const n=keepBatch({pairs:planPairs,unlearn,plan:pid,planNew:!prior,ck:ck?.id,ckNew:!oldCk,rows:[
+  ...planPairs.map(([,e])=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,e.owner||CALN[e.cal]].filter(Boolean).join(' · ')})),
+  ...items.map(i=>({type:'item',id:i.id,name:i.text,sub:i.who+'의 할 일'+(i.due?' · '+md(pd(i.due))+'까지':''),of:itemOf.get(i.id)||''}))]});
+ $('plansend').innerHTML=(n?'<p>'+batchButton()+'</p>':'')+(ck?assignHTML(ck):'');
+ if(n)actionToast('일정 '+added+'개와 할 일 '+items.length+'개를 넣었어요.',batchLabel(n),'view-batch',openBatch,10000);
+ if(upload&&D.source)requestFiles([D.source],{events:eids})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pldel]');if(!b)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워요 (뽑은 일정은 남아요)';return}if(!saveLists({plans:S.plans.filter(p=>p.id!==b.dataset.pldel)}))return;drawPlans();toastMsg('계획서를 지웠어요. 뽑은 일정은 달력에 그대로 있어요.')});
 function drawPlans(){$('planlist').innerHTML=S.plans.length?S.plans.map(p=>{const E=p.eids.map(findEv).filter(Boolean),c=S.checklists.find(x=>x.id===p.ck);
   return`<details class="ckl" ${p.id===planSel?'open':''}><summary><b>${esc(p.title)}</b> <span class="muted small">${esc(p.file)} · 일정 ${E.length}개${c?` · 배정 ${c.items.length}개`:''}</span></summary>
@@ -12476,6 +12857,33 @@ $('wkedit').addEventListener('click',async e=>{
   toastMsg('주간업무 '+(rows.length-1)+'건을 복사했어요. 공유 전 공개 가능한 내용인지 확인해 주세요.')
  }catch{toastMsg('표를 복사하지 못했어요. 클립보드 권한을 확인해 주세요.')}
 });
+// 보고 있는 주를 A4 세로 한 장으로 인쇄한다. 날짜·시각·업무명·장소·담당자와 그 주의 내 마감만 담는다(대상·비고·잠금 정보는 넣지 않는다).
+function weekSheet(){
+ const mine=e=>(e.cal==='me'&&V==='나')||e.owner===V||String(e.owner||'').split(/\s*,\s*/).includes(V)||(e.with||[]).includes(V),only=!!S.ui.weekMine;
+ const days=Array.from({length:7},(_,i)=>addD(wkMon,i)),used=new Set(),cell=t=>'<td>'+esc(t||'')+'</td>';
+ const body=days.map((d,i)=>{
+  const rows=WSEC.flatMap(([sec])=>wkRows(ymd(d),sec,true)).filter(e=>!e.draft&&String(e.title||'').trim()&&(!only||personalLabel(e))).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  rows.forEach(e=>used.add(e.id));
+  if(i>4&&!rows.length)return '';
+  const head='<th scope="rowgroup" rowspan="'+(rows.length||1)+'">'+esc(md(d))+(holOf(d)?'<small>'+esc(holOf(d))+'</small>':'')+'</th>';
+  return '<tbody>'+(rows.length?rows.map((e,j)=>'<tr>'+(j?'':head)+cell(e.ttxt||e.time)+cell(e.title)+cell(e.place)+cell(e.owner)+'</tr>').join(''):'<tr>'+head+'<td colspan="4" class="none">일정 없음</td></tr>')+'</tbody>'
+ }).join('');
+ const due=allEvents(days[0],days[6]).filter(e=>e.kind==='마감'&&!e.done&&!e.draft&&!used.has(e.id)&&(e.teamRequest||mine(e))).sort((a,b)=>a.date.localeCompare(b.date));
+ return '<h1>주간업무 '+esc(md(days[0])+' ~ '+md(days[4]))+(only?' · 내 업무':'')+'</h1><table><colgroup><col style="width:14%"><col style="width:14%"><col><col style="width:17%"><col style="width:14%"></colgroup><thead><tr><th>날짜</th><th>시각</th><th>업무</th><th>장소</th><th>담당자</th></tr></thead>'+body+'</table>'+
+  (due.length?'<h2>이번 주 내 마감</h2><table><colgroup><col style="width:14%"><col></colgroup><tbody>'+due.map(e=>'<tr><th scope="row">'+esc(md(pd(e.date)))+'</th>'+cell(e.title)+'</tr>').join('')+'</tbody></table>':'')
+}
+function printWeek(){
+ const page=document.createElement('div'),title=document.title;page.id='weekPrint';page.innerHTML=weekSheet();
+ $('weekPrint')?.remove();document.body.append(page);
+ // 한 장(297mm - 여백 24mm)에 들어갈 때까지 글자를 10.5pt에서 8.5pt까지 줄인다. 그래도 넘치면 자르지 않고 다음 장으로 넘어간다.
+ const limit=270/25.4*96;
+ for(let pt=10.5;pt>=8.5;pt-=.5){page.style.fontSize=pt+'pt';if(page.offsetHeight<=limit)break}
+ if(page.offsetHeight>limit)page.style.fontSize='9.5pt';
+ document.body.classList.add('weekPrinting');document.title='주간업무 '+ymd(wkMon);
+ addEventListener('afterprint',()=>{document.body.classList.remove('weekPrinting');document.title=title;page.remove()},{once:true});
+ window.print()
+}
+document.addEventListener('click',e=>{if(e.target.id==='wkprint'){keepWeekDraft();printWeek()}});
 function wkRows(k,sec,includeShared=false){return (includeShared?S.events.concat(sharedEvents):S.events).filter(e=>e.cal==='school'&&e.date===k&&(e.sec||'업무')===sec&&e.kind!=='학사'&&!e.rep).sort((a,b)=>(a.ord??99)-(b.ord??99)||(a.time||'99').localeCompare(b.time||'99'))}
 function wkTime(v){return findTime(noteWords(String(v||'')))?.t||''}
 
@@ -12555,7 +12963,7 @@ function drawWeekEdit(){const el=$('wkedit');if(!el)return;keepWeekDraft();if(wk
   <label>담당자<input id="wkfo" value="${v('owner')}" list="stafflist" placeholder="자동 입력"></label></div>
   <div class="wkf1b"><button type="submit" class="pri">${ed?'고치기':'넣기'}</button>${ed?`<button type="button" id="wkfx">그만 고치기</button><button type="button" id="wkfdel">이 줄 지우기</button>`:''}</div></form></details><div class="muted small" id="wkemsg" role="status"></div>`:'';
  el.innerHTML=`<div class="wkh"><div class="row"><span class="seg wkvw"><button type="button" class="sm" data-wkmonth>월간으로 보기</button></span><button type="button" class="sm" data-wkgo="-7" aria-label="지난주">‹</button><b class="wkr" aria-label="${esc(md(f))}부터 ${esc(md(l))}까지">${PHONE?ymd(f).slice(5).replace('-','.')+' ~ '+ymd(l).slice(5).replace('-','.'):esc(md(f))+' ~ '+esc(md(l))}</b><button type="button" class="sm" data-wkgo="7" aria-label="다음 주">›</button></div>
-  <div class="row wktools"><button type="button" class="sm" data-wkgo="0">이번 주</button>${can?`<button type="button" class="sm" id="wkcopy">지난주 복사</button><button type="button" class="sm" id="wksnow">표 가져오기</button><button type="button" class="sm" id="wkexport">표 복사</button><button type="button" class="sm" id="wkMine" aria-pressed="${!!S.ui.weekMine}">내 것만</button>`:'<span class="muted small">보기만 할 수 있어요. 쓰는 사람은 관리자가 정해요.</span>'}</div></div>
+  <div class="row wktools"><button type="button" class="sm" data-wkgo="0">이번 주</button>${can?`<button type="button" class="sm" id="wkcopy">지난주 복사</button><button type="button" class="sm" id="wksnow">표 가져오기</button><button type="button" class="sm" id="wkexport">표 복사</button><button type="button" class="sm" id="wkMine" aria-pressed="${!!S.ui.weekMine}">내 것만</button>`:'<span class="muted small">보기만 할 수 있어요. 쓰는 사람은 관리자가 정해요.</span>'}<button type="button" class="sm" id="wkprint" title="보고 있는 주를 A4 한 장으로 인쇄해요">인쇄</button></div></div>
  ${form}
  <div class="wktab">${ds.map(d=>{const k=ymd(d);const secs=WSEC.map(([sec,nm])=>{const R=wkRows(k,sec,true);return R.length?`<div class="wes"><div class="wesh" data-section="${esc(sec)}">${nm}</div><div class="wesl">${R.map(row).join('')}</div></div>`:''}).join('');return`<section class="wed${k===ymd(TODAY)?' today':''}${holOf(d)?' hol':''}"><h4>${esc(md(d))}${holOf(d)?` <span class="hn">${holOf(d)}</span>`:''}</h4>${secs||'<p class="muted small wnone">일정 없음</p>'}</section>`}).join('')}</div>${wkWeekend(weekend)}
  `;restoreWeekDraft(ed||null)}
@@ -12617,7 +13025,7 @@ document.addEventListener('click',e=>{const el=$('wkedit');if(!el||!el.contains(
 
 /* ---------- 알림: 한곳에 모으기 ---------- */
 const NK=[['assign','나에게 온 일','체크리스트·계획서로 나에게 배정된 일'],['with','함께하기','일정에 함께할 사람으로 들어감'],['due','마감','마감이 다가오는 일'],['change','일정 바뀜','내 일·함께하는 일의 날짜가 바뀜'],['req','요청 받음','참여 조사·제출 요청'],['nudge','다시 알림','담당자가 안 한 사람에게 보낸 알림'],['answers','내 조사 답','내가 올린 조사에 들어온 답 (모아서)'],['repeat','반복 업무','오늘·내일 반복 업무']];
-function nSet(){S.ui.nset=Object.assign({assign:1,with:1,due:1,change:1,req:1,nudge:1,answers:1,repeat:1,lead:[0,1],quiet:{on:1,from:'18:00',to:'08:00',wk:1}},S.ui.nset||{});return S.ui.nset}
+function nSet(){S.ui.nset=Object.assign({assign:1,with:1,due:1,change:1,req:1,nudge:1,answers:1,repeat:1,lead:[0,1],quiet:{on:1,from:'18:00',to:'08:00',wk:1},morning:{on:0,at:'08:40'}},S.ui.nset||{});return S.ui.nset}
 function nRead(){S.ui.nread=S.ui.nread||{};return S.ui.nread[V]=S.ui.nread[V]||{}}
 function notifs(){const st=nSet(),out=[],now=new Date(),t=ymd(TODAY),push=o=>{if(st[o.k])out.push(o)};
  for(const c of S.checklists)for(const i of c.items)if(i.who===V&&!i.done&&c.owner!==V)push({k:'assign',key:`a:${i.id}`,txt:`${c.owner} 선생님이 할 일을 보냈어요: ${i.text}`,sub:c.title+(c.due?` · ${md(pd(c.due))} 마감`:''),go:'#req-ck',ck:c.id,at:c.due||t});
@@ -12656,7 +13064,7 @@ function drawNpanel(){const el=$('npanel'),st=nSet();const L=notifs();
  if(nTab==='set'){const q=st.quiet;el.innerHTML=head+`<div class="npb"><div class="nsec"><b class="small">받을 알림</b>${NK.map(([k,n,d])=>`<label class="nsw"><span><span>${esc(n)}</span><span class="muted small">${esc(d)}</span></span><input type="checkbox" data-nk="${k}" ${st[k]?'checked':''}></label>`).join('')}</div>
   <div class="nsec"><b class="small">마감 알림 시점</b><div class="row">${[[0,'당일'],[1,'하루 전'],[3,'3일 전'],[7,'일주일 전']].map(([v,l])=>`<label class="row"><input type="checkbox" data-nlead="${v}" ${(st.lead||[]).includes(v)?'checked':''}> ${l}</label>`).join('')}</div></div>
   <div class="nsec"><b class="small">방해 금지</b><label class="row"><input type="checkbox" data-nq="on" ${q.on?'checked':''}> 이 시간에는 소리·팝업 없이 목록에만 쌓기</label><div class="row"><input type="time" data-nq="from" value="${esc(q.from)}" aria-label="시작"> ~ <input type="time" data-nq="to" value="${esc(q.to)}" aria-label="끝"><label class="row"><input type="checkbox" data-nq="wk" ${q.wk?'checked':''}> 주말 내내</label></div></div>
-  <div class="nsec"><b class="small">받는 곳</b><p class="small">알림은 위쪽 종 모양 단추에서 확인할 수 있어요.</p>${loginContext.windows?'<label class="row"><input type="checkbox" id="deskNotify" '+(st.desktop?'checked':'')+'> 윈도우 알림 받기</label><p class="small">앱이 열려 있을 때 업무 건수만 조용히 표시해요. 방해 금지 시간에는 목록에만 남아요.</p>':'<p class="small">윈도우 설치판에서 시스템 알림을 켤 수 있어요.</p>'}</div></div>`;return}
+  <div class="nsec"><b class="small">받는 곳</b><p class="small">알림은 위쪽 종 모양 단추에서 확인할 수 있어요.</p>${loginContext.windows?'<label class="row"><input type="checkbox" id="mornOn" '+(st.morning.on?'checked':'')+'> 평일 아침에 오늘 마감 알려 주기 <input type="time" id="mornAt" value="'+esc(st.morning.at)+'" aria-label="아침 알림 시각"'+(st.morning.on?'':' disabled')+'></label><p class="small">하루 한 번만 알려요. 토·일요일과 공휴일에는 울리지 않아요. 학생·상담·비밀번호처럼 조심할 말이 있으면 건수만 보여요.</p><label class="row"><input type="checkbox" id="deskNotify" '+(st.desktop?'checked':'')+'> 윈도우 알림 받기</label><p class="small">앱이 열려 있을 때 업무 건수만 조용히 표시해요. 방해 금지 시간에는 목록에만 남아요.</p>':'<p class="small">윈도우 설치판에서 시스템 알림을 켤 수 있어요.</p>'}</div></div>`;return}
  const u=L.filter(x=>!x.read);const row=o=>`<button type="button" class="nitem${o.read?' read':''}${o.hot?' hot':''}" data-nkey="${esc(o.key)}"><span class="nk">${esc((NK.find(x=>x[0]===o.k)||['',''])[1])}</span><span class="nt2">${esc(o.txt)}</span><span class="muted small">${esc(o.sub||'')}</span></button>`;
  el.innerHTML=head+`<div class="npb">${nQuietNow()?'<p class="muted small" style="margin:0 0 6px">지금은 방해 금지 시간이라 팝업 없이 여기에만 쌓여요.</p>':''}${L.length?`${u.length?`<div class="row" style="justify-content:space-between"><span class="small">안 읽은 알림 ${u.length}개</span><button type="button" class="sm" id="nallread">모두 읽음</button></div>`:''}${L.map(row).join('')}`:'<p class="muted">새 알림이 없어요.</p>'}</div>`}
 function nOpen(on){const p=$('npanel');p.hidden=!on;for(const b of document.querySelectorAll('#bell,#mbell'))b.setAttribute('aria-expanded',String(on));if(on){nTab='list';drawNpanel();p.scrollTop=0}}

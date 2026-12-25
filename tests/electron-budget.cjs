@@ -9,9 +9,10 @@ require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const {exercise}=require('./electron-teacher.cjs');
 const {readTable,readGrid}=require('../app/read-capture.cjs');
 ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{const g=await readGrid(pixels,w,h);if(process.env.SHOW)console.log('GRID',JSON.stringify(g));return g});
-const {budgetFromTable}=require('../app/budget-capture.cjs');
+const {readBudget}=require('../app/budget-capture.cjs');
 ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
- const table=await readTable(pixels,w,h),out=table&&budgetFromTable(table);
+ // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
+ let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
  // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
  if(out?.fields?.kind==='명세서'&&!out.fields.bizNames.length)console.log('ROWS',JSON.stringify((table.rows||[]).map(r=>r.map(c=>[c.t,Math.round(c.x),Math.round(c.y)]))),
   'DIGITS',JSON.stringify((table.digits||[]).flat().map(c=>[c.t,Math.round(c.x),Math.round(c.y)])));
@@ -43,11 +44,15 @@ const status=`<h2>예산 집행 현황</h2><table><tr class=gray><th>연번</th>
 <tr><td>2</td><td>독서교육</td><td class=num>500,000</td><td></td><td class=num>500,000</td><td></td></tr>
 <tr><td>3</td><td>체육교육운영</td><td class=num>1,200,000</td><td class=num>450,000</td><td class=num>750,000</td><td></td></tr>
 <tr class=sum><td colspan=2 style="text-align:center">합계</td><td class=num>3,800,000</td><td class=num>585,400</td><td class=num>3,214,600</td><td></td></tr></table>`;
-// 가상 화면을 그려 실제 화면 크기(1배)의 PNG로 만든다.
-async function capture(html,width,height){
+// 사업 이름이 길어 칸 안에서 두 줄로 꺾인 명세서. 학교에서 쓰는 화면 배율(125%, 150%)로도 그려 본다.
+const folded=statement.replace('<td>과학교육운영</td>','<td>기초학력 향상 지원<br>맞춤형 교육활동 운영</td>');
+// 가상 화면을 그려 실제 화면 크기의 PNG로 만든다. zoom은 화면 배율이다.
+async function capture(html,width,height,zoom=1){
+ width=Math.round(width*zoom);height=Math.round(height*zoom);
  const w=new BrowserWindow({show:false,useContentSize:true,width,height,enableLargerThanScreen:true,webPreferences:{sandbox:true,partition:'budget-draw'}});
  try{
   await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<meta charset=utf-8><style>'+css+'</style>'+html));
+  w.webContents.setZoomFactor(zoom);
   await new Promise(r=>setTimeout(r,250));
   return (await w.webContents.capturePage()).resize({width}).toPNG().toString('base64');
  }finally{w.destroy()}
@@ -71,7 +76,7 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  const feed=async png=>{
   await js(`(async()=>{const bytes=Uint8Array.from(atob('${png}'),c=>c.charCodeAt(0));const d=new DataTransfer();
    d.items.add(new File([bytes],'capture.png',{type:'image/png'}));const i=document.getElementById('spfile');i.files=d.files;i.dispatchEvent(new Event('change'));return true})()`);
-  // 글자 읽기는 몇 초 걸린다.
+  // 글자 읽기는 몇 초 걸린다. 앞 캡처의 칸이 지워진 뒤 새 칸이 나올 때까지 기다린다.
   for(let i=0;i<300&&!await js('!!document.querySelector("#spconf [data-sp=title]")');i++)await wait(200);
   assert.ok(await js('!!document.querySelector("#spconf [data-sp=title]")'),await js('document.getElementById("spmsg").textContent'));
  };
@@ -114,6 +119,15 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  assert.match(tight(await js('document.querySelector("#spconf p.small").textContent')),/수령인\(주\)예시상사/);
  await shot('statement','#spconf');
  console.log('PASS',width,'명세서 캡처 → 내용·수령인·금액, 고친 사업 기억');
+ // 3. 화면 배율 125%·150%와 두 줄로 꺾인 사업 이름
+ if(width===1366)for(const [name,html,zoom,want] of [['배율 125%',statement,1.25,'과학교육운영'],['배율 150%',statement,1.5,'과학교육운영'],['꺾인 이름',folded,1,'기초학력향상지원맞춤형교육활동운영'],['꺾인 이름 125%',folded,1.25,'기초학력향상지원맞춤형교육활동운영']]){
+  await js('window.confirm=()=>true;true');
+  await feed(await capture(html,800,420,zoom));
+  const got=tight(await js('[...document.querySelectorAll("#spconf small")].map(n=>n.textContent).join(" ")'));
+  console.log('BIZ',name,got.slice(0,200));
+  assert.ok(got.includes('품의서에적힌사업·'+want),name+' '+got.slice(0,200));
+  assert.equal(await field('amt'),'135,400',name);
+ }
  // 4. 사업별 예산표 캡처: 사업마다 배정액·집행액을 뽑고, 확인한 뒤 한 번에 넣는다. 집행액이 빈 줄도 옆 칸 금액으로 채우지 않는다.
  if(width!==1366)return;
  const table=await capture(status,1000,330);await js('window.confirm=()=>true;true');
