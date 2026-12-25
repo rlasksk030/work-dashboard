@@ -126,6 +126,27 @@ app.whenReady().then(async()=>{
  assert.match(await text('#sayout'),/색종이 12,000원은 넣지 않았어요/);await js('window.confirm=()=>true;true');
  log('같은 내역을 더 넣지 않으면 그렇게 알림');
 
+ // 예산을 넘기면 넘긴 만큼 알린다.
+ await say('독서교육 전집 400,000원 샀어');assert.match(await text('#sayout'),/예산보다 [\d,]+원 더 썼어요/);
+ await click('[data-sayundo]');await wait(200);
+ log('예산을 넘긴 지출은 바로 알림');
+ // 쓴 돈과 할 일이 한 글에 있으면 예산과 일정에 나눠 넣는다.
+ {
+  const b=await state();await paste('학습 지원 도화지 7,000원 샀고 '+ko(day(18))+'까지 정산서 제출해야 해');const n=await state();
+  assert.deepEqual(n.spends.filter(x=>!b.spends.some(y=>y.id===x.id)).map(x=>[x.biz,x.title,x.amt]),[['학습 지원','도화지',7000]]);
+  assert.deepEqual(n.events.slice(b.events.length).map(e=>[e.date,e.title]),[[iso(day(18)),'정산서 제출']]);
+  log('쓴 돈과 할 일이 섞인 글은 예산과 일정에 함께 등록');
+ }
+ // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
+ {
+  const week=d=>'일월화수목금토'[d.getDay()],short=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+week(d)+')',wrong=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+'일월화수목금토'[(d.getDay()+6)%7]+')';
+  const table=(name,f)=>[name+' 운영 계획','1. 목적: 함께하기','2. 일시: '+dot(day(26))+' 10:00','3. 장소: 강당','4. 추진 일정','일시\t추진 내용\t담당',f(day(22))+'\t안내판 만들기\t가온별',f(day(24))+'\t예행연습\t나래솔'].join('\n');
+  let b=(await state()).events.length;await paste(table('은하 발표회',short));await until('document.getElementById("planmsg").textContent.includes("추가했어요")','요일만 적힌 계획서');
+  assert.deepEqual((await state()).events.slice(b).map(e=>e.date+' '+e.title).sort(),[iso(day(22))+' 안내판 만들기',iso(day(24))+' 예행연습',iso(day(26))+' 은하 발표회']);
+  b=(await state()).events.length;await paste(table('바다 발표회',wrong));await until('/요일/.test(document.getElementById("planmsg").textContent)','요일이 다른 계획서');
+  assert.equal((await state()).events.length,b,'요일이 어긋나면 등록하지 않음');await js("location.hash='data-plan'");await wait(200);await click('#plancancel');
+  log('해가 없는 계획서 표는 요일로 확인하고, 어긋나면 멈춤');
+ }
  // 제목과 기한이 같은 일을 두 번 맡겨도, 하나를 끝냈다고 둘 다 완료되지 않는다.
  const note=ko(day(9))+'까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 화분 정리 부탁드립니다.';
  for(let n=0;n<2;n++){

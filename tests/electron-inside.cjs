@@ -188,6 +188,32 @@ app.whenReady().then(async()=>{
  const n=(await events()).length;await t.click('#clearDatesModel');
  assert.equal((await note(text(27)))[0].fix,false);assert.deepEqual([(await events()).length,(await events()).filter(e=>e.was).length],[n,0]);
  log('고친 제목 배우기 · 한 번은 확인, 두 번부터 바로 · 엇갈린 수정과 흔한 제목 제외 · 끄기와 초기화');
+ // 4. 확인 창에서 고른 것 배우기
+ const reg=async()=>{await t.js('window.confirm=()=>true;register(true);true');await wait(60)};
+ const asks=async(x,why)=>{const n=(await events()).length;assert.equal(await auto(x),n,'묻지 않고 등록함: '+x);assert.match(await t.text('#cands'),why,x)};
+ const goes=async x=>{const n=(await events()).length;assert.equal(await auto(x),n+1,'아직 물음: '+x);return (await events()).at(-1)};
+ const set=(k,v)=>t.js('(()=>{const i=document.querySelector("#cands [data-ci=\\"0\\"][data-k='+k+']");i.value='+JSON.stringify(v)+';i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ const bare=(n,x)=>dot(day(n))+' 14시 '+x+' (준비물 없음)';
+ // 같은 문장을 두 번 그대로 등록하면 세 번째부터 묻지 않는다. 다른 행사에 적힌 같은 문장도 마찬가지다.
+ await asks(bare(30,'은하 독서 모임'),/없/);await reg();assert.match(await t.text('#cands'),/한 번 더 똑같이/);
+ await asks(bare(31,'은하 과학 모임'),/없/);await reg();assert.match(await t.text('#cands'),/고르신 것을 배웠어요/);
+ assert.equal((await goes(bare(32,'은하 미술 모임'))).time,'14:00');assert.match(await t.text('#cands'),/전에 확인해 주신 대로 묻지 않고/);await t.shot('confirmed');
+ // 배운 대로 넣은 것을 취소하면 배운 것도 잊고 다시 묻는다.
+ await t.click('#undoNote');await wait(80);await asks(bare(33,'은하 음악 모임'),/없/);
+ // 열리지 않거나 정해지지 않았다는 말은 몇 번을 등록해도 늘 묻는다.
+ for(const [i,x] of ['(회의 없음)','(추후 확정)','(우천 시 강당)'].entries())for(let k=0;k<4;k++){await asks(dot(day(40+i*5+k))+' 14시 은하 체육 모임 '+x,/알아서 넣지 않았어요/);if(k<3)await reg()}
+ // 오전·오후: 같은 일을 두 번 저녁으로 고르면 다음부터 저녁으로 넣고, 다른 일은 묻는다.
+ for(const n of [60,61]){await asks(dot(day(n))+' 7시 은하 합창 모임',/오전인지 오후인지/);await set('time','19:00');await reg()}
+ assert.equal((await goes(dot(day(62))+' 7시 은하 합창 모임')).time,'19:00');
+ await asks(dot(day(63))+' 7시 은하 축구 모임',/오전인지 오후인지/);await asks(dot(day(63))+' 8시 은하 합창 모임',/오전인지 오후인지/);
+ // 한 번이라도 다르게 고르면 다시 묻는다.
+ await note(dot(day(64))+' 7시 은하 합창 모임');await set('time','07:00');await reg();await asks(dot(day(65))+' 7시 은하 합창 모임',/오전인지 오후인지/);
+ // 끄면 배운 것을 쓰지 않고, 초기화하면 지운다.
+ for(const n of [70,71]){await asks(bare(n,'은하 토론 모임'),/없/);await reg()}
+ await t.js('{const c=document.getElementById("learnDates");c.checked=false;c.onchange({target:c})}true');await asks(bare(72,'은하 토론 모임'),/없/);
+ await t.js('{const c=document.getElementById("learnDates");c.checked=true;c.onchange({target:c})}true');await goes(bare(72,'은하 토론 모임'));
+ await t.click('#clearDatesModel');assert.equal((await events()).filter(e=>e.oks||e.oku).length,0);await asks(bare(73,'은하 토론 모임'),/없/);
+ log('확인에서 고른 답 배우기 · 두 번이면 묻지 않음 · 취소하면 잊음 · 취소·미정은 늘 물음 · 오전·오후 · 끄기와 초기화');
  assert.deepEqual([...a.errors,...t.errors],[]);
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});
