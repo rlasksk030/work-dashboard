@@ -141,7 +141,7 @@ function mock(options={}){
   if(path.endsWith('/values:batchGetByDataFilter')){
     // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
     const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
-    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)')+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
   }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
@@ -314,10 +314,18 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.equal(grants.length,asked,'보관한 공용 연결로 새로 받아 오지 않았다');
  // 그 연결을 연 뒤에 역할이 다시 달라지면 이어 쓰지 않는다.
  u.role='admin';assert.equal((await demoted('status')).error,'account');
- // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않고 지운다. 새 관리자가 직접 승인한다.
+ // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않지만 지우지도 않는다. 새 관리자는 직접 승인하고, 두 사람의 연결이 함께 남는다.
  const mine=fs.readFileSync(linkFile,'utf8');
  fs.writeFileSync(linkFile,JSON.stringify({...JSON.parse(mine),by:'former@school.example'}));
- assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(fs.existsSync(linkFile),false);
+ assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(JSON.parse(fs.readFileSync(linkFile,'utf8')).by,'former@school.example');
+ assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
+ const both=JSON.parse(fs.readFileSync(linkFile,'utf8'));
+ assert.deepEqual([both.by,both.others.map(x=>x.by)],[u.email,['former@school.example']]);
+ assert.equal((await login.fileToken(u,false,signal,true)).key,'fixture');
+ // 내 연결만 못 쓰게 되면 내 것만 지운다.
+ email=emails[1];await assert.rejects(login.fileToken(u,false,signal,true));email=manager;
+ const rest=JSON.parse(fs.readFileSync(linkFile,'utf8'));
+ assert.deepEqual([rest.by,rest.others],['former@school.example',undefined]);
  // 승인한 사람이 적혀 있지 않은 예전 연결은 그대로 이어진다.
  const {by,...legacy}=JSON.parse(mine);fs.writeFileSync(linkFile,JSON.stringify(legacy));
  assert.equal((await login.fileToken(u,false,signal,true)).key,'fixture');
@@ -830,4 +838,17 @@ test('학교 망이 구글 대신 엉뚱한 답을 주어도 보관한 드라이
  answer='exchange';assert.deepEqual(await status(),[false,true]);
  answer='grant';assert.deepEqual(await status(),[false,false]);
  answer=null;assert.deepEqual(await status(),[true,false]);
+});
+
+test('주간업무 탭 이름에 작은따옴표나 느낌표가 있어도 읽는다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const team={role:'admin',dispatch:async()=>({links:[]})};
+ for(const title of ["'26년 5월",'5월!',"5월 '행사'!"]){
+  const m=mock({folder,manager,namedTabs:true,tabs:[{properties:{sheetId:7,title,sheetType:'GRID'}}],user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),
+   file:{name:'2026학년도 주간업무계획',driveId:'teamDrive01',ownedByMe:false,parents:[folder]}});
+  m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await m.run('connect',{managerMode:true});
+  const got=await m.run('weekly',{...choose,tab:7,month:5,year:2026,chosen:true});
+  assert.equal(got.error,undefined,title);assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
+ }
 });

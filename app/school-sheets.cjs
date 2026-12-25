@@ -497,7 +497,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(assigned)await requireAssignment(id);
       else await chosenFile(id);
       const range=result.valueRanges?.[0]?.valueRange;
-      if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
+      // 구글은 탭 이름의 작은따옴표를 둘로 적어 준다(‘'26년 5월’ → '''26년 5월'!A1). 이름에 느낌표가 있을 수 있어 마지막 느낌표 앞까지를 이름으로 본다.
+      if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title.replace(/'/g,"''")+"'"].includes(range.range.slice(0,range.range.lastIndexOf('!'))))fail('tab');
       const rows=range.values||[];
       if(!Array.isArray(rows)||rows.length>500)fail('weeklyLimit');
       if(rows.some(r=>!Array.isArray(r)||r.length>8)||

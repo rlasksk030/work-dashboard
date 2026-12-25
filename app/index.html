@@ -3505,7 +3505,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div class="ph"><h3>남은 예산</h3><span class="row"><select id="bsel" aria-label="예산 시트"></select><span class="scope my">나만 보는 칸</span></span></div>
     <div id="balanceTop" class="row"></div>
     <div class="box" style="background:var(--soft);padding:10px 12px;display:grid;gap:8px"><b>지출 기록</b>
-     <div class="row"><label class="filebtn sm pri">에듀파인 품의서나 화면 캡처로 넣기<input type="file" id="spfile" accept=".hwp,.hwpx,.pdf,.txt,image/*" hidden></label><button type="button" class="sm" id="spman">직접 적기</button><span class="muted small" id="spmsg">학생 개인정보나 비공개 자료는 넣지 마세요. 이 PC에서 읽은 건명·사업·금액·날짜를 확인한 뒤 등록해요.</span></div>
+     <div class="row"><label class="filebtn sm pri">품의서·예산표 파일이나 캡처로 넣기<input type="file" id="spfile" accept=".hwp,.hwpx,.pdf,.txt,.xlsx,.csv,image/*" hidden></label><button type="button" class="sm" id="spman">직접 적기</button><span class="muted small" id="spmsg">학생 개인정보나 비공개 자료는 넣지 마세요. 이 PC에서 읽은 건명·사업·금액·날짜를 확인한 뒤 등록해요.</span></div>
      <form id="spsay" class="row"><input id="spsayt" autocomplete="off" maxlength="300" aria-label="쓴 돈을 말로 적기" placeholder="쓴 대로 적으세요. 예: 어제 색종이 12,000원 샀어" style="flex:1 1 260px"><button class="sm">등록</button></form><div id="sayout"></div>
      <div id="spimg"></div><div id="spconf"></div></div>
     <div id="bview"></div>
@@ -3700,6 +3700,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
      <p id="adminDriveNote" class="small"></p>
      <div id="adminDriveTools" class="row"></div>
      <div id="adminPins" hidden><button type="button" id="batchSheets" class="sheetText">이 PC에 시트 주소 여러 개 등록</button><div id="batchResult" class="small" role="status"></div></div>
+     <p id="weeklyNone" class="small muted" hidden>쓰던 주간업무 시트를 연결하려면 학교 설정에 학교 공용 계정을 먼저 등록해 주세요.</p>
      <form id="weeklyLink" class="weeklyLink" hidden>
       <label for="weeklyAddr">주간업무 시트</label>
       <p class="small" id="weeklyNow"></p>
@@ -6893,6 +6894,7 @@ function autoNote(capture=false){
 // ‘색종이 12,000원 샀고 12일까지 정산서 제출해야 해’: 쓴 돈은 예산으로, 나머지는 쪽지로 나눈다.
 const spLines=t=>t.split(/(?<=[가-힣][.!~])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
 function spendMix(t){
+ t=plainWon(t);
  if(t.length>300||!t.match(SPMONEY)||planLike(t))return null;
  const m=t.match(/^([\s\S]{2,120}?(?:샀|썼|긁었|냈|(?:결제|구입|구매|지출|사용)했))(?:고|는데|으며|지만)[\s,]+([\s\S]{5,})$/);
  const cut=m?[[m[1]+'어'],[m[2]]]:[[],[]];
@@ -8024,7 +8026,7 @@ $('sheetConnect').onclick=()=>{
  const managerMode=drive.managerMode===true;
  if(managerMode&&(!isAdmin()||curView!=='set-accounts'))return;
  sForm(managerMode?'학교 공용 AIEP 연결':'학교 드라이브 연결',
- '<p>'+(managerMode?'학교에서 허용한 담당자만 진행해 주세요. 브라우저에서 지정된 학교 공용 AIEP를 선택하면 구글 시트와 파일에만 사용해요. 대시보드 로그인은 그대로예요. 창을 닫거나 권한이 만료되면 다시 연결해 주세요.':'기본 브라우저에서 대시보드에 로그인한 본인의 AIEP 계정을 선택해 주세요.')+' 앱에서 만들거나 허용한 파일만 사용해요.</p><p class="snotice">기존 PC 자료를 자동으로 올리지 않아요. 학생 개인정보와 비공개 자료는 올리지 마세요.</p>',
+ '<p>'+(managerMode?'학교에서 허용한 담당자만 진행해 주세요. 브라우저에서 지정된 학교 공용 AIEP를 선택하면 구글 시트와 파일에만 사용해요. 대시보드 로그인은 그대로예요. 이 PC에서는 프로그램을 다시 열거나 로그아웃해도 연결이 이어져요.':'기본 브라우저에서 대시보드에 로그인한 본인의 AIEP 계정을 선택해 주세요.')+' 앱에서 만들거나 허용한 파일만 사용해요.</p><p class="snotice">기존 PC 자료를 자동으로 올리지 않아요. 학생 개인정보와 비공개 자료는 올리지 마세요.</p>',
  managerMode?'학교 공용 계정으로 연결':'학교 계정으로 연결',async()=>{
   if(managerMode&&(!isAdmin()||curView!=='set-accounts'))throw Error(sErrors.account);
   await sheetCall('connect',{managerMode});await sheetStatus();if(!drive.connected)throw Error(sErrors.connect);
@@ -8639,7 +8641,7 @@ const weeklyChosenList=()=>{const f=S.ui.sheetFolders||{};
 let weeklyBusy=false;
 function drawWeeklyLink(){
  const box=$('weeklyLink'),show=isAdmin()&&!!drive.managerMode;
- box.hidden=!show;if(!show)return;
+ box.hidden=!show;$('weeklyNone').hidden=show||!isAdmin()||!drive.enabled||!!drive.schoolOnly;if(!show)return;
  const ids=weeklyChosenList(),name=id=>books.get(id)?.name||bookNames[id]?.name||'이름은 학교 드라이브에 연결하면 보여요';
  $('weeklyNow').textContent=!ids.length?'아직 연결하지 않았어요.':ids.length===1?'연결됨 · '+name(ids[0]):'연결됨 · '+ids.length+'개';
  // 하나일 때는 옆의 ‘연결 끊기’로, 여러 개일 때는 줄마다 끊어요.
@@ -9910,7 +9912,7 @@ function budgetData(sh){if(!sh||sh.rows.length<2)return null;const H=sh.rows[0].
 let bPick='';
 const BK={work:'업무 예산',cls:'학급 예산'};
 function budParts(){const sh=budgetSheet(),D=budgetData(sh);S.bud=S.bud||{items:[]};const SP=S.spends||[];
- const man=k=>S.bud.items.filter(x=>x.kind===k).map(x=>{const add=SP.filter(s=>(s.kind||'work')===k&&s.biz===x.name).reduce((a,s)=>a+s.amt,0);return{id:x.id,name:x.name,b:x.b,x:add,add,note:'',man:true}});
+ const man=k=>S.bud.items.filter(x=>x.kind===k).map(x=>{const add=SP.filter(s=>(s.kind||'work')===k&&s.biz===x.name).reduce((a,s)=>a+s.amt,0);return{id:x.id,name:x.name,b:x.b,x:add+(x.x0||0),add,note:'',man:true}});
  const HID=S.bud.hide||[];const W=(D?D.items:[]).filter(i=>!HID.includes(i.name)).concat(man('work').filter(m=>!(D&&D.items.some(i=>i.name===m.name)))),C=man('cls');
  const sum=L=>({items:L,B:L.reduce((a,i)=>a+i.b,0),X:L.reduce((a,i)=>a+i.x,0)});return{work:sum(W),cls:sum(C),sh}}
 let bTab='',spLog='';
@@ -10435,7 +10437,7 @@ function dutyFromRows(rows){
  if(two>=0){
   const h=T[two],a=h.findIndex(c=>duo('정').test(flat(c))),b=h.findIndex(c=>duo('부').test(flat(c))),w=h.findIndex(c=>/업무|분장|사무|내용/.test(flat(c)));
   const less=r=>r.filter((_,i)=>i!==b);
-  T=[less(h.map((c,i)=>i===a?'담당자':i===w?'업무':c)),...T.slice(two+1).flatMap(r=>flat(r[b])?[less(r),less(r.map((c,i)=>i===a?r[b]:i===w&&flat(c)?'(부) '+c:c))]:[less(r)])]
+  T=[less(h.map((c,i)=>i===a?'담당자':i===w?'업무':c)),...T.slice(two+1).flatMap(r=>flat(r[b])?[less(r),Object.assign(less(r.map((c,i)=>i===a?r[b]:i===w&&flat(c)?'(부) '+c:c)),{also:true})]:[less(r)])]
  }
  const NAME=/^(성명|이름|담당자|담당교사|담임교사|교사명|직원명|담당)$/,WORK=/업무|분장|사무/;
  const HEAD=/^(순|순번|번호|연번|구분|부서|분과|소속|직위|직급|직책|직명|직종|성명|이름|담당자|담당|담당교사|담임|학년|학급|담당업무|업무|업무분장|분장사무|사무분장|장소|위치|근무장소|비고|전화|전화번호|연락처|내선|내선번호)$/;
@@ -10481,9 +10483,9 @@ function dutyFromRows(rows){
  // 한 칸에 여러 사람(‘김가람, 이나래’)이 적혀 있으면 사람마다 한 줄로 나눈다.
  body=body.flatMap(r=>{
   const parts=r?String(r[cols.n]||'').split(/\s*[,，·\/、]\s*/).filter(x=>x.trim()):[];
-  return parts.length>1&&parts.every(person)?parts.map(x=>r.map((c,i)=>i===cols.n?x:c)):[r]
+  return parts.length>1&&parts.every(person)?parts.map((x,k)=>Object.assign(r.map((c,i)=>i===cols.n?x:c),{also:k>0||r.also})):[r]
  });
- const out=[];let last=null;
+ const out=[];let last=null,team=[];
  for(const r of body){
   if(!r){last=null;continue}
   const v=i=>i>=0?String(r[i]||'').replace(/\s+/g,' ').trim():'',who=person(v(cols.n)),work=v(cols.work);
@@ -10491,7 +10493,7 @@ function dutyFromRows(rows){
    // 좁은 이름 칸에서 성과 이름이 두 줄로 갈린 것(‘김’ / ‘가상’)은 다음 줄과 한 사람으로 잇는다. 이을 줄이 없어도 업무는 버리지 않고 한 글자 이름으로 남긴다.
    if(/^[가-힣]$/.test(flat(v(cols.n)))&&work){out.push(last={n:flat(v(cols.n)),pos:v(cols.pos)||v(cols.kind),g:v(cols.g)||dutyGroup(v(cols.pos)||v(cols.kind),v(cols.room)),work,room:v(cols.room),half:true});continue}
    // 이름 칸이 빈 줄은 바로 위 사람의 업무가 이어진 것으로 본다. 다른 글이 든 줄(부서 제목 등)에서는 끊는다.
-   if(last&&!flat(v(cols.n))&&work&&!last.work.includes(work))last.work+=(last.work?', ':'')+work;else if(flat(v(cols.n)))last=null;
+   if(last&&!flat(v(cols.n))&&work){for(const x of team.includes(last)?team:[last])if(!x.work.includes(work))x.work+=(x.work?', ':'')+(x.sub?'(부) ':'')+work}else if(flat(v(cols.n)))last=null;
    continue}
   // 세로로 합친 이름 칸은 줄마다 같은 이름으로 펴져 있다. 바로 위와 같은 사람이면 업무만 잇는다(멀리 떨어진 같은 이름은 다른 사람).
   // 부서·직위·장소가 다르게 적혀 있으면 이름만 같은 다른 사람이다. 합치지 않고 따로 둔다.
@@ -10501,7 +10503,8 @@ function dutyFromRows(rows){
   }
   if(last?.half&&who.n.length<=2&&!who.note){last.n+=who.n;delete last.half;if(work&&!last.work.includes(work))last.work+=(last.work?', ':'')+work;continue}
   const pos=v(cols.pos)||v(cols.kind)||who.note,room=v(cols.room);
-  out.push(last={n:who.n,pos,g:v(cols.g)||dutyGroup(pos,room),work,room,g0:v(cols.g)});
+  out.push(last={n:who.n,pos,g:v(cols.g)||dutyGroup(pos,room),work,room,g0:v(cols.g),...(/^\(부\) /.test(work)?{sub:true}:{})});
+  team=r.also?[...team,last]:[last];
  }
  // ‘업무 | 담당자’처럼 업무가 먼저 오는 표는 한 사람이 여러 줄에 나온다. 부서·직위가 다르게 적히지 않았으면 한 사람으로 모은다.
  if(cols.work>=0&&cols.work<cols.n){
@@ -10512,7 +10515,7 @@ function dutyFromRows(rows){
   }
   out.length=0;out.push(...one)
  }
- for(const x of out){delete x.half;delete x.g0}
+ for(const x of out){delete x.half;delete x.g0;delete x.sub}
  return out;
 }
 //DUTYREAD-END
@@ -10562,7 +10565,7 @@ function accountsFromRows(rows){
   const ki=cells.findIndex(c=>isId(c)||isPw(c));
   if(ki>=0&&cells[ki+1]!==undefined&&word(cells[ki+1])){
    found=true;const k=cells[ki],v=cells[ki+1];
-   if(!cur||(isId(k)?cur.id:cur.pw))start(ki>0&&word(cells[ki-1])?cells[ki-1]:title);
+   if(!cur||(isId(k)?cur.id||cur.pw&&cur.t!==title:cur.pw))start(ki>0&&word(cells[ki-1])?cells[ki-1]:title);
    if(isId(k))cur.id=v;else cur.pw=v;if(!cur.name)cur.name=title;continue}
   // 이름 줄: ‘사이트 | 학교 누리집’
   if(cells.length>=2&&ACC_NAME.test(flat(cells[0]))&&flat(cells[0]).length<=6&&word(cells[1])&&!cells.some(c=>isId(c)||isPw(c))){
@@ -10573,7 +10576,9 @@ function accountsFromRows(rows){
   while((m=KV.exec(line))){
    const pwKey=ACC_PW.test(m[1]);if(first<0)first=m.index;
    const lead=line.slice(0,first).replace(/[\s:：\-·\/(]+$/,'').trim();
-   if(!cur||(pwKey?cur.pw:cur.id))start(lead||title);
+   // 줄 앞에 다른 이름이 적혔거나, 비밀번호까지 적은 뒤 이름 줄이 바뀌었으면 다른 계정이다.
+   const other=cur&&(cur.id||cur.pw)&&(lead&&cur.name&&flat(lead)!==flat(cur.name)&&!/^(?:초기|임시|기본|접속|로그인|현재|변경|새|신규|공용)$/.test(flat(lead))&&!flat(cur.name).endsWith(flat(lead))||!pwKey&&cur.pw&&!lead&&cur.t!==title);
+   if(!cur||(pwKey?cur.pw:cur.id)||other)start(lead||title);
    if(pwKey)cur.pw=m[2].replace(/\/+$/,'');else cur.id=m[2].replace(/\/+$/,'');
    if(!cur.name)cur.name=lead||title;
    hit=found=true}
@@ -11370,14 +11375,26 @@ function nameHits(t,names){
   return '선생|교사|쌤|님|부장|담임|교감|교장|주무관|실무사|강사|(?:'+(end?'과|이랑':'와|랑')+'|에게|께서|께|한테|및)(?![가-힣])|(?:'+(end?'은|이':'는|가')+')\\s+(?!선생|교사|쌤|부장|담임)(?:[가-힣]{2}|(?!'+room+')[0-9A-Za-z]\\S*\\s+[가-힣A-Za-z0-9])'
  };
  let s=String(t||'');const hit=new Set();
+ s=joinNames(s,names);
  for(const n of [...new Set(names)].filter(n=>n!=='나'&&n.length>=2).sort((a,b)=>b.length-a.length)){
   const x=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),re=new RegExp(n.length===2?'(?<![가-힣])'+x+'(?![가-힣])|(?<![가-힣])'+x+'(?='+after(n)+')':x,'g');
   const left=s.replace(re,' ');if(left!==s){hit.add(n);s=left}
  }
  return names.filter(n=>hit.has(n))
 }
-function whoIn(t){const out=nameHits(t,staff().map(s=>s.n));if(/(^|[\s,(/])나($|[\s,)/])/.test(t))out.push('나');
- for(const m of String(t).matchAll(/([1-6])\s*학년\s*(담임|부장)?/g)){const g=gradeOwner(m[1]);if(g&&(m[2]||/^\s*[1-6]\s*학년\s*$/.test(t)))out.push(g)}return[...new Set(out)]}
+// ‘백 하 린’ ‘백 하린’처럼 띄어 쓴 이름은 붙여서 본다. 두 글자 이름은 칸에 이름만 있을 때만 붙인다.
+function joinNames(s,names){
+ for(const n of new Set(names))if(/^[가-힣]{3,4}$/.test(n))s=s.replace(new RegExp('(?<![가-힣])(?:'+[...n].join('\\s{1,3}')+'|'+n[0]+'\\s{1,3}'+n.slice(1)+')(?=$|[^가-힣]|(?:선생|교사|쌤|님|부장))','g'),n);
+  else if(/^[가-힣]{2}$/.test(n)&&new RegExp('^\\s*'+n[0]+'\\s+'+n[1]+'\\s*$').test(s))s=n;
+ return s
+}
+// ‘5~6학년 담임’ ‘3·4학년 담임’은 학년마다 풀어 읽는다.
+function gradesOut(t){
+ return String(t).replace(/([1-6])\s*(?:학년)?\s*[~～∼–—-]\s*([1-6])\s*학년(\s*(?:담임|부장))?/g,(x,a,b,w)=>+a<+b?Array.from({length:b-a+1},(_,i)=>(+a+i)+'학년'+(w||'')).join(', '):x)
+  .replace(/((?:[1-6]\s*(?:학년)?\s*[,·、\/]\s*)+)([1-6])\s*학년(\s*(?:담임|부장))?/g,(x,a,b,w)=>[...a.matchAll(/[1-6]/g)].map(m=>m[0]).concat(b).map(n=>n+'학년'+(w||'')).join(', '))
+}
+function whoIn(t){t=joinNames(gradesOut(t),staff().map(s=>s.n));const out=nameHits(t,staff().map(s=>s.n));if(/(^|[\s,(/])나($|[\s,)/])/.test(t))out.push('나');
+ for(const m of String(t).matchAll(/([1-6])\s*학년\s*(담임|부장)?/g)){const own=m[2]==='담임'?staff().filter(s=>new RegExp('(?<!\\d)'+m[1]+'\\s*(?:학년.*담임|-\\s*\\d)').test(s.role)).map(s=>s.n):[],g=gradeOwner(m[1]);if(own.length)out.push(...own);else if(g&&(m[2]||/^\s*[1-6]\s*학년(?:\s*,\s*[1-6]\s*학년)*\s*$/.test(t)))out.push(g)}return[...new Set(out)]}
 // 없는 날짜는 자동 보정하지 않고, 기간은 매일 확인할 수 있는 행으로 나눕니다.
 function planDates(value){
  const first=noteDate(value);
@@ -11441,7 +11458,7 @@ function dueIn(text){
 // 줄 맨 앞이 업무분장표의 이름이면 그 사람들과 맡은 일을 돌려준다.
 function nameLine(line){
  const m=line.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,30}?)\s*[:：]\s*(.{2,})$/);if(!m)return null;
- const names=staffNames().filter(n=>n.length>1&&n!==V),who=m[1].split(/\s*[,·\/]\s*|\s+및\s+/).map(x=>x.replace(/\s*(?:선생님|교사|부장님?|쌤)$/,'').trim());
+ const names=staffNames().filter(n=>n.length>1&&n!==V),who=m[1].split(/\s*[,·\/]\s*|\s+및\s+/).map(x=>{x=x.replace(/\s*(?:선생님|교사|부장님?|쌤)$/,'').trim();const y=x.replace(/\s/g,'');return names.includes(y)?y:x});
  return who.every(n=>names.includes(n))?{who,text:m[2].trim()}:null
 }
 function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
@@ -11524,11 +11541,18 @@ const TWOSURNAME=/^(?:남궁|황보|제갈|선우|사공|서문|독고|동방)[�
 // 담당 칸에 적혔지만 업무분장표에 없어 할 일을 나누지 못한 이름. 말없이 빠지지 않게 알린다.
 function planStrangers(rows){
  const known=new Set(staffNames().map(nameKey)),out=new Set();let at=-1;
+ const stranger=w=>(TWOSURNAME.test(w)||/^[가-힣]{3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두|의점|안내|신청|보고|자료|장소|주제|예산|운동|교실|강당|고무|종이/.test(w);
+ // ‘재료 배부: 박서연’ ‘박서연: 뒷정리’처럼 글로 적은 역할. 계획서가 역할을 나누는 글일 때만 본다.
+ if(rows.some(r=>/역\s*할|분\s*장|분\s*담|담\s*당/.test(r.join(' '))||nameLine(r.join(' '))))for(const r of rows){
+  const m=r.length<2&&String(r[0]||'').match(/^[^가-힣A-Za-z]*([^:：]{2,20}?)\s*[:：]\s*(.{2,40})$/);if(!m)continue;
+  const list=s=>s.split(/\s*[,·\/]\s*/).map(x=>x.replace(/\s*(?:선생님|교사|부장님?|쌤)$/,'').replace(/\s/g,''));
+  for(const side of /대\s*상|장\s*소|준비|일\s*시|주\s*제|목\s*적|예\s*산|방\s*법|물품|기\s*간|시\s*간|내\s*용/.test(m[1])?[]:[m[1],m[2]])if(list(side).every(x=>known.has(x)||stranger(x)))list(side).filter(stranger).forEach(x=>out.add(x))
+ }
  for(const r of rows){
   const head=r.length>1?r.findIndex(c=>/^(?:담당|담당자|책임자|성명|이름)$/.test(nameKey(c))):-1;
   if(head>=0){at=head;continue}
   if(r.length<2){at=-1;continue}
-  if(at>=0)for(const w of String(r[at]||'').split(/[\s,·\/]+/))if((TWOSURNAME.test(w)||/^[가-힣]{2,3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(w.length===2?!NOTNAME2.test(w):!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두/.test(w))out.add(w)
+  if(at>=0)for(const w of String(r[at]||'').split(/[,·\/]+/).flatMap(x=>/^\s*[가-힣](?:\s+[가-힣]){1,3}\s*$/.test(x)?[x.replace(/\s/g,'')]:x.split(/\s+/)))if((TWOSURNAME.test(w)||/^[가-힣]{2,3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(w.length===2?!NOTNAME2.test(w):!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두/.test(w))out.add(w)
  }
  return [...out]
 }
@@ -11717,7 +11741,15 @@ function noteRoles(text,names){
  return out.filter((x,i)=>out.findIndex(y=>y.who===x.who&&y.text===x.text)===i)
 }
 /* ---------- 한 번 넣으면 이어지기: 쓴 돈을 말로 적기 ---------- */
-const SPMONEY=/(?<![\d.,])(?:(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:만(?:\s*\d+\s*천|\s*\d[\d,]*)?|천)?\s*원|\d+(?:\.\d+)?\s*만(?:\s*\d+\s*천|\s*\d{1,3}(?:,?\d{3})?)?(?=\s|$|[,.]|어치|을|를|에|으로))/g;
+// ‘오천원’ ‘만 오천원’처럼 한글로 적은 금액을 숫자로 바꾼다. ‘몇천원’ ‘수만원’은 그대로 둔다.
+function plainWon(t){return String(t||'').replace(/(?<![가-힣\d])(?:[일이삼사오육칠팔구십백천만]\s?){1,9}원(?=\s|$|[,.)!~]|어치|을|를|에|으로|이|씩|정)/g,m=>{
+ const s=m.replace(/원$|\s/g,'');if(!/[십백천만]/.test(s))return m;
+ let all=0,part=0,n=0;
+ for(const c of s){const d='일이삼사오육칠팔구'.indexOf(c)+1,u={십:10,백:100,천:1000}[c];
+  if(d){if(n)return m;n=d}else if(u){part+=(n||1)*u;n=0}else{all+=(part+n||1)*10000;part=n=0}}
+ return (all+part+n)+'원'
+})}
+const SPMONEY=/(?<![\d.,])(?:(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:만(?:\s*\d+\s*천)?(?:\s*\d+\s*백)?(?:\s*\d[\d,]*)?|천(?:\s*\d+\s*백)?(?:\s*\d{1,3})?|백(?:\s*\d{1,2})?)?\s*원|\d+(?:\.\d+)?\s*만(?:\s*\d+\s*천(?:\s*\d+\s*백)?|\s*\d+\s*백|\s*\d{1,3}(?:,?\d{3})?)?(?=\s|$|[,.]|어치|을|를|에|으로))/g;
 const SPDONE=/(?<![가-힣])씀(?=\s+[가-힣])|(?:법인|학교|신용|체크)\s*카드[ .!]*$|썼|샀|긁었|사\s?왔|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)[ .!]*$|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)[ .!]*$|(?<![가-힣])(?:삼|씀|사\s?옴)[ .!]*$/m;
 // ‘결제 완료 (법인카드)’, ‘결제 완료, 어제’처럼 뒤에 메모가 붙은 것도 쓴 돈이다. ‘결제 완료(예정)’은 아니다.
 const SPCLOSED=/(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?=\s*[,，;·(\[]|\s+(?:오늘|어제|그제|그저께|엊그제|\d))(?!\s*[,，;·(\[]?[^,，;)\]\n]*(?:예정|여부|확인|아직|아님|아니|안\s*됨|보류|대기|요망|필요|되면|하면))/m;
@@ -11729,7 +11761,7 @@ const SPPLAN=/(?:구입|구매|결제|지출|집행|사용)\s*(?:을|를)?\s*(?:
 // 견적·품의·주문만 적힌 금액은 아직 낸 돈이 아닐 수 있다. ‘주문해서 샀어’처럼 쓴 말이 함께 있으면 쓴 돈이다.
 const SPWAIT=/견적(?!서\s*(?:인쇄|출력|복사|용지))|품의|주문|발주|예약|계약|청구/;
 // 쪽지 칸에 적은 글이 부탁이나 안내가 아니라 내가 쓴 돈을 적은 것인지 본다.
-const spendLike=t=>{const s=String(t||'').trim();return s.length<200&&!!s.match(SPMONEY)&&spent(s)&&!SPNOT.test(s)&&!SPPLAN.test(s)&&!/주세요|주시|바랍|부탁|까지|안내(?!장|판|문|서|책|지)|신청|제출|품의|[?？]/.test(s)};
+const spendLike=t=>{const s=plainWon(t).trim();return s.length<200&&!!s.match(SPMONEY)&&spent(s)&&!SPNOT.test(s)&&!SPPLAN.test(s)&&!/주세요|주시|바랍|부탁|까지|안내(?!장|판|문|서|책|지)|신청|제출|품의|[?？]/.test(s)};
 const spWords=t=>[...new Set(String(t||'').split(/[\s·,\/()]+/).filter(w=>w.length>=2&&!/^\d/.test(w)))];
 function spendDay(s){
  const near=n=>{const d=new Date(TODAY);d.setDate(d.getDate()-n);return ymd(d)};
@@ -11781,6 +11813,7 @@ function spendTailDay(s){
  return /\d|요일/.test(d.cut)&&!/전에?$/.test(d.cut)&&/쓸|쓰려|사용할|할\s*(?:것|거|때)|용(?:으로|도)?(?![가-힣])|때(?![가-힣])|위한|위해|행사|수업|대비|준비/.test(rest)?{...d,date:''}:d
 }
 function spendSay(text){
+ text=plainWon(text);
  const out=[];let day=null;
  for(const line of String(text||'').split(/\n+/)){
   const hits=[...line.matchAll(SPMONEY)];
@@ -11993,9 +12026,11 @@ function offerNoteAssign(duty,date){
 function planLike(t){
  const L=String(t||'').split(/\r?\n/).filter(l=>l.trim());if(L.length<4||!L.slice(0,6).some(l=>/계획(?:서|안)?(?:\s*\([^)]*\))?\s*$/.test(l.trim())&&l.length<60))return false;
  const names=staffNames().filter(n=>n.length>=2);
+ // ‘역할 분담’ 아래에서 아는 이름이 하나라도 나오거나(띄어 쓴 이름 포함), 명단에 없는 이름이 둘 넘게 나오면 담당을 나눈 계획서다.
+ const duty=()=>L.some(l=>nameLine(l)||/^[^:：]{2,20}[:：]/.test(l)&&nameHits(l.split(/[:：]/).slice(1).join(':'),names).length)||planStrangers(planRows(t)).length>=2;
  return L.some(l=>/\t|\s\|\s/.test(l)&&/담당|성명|이름/.test(l)&&/일시|일자|날짜|기간|시기|역할|업무|내용|기한|시간|활동|프로그램/.test(l.replace(/\s/g,'')))||
   L.filter(l=>nameLine(l)).length>=2||
-  L.some(l=>/(?:업무|역할)\s*분[담장]/.test(l))&&L.filter(l=>/^[^:：]{2,20}[:：]/.test(l)&&names.some(n=>l.split(/[:：]/).slice(1).join(':').includes(n))).length>=2
+  L.some(l=>/(?:업무|역할)\s*분[담장]/.test(l))&&duty()
 }
 const planRows=t=>t.split(/\r?\n/).map(l=>l.split(/\t|\s\|\s/).map(x=>x.trim()));
 function planFromText(t,ocr){
@@ -12031,6 +12066,12 @@ function drawSay(el){
 function spOther(text){
  const me=myName(),m=[...text.matchAll(/([가-힣]{2,4})\s*(?:선생님|쌤|샘|부장님?|교감님?|교장님?|주무관님?|실무사님?)\s*(?:이|가|은|는|께서)(?=\s)/g)].find(x=>x[1]!==me);
  if(m)return m[0].replace(/\s*(?:이|가|은|는|께서)$/,'');
+ // ‘나래솔 쌤 보드마카 18,000원 결제함’처럼 조사 없이 줄 앞에 이름이 온 것. ‘내가 샀어’라고 적었으면 내가 쓴 돈이다.
+ if(!/(?<![가-힣])(?:내가|제가)\s/.test(text))for(const line of text.split(/\n+|(?<=[가-힣][.!~])\s+/)){
+  const h=line.trim().replace(/^(?:(?:오늘|어제|그제|\d{1,2}\s*월\s*\d{1,2}\s*일)(?:에)?\s+)?/,''),t=h.match(/^([가-힣]{2,4})\s*(?:부장\s*)?(?:선생님|쌤|샘)(?=\s)/),n=staffNames().find(n=>n.length>1&&n!==me&&n!==V&&new RegExp('^'+n.replace(/[^가-힣A-Za-z]/g,'')+'(?:\\s*(?:부장님?|교감님?|교장님?|주무관님?|실무사님?|님))?(?=\\s)').test(h));
+  if(t&&t[1]!==me)return t[0];
+  if(n)return n
+ }
  return staffNames().find(n=>n.length>1&&n!==me&&n!==V&&new RegExp('(?<![가-힣])'+n.replace(/[^가-힣A-Za-z]/g,'')+'(?:이|가|은|는|께서)(?=\\s)').test(text))||''
 }
 function saySpend(text,el,auto=true,why=''){
@@ -12644,10 +12685,10 @@ function spendWon(raw){
  const value=String(raw).trim().replace(/^금\s*/,'').replace(/\s*원\s*(?:정)?$/,'').trim();
  if(/\d\s+\d/.test(value))return 0;
  const s=value.replace(/\s/g,'');
- if(!s||s.split(/[만천]/).some(n=>n.includes(',')&&!/^\d{1,3}(,\d{3})+$/.test(n)))return 0;
- const parts=s.replace(/,/g,'').match(/^(?:(\d+)(?:\.(\d{1,4}))?만)?(?:(\d+)천)?(\d+)?$/);
- if(!parts||parts[2]&&(parts[3]||parts[4]))return 0;
- const amount=Number(parts[1]||0)*10000+Number((parts[2]||'').padEnd(4,'0'))+Number(parts[3]||0)*1000+Number(parts[4]||0);
+ if(!s||s.split(/[만천백]/).some(n=>n.includes(',')&&!/^\d{1,3}(,\d{3})+$/.test(n)))return 0;
+ const parts=s.replace(/,/g,'').match(/^(?:(\d+)(?:\.(\d{1,4}))?만)?(?:(\d+)천)?(?:(\d+)백)?(\d+)?$/);
+ if(!parts||parts[2]&&(parts[3]||parts[4]||parts[5])||parts[3]&&(parts[4]||parts[5]||'').length>(parts[4]?1:3)||parts[4]&&(parts[5]||'').length>2)return 0;
+ const amount=Number(parts[1]||0)*10000+Number((parts[2]||'').padEnd(4,'0'))+Number(parts[3]||0)*1000+Number(parts[4]||0)*100+Number(parts[5]||0);
  return Number.isSafeInteger(amount)&&amount>0?amount:0
 }
 function parseSpend(text){
@@ -12762,6 +12803,81 @@ function replaceSpend(){
 }
 $('spman').onclick=()=>{if(!replaceSpend())return;spRead++;$('spimg').replaceChildren();const N=spNames();spDraft={title:'',biz:N[0]||'',bizTxt:'',amt:0,date:ymd(TODAY),file:'',how:'직접'};drawSpConf();const i=$('spconf').querySelector('[data-sp="title"]');if(i)i.focus()};
 let spRead=0;
+// 사업마다 배정액과 집행액이 적힌 예산표에서 사업 목록을 뽑는다. 표가 아니거나 한 사업의 품의서이면 null.
+function budgetList(rows){
+ const flat=c=>String(c||'').replace(/[\s*]/g,''),bare=c=>flat(c).replace(/[(（\[](?:원|천원|단위[:：]?\S*|[A-Z①-⑨])[)）\]]/g,'');
+ const B=/^(?:총|당초|최종|변경|올해|본)?(?:예산(?:액|현액|배정액|금액)?|배정(?:예산|금액|액)?|편성(?:예산|액)?|교부(?:금액|액|금)?)(?:계|합계)?$/,X=/^(?:총|누적|기)?(?:집행(?:금액|액|계)?|지출(?:금액|액|계)?|사용(?:금액|액)?|원인행위(?:금액|액)?)$/;
+ const N=[/세부사업/,/사업/,/세부항목/,/항목/,/과목|비목/,/내역|내용|구분|명칭/];
+ // 캡처에서 머리줄이 한 칸으로 붙어 읽히면(‘연번 세 부 사업 예 산 현 액 …’) 아는 머리말로 나눈다.
+ const HW=/연번|순번|번호|정책사업|단위사업|세부사업명?|사업명|세부항목|항목명?|예산과목|과목|비목|산출내역|내역|(?:당초|최종|변경|총)?예산(?:현액|배정액|금액|액)|배정(?:예산|금액|액)|교부(?:금액|액)|집행(?:금액|액|률|율)|지출(?:금액|액)|사용(?:금액|액)|원인행위(?:금액|액)|예산잔액|잔액|잔여액|담당부서|담당자?|부서|비고/g;
+ rows=rows.map(r=>{const c=r.filter(x=>flat(x));if(c.length!==1||/\d/.test(c[0]))return r;const t=flat(c[0]).match(HW)||[];return t.length>2&&t.join('')===flat(c[0])?t:r});
+ let hi=-1,cb=-1,cx=-1,cn=-1,cl=-1;
+ for(let i=0;i<rows.length&&hi<0;i++){
+  const h=rows[i].map(bare),b=h.findIndex(c=>B.test(c));if(b<0||h.length<2)continue;
+  const n=N.map(re=>h.findIndex((c,k)=>k!==b&&re.test(c)&&!B.test(c)&&!X.test(c))).find(k=>k>=0);if(n===undefined)continue;
+  hi=i;cb=b;cn=n;cx=h.findIndex(c=>X.test(c));cl=h.findIndex(c=>/^(?:예산)?(?:잔액|잔여액?|남은(?:돈|금액))$/.test(c))
+ }
+ if(hi<0)return null;
+ const unit=/천\s*원/.test(rows.slice(0,hi+1).map(r=>r.join(' ')).join(' '))?1000:1;
+ const cash=c=>{if(/\d\s+\d/.test(String(c||'')))return null;const s=flat(c).replace(/원$/,'');return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(s)?+s.replace(/,/g,'')*unit:/^[-–—]$/.test(s)?0:null};
+ const list=[],lost=[];let last=null;
+ // 캡처에서 벌어진 글자(‘과 학 교 육 운영’)를 붙이고, 이미 있는 사업이면 그 이름을 그대로 쓴다.
+ const tidy=t=>{const v=String(t||'').replace(/\s+/g,' ').trim(),v2=v.replace(/(?<=(?:^|\s)[가-힣])\s(?=[가-힣](?:\s|$))/g,'');return known.get(flat(v))||v2};
+ const known=new Map((S.bud?.items||[]).filter(y=>y.kind==='work').map(y=>[flat(y.name),y.name]));
+ const miss=(n,r)=>{if(n)lost.push({n,b0:String(r[cb]||'').trim(),x0:cx>=0?String(r[cx]||'').trim():''})};
+ for(const r of rows.slice(hi+1)){
+  const name=tidy(r[cn]),b=cash(r[cb]),x=cx>=0?cash(r[cx]):0;
+  if(r.some(c=>/^(?:소계|합계|총계|총합계|계|누계)$/.test(flat(c))))continue;
+  if(!name&&b===null)continue;
+  if(b===null||x===null&&flat(r[cx])){miss(name||last?.n,r);last=null;continue}
+  if(!name&&!last)continue;
+  // 잔액이 적힌 표는 ‘배정액-집행액=잔액’이 맞는 줄만 믿는다. 캡처에서 숫자를 잘못 읽거나 칸이 밀린 줄이 여기서 걸린다.
+  const left=cl>=0&&cx>=0?cash(r[cl]):null;if(cl>=0&&cx>=0&&flat(r[cl])&&(left===null||left!==b-(x||0))){miss(name||last?.n,r);last=null;continue}
+  const old=name?list.find(y=>y.n===name):last;
+  if(old){old.b+=b;old.x+=x||0;last=old}else list.push(last={n:name,b,x:x||0})
+ }
+ return list.length+lost.length>1||list.length&&cx>=0?Object.assign(list,{lost,spent:cx>=0}):null
+}
+let budFound=null;
+function showBudgetList(L){
+ budFound=L;spDraft=null;$('spimg').replaceChildren();
+ const lost=L.lost||[],cell=(k,i,name,t)=>'<td><input inputmode="numeric" data-bud="'+k+i+'" aria-label="'+esc(name)+'" placeholder="'+esc(t||'금액')+'" style="width:9em"></td>';
+ $('spmsg').textContent='예산표에서 사업 '+(L.length+lost.length)+'개를 읽었어요.'+(lost.length?' '+lost.length+'개는 금액이 분명하지 않아 비워 뒀어요. 원본을 보고 적으면 함께 들어가요.':'');
+ $('spconf').innerHTML='<b class="small">원본과 금액을 대조한 뒤 넣어 주세요.</b><table class="docTable"><tbody><tr><th>사업</th><th>예산</th>'+(L.spent?'<th>쓴 돈</th>':'')+'</tr>'+
+  L.map(x=>'<tr><td>'+esc(x.n)+'</td><td>'+esc(won(x.b))+'</td>'+(L.spent?'<td>'+esc(won(x.x))+'</td>':'')+'</tr>').join('')+
+  lost.map((x,i)=>'<tr><td>'+esc(x.n)+'</td>'+cell('b',i,x.n+' 예산',x.b0)+(L.spent?cell('x',i,x.n+' 쓴 돈',x.x0):'')+'</tr>').join('')+
+  '</tbody></table><div class="row"><button type="button" class="sm pri" id="budgo">예산에 넣기</button><button type="button" class="sm" id="budno">취소</button></div>'
+}
+// 표의 쓴 돈에는 그동안 여기에 적은 지출이 이미 들어 있다고 보고, 겹쳐 세지 않게 뺀 나머지만 따로 적어 둔다.
+function putBudgetList(L){
+ const items=(S.bud?.items||[]).slice();
+ for(const x of L){
+  const mine=(S.spends||[]).filter(s=>(s.kind||'work')==='work'&&s.biz===x.n).reduce((a,s)=>a+s.amt,0),i=items.findIndex(y=>y.kind==='work'&&y.name===x.n);
+  const next={...(i<0?{id:uid(),kind:'work',name:x.n}:items[i]),b:x.b,...(L.spent?{x0:Math.max(0,x.x-mine)}:{})};
+  if(i<0)items.push(next);else items[i]=next
+ }
+ return saveLists({bud:{...S.bud,items}})
+}
+$('spconf').addEventListener('click',e=>{
+ if(!e.target.closest('#budgo,#budno')||!budFound)return;
+ let L=budFound;
+ if(e.target.closest('#budgo')){
+  const more=[];let left=0;
+  for(const [i,x] of (L.lost||[]).entries()){
+   const get=k=>$('spconf').querySelector('[data-bud="'+k+i+'"]'),bt=get('b').value.trim(),xt=get('x')?.value.trim()||'';
+   if(!bt&&!xt){left++;continue}
+   const b=spendWon(bt),v=/^0?원?$/.test(xt)?0:spendWon(xt);
+   if(!b||!v&&!/^0?원?$/.test(xt)){$('spmsg').textContent=x.n+'의 금액을 숫자로 적어 주세요. 예: 1,200,000';get(b?'x':'b').focus();return}
+   more.push({n:x.n,b,x:v})
+  }
+  L=Object.assign([...L,...more],{spent:L.spent});
+  if(!L.length){$('spmsg').textContent='원본을 보고 금액을 적어 주세요.';return}
+  if(!putBudgetList(L))return;drawBudget();
+  $('spmsg').textContent='사업 '+L.length+'개를 넣었어요.'+(left?' 금액을 비워 둔 '+left+'개는 넣지 않았어요.':'')+' 다음에 새 예산표를 넣으면 같은 이름의 사업만 바뀌어요.'
+ }
+ else $('spmsg').textContent='넣지 않았어요.';
+ budFound=null;$('spconf').innerHTML=''
+});
 $('spfile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  if(!replaceSpend())return;
@@ -12769,9 +12885,14 @@ $('spfile').onchange=async e=>{
  if(/^image\//.test(f.type)){
   $('spmsg').textContent='이 PC에서 캡처를 읽고 있어요. 표가 큰 캡처는 20초쯤 걸려요.';
   // 품의 화면과 예산 명세서는 표로 읽어 칸을 채운다. 다른 캡처는 전처럼 글로 읽는다.
-  let read=null;
-  if(window.dashApp?.readBudget){const shot=await capturePixels(f);if(n!==spRead)return;if(shot)read=await window.dashApp.readBudget(shot.pixels,shot.w,shot.h).catch(()=>null);if(n!==spRead)return}
+  let read=null,shot=null;
+  if(window.dashApp?.readBudget){shot=await capturePixels(f);if(n!==spRead)return;if(shot)read=await window.dashApp.readBudget(shot.pixels,shot.w,shot.h).catch(()=>null);if(n!==spRead)return}
   const found=read?.fields||null;
+  // 품의 화면이 아닌데 배정·집행이 적힌 표면, 빈칸까지 살린 표로 다시 읽어 사업별 예산을 뽑는다.
+  if(!found&&shot&&/배정|집행|예산(?:액|현액)|지출액/.test(String(read?.text||'').replace(/\s/g,''))){
+   const grid=await window.dashApp.readTable?.(shot.pixels,shot.w,shot.h).catch(()=>null);if(n!==spRead)return;
+   const L=Array.isArray(grid)&&budgetList(grid);if(L){showBudgetList(L);return}
+  }
   const t=found?read.text:read?.text||await captureText(f);if(n!==spRead)return;
   $('spmsg').textContent=found?(found.kind==='품의'?'에듀파인 품의 화면':'예산세부항목 명세서')+'에서 내용을 뽑았어요. 원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':
    t?'원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':'글자를 읽지 못했어요. 선명한 캡처로 다시 시도하거나 아래에 직접 입력해 주세요.';
@@ -12786,6 +12907,10 @@ $('spfile').onchange=async e=>{
  }
  try{
   const rows=await readPlanFile(f);if(n!==spRead)return;
+  let L=budgetList(rows);
+  // 빠른 읽기에서 칸이 나뉘지 않은 PDF 예산표는 표의 선까지 보고 다시 읽는다.
+  if(!L&&/\.pdf$/i.test(f.name)&&/배정|집행|예산(?:액|현액)/.test(rows.flat().join('').replace(/\s/g,''))){L=budgetList(await readPlanFile(f,true));if(n!==spRead)return}
+  if(L){showBudgetList(L);return}
   spDraft={...parseSpend(rows.map(r=>r.join(' ')).join('\n')),file:f.name};
   $('spmsg').textContent='품의서를 읽었어요. 확인해 주세요.';drawSpConf()
  }catch(err){if(n===spRead)$('spmsg').textContent=err.message||'파일을 읽지 못했어요.'}

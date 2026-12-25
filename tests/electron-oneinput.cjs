@@ -168,6 +168,41 @@ app.whenReady().then(async()=>{
   // ‘…, 안 합니다’는 여러 번 그대로 등록해도 배우지 않는다.
   assert.deepEqual(await js("[okTeach('동아리 활동, 안 합니다.'),okTeach('독서 활동. 하지 않습니다.'),okTeach('체육대회 (비 오면 강당)'),okTeach('준비물 없음')].map(x=>x.length)"),[0,0,0,1]);
   log('받는 사람·연가의 주인을 가리고, 날씨에 달린 일정은 묻고, 짧은 기간은 날마다 등록');
+
+  // 바깥 검토(v0.1.78) 2차: 백 원 단위, 조사 없는 다른 사람 지출, 학년 범위, 띄어 쓴 이름, 모르는 이름, 예산표
+  const say=t=>js('spendSay('+JSON.stringify(t)+').map(x=>x.title+x.amt)');
+  assert.deepEqual(await say('풀 3천원, 가위 5천5백원, 도화지 1.2만원 오늘 샀어'),['풀3000','가위5500','도화지12000']);
+  assert.deepEqual(await say('풀 오천원, 가위 만 이천원, 도화지 3만5천5백원, 색지 5백원 샀어'),['풀5000','가위12000','도화지35500','색지500']);
+  assert.equal(await js("plainWon('몇천원 수만원 만원 버스비')"),'몇천원 수만원 10000원 버스비');
+  assert.deepEqual(await js("['나래솔 쌤 학습 지원 보드마카 18,000원 결제함','나래솔 보드마카 18,000원 결제함','어제 다은결 부장님 간식 9,000원 샀음'].map(t=>!!spOther(t))"),[true,true,true]);
+  assert.deepEqual(await js("['학년 부장 협의회 간식 3만원 샀어','가온별 색종이 3,000원 샀어','제가 나래솔 쌤 선물 3,000원 샀어'].map(t=>spOther(t))"),['','','']);
+  const dutyWas=(await state()).sheets.find(x=>/업무분장/.test(x.name)).rows;
+  const putDuty=rows=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify(rows)+';localStorage[key]=JSON.stringify(s)})');
+  await putDuty([['이름','직위','부서','담당 업무','장소','이메일'],['백하린','5학년 1반 담임','교원','','',''],['송별하','5학년 2반 담임','교원','','',''],['임도윤','6학년 담임','교원','','',''],['최민','4학년 담임','교원','','','']]);
+  const people=await js("['5~6학년 담임','4, 6학년 담임','5학년 담임','백 하 린','백 하린 선생님','최 민','최 민속놀이'].map(t=>whoIn(t).join())");
+  await putDuty(dutyWas);
+  // 붙여넣은 계획서에 띄어 쓴 이름이나 모르는 이름이 섞여도 담당을 나누고, 모르는 이름은 알린다.
+  await paste(['2026학년도 가상 발표회 운영 계획','1. 일시: '+ko(day(23)),'2. 장소: 시청각실','3. 역할 분담','재료 배부: 박서연','방송 송출: 나 래 솔','다은결: 안전 지도','준비물: 고무줄'].join('\n'));
+  assert.deepEqual((await state()).checklists.flatMap(c=>c.items.map(i=>i.who+':'+i.text)).filter(x=>/송출|안전 지도/.test(x)).sort(),['나래솔:방송 송출','다은결:안전 지도']);
+  assert.match(await js('document.getElementById("planmsg").textContent'),/없는 이름\(박서연\)/);
+  assert.deepEqual(people,['백하린,송별하,임도윤','최민,임도윤','백하린,송별하','백하린','백하린','최민','']);
+  assert.deepEqual(await js("planStrangers([['3. 역할 분담'],['재료 배부: 박서연'],['정하늘: 뒷정리'],['장소: 시청각실'],['준비물: 고무줄'],['안내: 나래솔']])"),['박서연','정하늘']);
+  const L=await js("budgetList([['2027년 예산 현황 (단위: 원)'],['연번','세부사업','예산현액','집행액','잔액'],['1','가상 독서','300,000','45,000','255,000'],['2','가상 과학','200,000','-','200,000'],['','합계','500,000','45,000','455,000']])");
+  assert.deepEqual(L.map(x=>[x.n,x.b,x.x]),[['가상 독서',300000,45000],['가상 과학',200000,0]]);
+  assert.equal(await js("budgetList([['예산과목','품명','수량','단가','금액'],['운영비','색종이','2','3,000','6,000']])"),null);
+  assert.deepEqual(await js("budgetList([['사업명','배정액(천원)'],['가상 체육','1,200'],['가상 음악','30 0'],['가상 미술','500']]).map(x=>x.n+x.b)"),['가상 체육1200000','가상 미술500000']);
+  // 잔액과 맞지 않는 줄은 틀린 금액 대신 비워 두고, 한 칸으로 붙은 머리줄과 벌어진 이름은 풀어 읽는다.
+  const G=await js("(()=>{const L=budgetList([['연번 세 부 사업 예 산 현 액 집 행 액 잔액 비고','','','',''],['1','가 상 과 학 활동','200,000','135,400','1,964,600'],['2','독 서 교육','500,000','','500,000'],['합계','','700,000','135,400','2,464,600']]);return [L.map(x=>[x.n,x.b,x.x]),L.lost.map(x=>x.n)]})()");
+  assert.deepEqual(G,[[['독서교육',500000,0]],['가상과학 활동']]);
+  // 표를 넣고, 적은 지출이 있는 뒤에 새 표를 다시 넣어도 쓴 돈을 두 번 세지 않는다.
+  await js("location.hash='data-budget';showBudgetList(Object.assign([{n:'가상 독서',b:300000,x:45000}],{spent:true}));document.getElementById('budgo').click()");
+  const now=()=>js("budParts().work.items.filter(i=>i.name==='가상 독서').map(i=>[i.b,i.x])");
+  assert.deepEqual(await now(),[[300000,45000]]);
+  await js('saveLists({spends:'+JSON.stringify([{id:'g79',kind:'work',biz:'가상 독서',title:'책',amt:5000,date:iso(day(0))},...(await state()).spends])+'})');
+  assert.deepEqual(await now(),[[300000,50000]]);
+  await js("showBudgetList(Object.assign([{n:'가상 독서',b:320000,x:50000}],{spent:true}));document.getElementById('budgo').click()");
+  assert.deepEqual(await now(),[[320000,50000]]);
+  log('백 원 단위·다른 사람 지출·학년 범위·띄어 쓴 이름을 읽고, 예산표에서 사업별 예산을 정리');
  }
  // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
  {

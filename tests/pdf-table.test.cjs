@@ -111,3 +111,13 @@ test('업무분장·계정: 직위가 붙은 이름, 한 칸의 여러 사람, �
   assert.deepEqual(acc('사이트|아이디/비밀번호\n학교 누리집|fixture01 / fixture!1\n방송실|fixture02/fixture!2'),['학교 누리집=아이디 fixture01 / 비밀번호 fixture!1','방송실=아이디 fixture02 / 비밀번호 fixture!2']);
   assert.deepEqual(acc('교무실 와이파이\nSSID: fixture-ap\n비밀번호: fixture1234'),['교무실 와이파이 (fixture-ap)=비밀번호 fixture1234']);
 });
+
+test('업무분장·계정: 정·부 아래 이어진 업무, 아이디가 없는 계정 다음의 계정',()=>{
+  const duty=plain(ctx.dutyFromRows([['부서','정','부','담당 업무','비고'],['교무부','송별하','백하린','교육과정 편성','교무실'],['','','','학사일정 관리',''],['연구부','임도윤','','연수','']])).map(x=>x.n+'/'+x.work);
+  assert.deepEqual(duty,['송별하/교육과정 편성, 학사일정 관리','백하린/(부) 교육과정 편성, (부) 학사일정 관리','임도윤/연수']);
+  assert.deepEqual(plain(ctx.dutyFromRows([['담당자','업무'],['송별하, 백하린','방송'],['','기자재 관리'],['임도윤','연수'],['','평가']])).map(x=>x.n+'/'+x.work),['송별하/방송, 기자재 관리','백하린/방송, 기자재 관리','임도윤/연수, 평가']);
+  const acc=t=>plain(ctx.accountsFromRows(t.split('\n').map(l=>[l]))).map(x=>x.name+'='+x.value);
+  assert.deepEqual(acc('학교 공용 와이파이 안내\nSSID: Fixture_5G\n비밀번호: fixture2026!\n급식실 키오스크 아이디: fixmeal 비번: fixture#1'),['학교 공용 와이파이 안내 (Fixture_5G)=비밀번호 fixture2026!','급식실 키오스크=아이디 fixmeal / 비밀번호 fixture#1']);
+  assert.deepEqual(acc('복합기\n비밀번호: 0000\n도서관 누리집\n아이디: fixlib\n비밀번호: fixture#2'),['복합기=비밀번호 0000','도서관 누리집=아이디 fixlib / 비밀번호 fixture#2']);
+  assert.deepEqual(acc('학교 누리집 아이디: fixweb\n초기 비밀번호: fixture#3'),['학교 누리집=아이디 fixweb / 비밀번호 fixture#3']);
+});
