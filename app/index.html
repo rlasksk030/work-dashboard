@@ -2008,7 +2008,7 @@ body.booting>:not(#loginx){display:none!important}
 #wiRows small,#wiStatus{font-size:.8125rem;color:#455e72}
 #wiStatus:not(:empty){margin:12px 0 4px}
 #wiMap:not([hidden]){margin:14px 0;padding-top:12px;border-top:1px solid var(--line)}
-#wiLines{max-height:34dvh;margin:8px 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+#wiLines{margin:8px 0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 #wiLines label{grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;min-height:48px}
 #wiLines label:last-child{border-bottom:0}
 #wiLines :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3205,6 +3205,8 @@ body #calScope#calScope button{border:0!important;box-shadow:none!important}
 body #mapp#mapp#mapp .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
+/* ‘인쇄’까지 여섯 개가 390 폭에서도 한 줄에 놓이게 좌우 여백만 줄인다(누르는 높이는 그대로) */
+@media(max-width:430px){body #wkedit .wkh .wktools.wktools{gap:2px 0!important}body #wkedit .wkh .wktools.wktools button{padding-inline:6px!important}}
 /* 12. 새로 만들기: 단추는 글자 크기에 맞게, 날짜와 구분은 가까이 */
 #mform{grid-template-columns:minmax(0,1fr) auto!important;grid-auto-flow:dense}
 #mform>*{grid-column:1/-1}
