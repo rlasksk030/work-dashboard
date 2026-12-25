@@ -32,6 +32,7 @@ exercise('morning',async({js,c,load,wait,until,click,shot,width})=>{
  await seed([due(MON),due(MON,'도서 목록표 제출'),due(MON,'예산 신청'),due(TUE,'내일 할 일'),{...due(MON,'끝낸 일'),done:true},{...due(MON,'회의'),kind:'일정'}],undefined);
  await open(MON+'T09:00:00');assert.equal(calls.length,0,'고르지 않으면 울리지 않는다');
  if(width<700&&await js('!!document.querySelector("[data-pcview]")?.offsetWidth'))await click('[data-pcview]');
+ if(await js('document.querySelector("#intro").open'))await click('#introOK');
  await js('nOpen(true);true');await click('[data-ntab=set]');assert.equal(await js('document.querySelector("#mornOn").checked'),false);assert.equal(await js('document.querySelector("#mornAt").value'),'08:40');
  await click('#mornOn');await wait(200);await shot('settings','#npanel');
  assert.deepEqual(calls,[{count:3,titles:['환경 정비 계획 제출','도서 목록표 제출']}]);
