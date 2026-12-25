@@ -10886,9 +10886,11 @@ function gradeOwner(n){const s=staff().find(x=>new RegExp(n+'\\s*학년').test(x
 // 두 글자 이름은 명단에 없는 세 글자 이름의 한 부분일 수 있어, 앞뒤가 끊기거나 ‘선생님’ 같은 말이나 조사가 붙은 때만 이름으로 본다.
 // ‘김별은’, ‘김별이’는 세 글자 이름일 수도 있으므로 뒤에 다른 말이 이어질 때만 조사로 본다. 조사는 받침에 맞는 것만 받는다.
 function nameHits(t,names){
+ // ‘박나는 1학년 인솔’은 박나가 맡은 일이다. ‘박나는 1학년 2반’, ‘박나는 3-1 담임’은 세 글자 이름의 명단일 수 있어 정하지 않는다.
+ const room='\\d+\\s*(?:학년|반|-\\s*\\d+)?(?:\\s*\\d+\\s*반)?\\s*(?:(?:담임|부장|교사|선생|전담|교과)|$|[,\\/)\\n])';
  const after=n=>{
   const end=(n.charCodeAt(n.length-1)-0xAC00)%28>0;
-  return '선생|교사|쌤|님|부장|담임|교감|교장|주무관|실무사|강사|(?:'+(end?'과|이랑':'와|랑')+'|에게|께서|께|한테|및)(?![가-힣])|(?:'+(end?'은|이':'는|가')+')\\s+(?!선생|교사|쌤|부장|담임)[가-힣]{2}'
+  return '선생|교사|쌤|님|부장|담임|교감|교장|주무관|실무사|강사|(?:'+(end?'과|이랑':'와|랑')+'|에게|께서|께|한테|및)(?![가-힣])|(?:'+(end?'은|이':'는|가')+')\\s+(?!선생|교사|쌤|부장|담임)(?:[가-힣]{2}|(?!'+room+')[0-9A-Za-z]\\S*\\s+[가-힣A-Za-z0-9])'
  };
  let s=String(t||'');const hit=new Set();
  for(const n of [...new Set(names)].filter(n=>n!=='나'&&n.length>=2).sort((a,b)=>b.length-a.length)){
@@ -11188,11 +11190,13 @@ function noteRoles(text,names){
 }
 /* ---------- 한 번 넣으면 이어지기: 쓴 돈을 말로 적기 ---------- */
 const SPMONEY=/(?<![\d.,])(?:(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:만(?:\s*\d+\s*천|\s*\d[\d,]*)?|천)?\s*원|\d+(?:\.\d+)?\s*만(?:\s*\d+\s*천|\s*\d{1,3}(?:,?\d{3})?)?(?=\s|$|[,.]|어치|을|를|에|으로))/g;
-const SPDONE=/썼|샀|사\s?왔|구입했|구매했|결제했|지출했|사용했|집행했|계산했|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)(?:함|완료)?[ .!]*$/m;
+const SPDONE=/썼|샀|긁었|사\s?왔|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)[ .!]*$|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)[ .!]*$|(?<![가-힣])(?:삼|씀|사\s?옴)[ .!]*$/m;
 // ‘안 샀어’, ‘못 샀어’, ‘사지 않았어’, ‘결제 안 했어’, ‘미결제’는 쓴 돈이 아니다. ‘교실 안 쓰레기통’, ‘교실 안 사물함’은 산 물건이다.
-const SPNOT=/(?<![가-힣])(?:안|못)\s*(?:썼|샀|냈|쓰(?:고|지|려|면|는|기)|써(?![가-힣])|[쓴산](?=\s)|사(?=\s*(?:왔|옴|오)|(?:고|지|려|면|는)(?![가-힣]))|(?:구입|구매|결제|지출|사용|집행|계산)(?=\s*(?:하|했|함|한|할|됐|됨|되)|[\s.!]*$))|(?:사|쓰|내|구입하|구매하|결제하|지출하|사용하|집행하)지\s*(?:는|도|를)?\s*(?:않|못|말)|(?:구입|구매|결제|지출|사용|집행|계산)(?:은|는|을|를|도)?\s*(?:안|못)\s*(?:했|함|됐|됨)|미(?:결제|지출|구입|구매|집행|납)/m;
+const SPNOT=/(?<![가-힣])(?:안|못)\s*(?:썼|샀|냈|쓰(?:고|지|려|면|는|기)|써(?![가-힣])|[쓴산](?=\s)|사(?=\s*(?:왔|옴|오)|(?:고|지|려|면|는)(?![가-힣]))|(?:구입|구매|결제|지출|사용|집행|계산)(?=\s*(?:하|했|함|한|할|됐|됨|되)|[\s.!]*$))|(?:사|쓰|내|구입하|구매하|결제하|지출하|사용하|집행하)지\s*(?:는|도|를)?\s*(?:않|못|말)|(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)(?:은|는|을|를|도|이|가)?\s*(?:안|못)\s*(?:했|함|됐|됨|되|돼|하)|(?:결제|이체|송금|납부)\s*(?:실패|오류)|미(?:결제|지출|구입|구매|집행|납)/m;
 // ‘구매 보류’, ‘결제 대기’, ‘살 계획’, ‘사려고’는 아직 쓰지 않은 돈이다.
-const SPPLAN=/(?:구입|구매|결제|지출|집행|사용)\s*(?:을|를)?\s*(?:보류|대기|계획|검토|요청|신청|희망)|(?:살|쓸|할)\s*(?:계획|예정|생각)|(?<![가-힣])(?:사|쓰|구입하|구매하|결제하|지출하|사용하)려(?:고|는|면)/;
+const SPPLAN=/(?:구입|구매|결제|지출|집행|사용)\s*(?:을|를)?\s*(?:보류|대기|계획|검토|요청|신청|희망)|(?:살|쓸|할)\s*(?:계획|예정|생각)|(?<![가-힣])(?:사|쓰|구입하|구매하|결제하|지출하|사용하)려(?:고|는|면)|(?:구입|구매|결제|지출|집행|납부|이체|송금)\s*전(?![가-힣])|(?:했|하였|썼|샀|왔|냈|됐)(?:는지|나요?|니|으면|다면|을까요?|어야)(?![가-힣])|(?:견적|품의|기안|신청|청구)서?(?:을|를)?\s*냈/;
+// 견적·품의·주문만 적힌 금액은 아직 낸 돈이 아닐 수 있다. ‘주문해서 샀어’처럼 쓴 말이 함께 있으면 쓴 돈이다.
+const SPWAIT=/견적(?!서\s*(?:인쇄|출력|복사|용지))|품의|주문|발주|예약|계약|청구/;
 // 쪽지 칸에 적은 글이 부탁이나 안내가 아니라 내가 쓴 돈을 적은 것인지 본다.
 const spendLike=t=>{const s=String(t||'').trim();return s.length<200&&!!s.match(SPMONEY)&&SPDONE.test(s)&&!SPNOT.test(s)&&!SPPLAN.test(s)&&!/주세요|주시|바랍|부탁|까지|안내(?!장|판|문|서|책|지)|신청|제출|품의|[?？]/.test(s)};
 const spWords=t=>[...new Set(String(t||'').split(/[\s·,\/()]+/).filter(w=>w.length>=2&&!/^\d/.test(w)))];
@@ -11238,21 +11242,53 @@ function spendBiz(text,title){
  const part=one(N.filter(n=>spWords(n.split('|').slice(1).join('|')).some(w=>!/^(?:예산|지원|운영|운영비|사업|교육|활동|관리|업무|학교|학생|학급|비용|기타)$/.test(w)&&spHas(text,w))));if(part)return {biz:part};
  return {biz:N.length===1?N[0]:''}
 }
+// 금액 뒤에 적은 날. ‘12,000원 어제 샀어’는 쓴 날이다. ‘3월 2일 입학식 때 쓸 것’처럼 쓸 날을 적은 것일 수 있으면 비워 두고 묻는다.
+function spendTailDay(s){
+ const d=spendDay(s);if(!d)return null;
+ if(!d.cut)return /\d{1,2}\s*일\s*(?:결제|지출|구입|구매|납부|이체|송금|샀|사\s?옴|삼|씀)/.test(s)?d:null;
+ const rest=s.slice(s.indexOf(d.cut)+d.cut.length);
+ return /\d|요일/.test(d.cut)&&!/전에?$/.test(d.cut)&&/쓸|쓰려|사용할|할\s*(?:것|거|때)|용(?:으로|도)?(?![가-힣])|때(?![가-힣])|위한|위해|행사|수업|대비|준비/.test(rest)?{...d,date:''}:d
+}
 function spendSay(text){
  const out=[];let day=null;
  for(const line of String(text||'').split(/\n+/)){
-  const hits=[...line.matchAll(SPMONEY)];if(!hits.length)continue;
-  const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|사왔|구입했|구매했|결제했|지출했|사용했|집행했|계산했|냈)[가-힣]*)?[\s,.·]*/,'');
+  const hits=[...line.matchAll(SPMONEY)];
+  if(!hits.length){
+   // ‘12월 23일’만 적은 줄은 아래에 적은 것들의 날짜다.
+   const d=spendDay(line);if(d&&/^[\s\-*•·○:()\[\]]*(?:에)?\s*(?:산|쓴)?\s*(?:것|거|돈|내역|지출|구입|구매|결제)?[\s:()\[\]]*$/.test(d.cut?line.replace(d.cut,' '):line.replace(/\d{1,2}\s*일/,' ')))day=d;
+   continue
+  }
+  const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*)?[\s,.·]*/,'');
   const noun=s=>{const d=spendDay(s);return (d?s.replace(d.cut,' '):s).replace(/[^가-힣A-Za-z]/g,'').replace(/(?:에서|에|으로|로|을|를)$/,'')};
   const lead=noun(line.slice(0,hits[0].index)),b0=lead&&spNames().some(n=>spKey(n.split('|').slice(1).join('|'))===lead.replace(/(?:예산|비)?$/,'')||spKey(n.split('|').slice(1).join('|'))===lead);
   // ‘35,000원으로 색종이 샀어’처럼 금액이 먼저면 뒤의 말을 본다.
-  const after=!lead||b0;
+  const after=!lead||b0,last=hits.length-1,ends=hits.map(m=>m.index+m[0].length),skip=[];
+  // 날짜는 물건 앞에도 금액 뒤에도 적는다. 쉼표가 없으면 다음 물건의 날짜일 수 있어, 줄 끝까지 ‘금액 날짜’로 적은 때만 앞의 것으로 본다.
+  const finalDay=after?null:spendTailDay(line.slice(ends[last])),pairs=!!finalDay&&!spendDay(line.slice(0,hits[0].index));
+  const post=hits.map((m,i)=>{
+   if(after)return null;if(i===last)return finalDay;
+   const t=line.slice(ends[i],hits[i+1].index),cut=t.search(/[,，;]|그리고/),part=cut>=0?t.slice(0,cut):pairs?t:'',d=part&&spendTailDay(part);
+   if(!d||!d.cut||cut<0&&t.slice(0,t.indexOf(d.cut)).replace(/[\s(]/g,''))return null;
+   skip[i]=cut>=0?cut:t.indexOf(d.cut)+d.cut.length;return d
+  });
+  // ‘가위 5,000원 학습 지원에서 샀어’처럼 사업을 금액 뒤에 적기도 한다.
+  const tb=after?{}:spendBiz(line.slice(ends[last]),''),tailBiz=tb.full||tb.cue?tb.biz:'';
+  let lineBiz='',lineFrom=false;
   hits.forEach((m,i)=>{
-   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?hits[i-1].index+hits[i-1][0].length:0;
+   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?ends[i-1]+(skip[i-1]||0):0;
    const head=line.slice(prev,m.index),tail=line.slice(end,next);
    let piece=after?(i?'':head)+' '+tail:i?own(head):head;
-   const d=spendDay(piece);if(d){day=d;piece=piece.replace(d.cut,' ')}
-   const date=day?day.date:ymd(TODAY),doubt=[];
+   let d=spendDay(piece),when;
+   if(d){
+    if(/^\s*(?:쓸|사용할)/.test(piece.slice(piece.indexOf(d.cut)+d.cut.length))&&d.cut!=='오늘')d={...d,date:''};
+    piece=piece.replace(d.cut,' ')
+   }
+   if(post[i]){when=d&&d.date!==post[i].date?{date:''}:post[i];day={date:''}}
+   else if(d)when=day=d;
+   // 따로 적지 않은 것은 앞에 적은 날이나 줄 끝에 적은 날을 따른다. 둘이 다르거나 다음 물건에만 날짜가 있으면 묻는다.
+   else if(finalDay)when=day&&day.date!==finalDay.date?{date:''}:finalDay;
+   else when=day||(hits.some((h,k)=>k>i&&spendDay(line.slice(ends[k-1],k<last?h.index:line.length)))?{date:''}:{date:ymd(TODAY)});
+   const date=when.date,doubt=[];
    let amt=spendWon(m[0].trim()),choices=[];
    if(/[\d만천]\s*$/.test(line.slice(0,m.index))&&/(?:만|천)\s*$/.test(line.slice(0,m.index)))amt=0;
    const each=tail.match(/^\s*(?:짜리|씩)\s*(?:.*?(\d+)\s*(?:개|권|장|명|팩|통|박스|세트|묶음|자루|병))?/);
@@ -11261,12 +11297,18 @@ function spendSay(text){
    const many=!each&&amt?+(tail.match(/^\s*[xX×*]\s*(\d+)/)||tail.match(/^\s*(\d+)\s*(?:개|권|장|명|팩|통|박스|상자|세트|묶음|자루|병|봉지|봉|포대|켤레|벌|대|매|줄|다발|그루|마리|인분|캔|롤|부|판)(?![가-힣])/)||hits.length===1&&after&&tail.match(/^\s+(?:[가-힣]+\s+){1,3}(\d+)\s*(?:개|권|장|명|팩|통|박스|상자|세트|묶음|자루|병|봉지|봉|포대|켤레|벌|대|매|줄|다발|그루|마리|인분|캔|롤|부|판)(?![가-힣])/)||[])[1]||0:0;
    if(many>1){choices=[amt*many,amt];amt=0}
    if(!amt)doubt.push(choices.length?'한 개 값인지 모두 합친 값인지 골라 주세요.':'금액을 확인해 주세요.');
-   if(/환불|반품|취소|반납|남았|남은|잔액|감액|예정|사야|살\s*거|할\s*거|필요/.test(line)||SPNOT.test(line)||SPPLAN.test(line)||
+   if(/환불|반품|취소|반납|남았|남은|잔액|감액|예정|사야|살\s*거|할\s*거|필요/.test(line)||SPNOT.test(line)||SPPLAN.test(line)||SPWAIT.test(line)&&!SPDONE.test(line)||
     // 걷거나 내 달라는 글은 쓴 돈이 아니다. ‘안내장 인쇄’는 산 것이다.
     /주세요|주시|바랍|부탁|걷(?:어|습|을|는|고|기)|수합|모금|안내(?!장|판|문|서|책|지)|(?:요일|\d\s*일|오늘|내일|이번\s*주)\s*까지|[?？]/.test(line))doubt.push('쓴 돈이 맞는지 확인해 주세요.');
    if(!date)doubt.push('쓴 날짜를 골라 주세요.');
-   const rough=piece.replace(/(?:을|를)?\s*(?:썼|샀|사\s?왔|구입했|구매했|결제했|지출했|사용했|집행했|계산했|(?<!보)냈)[가-힣]*/g,' ').replace(/[.,!~]+/g,' ').replace(after?/\s(?:결제|지출|구입|구매)(?:함|완료)?\s*$/:/$^/,' ');
-   const b=spendBiz(piece,rough);
+   const rough=piece.replace(/(?:을|를)?\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*/g,' ').replace(/[.,!~]+/g,' ').replace(after?/\s(?:(?:계좌\s*)?(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)?|삼|씀|사\s?옴)\s*$/:/$^/,' ');
+   let b=spendBiz(piece,rough);
+   // ‘학습 지원에서 풀 3,000원, 가위 5,000원 샀어’는 둘 다 학습 지원이다. ‘에서’가 없으면 앞의 사업과 다르게 짐작된 것은 묻는다.
+   if(tailBiz&&b.biz!==tailBiz)b={biz:b.full||b.cue?'':tailBiz};
+   else if(b.full||b.cue){
+    const n=b.cue?'':spKey(b.biz.split('|').slice(1).join('|')),re=b.cue?/(?:학급비|학급\s*예산)\s*(?:에서|으로|로)(?![가-힣])/:n&&new RegExp([...n].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'\\s*(?:예산|사업|비)?\\s*(?:에서|으로|로)(?![가-힣])');
+    lineBiz=b.biz;lineFrom=!!re&&re.test(piece)
+   }else if(lineBiz&&b.biz!==lineBiz)b={biz:lineFrom&&!SPDONE.test(line.slice(ends[0],hits[i].index))?lineBiz:''};
    let t=rough;
    if(b.full){const n=b.biz.split('|').slice(1).join('|');const re=n&&new RegExp([...spKey(n)].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'(?:\\s*(?:예산|사업)|비)?\\s*(?:에서|으로|로|에)?(?![가-힣])');if(re)t=t.replace(re,' ')}
    if(b.cue)t=t.replace(/학급비|학급\s*예산/,' ').replace(/^\s*(?:에서|으로|로)\s/,' ');
