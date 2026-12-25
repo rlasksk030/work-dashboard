@@ -40,6 +40,13 @@ const PAGES={
  // 묶음(form) 없이 비밀번호 칸만 있고, 화면 위쪽에 내 아이디가 적힌 문서 비밀번호 화면
  '/doc-pass':'<header><b>teacher01</b> <button>로그아웃</button></header><div><label>비밀번호 <input id="p" type="password"></label><button id="go">확인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("doc")</script>',
  '/doc-bare':'<b>teacher01</b><label>비밀번호 <input id="p" type="password"></label><script>'+SEND+'document.getElementById("p").addEventListener("keydown",e=>{if(e.key==="Enter")send("bare")})</script>',
+ // 화면 전체가 한 묶음(form)이고 위쪽에 내 아이디가 적힌 비밀번호 확인 화면
+ '/form-page':'<form id="f"><header>teacher01 <a href="#">로그아웃</a></header><div><label>비밀번호 <input id="p" type="password"></label><button>확인</button></div></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("page")})</script>',
+ // 아이디를 먼저 넣고 넘어온 로그인 화면: ‘보기’ 단추가 곁에 있거나, 로그인 단추가 그림이거나, 아이디가 다른 칸에 적혀 있다.
+ '/two-show':'<div>teacher01<div><input id="p" type="password"><button type="button">보기</button></div><button type="button" id="go">로그인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("show")</script>',
+ '/two-icon':'<div>teacher01<input id="p" type="password"><button type="button" id="go" aria-label="로그인" style="width:40px;height:30px"></button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("icon")</script>',
+ '/two-image':'<div>teacher01<input id="p" type="password"><input type="image" id="go" alt="로그인" style="width:40px;height:30px"></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("image")</script>',
+ '/two-apart':'<div><div>teacher01</div><div><input id="p" type="password"><button type="button" id="go">로그인</button></div></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("apart")</script>',
  '/login-search':'<div><b>teacher01</b><input id="q" type="search"><label>비밀번호 <input id="p" type="password"></label><button id="go">로그인</button></div><script>'+SEND+'document.getElementById("go").onclick=()=>send("search:"+document.getElementById("q").value)</script>',
  '/change':'<form id="f">'+FIELDS+'<input id="p2" type="password"><button>바꾸기</button></form><script>'+SEND+'document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();send("change")})</script>'
 };
@@ -134,7 +141,7 @@ app.whenReady().then(async()=>{
  assert.equal((await embed.handle('loginFill')).error,'form');
  assert.deepEqual(await wc.executeJavaScript('[...document.querySelectorAll("input")].map(e=>e.value)'),['','','']);
  // 비밀번호 칸이 하나라도 인증서 비밀번호, 현재 비밀번호 확인, 아이디가 보이지 않는 화면에는 넣지 않는다.
- for(const p of ['/pin','/check','/plain','/doc-pass','/doc-bare']){
+ for(const p of ['/pin','/check','/plain','/doc-pass','/doc-bare','/form-page']){
   await toLogin(p);assert.equal((await embed.handle('loginFill')).error,'form',p);
   assert.equal(await wc.executeJavaScript('document.getElementById("p").value'),'',p);
  }
@@ -145,13 +152,21 @@ app.whenReady().then(async()=>{
  await until(()=>posts.length===7,'검색 칸은 비워 두고 누름');
  assert.deepEqual([posts[6].how,posts[6].p],['search:',GOOD]);
  await until(at('accounts.fixture.test'),'로그인 됨');go(urlFor(id,0));await until(at('docs.fixture.test'),'시트 화면으로');
+ for(const how of ['show','icon','image','apart']){
+  const n=posts.length;await toLogin('/two-'+how);
+  assert.equal((await embed.handle('loginFill')).filled,true,how);
+  await until(()=>posts.length===n+1,'두 단계 로그인 '+how);
+  assert.deepEqual([posts[n].how,posts[n].p],[how,GOOD]);
+  await until(at('accounts.fixture.test'),'로그인 됨');go(urlFor(id,0));await until(at('docs.fixture.test'),'시트 화면으로');
+ }
+ const before=posts.length;
  await toLogin();
  // 같은 기관이라도 주소가 다른 화면에는 넣지 않는다. 저장한 것은 다른 화면의 것이라고 알린다.
  go('https://auth.school.test/login');await until(at('auth.school.test','/login'),'다른 주소의 로그인 화면');
  assert.equal(snap().login,'other');
  assert.equal((await embed.handle('loginFill')).error,'origin');
  assert.deepEqual(await wc.executeJavaScript('[document.getElementById("u").value,document.getElementById("p").value]'),['','']);
- await wait(200);assert.equal(posts.length,7);
+ await wait(200);assert.equal(posts.length,before);
  // 지우면 보관함이 비고, 다시 ‘저장 없음’이 된다. 화면이 닫혀 있어도 지울 수 있다.
  assert.equal((await embed.handle('loginForget')).forgot,true);
  assert.equal(kept,null);assert.equal(snap().login,'none');

@@ -273,6 +273,19 @@ test('요일이 똑같은 앞뒤 달의 주, 요일 줄 없는 표, 최신 주�
  const mar=[D,week(22,26),ev('앞 달',1),week(1,5),ev('가',1),week(8,12),ev('나',1),week(15,19),ev('다',1)];
  assert.throws(()=>importWeekly(mar,2027,2),/연월이 달라요/);
  assert.deepEqual(read(mar,2027,3),['가 03-01,나 03-08,다 03-15','']);
+ // 끝에 다음 달 주가 붙은 3월 표를 2월로, 앞에 1월 주가 붙은 2월 표를 3월로 골라도 마찬가지다.
+ const long=[D,week(2,6),ev('가',1),week(9,13),ev('나',1),week(16,20),ev('다',1),week(23,27),ev('라',1),['구분','30','31','1','2','3'],ev('마',1)];
+ assert.throws(()=>importWeekly(long,2026,2),/연월이 달라요/);
+ assert.deepEqual(read(long,2026,3),['가 03-02,나 03-09,다 03-16,라 03-23,마 03-30','']);
+ const feb=[D,week(25,29),ev('앞 달',1),...[1,8,15,22].flatMap((n,i)=>[week(n,n+4),ev('가나다라'[i],1)])];
+ assert.throws(()=>importWeekly(feb,2027,3),/연월이 달라요/);
+ assert.deepEqual(read(feb,2027,2),['가 02-01,나 02-08,다 02-15,라 02-22','']);
+ // 2월 마지막 주와 3월 첫 주는 요일이 이어진다. 거꾸로 적어도 2월 것을 3월로 넣지 않고, 뺐다고 알린다.
+ const last=[week(23,27),ev('졸업',1)],start=[week(2,6),ev('입학',1)];
+ for(const rows of [[D,...start,...last],[D,...last,...start]]){
+  assert.deepEqual(read(rows,2026,3),['입학 03-02','']);assert.deepEqual(read(rows,2026,2),['졸업 02-23','']);
+  assert.deepEqual(Array.from(importWeekly(rows,2026,3).unsure),['23~27일'])
+ }
 });
 test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 줄임말·날짜·괄호 안의 빗금은 그대로 둔다',()=>{
  const one=(text,label='교육활동')=>{
@@ -309,6 +322,9 @@ test('계획서의 미정인 날짜는 고르지 않은 채 보여 주고, 장�
  const plan=parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','사전 협의 (장소 미정)','나'],['2027. 1. 6.(수)','현장 체험 (미정)','나'],['2027. 1. 7.(목)','평가회 추후 확정','나']]);
  assert.deepEqual(Array.from(plan.events,e=>[e.on,!!e.warn].join()),['true,false','false,true','false,true']);
  assert.deepEqual(Array.from(plan.items,e=>e.on),[true,false,false]);
+ // 한 ‘미정’이 날짜와 장소에 함께 걸리면 날짜도 미정이다.
+ for(const [t,on] of [['일시·장소 미정',false],['날짜 및 장소 미정',false],['일시, 강사, 장소 미정',false],['장소·일시 미정',false],['강사·장소 미정',true]])
+  assert.equal(parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','현장 체험 ('+t+')','나']]).events[0].on,on,t);
 });
 test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 일에 똑같이 반영한다',()=>{
  const plan=parsePlan([['연수 계획'],['일시','내용','담당'],['2. 30.(화)','회의','나'],['4.12~4.13','실습','나'],['4월 15일','안전 점검 취소','나']]);

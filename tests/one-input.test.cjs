@@ -104,5 +104,36 @@ test('업무분장표에 없는 두 글자·네 글자 이름도 알리고, 이�
  const f=vm.runInNewContext([section('const ROSTERSKIP=','function rosterRows('),"const nameKey=s=>String(s||'').replace(/\\s+/g,'');const staffNames=()=>['가온별'];",section('const NOTNAME2=','function planAuto('),'planStrangers'].join('\n'),{});
  const rows=who=>[['역할','담당자','세부 내용'],...who.map(w=>['가',w,'나'])];
  assert.deepEqual(Array.from(f(rows(['김철','남궁별빛','박가상','가온별']))),['김철','남궁별빛','박가상']);
+ assert.deepEqual(Array.from(f(rows(['독고별빛','사공나래','안전교육','현장체험','기초학력','서류제출','유관부서','인원','배부','전달','문서','오전','정리']))),['독고별빛','사공나래']);
  assert.deepEqual(Array.from(f(rows(['전원','강사','공동, 위원','연구부장','전담교사','교무부','안내','정보','전 교직원','조장']))),[]);
+});
+test('‘안 쓰레기통’은 산 물건이고, 미결제·보류·살 계획은 쓴 돈이 아니다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const t of ['학습 지원에서 교실 안 쓰레기통 9,000원 샀어','학습 지원에서 교실 안 사물함 12,000원 샀어','학습 지원에서 교실 안 사용 매트 15,000원 샀어','학습 지원 안내장 인쇄 12,000원 썼어']){
+  assert.ok(spendLike(t),t);assert.deepEqual(Array.from(spendSay(t)[0].doubt),[],t)
+ }
+ for(const t of ['미결제','미지출','구매 보류','결제 대기','살 계획','사려고 해','안 사 왔어','못 쓰고 남겼어','결제 못 함','안 사용했어']){
+  const x='학습 지원에서 색종이 12,000원 '+t;assert.ok(!spendLike(x),x);assert.ok(spendSay(x)[0].doubt.length,x)
+ }
+});
+test('이틀 전·사흘 전은 그 날짜로, 어림한 때는 묻고, 사업 이름을 떼다 건명을 자르지 않는다',()=>{
+ const {spendSay}=load();
+ for(const [t,want] of [['이틀 전에 학습 지원 책 30,000원 샀어','책/30000/2027-01-04/학습 지원/'],['열흘 전 학습 지원 책 30,000원 샀어','책/30000/2026-12-27/학습 지원/'],
+  ['일주일 전에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],['2주 전에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],
+  ['학습 지원비로 책 12,000원 샀어','책/12000/2027-01-06/학습 지원/'],['학습 지원 에어컨 필터 12,000원 샀어','에어컨 필터/12000/2027-01-06/학습 지원/']])
+  assert.deepEqual(flat(spendSay(t)),[want],t);
+ assert.deepEqual(Array.from(spendSay('학습 지원 3,000원 5봉지 샀어')[0].choices),[15000,3000]);
+ // 산 개수를 먼저 적은 값은 합친 값이다.
+ assert.equal(spendSay('학습 지원 공책 5권 3,000원 샀어')[0].amt,3000);
+ const two=load({names:['work|독서','work|교구']}).spendSay;
+ assert.deepEqual(flat(two('독서비로 책 12,000원 샀어')),['책/12000/2027-01-06/독서/']);
+ assert.deepEqual(flat(two('독서용 스탠드 12,000원 샀어')),['독서용 스탠드/12000/2027-01-06//']);
+});
+test('두 글자 이름 뒤의 조사를 알아보되, 세 글자 이름일 수 있으면 정하지 않는다',()=>{
+ const {noteRoles}=load(),N=['김별','김별빛','가온별','박나'];
+ assert.deepEqual(Array.from(noteRoles('- 배부: 김별과 가온별',N),x=>x.who).sort(),['가온별','김별']);
+ assert.deepEqual(Array.from(noteRoles('- 배부: 김별하와 가온별',N)),[]);
+ const whoIn=vm.runInNewContext(section('function gradeOwner(','// 없는 날짜는')+';whoIn',{staff:()=>N.map(n=>({n,role:''}))});
+ for(const [t,want] of [['김별과 가온별',['김별','가온별']],['김별은 자료 정리',['김별']],['김별이 담당',['김별']],['김별에게 전달',['김별']],['박나와 김별',['김별','박나']],['박나가 담당',['박나']],
+  ['김별은',[]],['김별이',[]],['김별은 선생님',[]],['김별은 가온별',['가온별']],['김별가 담당',[]],['김별이나',[]]])assert.deepEqual(Array.from(whoIn(t)),want,t);
 });
