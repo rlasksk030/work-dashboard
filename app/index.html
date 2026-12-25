@@ -4173,7 +4173,8 @@ function notePeriod(body,first,sent){
   let e=end.replace(/^\s*까지/,'');
   // 끝나는 날의 시각은 시작 시각과 헷갈리지 않게 뺀다.
   if(startTime)e=e.replace(new RegExp('^(\\s*(?:\\(\\s*[월화수목금토일]\\s*\\))?\\s*)(?:'+TRX.source+')','i'),'$1');
-  return {selected:first,rest:body.slice(0,offset-first.m.length)+' '+startTime+' '+e,warn:'여러 날에 걸친 일정이에요. 시작일만 담으려면 선택하세요.',review:true}
+  return {selected:first,rest:body.slice(0,offset-first.m.length)+' '+startTime+' '+e,warn:'여러 날에 걸친 일정이에요. 시작일만 담으려면 선택하세요.',review:true,
+   ...(startTime||first.invalid||second.invalid||first.reviewMonth||second.reviewMonth?{}:{span:{end:ymd(second.d),raw:second.m,wk:end.match(/^\s*[(（]?\s*([월화수목금토일])(?:요일|욜|\s*[)）])/)?.[1]||''}})}
  }
  if(!range&&(!dueLast&&!dueFirst||until(between)&&until(end)||TRX.test(between)&&!dueFirst))
   return {selected:first,warn:'날짜가 두 개예요. 날짜와 업무를 나누어 확인해 주세요.',review:true};
@@ -4183,7 +4184,13 @@ function notePeriod(body,first,sent){
   (range?'기간의 마지막 날을':'마감일을')+' 골랐어요. 함께 적힌 날짜는 '+ymd(other.d)+'입니다.'}
 }
 const PLACE='(?:[가-힣A-Za-z0-9·-]{0,12}(?:회의실|교무실|도서관|강당|시청각실|교실|도서실|과학실|컴퓨터실|다목적실|연수실|실습실|운동장|체육관|교육지원청|행정실|급식실|교장실|보건실|상담실|음악실|미술실|방송실|강의실|자료실|연구실|교육실|센터))';
+// ‘비 오면 강당에서’처럼 날씨에 달린 말. 그 뒤의 장소와 진행 방법은 정해진 것이 아니다.
+const WET=/(?<![가-힣])(?:비|눈)(?:가|이)?\s*(?:많이\s*)?(?:오|올|온|내리|내릴)|우천\s*(?:시|으?로|이면|인|일)|악천후|(?:기상|날씨)\s*(?:악화|상황|사정|에)|미세\s*먼지.{0,8}(?:면|경우|시(?![가-힣]))/;
+// ‘담주 수욜’ ‘낼 3시’ 같은 줄임말을 원래 말로 읽는다. ‘담 주세요’ ‘돈 낼 사람’은 그대로 둔다.
+const plainDay=t=>t.replace(/(?<![가-힣])담\s?주(?=\s|[,.]|[월화수목금토일](?:요일|욜)|에|까지|중|안|내|초|말|$)/g,'다음 주')
+ .replace(/(?<![가-힣])낼(?=\s*(?:까지|오전|오후|아침|점심|저녁|\d{1,2}\s*(?:시|:)))/g,'내일');
 function noteVenue(s){
+ const wet=s.match(WET);if(wet){const r=noteVenue(s.slice(0,wet.index));return r&&{place:r.place,title:r.title+s.slice(wet.index)}}
  // 장소를 분명하게 나타내는 표현만 분리합니다.
  const place=PLACE;
  const venue=s.match(new RegExp('(?:^|\\s)('+place+')에서(?=\\s|$)'))||s.match(new RegExp('\\(('+place+')\\)'))
@@ -4341,7 +4348,7 @@ function noteRequests(text,out,task){
 function parseText(text,defCal){
  const note=noteHead(text),sent=note.stamp;
  const needsStamp=!sent&&(note.screen||/^(?:보낸|받은|발신)\s*(?:시각|시간|일시|일자)\s*[:：]/m.test(text));
- text=noticeText(note.body).replace(/https?:\/\/docs\.google\.com\/spreadsheets\/[^\s<>"'）)】\]]+/gi,' ')
+ text=plainDay(noticeText(note.body)).replace(/https?:\/\/docs\.google\.com\/spreadsheets\/[^\s<>"'）)】\]]+/gi,' ')
   // ‘(수요일)’은 ‘(수)’와 같게 읽는다(요일과 날짜가 맞는지 견줄 때도).
   .replace(/\(\s*([월화수목금토일])(?:요일|욜)\s*\)/g,'($1)')
   // 말끝의 ‘~^^’ ‘ㅎㅎ’는 문장이 끝난 자리이다.
@@ -4585,8 +4592,8 @@ function parseText(text,defCal){
    if(title==='(제목 없음)'){on=false;warn=(warn?warn+' ':'')+'업무명을 입력해 주세요.'}
    // 숫자나 기호만 남은 제목(‘1’)은 글을 잘못 나눈 것이다. 알아서 넣지 않는다.
    else if(!/[가-힣A-Za-z]/.test(title)){on=false;warn=(warn?warn+' ':'')+'업무명을 확인해 주세요.'}
-   const cal=defCal==='auto'?(kind==='마감'||/출장|참석\s*바랍|담당자\s*협의|들러|들르/.test(s)||/(?:연가|병가|조퇴|육아시간)\s*(?:입니다|이에요|예요|를?\s*(?:씁|쓰|냅|냈|사용))/.test(s)&&!/선생|교사/.test(s)?'me':'school'):defCal;
-   const c={id:uid(),on,date,time:tm.invalid?'':chosenTime?.time||'',ttxt:tm.ttxt||(open?first.time+'~':'')||slotLabel(slot)||half?.[1]||'',title,kind,cal,from:ls,dept,sent,place:place||cell||venue?.place||'',warn,src:s};
+   const cal=defCal==='auto'?(kind==='마감'||/출장|참석\s*바랍|담당자\s*협의|들러|들르/.test(s)||/(?:연가|병가|조퇴|육아시간)\s*(?:입니다|이에요|예요|를?\s*(?:씁|쓰|냅|냈|사용))/.test(s)&&!/선생|교사|쌤|부장|교감|교장|주무관|실무사|[가-힣]{2}님/.test(s)?'me':'school'):defCal;
+   const c={id:uid(),on,date,time:tm.invalid?'':chosenTime?.time||'',ttxt:tm.ttxt||(open?first.time+'~':'')||slotLabel(slot)||half?.[1]||'',title,kind,cal,from:ls,dept,sent,place:place||cell||venue?.place||'',warn,src:s,...(period?.span&&kind==='일정'&&!status?{span:period.span}:{})};
    if(kind==='마감'&&!status&&/까지/.test(body))c.title=c.title.replace(/^((?:[가-힣A-Za-z0-9]+\s+){0,3}[가-힣]*(?:자료|명단|보고서|신청서|동의서|계획서|서류))[은는을를]?$/,'$1 제출');
    if(choice&&kind==='마감'&&!period&&!status){
     c.choice=choice;c.anchorTitle=current.title;
@@ -6398,7 +6405,7 @@ function learnDays(pairs){
  }
 }
 showDateModel();
-function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?noteRoleFit(parseText(lastText,$('defcal').value),lastText):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());const onlyOne=cands.filter(c=>!c.prep).length===1;cands.forEach(c=>{suggestDay(c,c.anchorTitle,c.src);useOk(c,lastText,onlyOne);useFix(c);const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});attachHints();drawCands();drawNoteMe();
+function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?spreadSpan(noteRoleFit(parseText(lastText,$('defcal').value),lastText)):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());const onlyOne=cands.filter(c=>!c.prep).length===1;cands.forEach(c=>{suggestDay(c,c.anchorTitle,c.src);useOk(c,lastText,onlyOne);useFix(c);const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});attachHints();drawCands();drawNoteMe();
  const text=lastText;
  requestAnimationFrame(()=>{
   const controls=$('candbtns');
@@ -6772,6 +6779,8 @@ function noteUnsure(text,list=[],okay=null,hourKnown=false){
  if(okay?.size)for(const s of okParts(body))if(okay.has(okSay(s)))body=body.replace(s,' ');
  const word=unsureWord(body);
  if(word)return '‘'+word+'’'+(endsSolid(word)?'이라는':'라는')+' 말이 있어요.';
+ // 날마다 펼친 기간의 끝나는 날은 펼칠 때 요일까지 맞춰 보았다.
+ for(const x of list)if(x.span){const i=body.indexOf(x.span.raw);if(i>=0)body=body.slice(0,i)+body.slice(i+x.span.raw.length).replace(/^\s*(?:\(\s*[월화수목금토일]\s*\)|[월화수목금토일]요일)/,' ')}
  // 2) 글에 적힌 요일이 그 날짜의 요일과 다르다.
  const days=new Set(list.map(x=>x.date&&WK[pd(x.date).getDay()]).filter(Boolean));
  for(const m of body.matchAll(/\(\s*([월화수목금토일])\s*\)|(?<![가-힣])([월화수목금토일])요일/g)){
@@ -6811,7 +6820,7 @@ function unsureWord(body){
  const flat=body.replace(/\s/g,'');
  // 1) 열리지 않거나 정해지지 않았다는 말, 아니라는 말.
  const word=flat.match(/휴강|폐강|휴회|폐회|폐지|무산|철회|백지화|보류|유보|순연|잠정|중지|중단|미정|불투명|불확실|불가|곤란|어렵|어려[워우울운]|미실시|미개최|미시행|미운영|미진행|않|못[하한할함합해했]|없|말것|마세요|마십시오|대신|대체|가능성|수도있|혹시|아마|우천시|(?:상황|사정|날씨|여부|결과|일정)에따라|확정되면|확정시|추후|재공지|재안내|다시안내|변동|조정|취소|연기|변경|정정|\?|？/)
-  ||flat.match(/(?<![편불미])안(?:합니다|함|해요|한다|하기로|하고|열[려리립]|엽니다|모[입여])/)||body.match(/(?:^|[\s,.(])안\s+[가-힣]/);
+  ||body.match(WET)||flat.match(/(?<![편불미])안(?:합니다|함|해요|한다|하기로|하고|열[려리립]|엽니다|모[입여])/)||body.match(/(?:^|[\s,.(])안\s+[가-힣]/);
  return word?word[0].trim().replace(/^[,.(]/,''):''
 }
 const endsSolid=w=>{const k=w.charCodeAt(w.length-1)-0xAC00;return k>=0&&k<11172&&!!(k%28)};
@@ -6820,11 +6829,13 @@ const okParts=t=>String(t||'').split(/[\n,，()\[\]]+|(?<=[가-힣])[.!~]+(?=\s|
 const okSay=s=>'s:'+s.normalize('NFC').replace(/[^가-힣a-zA-Z]/g,'').toLowerCase();
 // 취소·변경·미정이나 질문, 일정이 열리지 않는다는 말은 몇 번을 확인해도 배우지 않고 늘 묻는다.
 const OKNEVER=/휴강|폐강|휴회|폐회|폐지|무산|철회|백지화|보류|유보|순연|잠정|중지|중단|미정|불투명|불확실|불가|미실시|미개최|미시행|미운영|미진행|가능성|수도있|혹시|아마|우천|따라|확정|추후|공지|다시안내|재안내|변동|조정|취소|연기|변경|정정|대신|대체|곤란|어렵|어려|불참|안모|안열|안되|안됩|못모|못열|열리지|모이지|[?？]/;
-const OKMAIN=/(?:회의|협의|협의회|연수|행사|모임|교육|훈련|수업|출장|일정|대회|평가회|발표회|점검|검사|제출|신청|참석|참여|등록|회신|진행|실시|운영|개최).{0,8}(?:없|않|안|못|마|말)/;
+const OKMAIN=/(?:회의|협의|협의회|연수|행사|모임|교육|훈련|수업|출장|일정|대회|활동|체험|축제|학예회|운동회|공연|평가회|발표회|점검|검사|제출|신청|참석|참여|등록|회신|진행|실시|운영|개최).{0,8}(?:없|않|안|못|마|말)/;
+// ‘…활동, 안 합니다’처럼 무엇을 안 하는지 앞 문장에 있는 말. 이런 말도 배우지 않는다.
+const OKBARE=/^(?:이번(?:에는|에|엔|주는?|달은?)?|올해(?:는|엔)?|이날은?|당일은?|그날은?)?(?:안(?:합|해|함|한|하|가|갑|와|옵|엽)|못(?:합|해|함|한|하|가|갑|와|옵)|(?:하|가|오|열|있|모이)지(?:는|도)?(?:않|못|마)|없|아닙|아니)/;
 function okTeach(text){
  return okParts(noteBody(text)).filter(s=>{
   const flat=s.replace(/\s/g,'');
-  return unsureWord(s)&&!/\d/.test(s)&&flat.length>=4&&flat.length<=60&&!OKNEVER.test(flat)&&!OKMAIN.test(flat)
+  return unsureWord(s)&&!/\d/.test(s)&&flat.length>=4&&flat.length<=60&&!OKNEVER.test(flat)&&!OKMAIN.test(flat)&&!OKBARE.test(flat)&&!WET.test(s)
  }).map(okSay)
 }
 // 오전인지 오후인지 적지 않은 6~8시가 글에 하나만 있으면 그 시를 돌려준다.
@@ -6836,7 +6847,10 @@ function dimHour(text){
 // 목록 번호(‘1. 1월 11일’)와 쪽지 머리의 보낸 시각은 일정 날짜로 세지 않는다.
 function clearDates(text,list,relative=false){
  const head=noteHead(text),sent=head.stamp;
- text=head.body.replace(/^\s*\(?\d{1,2}[.)]\s*(?=\d{1,2}\s*월)/gm,'');
+ text=plainDay(head.body).replace(/^\s*\(?\d{1,2}[.)]\s*(?=\d{1,2}\s*월)/gm,'');
+ // 기간을 날마다 펼친 일정은 첫날만 견준다. 끝나는 날과 요일은 펼칠 때 이미 맞춰 보았다.
+ for(const x of list)if(x.span)text=text.replace(x.span.raw,' ');
+ list=list.filter(x=>!x.spanDay);
  if(!list.length||list.length>30||/품\s*의|취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
    list.some(x=>x.choice||x.date<ymd(TODAY)||x.on===false||x.warn||x.auto||!x.title?.trim()||roughTitle(x.title)||x.title.includes('제목 없음')||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))return false;
  const dates=[];
@@ -6862,7 +6876,7 @@ function autoNote(capture=false){
  // 조금이라도 애매하면 등록하지 않고, 왜 멈췄는지 후보 위에 적어 확인을 받는다.
  // 골라 담는 준비물은 자동 등록을 막지 않는다. 준비물은 일정의 비고에 함께 적힌다.
  const main=cands.filter(c=>!c.prep);
- const okay=okKnown('s:',2),used=[...new Set(okParts(noteBody(lastText)).map(okSay).filter(k=>okay.has(k)))];
+ const okay=new Set([...okKnown('s:',2)].filter(k=>!OKBARE.test(k.slice(2)))),used=[...new Set(okParts(noteBody(lastText)).map(okSay).filter(k=>okay.has(k)))];
  const why=main.length?noteUnsure(lastText,main,okay,main.length===1&&!!main[0].hourKnown)||(main.some(c=>c.fix?.n<2)?'전에 고치신 대로 바꿔 두었어요.':''):'';
  if(why){$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:why+' 알아서 넣지 않았어요. 아래 내용을 확인한 뒤 등록해 주세요.'}));return false}
  if(noteStatus(lastText))return false;
@@ -11843,13 +11857,35 @@ function spendSay(text){
 const staffNames=()=>[...new Set([...staffAll().map(s=>s.n),...Object.keys(S.ui.mates||{})])];
 let noteDuty=[];
 // 사람마다 맡은 일이 적힌 쪽지는 내 몫만 내 할 일의 제목으로 삼는다. 내 이름을 모르면 등록하지 않고 묻는다.
+// 닷새 안이고 주말이 끼지 않은 기간은 날마다 하나씩 담는다. ‘중 하루’ ‘매주’ ‘접수’처럼 날마다 하는 일이 아닐 수 있으면 그대로 묻는다.
+function spreadSpan(list){
+ return list.flatMap(c=>{
+  const p=c.span;if(!p)return [c];
+  const days=[];for(let d=pd(c.date);c.date&&ymd(d)<=p.end&&days.length<6;d=addD(d,1))days.push(d);
+  const {span,...one}=c;
+  if(days.length<2||days.length>5||days.some(d=>d.getDay()%6===0)||p.wk&&WK[days.at(-1).getDay()]!==p.wk||c.warn!=='여러 날에 걸친 일정이에요. 시작일만 담으려면 선택하세요.'
+   ||/하루|이틀|사흘|나흘|[1-9]\s*일간|(?:기간|이)\s*중|(?:^|\s)중(?:\s|에)|가운데|택|매일|매주|격일|격주|이내|안에|사이|선착|접수|모집|예약|신청|기간|예정/.test(c.src))return [one];
+  return days.map((d,i)=>({...one,id:i?uid():c.id,date:ymd(d),on:true,warn:'',...(i?{spanDay:true}:{span:p})}))
+ })
+}
 function noteRoleFit(list,text){
  noteDuty=[];const me=myName();
+ // 연가·조퇴는 누구의 것인지 본다. 이름이 적힌 다른 선생님의 것은 학교 일정이다.
+ if($('defcal').value==='auto')for(const c of list)if(c.kind==='일정'&&/(?:연가|병가|조퇴|육아시간)/.test(c.title)&&!c.status){
+  if(me&&c.src.includes(me)){if(/(?:연가|병가|조퇴|육아시간)$/.test(c.title))c.cal='me';continue}
+  if(c.cal!=='me')continue;
+  if(staffNames().some(n=>n.length>=2&&nameKey(n)!==me&&c.src.includes(n)))c.cal='school';
+  else if(/^[가-힣]{3}\s+(?:연가|병가|조퇴|육아시간)/.test(c.title)&&ROSTERSURNAME.test(c.title)){c.on=false;c.warn='누구의 일정인지 확인해 주세요. '+(c.warn||'')}
+ }
+ // 첫 줄에 ‘다은결 선생님,’처럼 받는 사람만 적힌 쪽지
+ const top=String(text||'').split('\n').map(x=>x.trim()).find(Boolean)||'';
+ const called=(line,n)=>new RegExp('^[^가-힣A-Za-z0-9]*'+n.replace(/[^가-힣A-Za-z]/g,'')+'\\s*(?:(?:교사|부장|교감|교장)\\s*)?(?:선생님|쌤|님)(?:들)?(?:\\s*[,，!~.]+\\s*|\\s+|$)(?!\\S*\\s*(?:요청|부탁|안내|보내신|말씀))').test(line);
  // ‘나래솔 선생님은 20일까지 … 작성해 주세요’는 나래솔 선생님의 일이다. 내 할 일로 저절로 넣지 않는다.
  for(const c of list)if(c.kind==='마감'&&c.cal==='me'&&!c.status){
   const others=staffNames().filter(n=>nameKey(n)!==me&&n.length>=2),line=c.src.split('\n')[0];
   if(me&&nameHits(line,[me]).length){c.title=c.title.replace(new RegExp('^'+me+'\\s*(?:교사|부장)?\\s*(?:선생님|쌤|님)?(?:께서는|께서|은|는)?\\s+(?=\\S)'),'');continue}
-  const who=nameHits(line,others).find(n=>new RegExp(n.replace(/[^가-힣A-Za-z]/g,'')+'\\s*(?:교사|부장)?\\s*(?:선생님|쌤|님)?(?:들)?(?:께서는|께서|은|는)\\s+(?!\\S*\\s*(?:요청|부탁|안내|보내신|말씀))').test(line));
+  const who=nameHits(line,others).find(n=>new RegExp(n.replace(/[^가-힣A-Za-z]/g,'')+'\\s*(?:교사|부장)?\\s*(?:선생님|쌤|님)?(?:들)?(?:께서는|께서|은|는)\\s+(?!\\S*\\s*(?:요청|부탁|안내|보내신|말씀))').test(line))
+   ||others.find(n=>called(line,n)||called(top,n)&&(!me||!top.includes(me))&&(/^[^\d]{0,24}$/.test(top)||top.includes(line)));
   if(who){c.on=false;c.warn=who+' 선생님에게 부탁한 일로 보여요. 내가 할 일이면 선택하세요. '+(c.warn||'')}
  }
  const R=noteRoles(text,staffNames());if(!R.length)return list;

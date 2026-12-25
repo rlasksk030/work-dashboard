@@ -154,6 +154,20 @@ app.whenReady().then(async()=>{
   await paste('오늘 간식비 2,700원 씀 학급운영비');await paste('학습 지원 풀 외 3건 3,900원 법인카드');
   const m=await state();assert.equal(m.events.length,e);assert.deepEqual(m.spends.slice(0,m.spends.length-p).map(x=>x.biz+x.amt).sort(),['학급운영비2700','학습 지원3900'].sort());
   log('환불·다른 선생님의 지출은 묻고, 여러 지출과 할 일은 함께 등록');
+
+  // 바깥 검토(v0.1.78) 1차: 받는 사람, 연가의 주인, 날씨, 줄임말, 짧은 기간
+  const mark=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일',mon=day(((8-new Date().getDay())%7||7)+7),plus=n=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+n);
+  const count=async t=>{const n=(await state()).events.length;await paste(t);await wait(200);return (await state()).events.length-n};
+  for(const t of ['다은결 선생님, '+mark(mon)+'까지 안전점검표 보내 주세요.','다은결 쌤 '+mark(mon)+'까지 비품 점검표 보내 주세요.','다은결 선생님,\n'+mark(mon)+'까지 소방 점검표 보내 주세요.',
+    mark(mon)+' 14시 가을 체육대회 (비 오면 강당에서 진행)',mark(mon)+'('+'월)~'+mark(plus(3))+'(금) 진로 체험',mark(mon)+'~'+mark(plus(3))+' 중 하루 상담 주간'])assert.equal(await count(t),0,t);
+  assert.equal(await count('가온별 선생님, '+mark(mon)+'까지 교구 목록 보내 주세요.'),1);
+  assert.equal(await count(mark(mon)+'(월)~'+plus(3).getDate()+'일(목) 독서 주간 운영'),4);
+  await paste(mark(plus(1))+' 나래솔 연가입니다');await paste('나래솔 쌤 '+mark(plus(2))+' 조퇴입니다');await paste(mark(plus(3))+' 병가입니다');await wait(200);
+  const own=(await state()).events.filter(e=>/(?:연가|조퇴|병가)$/.test(e.title)).map(e=>e.title+'|'+e.cal).sort();
+  assert.deepEqual(own,['나래솔 연가|school','나래솔 쌤 조퇴|school','병가|me'].sort());
+  // ‘…, 안 합니다’는 여러 번 그대로 등록해도 배우지 않는다.
+  assert.deepEqual(await js("[okTeach('동아리 활동, 안 합니다.'),okTeach('독서 활동. 하지 않습니다.'),okTeach('체육대회 (비 오면 강당)'),okTeach('준비물 없음')].map(x=>x.length)"),[0,0,0,1]);
+  log('받는 사람·연가의 주인을 가리고, 날씨에 달린 일정은 묻고, 짧은 기간은 날마다 등록');
  }
  // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
  {

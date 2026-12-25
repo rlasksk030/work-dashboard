@@ -952,3 +952,12 @@ test('제출물·기한 두 줄, 말끝 표시, 내 연가, 이름이 뒤에 오
  assert.equal(names('김가람\nga@school.example\n이나래\nna@school.example'),'김가람,이나래');
  assert.equal(names('ga@school.example 정보\n교무실\nna@school.example'),',');
 });
+
+test('담주·낼 같은 줄임말과 날씨에 달린 장소',()=>{
+ const one=t=>[...parseText(t,'auto')].filter(x=>!x.prep)[0];
+ assert.equal(one('담주 수욜 2시 도서실 협의회').date,one('다음 주 수요일 2시 도서실 협의회').date);
+ assert.equal(one('낼까지 명단 제출').date,one('내일까지 명단 제출').date);
+ assert.match(one('봉투에 담 주세요 1월 18일까지 설문지 제출').title,/담 주세요/);
+ assert.equal(one('1월 20일 14시 체육대회 (비 오면 강당에서 진행)').place,'');
+ assert.equal(one('1월 20일 14시 강당에서 체육대회, 비 오면 연기').place,'강당');
+});
