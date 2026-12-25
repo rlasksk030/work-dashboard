@@ -939,3 +939,16 @@ test('제목에 ‘아래와 같이’와 ‘해야 해’를 남기지 않고, 
  const list=read('1월 12일(화) 16:00 전교직원 회의가 있습니다.\n준비물: 다이어리','auto');
  assert.match(list[0].etc,/준비물: 다이어리/);assert.deepEqual(Array.from(list.filter(c=>c.prep),c=>[c.title,c.on]),[['다이어리 챙기기',false]]);
 });
+
+test('제출물·기한 두 줄, 말끝 표시, 내 연가, 이름이 뒤에 오는 명단',()=>{
+ const got=t=>[...parseText(t,'auto')].filter(x=>!x.prep).map(x=>x.title+'|'+x.cal).join(' ; ');
+ assert.equal(got('○ 제출물: 특색활동 보고서\n○ 제출 기한: 2027. 1. 15.(금)\n○ 제출처: 교무실'),'특색활동 보고서 제출|me');
+ assert.equal(got('1월 14일까지 도서 목록 보내주세요~^^ 고맙습니다'),'도서 목록 보내기|me');
+ assert.equal(got('1월 14일 오후 4시에 티타임 있어요'),'티타임|school');
+ assert.equal(got('1월 21일 연가입니다'),'연가|me');
+ assert.equal(got('나래솔 선생님 1월 21일 연가입니다').split('|')[1],'school');
+ const names=t=>[...rosterRows(t,'school.example').rows].map(x=>x.name).join();
+ assert.equal(names('ga@school.example 김가람 (교감)\nna@school.example 이나래 (교사)'),'김가람,이나래');
+ assert.equal(names('김가람\nga@school.example\n이나래\nna@school.example'),'김가람,이나래');
+ assert.equal(names('ga@school.example 정보\n교무실\nna@school.example'),',');
+});

@@ -99,3 +99,15 @@ test('업무분장표: 머리줄이 없어도 장소를 부서로 넣지 않고,
   assert.deepEqual(got([head,['교무부','교사','김가상','교육과정 계획','교무실'],['교무부','교사','김가상','계획 둘','교무실'],['','','김가상','계획 셋','']]),
     [['김가상','교무부','교무실','교육과정 계획, 계획 둘, 계획 셋']]);
 });
+
+test('업무분장·계정: 직위가 붙은 이름, 한 칸의 여러 사람, 정·부 담당, 같은 사이트의 두 계정',()=>{
+  const T=t=>t.split('\n').map(l=>l.split('|').map(x=>x.trim())),duty=t=>plain(ctx.dutyFromRows(T(t))).map(x=>[x.n,x.pos,x.work].join('/'));
+  assert.deepEqual(duty('담당|업무\n교장 김가람|총괄\n교감이나래|인사\n박다온 교사|교육과정'),['김가람/교장/총괄','이나래/교감/인사','박다온/교사/교육과정']);
+  assert.deepEqual(duty('부서|담당자|업무\n교무부|김가람, 이나래|학사 일정\n연구부|박다온·최라온|연수'),['김가람//학사 일정','이나래//학사 일정','박다온//연수','최라온//연수']);
+  assert.deepEqual(duty('부서|업무 내용|정|부\n교무부|교육과정 편성|김가람|이나래\n연구부|연수 운영|박다온|'),['김가람//교육과정 편성','이나래//(부) 교육과정 편성','박다온//연수 운영']);
+  assert.deepEqual(duty('업무|담당자\n방송|이나래\n도서관|박다온\n정보|이나래'),['이나래//방송, 정보','박다온//도서관']);
+  const acc=t=>plain(ctx.accountsFromRows(T(t))).map(x=>x.name+'='+x.value);
+  assert.deepEqual(acc('사이트|구분|아이디|비밀번호\n누리집|관리자|fixadm|fix!1\n누리집|일반|fixusr|fix!2'),['누리집 (관리자)=아이디 fixadm / 비밀번호 fix!1','누리집 (일반)=아이디 fixusr / 비밀번호 fix!2']);
+  assert.deepEqual(acc('사이트|아이디/비밀번호\n학교 누리집|fixture01 / fixture!1\n방송실|fixture02/fixture!2'),['학교 누리집=아이디 fixture01 / 비밀번호 fixture!1','방송실=아이디 fixture02 / 비밀번호 fixture!2']);
+  assert.deepEqual(acc('교무실 와이파이\nSSID: fixture-ap\n비밀번호: fixture1234'),['교무실 와이파이 (fixture-ap)=비밀번호 fixture1234']);
+});
