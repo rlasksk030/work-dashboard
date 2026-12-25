@@ -176,7 +176,8 @@ async function check(width){
  await until('!document.querySelector("'+home+' [data-reply=done]")');
  assert.ok(data.answers.some(a=>a.answer==='done'&&a.respondent_id===actor));
  await nav('req-ck');assert.equal(await js('document.querySelector("#linkedChecks [data-reply=done]").getAttribute("aria-pressed")'),'true');
- await nav('sched-cal');
+ // 주말에는 달력이 다음 월요일을 펼치므로 오늘을 직접 고른다.
+ await nav('sched-cal');await js('goDate("'+date+'")');
  assert.ok(await js('document.querySelector("#dayview").textContent.includes("가상 협의회")'));
  assert.ok(await js('!!document.querySelector("#dayview [data-eid^=deadline-]")'));
  await tap('#dayview [data-eid^=deadline-]');
