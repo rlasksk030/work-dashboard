@@ -293,6 +293,20 @@ test('파일 선택은 drive.file과 단일 문서로 한정하고 다른 파일
   assert.equal(q.get('allow_folder_selection'),'true');assert.equal(q.has('mimetypes'),false);
   assert.equal(q.get('file_ids'),dir);assert.equal(q.get('scope'),'https://www.googleapis.com/auth/drive.file');
   await assert.rejects(pickDir([id]));
+  // 함께 보는 파일은 여럿을 한 번에 고른다. 보여 준 것 가운데 하나 이상이면 받고, 다른 것이 섞이면 거절한다.
+  const many=(ids,list=[id,dir])=>receiveCode(cfg,async url=>{
+    q=new URL(url).searchParams;
+    const back=new URL(q.get('redirect_uri'));
+    back.searchParams.set('state',q.get('state'));back.searchParams.set('code','fixture');
+    for(const value of ids)back.searchParams.append('picked_file_ids',value);
+    await fetch(back);
+  },new AbortController().signal,4000,true,{id:list,account});
+  for(const ids of [[id+','+dir],[id],[dir,id]])assert.equal((await many(ids)).code,'fixture');
+  assert.equal(q.get('allow_multiple'),'true');assert.equal(q.get('file_ids'),id+','+dir);
+  assert.equal(q.has('mimetypes'),false);assert.equal(q.has('allow_folder_selection'),false);
+  assert.equal(q.get('scope'),'https://www.googleapis.com/auth/drive.file');
+  for(const ids of [[],[''],[id+',anotherFile01']])await assert.rejects(many(ids));
+  for(const list of [[],['짧음'],[id,id,id,id,id,id]])assert.throws(()=>many([id],list));
 });
 
 test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 범위가 달라지면 거절한다',async t=>{
@@ -325,6 +339,10 @@ test('구글 선택용 승인은 관리자 로그인 상태를 바꾸지 않고 
  // 권한을 넘긴 관리자(설정에는 관리자, 계정과 서버의 역할은 교사)는 교사 자리에서 자기 계정으로 고른다. 공용 계정으로 열지 않는다.
  permissions=scope;user.role='teacher';
  assert.deepEqual(await api.pickFile(user,ac.signal,id),{key:'temporary',account:email});
- assert.equal(opens,4);user.role='admin';user.team.role='teacher';
+ assert.equal(opens,4);
+ // 함께 보는 파일 여럿도 같은 조건으로, 본인 계정으로만 고른다.
+ assert.deepEqual(await api.pickFile(user,ac.signal,[id,'fixtureDocument02']),{key:'temporary',account:email});
+ user.team.role='admin';await assert.rejects(api.pickFile(user,ac.signal,[id]));
+ assert.equal(opens,5);user.role='admin';user.team.role='teacher';
  assert.deepEqual(fs.readdirSync(userData).map(n=>fs.readFileSync(path.join(userData,n))),before);
 });

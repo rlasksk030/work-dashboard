@@ -879,11 +879,54 @@ test('알아서 등록하기 전의 문: 조금이라도 애매한 글은 까닭
   section('function noteUnsure(','// 해가 분명한 날짜'),'({noteUnsure})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
  const one=d=>[{date:d}];
  for(const [s,why] of [['2029년 9월 10일 14시 교직원 연수 휴강',/휴강/],['2029년 9월 10일 14시 회의를 안 한다',/안/],['2029년 9월 10일 14시 회의는 안합니다',/안/],['2029년 9월 10일 14시 협의회 (준비물 없음)',/없/],
-  ['2029년 9월 10일 14시 연수, 늦지 않게 참석',/않/],['2029년 9월 10일 14시 체육대회(우천 시 강당)',/우천/],['2029년 9월 10일 14시 연수 예정이나 추후 확정',/추후/],['2029년 9월 10일 14시 연수 진행할까요?',/\?/],
+  ['2029년 9월 10일 14시 연수, 늦지 않아도 됨',/않/],['2029년 9월 10일 14시 체육대회(우천 시 강당)',/우천/],['2029년 9월 10일 14시 연수 예정이나 추후 확정',/추후/],['2029년 9월 10일 14시 연수 진행할까요?',/\?/],
   ['2029년 9월 10일 8시 시설 점검',/오전인지 오후인지/],['2029년 9월 10일 7시 회식',/오전인지 오후인지/],['2029년 9월 10일 6:00 출발',/오전인지 오후인지/],
   ['2029년 6월 18일 14시（화） 교직원 연수',/요일/],['2029년 6월 18일 14:00~15:00(화) 연수',/요일/],['2029년 6월 18일 연수 안내, 화요일 14시',/요일/]])
   assert.match(noteUnsure(s,one(s.includes('6월 18일')?'2029-06-18':'2029-09-10')),why,s);
- for(const s of ['2029년 9월 10일 14시 교직원 연수','2029년 9월 10일 오후 2시 교직원 회의 안내','2029년 9월 10일 8:30 등교 지도','2029년 9월 10일 밤 8시 시설 점검','2029년 9월 10일 오전 8시 시설 점검','2029년 9월 10일 2시 30분 안전 교육',
+ for(const s of ['2029년 9월 10일 14시 교직원 연수','2029년 9월 10일 14시 연수, 늦지 않게 참석','2029년 9월 10일 14시 연수, 빠짐없이 참석','2029년 9월 10일 오후 2시 교직원 회의 안내','2029년 9월 10일 8:30 등교 지도','2029년 9월 10일 밤 8시 시설 점검','2029년 9월 10일 오전 8시 시설 점검','2029년 9월 10일 2시 30분 안전 교육',
   '2029년 9월 10일 10시 편안한 마음 연수','보낸 시각: 2029-09-03 (월) 09:12\n2029년 9월 10일 14시 연수','2029년 9월 10일(월) 14:00~15:00 연수'])
   assert.equal(noteUnsure(s,one('2029-09-10')),'',s);
+});
+test('분명한 쪽지는 묻지 않고, 두 줄로 나눠 적은 시각과 제출물을 앞 일정에 붙인다',()=>{
+ const {parseText:read,clearDates}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOL=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('// 목록 번호(‘1. 1월 11일’)','// 넣은 글이 쓴 돈이면').split('function autoNote')[0],'({parseText,clearDates})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const see=s=>Array.from(read(s,'auto'),c=>[c.date,c.time,c.title,c.on&&!c.warn].join('|'));
+ const auto=s=>clearDates(s,read(s,'auto'),true);
+ // 이어 적은 시각은 새 일정이 아니다.
+ assert.deepEqual(see('1월 13일에 직원 협의회가 있습니다. 시간은 15시입니다.'),['2027-01-13|15:00|직원 협의회|true']);
+ assert.deepEqual(see('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.'),['2027-01-13|15:30|직원 협의회 안내|true']);
+ assert.equal(read('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.','auto')[0].place,'회의실');
+ assert.deepEqual(see('직원 협의회가 1월 11일에서 1월 13일로 변경되었습니다. 시간은 15시입니다.').length,1);
+ // 무엇을 내는지 알아내고, 모르면 묻는다.
+ for(const s of ['제출 기한: 2027. 1. 19.(화) 17:00 / 제출물: 교육과정 평가 설문','제출 기한: 2027. 1. 19.(화) 17:00\n제출물: 교육과정 평가 설문']){assert.deepEqual(see(s),['2027-01-19|17:00|교육과정 평가 설문 제출|true'],s);assert.equal(auto(s),true,s)}
+ assert.deepEqual(see('제출 기한: 1월 19일'),['2027-01-19||제출|false']);
+ // 협조 부탁은 업무명이 아니고, 뒤에 할 일이 이어지면 지우지 않는다.
+ assert.deepEqual(see('1월 9일 14시부터 16시까지 소방 시설 점검이 있으니 협조 바랍니다.'),['2027-01-09|14:00|소방 시설 점검|true']);
+ assert.deepEqual(see('1월 12일 단수가 예정되어 있으니 참고 바랍니다.'),['2027-01-12||단수|true']);
+ assert.match(see('행사가 있으니 1월 11일까지 자료를 제출해 주세요.')[0],/자료 제출/);
+ // 번호, 보낸 시각, ‘다음 주 수요일’은 알아서 넣는다. 요일만 있거나 일요일에 쓴 ‘다음 주’는 묻는다.
+ for(const s of ['1. 1월 11일 부장회의 15시\n2. 1월 13일 전담교사 협의회 15시 30분','보낸 시각: 2026. 12. 21. 09:00\n1월 12일까지 실태조사 결과를 제출해 주세요.','보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','다음 주 수요일까지 평가 자료를 제출해 주세요.'])assert.equal(auto(s),true,s);
+ assert.equal(read('보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','auto')[0].date,'2026-12-23');
+ for(const s of ['수요일까지 자료 제출해 주세요.','보낸 시각: 2026. 12. 20. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','1. 1월 11일 부장회의 15시\n2. 2월 30일 전담교사 협의회'])assert.equal(auto(s),false,s);
+});
+test('확인에서 배우는 문장: 흔한 덧붙임만 배우고, 날짜·취소·미정·질문·열리지 않는다는 말은 배우지 않는다',()=>{
+ const {okTeach,noteUnsure,dimHour}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOL=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('function noteUnsure(','// 해가 분명한 날짜'),'({okTeach,noteUnsure,dimHour})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const day='2029년 9월 10일 14시 연수',learn=s=>Array.from(okTeach(s));
+ assert.deepEqual(learn(day+' (준비물 없음)'),['s:준비물없음']);
+ assert.deepEqual(learn(day+'\n주차 공간이 없으니 걸어와 주세요.'),['s:주차공간이없으니걸어와주세요']);
+ for(const s of ['(회의 없음)','(추후 확정)','(우천 시 강당)','(참석하지 않으셔도 됩니다)','(9월 11일은 없음)','(미정)','\n자리가 없나요?','\n회의는 하지 않습니다.','(취소될 수도 있음)'])assert.deepEqual(learn(day+' '+s),[],s);
+ const okay=new Set(['s:준비물없음']),list=[{date:'2029-09-10'}];
+ assert.equal(noteUnsure(day+' (준비물 없음)',list,okay),'');
+ assert.match(noteUnsure(day+' (준비물 없음, 회의 취소)',list,okay),/취소/);
+ assert.match(noteUnsure(day+' (강사 없음)',list,okay),/없/);
+ assert.match(noteUnsure('2029년 9월 10일(화) 14시 연수 (준비물 없음)',list,okay),/요일/);
+ assert.deepEqual(['1월 9일 7시 회식','1월 9일 7:00 회식','1월 9일 저녁 7시 회식','1월 9일 7시~9시 회식','1월 9일 2시 회식'].map(dimHour),[7,0,0,0,0]);
+});
+test('제목에 ‘아래와 같이’와 ‘해야 해’를 남기지 않고, 준비물은 일정의 비고에도 적는다',()=>{
+ const {parseText:read}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOL=','const wd='),section('//PARSER-START','//PARSER-END'),'({parseText})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ assert.equal(read('교육과정 평가회를 아래와 같이 실시합니다.\n일시: 2027년 1월 14일(목) 14:00~16:00\n장소: 시청각실','auto')[0].title,'교육과정 평가회');
+ assert.equal(read('1월 12일까지 정산서 제출해야 해','auto')[0].title,'정산서 제출');
+ const list=read('1월 12일(화) 16:00 전교직원 회의가 있습니다.\n준비물: 다이어리','auto');
+ assert.match(list[0].etc,/준비물: 다이어리/);assert.deepEqual(Array.from(list.filter(c=>c.prep),c=>[c.title,c.on]),[['다이어리 챙기기',false]]);
 });

@@ -311,7 +311,8 @@ function schoolSafe(){
       index:kept(base),file:(slot,gen)=>kept(base+'-'+slot+'-'+gen)}});
 }
 // 화면에 까닭을 알려 줄 수 있는 것만 이름으로 돌려줍니다.
-const SAFE_CODES=['size','kind','name','network','connect','changed','duplicate','permission','folder','pickFolder','outsider','manager','staffRole','noAdd','disabled','account','missing','unverified','fileSize','rejected'];
+const SAFE_CODES=['size','kind','name','network','connect','changed','duplicate','permission','folder','pickFolder','outsider','manager','staffRole','noAdd','disabled','account','missing','unverified','fileSize','rejected','safePick','picker','busy'];
+let safeLinking=false;
 ipcMain.handle('school:lock', async (e, op, input) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
@@ -336,6 +337,15 @@ ipcMain.handle('school:docs', async (e, op, input) => {
       if(input?.confirmed!==true)throw Error();
       await (op==='share'?safe.share():safe.stop());
       return safe.state();
+    }
+    if(op==='link'){
+      // 구글 선택 창은 한 번에 하나만 엽니다.
+      if(input?.confirmed!==true)throw Error();
+      if(safeLinking)return {error:'busy'};
+      safeLinking=true;
+      try{await safe.link()}finally{safeLinking=false}
+      if(who!==account||!senderOK(e))throw Error();
+      return {changed:await safe.sync(),...safe.state()};
     }
     if(op==='seen')return {rows:await safe.seen()};
     return await safe.use('docs', String(op), input&&typeof input==='object'?input:{});

@@ -11,10 +11,13 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),errors=[];
 const actor='00000000-0000-4000-8000-000000000001',SECRET='가상-7788#';
 const err=code=>Object.assign(Error(code),{code});
-let role='admin',pcs,cloud,wrote,online;
+let role='admin',pcs,cloud,wrote,online,hidden=[],linkFail='';
 const mail=()=>role+'@school.example';
 const remote=()=>({
- pull:async rev=>{if(!online)throw err('network');return !cloud?{missing:true,rev:''}:cloud.off?{off:true,rev:cloud.rev}:rev===cloud.rev?{same:true,rev}:{rev:cloud.rev,bundle:structuredClone(cloud.bundle)}},
+ // 선생님 계정에서는 구글에서 한 번 고르기 전까지 관리자가 만든 파일이 안 보인다.
+ wanted:async()=>role==='admin'?[]:hidden.slice(),
+ link:async()=>{wrote.link++;if(linkFail)throw err(linkFail);hidden=[];return 0},
+ pull:async rev=>{if(!online)throw err('network');if(role!=='admin'&&hidden.length)return {pick:true};return !cloud?{missing:true,rev:''}:cloud.off?{off:true,rev:cloud.rev}:rev===cloud.rev?{same:true,rev}:{rev:cloud.rev,bundle:structuredClone(cloud.bundle)}},
  push:async(bundle,rev)=>{if(!online)throw err('network');assert.equal(role,'admin');assert.equal(rev,cloud?.rev||'');cloud={rev:'r'+ ++wrote.n,off:!bundle,bundle};return {rev:cloud.rev}},
  log:async rows=>{wrote.log.push(...rows)},readLog:async()=>structuredClone(wrote.log)});
 const safe=()=>{
@@ -41,12 +44,13 @@ ipcMain.handle('school:docs',async(_,op,input)=>{
   const s=safe();
   if(op==='together')return s.state();if(op==='sync')return {changed:await s.sync(),...s.state()};
   if(op==='share'||op==='unshare'){assert.equal(input.confirmed,true);await (op==='share'?s.share():s.stop());return s.state()}
+  if(op==='link'){await s.link();return {changed:await s.sync(),...s.state()}}
   if(op==='seen')return {rows:await s.seen()};
   return await s.use('docs',op,input||{});
  }catch(e){return {error:e.code||e.message||'failed'}}
 });
 async function check(width){
- pcs={admin:new Map(),teacher:new Map()};cloud=null;wrote={n:0,log:[],sheet:[]};online=true;role='admin';
+ pcs={admin:new Map(),teacher:new Map()};cloud=null;wrote={n:0,log:[],sheet:[],link:0};hidden=['fixtureSafeFile01','fixtureLogFile01'];linkFail='picker';online=true;role='admin';
  await safe().use('lock','save',{name:'과학실 문',kind:'실 비밀번호',value:SECRET});
  await safe().use('docs','save',{slot:'contacts',name:'비상연락망.png',bytes:new Uint8Array([137,80,78,71,13,10,26,10]),text:'이름\t번호\n가온별\t000',confirmed:true});
  const open=async hash=>{
@@ -90,7 +94,14 @@ async function check(width){
  // 2. 다른 선생님의 PC: 알아서 들어오고, 보기와 복사가 된다. 고치는 단추는 없다.
  role='teacher';
  const t=await open('info-locks');
+ // 이 계정에서 안 보이면 까닭과 단추가 나오고, 한 번 연결하면 들어온다. 업무분장 화면에도 같은 단추가 있다.
+ await t.until('!!document.querySelector("#lockShare [data-safelink]")','한 번 연결 단추');
+ assert.equal(await t.run('document.querySelectorAll("#locks .lock").length'),0);await t.shot('link','[data-p="locks"]');
+ await t.click('#lockShare [data-safelink]');await t.until('/연결을 마치지 못했어요/.test(document.getElementById("lockShare").innerText)','창을 닫은 때');
+ assert.equal(await t.run('!!document.querySelector("#lockShare [data-safelink]")'),true);await t.shot('link-fail','[data-p="locks"]');
+ linkFail='';await t.click('#lockShare [data-safelink]');
  await t.until('document.querySelectorAll("#locks .lock").length===1&&/비상연락망/.test(document.getElementById("lockDocs").innerText)','선생님 PC에 들어옴');
+ assert.equal(wrote.link,2);assert.equal(await t.run('!!document.querySelector("[data-safelink]")'),false);
  assert.equal(await t.run('document.getElementById("locks").innerText.includes('+JSON.stringify(SECRET)+')'),false);
  assert.equal(await t.run('!!document.querySelector("#locks [data-ledit],#locks [data-ldel2],[data-safeshare],[data-safestop]")||!document.getElementById("lockf").hidden'),false);
  await t.shot('teacher','[data-p="locks"]');

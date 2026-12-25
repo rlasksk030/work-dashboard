@@ -578,6 +578,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       }
       return linkedTabs(x.id);
     }
+    if(op==='tellDuty'){
+      // 함께 보는 업무분장표가 어느 파일인지 학교 폴더에 적어 둡니다. 다른 선생님 계정에서 안 보일 때 한 번에 고르게 하려는 것입니다.
+      if(user.role!=='admin'||!cfg.sharedFolder)fail('permission');
+      const L=(await list()).filter(f=>teamFile(f)&&/업무\s*분장/.test(f.name)&&!/내 수정본/.test(f.name));
+      if(L.length===1)await dispatchSafely.safe.tell('duty',L[0].id);
+      // 공용 계정은 학교 폴더에 만든 표를 모두 봅니다. 그 계정에도 없으면 지운 것입니다.
+      else if(!L.length&&managerMode(cfg))await dispatchSafely.safe.tell('duty',null);
+      return {ok:true};
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
@@ -641,7 +650,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     finally {if(lock)locks.delete(lock);}
   };
   // 비상연락망과 학교 계정을 함께 보는 통로는 본체만 씁니다. 화면이 부르는 작업 이름(op)으로는 닿지 않습니다.
-  dispatchSafely.safe=safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
+  dispatchSafely.safe=safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user,
+    manager:()=>managerMode(check()),pick:ids=>grant(ids,false)});
   return dispatchSafely;
 }
 module.exports={schoolSheets,plan,audience};

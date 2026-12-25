@@ -4,10 +4,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
 const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j)};
 const NAMES=['work|문화·체험 지원','work|학습 지원','work|독서교육','cls|학급운영비'];
-function load({names=NAMES,ui={},spends=[],rows=[],email=''}={}){
+function load({names=NAMES,ui={},spends=[],rows=[],email='',today=new Date(2027,0,6)}={}){
  return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('function nameHits(','function whoIn('),section('// ONEINPUT-START','// ONEINPUT-END'),
   '({spendSay,spendLike,noteRoles,myName,mailOf})'].join('\n'),
-  {TODAY:new Date(2027,0,6),S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
+  {TODAY:today,S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
+   pd:t=>new Date(t+'T00:00'),md:d=>(d.getMonth()+1)+'월 '+d.getDate()+'일',addD:(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x},
    ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
    findSheet:()=>rows.length?{rows}:undefined});
 }
@@ -195,4 +196,10 @@ test('고친 제목은 처음 제목의 연도·월을 덜어 낸 것까지 배�
  assert.equal(learn('3월 교직원 회의 참석','교직원 회의'),'교직원 회의');
  assert.equal(learn('2026학년도 1차 학교폭력 설문','1차 학폭 조사'),'1차 학폭 조사');
  for(const [a,b] of [['학교폭력 설문 제출','2차 학폭 조사'],['1차 학교폭력 설문','2차 학폭 조사'],['1차 학교폭력 설문','1차 1반 학폭 조사']])assert.equal(learn(a,b),undefined,b);
+});
+test('해를 적지 않아 반년 넘게 지난 날로 읽힌 지출은 한 번 묻고, 두 번째 물건은 앞 사업을 먼저 보여 준다',()=>{
+ const {spendSay}=load({today:new Date(2026,11,25)});
+ const [old]=spendSay('1/5 학습 지원 보드마카 8,800원 샀어');assert.equal(old.date,'2026-01-05');assert.match(old.doubt.join(),/2026년 1월 5일에 쓴 돈이 맞는지/);
+ for(const t of ['12/20 학습 지원 보드마카 8,800원 샀어','2026년 1월 5일 학습 지원 보드마카 8,800원 샀어'])assert.deepEqual(Array.from(spendSay(t)[0].doubt),[],t);
+ const two=spendSay('학습 지원 풀 3,000원, 가위 5,000원 샀어')[1];assert.equal(two.biz,'');assert.equal(two.near,'work|학습 지원');
 });

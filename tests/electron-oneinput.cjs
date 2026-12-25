@@ -53,6 +53,16 @@ app.whenReady().then(async()=>{
  }.toString());
  const paste=async t=>{await js("location.hash='sched-cal'");await wait(250);await js('('+function(t){const d=document.getElementById('drop');d.value='';const dt=new DataTransfer();dt.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}.toString()+')('+JSON.stringify(t)+')');await wait(500)};
 
+ // 이름을 적어 부탁한 일: 다른 선생님의 일은 내 할 일로 저절로 넣지 않고, 내 일은 이름을 빼고 넣는다.
+ const ownBefore=(await state()).events.length;
+ await paste('나래솔 선생님은 '+ko(day(20))+'까지 방송 장비 점검표를 작성해 주세요.');
+ assert.equal((await state()).events.length,ownBefore,'다른 선생님의 일');assert.match(await text('#cands'),/나래솔 선생님에게 부탁한 일로 보여요/);
+ await paste('가온별 선생님은 '+ko(day(20))+'까지 정보 기기 목록을 보내 주세요.');
+ assert.deepEqual((await state()).events.slice(ownBefore).map(e=>[e.cal,e.date,e.title]),[['me',iso(day(20)),'정보 기기 목록 보내기']]);
+ await click('#undoNote');await wait(250);assert.equal((await state()).events.length,ownBefore);
+ await click('#clear');await js('document.activeElement?.blur();true');
+ log('이름을 적어 부탁한 일은 그 사람 것으로 읽음');
+
  // 계획서 글 하나를 붙여넣으면 일정, 내 할 일, 다른 선생님의 할 일로 나뉜다.
  const plan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t다은결\t동선 안내'].join('\n');
  await paste(plan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 자동 등록');
@@ -116,6 +126,27 @@ app.whenReady().then(async()=>{
  assert.match(await text('#sayout'),/색종이 12,000원은 넣지 않았어요/);await js('window.confirm=()=>true;true');
  log('같은 내역을 더 넣지 않으면 그렇게 알림');
 
+ // 예산을 넘기면 넘긴 만큼 알린다.
+ await say('독서교육 전집 400,000원 샀어');assert.match(await text('#sayout'),/예산보다 [\d,]+원 더 썼어요/);
+ await click('[data-sayundo]');await wait(200);
+ log('예산을 넘긴 지출은 바로 알림');
+ // 쓴 돈과 할 일이 한 글에 있으면 예산과 일정에 나눠 넣는다.
+ {
+  const b=await state();await paste('학습 지원 도화지 7,000원 샀고 '+ko(day(18))+'까지 정산서 제출해야 해');const n=await state();
+  assert.deepEqual(n.spends.filter(x=>!b.spends.some(y=>y.id===x.id)).map(x=>[x.biz,x.title,x.amt]),[['학습 지원','도화지',7000]]);
+  assert.deepEqual(n.events.slice(b.events.length).map(e=>[e.date,e.title]),[[iso(day(18)),'정산서 제출']]);
+  log('쓴 돈과 할 일이 섞인 글은 예산과 일정에 함께 등록');
+ }
+ // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
+ {
+  const week=d=>'일월화수목금토'[d.getDay()],short=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+week(d)+')',wrong=d=>(d.getMonth()+1)+'. '+d.getDate()+'.('+'일월화수목금토'[(d.getDay()+6)%7]+')';
+  const table=(name,f)=>[name+' 운영 계획','1. 목적: 함께하기','2. 일시: '+dot(day(26))+' 10:00','3. 장소: 강당','4. 추진 일정','일시\t추진 내용\t담당',f(day(22))+'\t안내판 만들기\t가온별',f(day(24))+'\t예행연습\t나래솔'].join('\n');
+  let b=(await state()).events.length;await paste(table('은하 발표회',short));await until('document.getElementById("planmsg").textContent.includes("추가했어요")','요일만 적힌 계획서');
+  assert.deepEqual((await state()).events.slice(b).map(e=>e.date+' '+e.title).sort(),[iso(day(22))+' 안내판 만들기',iso(day(24))+' 예행연습',iso(day(26))+' 은하 발표회']);
+  b=(await state()).events.length;await paste(table('바다 발표회',wrong));await until('/요일/.test(document.getElementById("planmsg").textContent)','요일이 다른 계획서');
+  assert.equal((await state()).events.length,b,'요일이 어긋나면 등록하지 않음');await js("location.hash='data-plan'");await wait(200);await click('#plancancel');
+  log('해가 없는 계획서 표는 요일로 확인하고, 어긋나면 멈춤');
+ }
  // 제목과 기한이 같은 일을 두 번 맡겨도, 하나를 끝냈다고 둘 다 완료되지 않는다.
  const note=ko(day(9))+'까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 화분 정리 부탁드립니다.';
  for(let n=0;n<2;n++){
