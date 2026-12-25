@@ -2007,6 +2007,13 @@ body.booting>:not(#loginx){display:none!important}
 #wiRows :is(small,b){display:block;overflow-wrap:anywhere}
 #wiRows small,#wiStatus{font-size:.8125rem;color:#455e72}
 #wiStatus:not(:empty){margin:12px 0 4px}
+/* 방금 넣은 묶음: 주간업무 가져오기 목록과 같은 장부 모양 */
+#batchRows{max-height:46dvh;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+#batchRows label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0;min-height:44px;cursor:pointer}
+#batchRows label:last-child{border-bottom:0}
+#batchRows :is(small,b){display:block;overflow-wrap:anywhere}
+#batchRows small{font-size:.8125rem;color:#455e72}
+#batchRows label:has(input:not(:checked)) b{text-decoration:line-through;color:#455e72}
 #sheetDialog::backdrop{background:rgb(27 42 62 / 32%)}
 #sheetDialog h3{font-size:1.1875rem;margin:0 0 15px}
 #sheetDialog label,#sheetDialog p,#sheetDialog small,#sheetDialog fieldset,#sheetDialog select{min-width:0;overflow-wrap:anywhere;white-space:normal}
@@ -6080,24 +6087,122 @@ function sayLearned(fresh){
   keys.length?'고르신 것을 기억했어요. 한 번 더 똑같이 고르시면 그다음부터는 묻지 않고 넣을게요.':'';
  if(say)$('undoNote')?.before(Object.assign(document.createElement('p'),{id:'okNote',className:'small',textContent:say}))
 }
+let noteUndo=null;
 function offerNoteUndo(before,raw,undoLearning,shots,used=[]){
- const after=noteDigest();
+ const mark=noteUndo={after:noteDigest(),undoLearning};
  const btn=document.createElement('button');btn.type='button';btn.className='sheetText';btn.id='undoNote';btn.textContent='등록 취소';
  btn.onclick=()=>{
-  if($('drop').value.trim()||after!==noteDigest())return toastMsg('등록 뒤 다른 내용이 바뀌었어요. 기존 업무를 보호하려고 취소를 멈췄어요.');
+  if($('drop').value.trim()||mark.after!==noteDigest())return toastMsg('등록 뒤 다른 내용이 바뀌었어요. 기존 업무를 보호하려고 취소를 멈췄어요.');
   if(!confirm('방금 쪽지로 등록한 내용을 되돌리고 쪽지를 다시 볼까요?'))return;
   const now=noteCheckpoint(),prefs=S.ui.sheetFolders;
   rewindNote(before);
   if(prefs)S.ui.sheetFolders={...prefs,bindings:before.folders?.bindings};
   forgetOk(used);
   if(!save()){rewindNote(now);return}
-  undoLearning?.();$('drop').value=raw;extract();
+  mark.undoLearning?.();batch=null;$('drop').value=raw;extract();
   // 손글씨 쪽지였으면 원본도 다시 보여 준다. 숫자를 견줘 볼 원본 없이 글만 돌아오면 안 된다.
   for(const shot of shots||[])handSrc(shot);
   renderTop();$('drop').focus();
  };
  $('cands').append(btn)
 }
+// ---- 방금 넣은 묶음에서 일부만 빼기 (나나 요청) ----
+// 여러 건을 한꺼번에 넣은 뒤 잘못 들어간 것만 골라 뺀다. 넣은 뒤에 고쳤거나 다른 선생님께 이미 보낸 것은 건드리지 않는다.
+// 이 창이 열려 있는 동안 마지막 묶음 하나만 기억한다(원문은 담지 않는다).
+let batch=null;
+const batchShot=o=>{const {oks,oku,ord,...rest}=o;return JSON.stringify(rest)};
+function batchFind(r){
+ return r.type==='event'?S.events.find(e=>e.id===r.id):r.type==='memo'?S.memos.find(m=>m.id===r.id):
+  S.checklists.find(c=>c.id===batch?.ck)?.items.find(i=>i.id===r.id)
+}
+const batchRows=()=>(batch?.rows||[]).map(r=>({...r,now:batchFind(r)})).filter(r=>r.now);
+// 저장한 뒤에 부른다. 그때의 모습(shot)을 적어 두었다가 뺄 때 견준다.
+function keepBatch(b){
+ batch=b;for(const r of b.rows)r.shot=batchShot(batchFind(r)||{});
+ return b.rows.length
+}
+const batchLabel=n=>'방금 넣은 '+n+'건 보기';
+const batchButton=()=>batch?.rows.length?'<button type="button" class="sheetText" data-batch>'+batchLabel(batch.rows.length)+'</button>':'';
+function openBatch(){
+ const mine=batch,rows=batchRows();
+ if(!rows.length)return toastMsg('방금 넣은 것이 남아 있지 않아요.');
+ const why=r=>r.now.sent?'이미 보낸 할 일이라 여기서 빼지 않아요.':batchShot(r.now)!==r.shot?'넣은 뒤에 바뀌어 여기서 빼지 않아요.':'';
+ sForm('방금 넣은 '+rows.length+'건','<p class="small">뺄 것만 체크를 풀어 주세요. 나머지는 그대로 둬요.</p><div id="batchRows">'+rows.map(r=>{
+  const no=why(r);
+  return '<label><input type="checkbox" checked data-batchrow="'+esc(r.id)+'"'+(r.of?' data-of="'+esc(r.of)+'"':'')+(no?' disabled':'')+'><span><b>'+esc(r.name)+'</b><small>'+esc(r.sub+(no?' · '+no:''))+'</small></span></label>'
+ }).join('')+'</div>','뺄 것을 골라 주세요',()=>{
+  if(mine!==batch)throw Error('그 사이 다른 것을 넣었어요. 다시 열어 주세요.');
+  const ids=new Set([...$('batchRows').querySelectorAll('input:not(:checked)')].map(i=>i.dataset.batchrow));
+  if(ids.size)dropBatch(ids)
+ });
+ const go=$('sheetAccept'),count=()=>{const n=$('batchRows').querySelectorAll('input:not(:checked)').length;go.disabled=!n;go.textContent=n?n+'건 빼기':'뺄 것을 골라 주세요'};
+ $('sheetCancel').textContent='닫기';
+ // 일정을 빼면 그 일정에 딸린 할 일도 함께 빼 둔다. 할 일만 남기고 싶으면 다시 체크하면 된다.
+ $('batchRows').onchange=e=>{
+  for(const i of $('batchRows').querySelectorAll('input[data-of]:not(:disabled)'))if(i.dataset.of===e.target.dataset.batchrow)i.checked=e.target.checked;
+  count()
+ };
+ count()
+}
+function dropBatch(ids){
+ const b=batch,gone=b.rows.filter(r=>ids.has(r.id)),now=gone.map(batchFind);
+ if(now.some((o,i)=>!o||o.sent||batchShot(o)!==gone[i].shot))throw Error('그 사이 바뀐 것이 있어요. 창을 닫고 다시 열어 주세요.');
+ const pick=t=>new Set(gone.filter(r=>r.type===t).map(r=>r.id)),evs=pick('event'),memos=pick('memo'),items=pick('item');
+ const before=Object.fromEntries(['events','memos','checklists','plans','trainings','logs'].map(k=>[k,S[k]])),prefs=S.ui.sheetFolders;
+ const clean=!!b.note&&noteUndo?.after===noteDigest(),left=list=>(list||[]).filter(id=>!evs.has(id));
+ const out=S.events.filter(e=>evs.has(e.id));
+ S.events=S.events.filter(e=>!evs.has(e.id));
+ S.memos=S.memos.filter(m=>!memos.has(m.id));
+ if(evs.size){
+  // 하나라도 뺐으면 그 글을 그대로 믿은 것이 아니다. 함께 넣은 일정에 적어 둔 문장도 배우지 않는다. 배운 대로 넣은 것이었으면 그 배움을 잊는다.
+  const mates=new Set(b.rows.filter(r=>r.type==='event').map(r=>r.id)),bad=new Set(out.flatMap(e=>e.oku||[]));
+  S.events=S.events.map(e=>{
+   const oks=e.oks?.filter(k=>!bad.has(k)&&!(mates.has(e.id)&&k.startsWith('s:')));
+   if(!oks||oks.length===e.oks.length)return e;
+   const copy={...e,oks};if(dateLinks.has(e))dateLinks.set(copy,dateLinks.get(e));return copy
+  });
+  S.trainings=S.trainings.filter(t=>!(b.trained?.includes(t.id)&&!S.events.some(e=>e.trid===t.id)&&!Object.keys(t.done||{}).length));
+  S.logs=S.logs.flatMap(l=>{
+   if(!l.eids?.some(id=>evs.has(id)))return [l];
+   const eids=left(l.eids),titles=(l.titles||[]).slice();
+   for(const e of out){const i=titles.indexOf(e.title);if(i>=0)titles.splice(i,1)}
+   return eids.length||l.id!==b.log?[{...l,eids,titles}]:[]
+  });
+  S.plans=S.plans.map(p=>[...(p.eids||[]),...(p.rel||[])].some(id=>evs.has(id))?{...p,eids:left(p.eids),rel:left(p.rel)}:p);
+  if(prefs?.bindings){
+   const bindings={...prefs.bindings};for(const id of evs)delete bindings['e:'+id];
+   S.ui.sheetFolders={...prefs,bindings}
+  }
+ }
+ S.checklists=S.checklists.flatMap(c=>{
+  const rel=c.rel?.some(id=>evs.has(id))?left(c.rel):c.rel;
+  if(c.id!==b.ck||!items.size)return [rel===c.rel?c:{...c,rel}];
+  const rest=c.items.filter(i=>!items.has(i.id));
+  return rest.length||!b.ckNew?[{...c,items:rest,rel}]:[]
+ });
+ if(b.plan){
+  const has=S.checklists.some(c=>c.id===b.ck);
+  S.plans=S.plans.map(p=>p.id===b.plan&&p.ck&&!has?{...p,ck:undefined}:p)
+   .filter(p=>p.id!==b.plan||!b.planNew||p.eids.length||p.ck||p.rows.length)
+ }
+ if(!save()){Object.assign(S,before);S.ui.sheetFolders=prefs;throw Error('저장하지 못해 그대로 두었어요. 저장 공간을 확인해 주세요.')}
+ // 날짜 보정은 이 묶음이 가르친 것을 되돌린 뒤 남은 것으로만 다시 센다. 그 사이 다른 것을 배웠으면 되돌릴 수 없어 그대로 둔다.
+ if(evs.size&&b.pairs){
+  const rest=b.pairs.filter(([,e])=>!evs.has(e.id));
+  if(rest.length<b.pairs.length&&(!b.unlearn||b.unlearn()))b.unlearn=learnDays(rest);
+  b.pairs=rest
+ }
+ b.rows=b.rows.filter(r=>!ids.has(r.id));
+ if(b.note){if(evs.size)$('okNote')?.remove();if(clean){noteUndo.after=noteDigest();noteUndo.undoLearning=b.unlearn}}
+ for(const el of document.querySelectorAll('[data-batch]')){
+  const say=el.parentElement.querySelector('.batchSay')||Object.assign(document.createElement('span'),{className:'small batchSay'});
+  say.textContent=' 그중 '+gone.map(r=>'‘'+r.name+'’').join(', ')+'은(는) 뺐어요.';el.after(say);
+  if(b.rows.length)el.textContent=batchLabel(b.rows.length);else el.remove()
+ }
+ renderTop();drawChecklists();drawPlans();if(b.ck)drawAssign(b.ck);
+ toastMsg(gone.length+'건을 뺐어요.')
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-batch]'))openBatch()});
 function noteExtras(c,i){
  if(c.status||c.kind!=='일정'||!/출장|연수/.test(c.title+' '+c.src))return '';
  const options=/출장/.test(c.title+' '+c.src)?['출장 신청','준비물 확인','결과 보고']:['준비물 확인','이수증 챙기기'];
@@ -6402,7 +6507,8 @@ function learnDays(pairs){
  const key=dateKey();
  return ()=>{
   const now=dateModel();
-  if(dateKey()===key&&now.count===model.count&&JSON.stringify(now.weights)===JSON.stringify(model.weights))writeDateModel({...previous,enabled:now.enabled})
+  if(dateKey()===key&&now.count===model.count&&JSON.stringify(now.weights)===JSON.stringify(model.weights))return writeDateModel({...previous,enabled:now.enabled});
+  return false
  }
 }
 showDateModel();
@@ -6465,7 +6571,7 @@ function register(withEvents,submit=false){
   }else{fresh.push(ev);ids.push(ev.id)}
  }
  const rollback=noteCheckpoint(),raw=lastText;
- const links=[],steps=[];
+ const links=[],steps=[],stepOf=new Map(),pairs=fresh.map(ev=>[made[evs.indexOf(ev)],ev]);
  for(const [i,c] of made.entries()){
   if(c.tabKey&&!taskTabs().some(x=>x.key===c.tabKey))return toastMsg('시트 목록이 달라졌어요. 탭을 다시 골라 주세요.');
   const request=sharedEvents.find(e=>e.id===ids[i])?.teamRequest;
@@ -6476,7 +6582,7 @@ function register(withEvents,submit=false){
   }
   for(const label of c.kind==='일정'?c.steps||[]:[]){
    const text=c.title+' · '+label;
-   if(![...S.memos,...steps].some(m=>m.task&&!m.done&&m.text===text))steps.push({id:uid(),text,task:true,at:new Date().toISOString()})
+   if(![...S.memos,...steps].some(m=>m.task&&!m.done&&m.text===text)){const id=uid();stepOf.set(id,ids[i]);steps.push({id,text,task:true,at:new Date().toISOString()})}
   }
  }
  for(const b of links)changeTaskTab(b.id,b.key);
@@ -6501,7 +6607,16 @@ function register(withEvents,submit=false){
  $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>${sharedCount?'공동 업무에 있는 항목을 포함해 ':''}같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  if(steps.length)$('cands').insertAdjacentHTML('beforeend','<p class="small">기한 없는 내 할 일에 '+steps.length+'건을 더 담았어요.</p>');
  for(const {id} of links)$('cands').insertAdjacentHTML('beforeend',sheetAction(id,''));
- if(fresh.length||upd.length||links.length||steps.length)offerNoteUndo(rollback,raw,learnDays(fresh.map(ev=>[made[evs.indexOf(ev)],ev])),shots,fresh.flatMap(e=>e.oku||[]));
+ if(fresh.length||upd.length||links.length||steps.length){
+  const unlearn=learnDays(pairs);
+  offerNoteUndo(rollback,raw,unlearn,shots,fresh.flatMap(e=>e.oku||[]));
+  const trained=S.trainings.filter(t=>!rollback.trainings.includes(t)).map(t=>t.id),log=S.logs[0];
+  const n=keepBatch({note:true,pairs,unlearn,trained,log:log&&!rollback.logs.includes(log)?log.id:'',rows:[
+   ...fresh.map(e=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,CALN[e.cal]].filter(Boolean).join(' · ')})),
+   ...steps.map(m=>({type:'memo',id:m.id,name:m.text,sub:'기한 없는 내 할 일',of:fresh.some(e=>e.id===stepOf.get(m.id))?stepOf.get(m.id):''}))]});
+  // 한 건이면 ‘등록 취소’와 같은 일이라 두지 않는다.
+  if(n>1)$('undoNote').insertAdjacentHTML('beforebegin',batchButton()+' ')
+ }else batch=null;
  sayLearned(fresh);
  if(duty.length)offerNoteAssign(duty,dutyDate);
  const first=fresh[0]||upd[0];
@@ -6510,6 +6625,7 @@ function register(withEvents,submit=false){
   actionToast('이 PC에 일정 '+rows+'건을 반영했어요.','달력에서 보기','view-note',()=>{
    location.hash='sched-cal';goDate(day);setTimeout(()=>$('dayview').scrollIntoView({block:'center'}),0);
   },10000);
+  if(batch?.rows.length>1)$('mini-toast').insertAdjacentHTML('beforeend',batchButton());
  }
  $('candbtns').hidden=true;renderTop()}
 $('extract').onclick=extract;
@@ -11719,13 +11835,13 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  }
  const existing=planMatch;
  const rollback={events:S.events.slice(),plans:S.plans.slice(),checklists:S.checklists.slice()};
- const planPairs=[];let added=0;
+ const planPairs=[],itemOf=new Map();let added=0;
  for(const x of chosen){
   const old=existing(x);if(old){if(!eids.includes(old.id))eids.push(old.id);continue}
   // 시간 글은 읽은 시작 시각을 그대로 둔 때(범위)와 시각 없이 교시만 있는 때에만 함께 넣는다.
   const ttxt=x.ttxt&&(x.time?x.ttxt.startsWith(x.time+'~'):!/\d:\d/.test(x.ttxt))?x.ttxt:'';
   const ev={id:uid(),cal:'school',date:x.date,time:x.time,...(ttxt?{ttxt}:{}),title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
- const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>({id:uid(),who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''})).filter((x,j,all)=>{
+ const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>{const id=uid(),of=x.linked&&planPairs.find(([p])=>p===x.event)?.[1].id;if(of)itemOf.set(id,of);return {id,who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''}}).filter((x,j,all)=>{
   const same=y=>y.who===x.who&&y.text===x.text;
   return all.findIndex(same)===j&&!oldCk?.items.some(same)
  });
@@ -11737,8 +11853,15 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  if(prior)S.plans=S.plans.map(p=>p===prior?{...prior,eids,ck:ck?.id,rel:[...new Set([...(prior.rel||[]),...eids])]}:p);
  else S.plans.unshift({id:pid,title:D.title,file:D.file||'붙여넣은 글',at:new Date().toISOString(),by:V,rows:keep?D.rows.slice(0,400):[],eids,ck:ck&&ck.id,rel:eids.slice()});
  if(!save()){Object.assign(S,rollback);$('planrmsg').textContent='저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.';return}
- learnDays(planPairs);planSel=pid;planDraft=null;drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
- $('planmsg').textContent=`새 일정 ${added}개와 할 일 ${items.length}개를 이 PC에 추가했어요.`;$('plansend').innerHTML=ck?assignHTML(ck):'';if(upload&&D.source)requestFiles([D.source],{events:eids})});
+ const unlearn=learnDays(planPairs);planSel=pid;planDraft=null;drawFolders();drawPlanConf();renderTop();drawChecklists();drawPlans();
+ $('planmsg').textContent=`새 일정 ${added}개와 할 일 ${items.length}개를 이 PC에 추가했어요.`;
+ // 계획서는 등록을 취소할 길이 없었다. 넣은 것이 하나라도 있으면 골라서 뺄 수 있게 한다.
+ const n=keepBatch({pairs:planPairs,unlearn,plan:pid,planNew:!prior,ck:ck?.id,ckNew:!oldCk,rows:[
+  ...planPairs.map(([,e])=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,e.owner||CALN[e.cal]].filter(Boolean).join(' · ')})),
+  ...items.map(i=>({type:'item',id:i.id,name:i.text,sub:i.who+'의 할 일'+(i.due?' · '+md(pd(i.due))+'까지':''),of:itemOf.get(i.id)||''}))]});
+ $('plansend').innerHTML=(n?'<p>'+batchButton()+'</p>':'')+(ck?assignHTML(ck):'');
+ if(n)actionToast('일정 '+added+'개와 할 일 '+items.length+'개를 넣었어요.',batchLabel(n),'view-batch',openBatch,10000);
+ if(upload&&D.source)requestFiles([D.source],{events:eids})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pldel]');if(!b)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워요 (뽑은 일정은 남아요)';return}if(!saveLists({plans:S.plans.filter(p=>p.id!==b.dataset.pldel)}))return;drawPlans();toastMsg('계획서를 지웠어요. 뽑은 일정은 달력에 그대로 있어요.')});
 function drawPlans(){$('planlist').innerHTML=S.plans.length?S.plans.map(p=>{const E=p.eids.map(findEv).filter(Boolean),c=S.checklists.find(x=>x.id===p.ck);
   return`<details class="ckl" ${p.id===planSel?'open':''}><summary><b>${esc(p.title)}</b> <span class="muted small">${esc(p.file)} · 일정 ${E.length}개${c?` · 배정 ${c.items.length}개`:''}</span></summary>
