@@ -208,6 +208,9 @@ app.whenReady().then(async()=>{
  await asks(dot(day(63))+' 7시 은하 축구 모임',/오전인지 오후인지/);await asks(dot(day(63))+' 8시 은하 합창 모임',/오전인지 오후인지/);
  // 한 번이라도 다르게 고르면 다시 묻는다.
  await note(dot(day(64))+' 7시 은하 합창 모임');await set('time','07:00');await reg();await asks(dot(day(65))+' 7시 은하 합창 모임',/오전인지 오후인지/);
+ // 전에 등록한 것과 똑같은 쪽지를 다르게 골라도 다시 묻는다.
+ for(const n of [80,81]){await asks(dot(day(n))+' 7시 은하 연극 모임',/오전인지 오후인지/);await set('time','19:00');await reg()}
+ await note(dot(day(80))+' 7시 은하 연극 모임');await set('time','07:00');await reg();await asks(dot(day(82))+' 7시 은하 연극 모임',/오전인지 오후인지/);
  // 끄면 배운 것을 쓰지 않고, 초기화하면 지운다.
  for(const n of [70,71]){await asks(bare(n,'은하 토론 모임'),/없/);await reg()}
  await t.js('{const c=document.getElementById("learnDates");c.checked=false;c.onchange({target:c})}true');await asks(bare(72,'은하 토론 모임'),/없/);
