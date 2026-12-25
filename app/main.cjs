@@ -55,10 +55,11 @@ ipcMain.handle('school:team',async(e,op,input)=>{
     return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'};
   }
 });
-const {neisService,notifier,schoolFinder}=require('./school-extras.cjs');
+const {neisService,notifier,morningNotifier,schoolFinder}=require('./school-extras.cjs');
 let neis, findSchool, desktopAlert;
 if(process.platform==='win32')app.setAppUserModelId('kr.school.workdashboard');
-const notify=notifier({show:options=>{
+// 알림을 누르면 창을 앞으로 가져오고 to가 가리키는 곳(종 모양 목록 또는 오늘 화면)을 연다.
+const showAlert=to=>options=>{
   const {Notification}=require('electron');
   if(process.platform!=='win32'||!Notification.isSupported())return false;
   const owner=win;
@@ -66,10 +67,12 @@ const notify=notifier({show:options=>{
   desktopAlert.on('click',()=>{
     if(owner!==win||owner.isDestroyed())return;
     if(owner.isMinimized())owner.restore();
-    owner.show();owner.focus();owner.webContents.send('school:bell');
+    owner.show();owner.focus();owner.webContents.send(to);
   });
   desktopAlert.show();return true;
-}});
+};
+const notify=notifier({show:showAlert('school:bell')}),morning=morningNotifier({show:showAlert('school:today')});
+ipcMain.handle('school:morning',(e,input)=>canUse(e)&&morning(input));
 ipcMain.handle('school:notify',(e,count)=>canUse(e)&&notify(count));
 // 학교 설정을 준비하는 화면에서 학교 이름으로 나이스 코드를 찾습니다. 로그인 전 준비 단계와 관리자만 씁니다.
 ipcMain.handle('school:find-school',async(e,input)=>{

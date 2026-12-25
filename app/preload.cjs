@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('dashApp', {
   readPdf: bytes => ipcRenderer.invoke('dash:read-pdf',bytes),
   notify: count => ipcRenderer.invoke('school:notify',count),
   onBell: cb => ipcRenderer.on('school:bell',()=>cb()),
+  morning: input => ipcRenderer.invoke('school:morning',input),
+  onToday: cb => ipcRenderer.on('school:today',()=>cb()),
   team: (op,input) => ipcRenderer.invoke('school:team',op,input),
   onTeamChange: cb => ipcRenderer.on('school:changed',()=>cb()),
   sheets: (op, input) => ipcRenderer.invoke('school:sheets', op, input),
