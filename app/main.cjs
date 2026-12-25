@@ -10,7 +10,6 @@ let win = null;
 const getMain = () => win;
 
 const { createLogin, privateFile, explain, temporary } = require('./school-login.cjs');
-const { access } = require('./school-locks.cjs');
 const { schoolSheets } = require('./school-sheets.cjs');
 const {schoolTeam}=require('./school-team.cjs');
 const { roles } = require('./school-roles.cjs');
@@ -303,15 +302,24 @@ ipcMain.handle('school:logout', (e, wipe) => {
   createWindow({mode:'gate', retry:false});
   return true;
 });
+// 잠금 정보와 학교 기본 자료는 같은 보관함 묶음을 씁니다. 관리자가 함께 보기로 두면 학교 공유 폴더를 거쳐 다른 PC와 맞춥니다.
+function schoolSafe(){
+  const kept=name=>privateFile(path.join(app.getPath('userData'),name+'.bin'),safeStorage);
+  const base='school-docs-'+account.school;
+  return require('./school-safe.cjs').together({user:account,school:account.school,remote:sheetSession?.safe,
+    stores:{locks:kept('school-locks-'+account.school),state:kept('school-safe-'+account.school),
+      index:kept(base),file:(slot,gen)=>kept(base+'-'+slot+'-'+gen)}});
+}
+// 화면에 까닭을 알려 줄 수 있는 것만 이름으로 돌려줍니다.
+const SAFE_CODES=['size','kind','name','network','connect','changed','duplicate','permission','folder','pickFolder','outsider','manager','staffRole','noAdd','disabled','account','missing','unverified','fileSize','rejected'];
 ipcMain.handle('school:lock', async (e, op, input) => {
   try {
     if (!canUse(e) || account.mode !== 'school' || account.expires <= Date.now()) throw Error();
     const who=account;
     const current=who.team?await who.team.verify():rights(who).role;
     if (who!==account||!senderOK(e)||current!==who.role) throw Error();
-    const file = path.join(app.getPath('userData'), 'school-locks-' + account.school + '.bin');
-    return access(privateFile(file, safeStorage), account, op, input);
-  } catch { return { error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
+    return await schoolSafe().use('lock', String(op), input&&typeof input==='object'?input:{});
+  } catch (err) { return { ...(SAFE_CODES.includes(err?.code)?{code:err.code}:{}), error:'잠금 정보 또는 열람 기록을 안전하게 저장할 수 없어요. 다시 시도해 주세요.' }; }
 });
 
 // 학교 기본 자료: 잠금 정보와 같은 조건으로만 열고, 파일마다 따로 암호화해 둡니다.
@@ -321,10 +329,17 @@ ipcMain.handle('school:docs', async (e, op, input) => {
     const who=account;
     const current=who.team?await who.team.verify():rights(who).role;
     if (who!==account||!senderOK(e)||current!==who.role) throw Error();
-    const base = path.join(app.getPath('userData'), 'school-docs-' + account.school);
-    return require('./school-docs.cjs').docs({index:privateFile(base+'.bin', safeStorage),
-      file:(slot,gen)=>privateFile(base+'-'+slot+'-'+gen+'.bin', safeStorage)}, account, String(op), input&&typeof input==='object'?input:{});
-  } catch (err) { return { error:['size','kind','name'].includes(err?.message)?err.message:'failed' }; }
+    const safe=schoolSafe();
+    if(op==='together')return safe.state();
+    if(op==='sync')return {changed:await safe.sync(),...safe.state()};
+    if(op==='share'||op==='unshare'){
+      if(input?.confirmed!==true)throw Error();
+      await (op==='share'?safe.share():safe.stop());
+      return safe.state();
+    }
+    if(op==='seen')return {rows:await safe.seen()};
+    return await safe.use('docs', String(op), input&&typeof input==='object'?input:{});
+  } catch (err) { return { error:SAFE_CODES.includes(err?.message)?err.message:'failed' }; }
 });
 
 ipcMain.handle('school:sheets', async (e,op,input) => {

@@ -171,3 +171,28 @@ test('한 줄에 적은 여러 물건과 금액 뒤에 적은 사업이 다른 �
  assert.deepEqual(flat(spendSay('가위 5,000원 어제 학습 지원에서 샀어')),['가위/5000/2027-01-05/학습 지원/']);
  assert.deepEqual(flat(spendSay('가위 5,000원 샀어')),['가위/5000/2027-01-06/독서교육/']);
 });
+test('‘결제 완료’ 뒤에 메모나 날짜가 붙어도 쓴 돈으로 읽고, 건명에 그 말을 남기지 않는다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const [w,day] of [['결제 완료 (법인카드)','06'],['결제 완료, 어제','05'],['결제 완료함 (영수증 보관)','06'],['송금 완료 · 카드','06'],['결제함(법인카드)','06']]){
+  const x='학습 지원 색종이 12,000원 '+w;assert.ok(spendLike(x),x);assert.deepEqual(flat(spendSay(x)),['색종이/12000/2027-01-'+day+'/학습 지원/'],x)
+ }
+ for(const w of ['결제 완료(예정)','결제 완료 (확인 필요)','결제 완료, 아직 아님','결제 완료 여부','납부 완료 (안 됨)'])assert.ok(!spendLike('학습 지원 색종이 12,000원 '+w),w);
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원 결제 완료, 가위 5,000원 결제 완료')),['풀/3000/2027-01-06/학습 지원/','가위/5000/2027-01-06/학습 지원/']);
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원 결제함 (법인카드), 가위 5,000원 결제함')),['풀/3000/2027-01-06/학습 지원/','가위/5000/2027-01-06/학습 지원/']);
+ // 물건 이름이 비슷한 말로 시작해도 지우지 않는다.
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원, 사용함지 5,000원 샀어'))[1].split('/')[0],'사용함지');
+});
+test('두 글자 이름은 ‘1-2반 담임’ 앞에서 정하지 않는다',()=>{
+ const nameHits=vm.runInNewContext(section('function nameHits(','function whoIn(')+';nameHits');
+ const read=t=>Array.from(nameHits(t,['박나']));
+ for(const t of ['박나는 1-2반 담임','박나는 1 - 2 반 담임','박나는 1-2반','박나는 3-1 담임'])assert.deepEqual(read(t),[],t);
+ for(const t of ['박나는 1-2반 인솔','박나는 1학년 인솔'])assert.deepEqual(read(t),['박나'],t);
+});
+test('고친 제목은 처음 제목의 연도·월을 덜어 낸 것까지 배우고, 새로 적은 숫자는 배우지 않는다',()=>{
+ const learn=(first,title)=>{const S={events:[]},x=vm.runInNewContext([section('const wasKey=','function useFix('),'({pastFix,wasKey})'].join('\n'),{S,dateModel:()=>({enabled:true}),roughTitle:()=>false});
+  S.events.push({id:'1',title,kind:'일정',was:{t:x.wasKey(first),k:'일정'}});return x.pastFix(first,'일정')?.title};
+ assert.equal(learn('2026학년도 학교폭력 설문 제출','학폭 실태조사'),'학폭 실태조사');
+ assert.equal(learn('3월 교직원 회의 참석','교직원 회의'),'교직원 회의');
+ assert.equal(learn('2026학년도 1차 학교폭력 설문','1차 학폭 조사'),'1차 학폭 조사');
+ for(const [a,b] of [['학교폭력 설문 제출','2차 학폭 조사'],['1차 학교폭력 설문','2차 학폭 조사'],['1차 학교폭력 설문','1차 1반 학폭 조사']])assert.equal(learn(a,b),undefined,b);
+});

@@ -4,6 +4,7 @@
 const {launchWorkspace}=require('./sheet-workspace.cjs');
 const {schoolFiles}=require('./school-files.cjs');
 const {schoolSurveys}=require('./school-surveys.cjs');
+const {safeFolder}=require('./school-safe.cjs');
 const {sheetView,inputMode,cellText,range:viewRange,FIELDS:VIEWFIELDS}=require('./sheet-view.cjs');
 const {temporary,leads}=require('./school-login.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -272,7 +273,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   const surveys=schoolSurveys({api,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
   function allowed(f) {
     const cfg=check();
-    return validId(f.id) && !f.trashed && f.mimeType===MIME && f.appProperties?.wdKind!=='survey' &&
+    return validId(f.id) && !f.trashed && f.mimeType===MIME && !['survey','safelog'].includes(f.appProperties?.wdKind) &&
       (teamFile(f) || !f.driveId && !cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
   }
   function summary(f) {
@@ -361,7 +362,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(e.code==='permission')fail('pickerRequired');
       throw e;
     }
-    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('permission');
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||['survey','safelog'].includes(f.appProperties?.wdKind))fail('permission');
     if(f.driveId||teamFile(f)){
       if(!teamFile(f))fail('folder');
       await teamAccess(id);
@@ -382,7 +383,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     let f;
     try{f=await api(DRIVE+'/'+id,{...driveParams,fields:keys})}
     catch(e){if(e.code==='permission')fail('weeklyPick');throw e}
-    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('weeklyKind');
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||['survey','safelog'].includes(f.appProperties?.wdKind))fail('weeklyKind');
     if(teamFile(f))await teamAccess(id);
     return f;
   }
@@ -629,7 +630,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
-  return async (op,x={})=>{
+  const dispatchSafely=async (op,x={})=>{
     const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'?op:folderOps.includes(op)?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
@@ -639,5 +640,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       'pickFolder','folderAccess','outsider','manager','staffRole','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
+  // 비상연락망과 학교 계정을 함께 보는 통로는 본체만 씁니다. 화면이 부르는 작업 이름(op)으로는 닿지 않습니다.
+  dispatchSafely.safe=safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
+  return dispatchSafely;
 }
 module.exports={schoolSheets,plan,audience};

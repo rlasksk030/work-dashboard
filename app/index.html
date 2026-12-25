@@ -3560,9 +3560,9 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <div class="cards" id="works" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"></div>
    </div>
 <div data-v="info-locks" class="panel" data-p="locks" data-name="잠금 정보">
-    <div class="ph"><h3>잠금 정보</h3><span class="scope sh">관리자가 넣고 교직원 모두가 봐요 · 가려 둠</span></div>
+    <div class="ph"><h3>잠금 정보</h3><span class="scope sh">관리자가 넣는 학교 자료 · 가려 둠</span></div>
     <p class="muted small" style="margin:0">나이스·K-에듀파인 등 개인 계정 비밀번호는 넣지 마세요. 학교 잠금 정보는 관리자만 등록하고 열람·복사할 때마다 기록해요. AI와 백업에서 제외해요.</p>
-    <div id="lockDocs"></div><div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
+    <div class="row small safeShare" id="lockShare" hidden></div><div id="lockDocs"></div><div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
 <div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><button type="button" id="showGuide" class="sm">메뉴 사용법</button><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>기본 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><label class="row small" style="min-height:44px"><input id="autoPref" type="checkbox"> 쪽지·캡처·계획서의 분명한 일정을 이 PC에 자동 등록</label>
@@ -3709,7 +3709,8 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     </section>
     <section id="adminDocs" aria-labelledby="docsTitle" hidden>
      <div class="ph"><h3 id="docsTitle">학교 기본 자료</h3></div>
-     <p class="small">업무배정표, 비상연락망, 학교 계정 안내를 사진·PDF·한글 파일로 넣어요. 캡처는 복사해서 붙여넣어도 돼요. 이 PC에 암호화해 두고 AI와 백업에는 넣지 않아요. 선생님들은 업무 정보 메뉴에서 봐요.</p>
+     <p class="small">업무배정표, 비상연락망, 학교 계정 안내를 사진·PDF·한글 파일로 넣어요. 캡처는 복사해서 붙여넣어도 돼요. 암호화해 두고 AI와 백업에는 넣지 않아요. 선생님들 PC에도 보이게 하면 업무 정보 메뉴에서 볼 수 있어요.</p>
+     <div class="row small safeShare" id="docShare" hidden></div>
      <div id="adminDocRows"></div>
      <input type="file" id="docPick" accept=".png,.jpg,.jpeg,.pdf,.hwp,.hwpx,.xlsx" hidden>
      <p id="docNote" class="small" role="status"></p>
@@ -5614,7 +5615,7 @@ const MENU=[
  ['req','요청·제출',[['req-ck','제출','행사 준비, 학년별 파일 제출처럼 나눠 하는 일이에요.'],['req-poll','참여 조사','회의·연수·워크숍 참여 여부를 모아요.'],['data-training','연수 이수','누구나 연수를 등록하고, 누가 이수했는지 이 PC에 기록해요.'],['req-team','공동 업무','학교 서버에서 함께 볼 일정과 요청을 관리해요.'],['req-cknew','새 체크리스트','이 PC에만 저장해요. 전송은 공동 업무에서 해 주세요.',1],['req-pollnew','새 조사','일정과 대상을 정해 참여 여부를 물어요.',1]],'요청'],
  ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','시트를 만들고 학교 계정으로 함께 편집해요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
  ['budget','예산',[['data-budget','예산','업무 예산과 학급 예산, 그동안 쓴 내역이에요.']],'예산'],
- ['info','업무 정보',[['info-duty','업무분장','이 업무 누가 담당인지 찾아요.'],['info-guide','업무 안내','업무별 처리 절차와 자주 묻는 것이에요.'],['info-works','업무별 정리','이 PC에 함께할 선생님을 기록해요. 다른 선생님께는 공동 업무에서 보내세요.'],['info-locks','잠금 정보','학교 공용 아이디·실 비밀번호. 관리자가 넣고 교직원 모두가 봐요.'],['ask','물어보기','대시보드 내용을 읽고 답해요.']],'정보'],
+ ['info','업무 정보',[['info-duty','업무분장','이 업무 누가 담당인지 찾아요.'],['info-guide','업무 안내','업무별 처리 절차와 자주 묻는 것이에요.'],['info-works','업무별 정리','이 PC에 함께할 선생님을 기록해요. 다른 선생님께는 공동 업무에서 보내세요.'],['info-locks','잠금 정보','학교 공용 아이디·실 비밀번호. 관리자가 넣고, 함께 보기를 켜면 선생님 모두가 봐요.'],['ask','물어보기','대시보드 내용을 읽고 답해요.']],'정보'],
  ['more','설정',[['more','화면 설정',''],['set-links','바로가기','위쪽 사이트·폴더 바로가기를 고쳐요.'],['set-backup','백업','자료를 백업하고 되살려요.'],['ask-ai','AI 연결','전북AI나 각자 쓰는 AI를 대시보드 안에서 써요.',1],['set-accounts','관리자 설정','학교 공용 AIEP 연결과 관리자 권한을 관리해요.'],['home-layout','홈 꾸미기','',1]],'설정']];
 const TILES=[['info-handover','인수인계·작년 이맘때','한 해 업무 자료 묶기'],['ask-ai','AI 연결','전북AI·각자 쓰는 AI'],['data-training','연수 현황','필수 연수 누가 했는지'],['data-budget','예산','예산 집행 현황'],['info-duty','업무분장','이 업무 누가 담당?'],['info-works','업무별 정리','업무별 함께하는 선생님'],['info-locks','잠금 정보','공용 아이디·실 비밀번호'],['msg-log','메신저 기록','붙여넣은 쪽지 원문'],['ask','물어보기','대시보드 내용 묻고 답하기'],['set-repeat','반복 업무','매달·매주 되풀이되는 일'],['set-links','바로가기 고치기','사이트·폴더 바로가기'],['data-sheetadd','시트 등록','새 구글 시트 넣기'],['data-folderadd','폴더 등록','새 드라이브 폴더 넣기'],['set-backup','백업','백업하고 되살리기'],['home-layout','홈 꾸미기','홈에 넣을 칸 고르기'],['set-accounts','관리자 설정','권한 주기·회수·인계']];
 const ALIAS={calendar:'sched-cal','msg-paste':'home',polls:'req-poll',checklist:'req-ck',folders:'data-folder',guide:'info-guide',training:'data-training',log:'msg-log',repeat:'set-repeat',setup:'set-repeat',sheets:'data-sheet'};
@@ -6235,9 +6236,10 @@ function pastFix(title,kind){
  const key=wasKey(title),hits=S.events.filter(e=>e.was?.t===key&&e.was.k===kind);
  // 같은 제목을 다르게 고친 적이 있으면 어느 쪽인지 알 수 없으므로 쓰지 않는다.
  if(!hits.length||new Set(hits.map(e=>wasKey(e.title)+'|'+e.kind)).size!==1)return null;
- const to=hits.at(-1),digits=t=>(String(t).match(/\d+/g)||[]).join();
+ const to=hits.at(-1),digits=t=>String(t).match(/\d+/g)||[],left=digits(title);
+ // 처음 제목에 있던 연도·월을 덜어 낸 것은 배운다.
  // 고친 제목에만 있는 숫자(날짜·차시)는 그때만 맞는 말일 수 있다.
- if(roughTitle(to.title)||!to.title.trim()||!['마감','일정'].includes(to.kind)||digits(to.title)!==digits(title)||wasKey(to.title)===key&&to.kind===kind)return null;
+ if(roughTitle(to.title)||!to.title.trim()||!['마감','일정'].includes(to.kind)||digits(to.title).some(d=>{const i=left.indexOf(d);if(i<0)return true;left.splice(i,1);return false})||wasKey(to.title)===key&&to.kind===kind)return null;
  // 같은 쪽지에서 나온 일정(다음 주로 베낀 것 포함)은 한 번으로 센다.
  return {title:to.title,kind:to.kind,n:new Set(hits.map(e=>e.src||e.id)).size}
 }
@@ -7780,7 +7782,7 @@ async function sheetStatus(again){
  if(drive.waiting)statusTimer=setTimeout(()=>sheetStatus(true),[5,15,30,60][Math.min(statusTries++,3)]*1000);
  else statusTries=0;
  if(again&&drive.waiting)return;
- sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();drawDutyShare();dutyPull();
+ sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();drawDutyShare();dutyPull();safeSync(true);
 }
 function sForm(heading,body,action,submit,discard){
  const d=sheetDialog;
@@ -7980,7 +7982,7 @@ function paintFile(sh){
   sh.team?'전체 공유 · 학교 폴더':sh.pendingShare?'공유 대기':sh.publish?'연결 대기':sh.managed?(scope?sLabels[scope]:'내 시트'):'원본 권한 적용';
  const disabled=fileJobs.has(sh)?' disabled':'';
  let out='<span class="gsst" role="status" data-ok="'+!!(sh.gsId&&drive.connected&&navigator.onLine&&!sh.pending&&!Store.bad&&!fileAlerts.has(sh))+'" data-wait="'+!!(sh.pending||sh.publish)+'">'+esc(state)+'</span>'+
-  '<span class="small">'+esc(scopeLabel)+(sh.gsId?' · '+esc(sh.tab)+(sh.editable?'':' · 보기 전용'):'')+'</span>';
+  '<span class="small">'+esc(scopeLabel)+(sh.gsId?' · '+esc(sh.tab)+(ownFixed(sh)?' · 보기 전용':''):'')+'</span>';
  if(sh.gsId)out+='<a class="small" target="_blank" rel="noopener noreferrer" href="'+esc(bookUrl(sh.gsId,sh.gsBase?.tab))+'">구글에서 열기 ↗</a>';
  if(unlinked)out+='<button type="button" class="sm" data-cloud="options">'+(drive.connected?'학교 드라이브에 저장':'공유 범위')+'</button>';
  if(sh.gsId&&sh.managed&&drive.connected&&!drive.schoolOnly)out+='<button type="button" class="sm" data-cloud="options"'+disabled+'>공유 설정</button>';
@@ -9527,6 +9529,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.closest&&e
 let ownSort=null,ownOrd=[];
 const ownNum=v=>{const t=String(v??'').replace(/[,\s원]/g,'');return t!==''&&!isNaN(+t)?+t:null};
 // 실행 취소는 열린 PC 표 한 개만 대상으로 한다. 구글 원본이나 학교 공유본은 복원하지 않는다.
+// 학교 폴더에서 함께 보는 업무분장표는 업무 시트 화면에서도 관리자만 고친다(업무분장 화면의 dutyCan과 같은 기준).
+const dutyKept=sh=>!!(schoolMode&&sh?.gsId&&sh.team&&/업무\s*분장/.test(String(sh.name))&&!/내 수정본/.test(sh.name)&&!isAdmin());
+const ownFixed=sh=>!!sh?.gsId&&(!sh.editable||dutyKept(sh));
 function ownLocal(sh){return sh?.own&&!sh.gsId&&!sh.publish&&!sh.live&&!sh.team&&!sh.pending}
 function ownBefore(sh){
  return ownLocal(sh)?{name:sh.name,rows:sh.rows.map(row=>row.slice())}:null
@@ -9584,7 +9589,8 @@ function drawOwn(sh){filePicker();
  <tbody>${order.map((i,k)=>`<tr><th class="rn"><span>${k+1}</span><button type="button" class="ox" data-owndr="${i}" aria-label="${k+1}번째 줄 지우기">×</button></th>${R[i].map((v,c)=>`<td class="${ownNum(v)!=null?'num':''}"><input data-or="${i}" data-oc="${c}" value="${esc(v)}" aria-label="${esc((R[0][c]||col(c))+' '+(k+1)+'번째 줄')}"></td>`).join('')}</tr>`).join('')}</tbody>
  ${sums.some(v=>v!=null)?`<tfoot><tr><th class="rn">합계</th>${sums.map(v=>`<td class="num">${v==null?'':esc(v.toLocaleString('ko-KR'))}</td>`).join('')}</tr></tfoot>`:''}</table></div>
  <div class="ownbar" role="group" aria-label="시트 도구">${ownLocal(sh)?`<button type="button" class="sm" data-ownundo aria-keyshortcuts="Control+z Meta+z" ${ownHistory?.stack.length?'':'disabled'}>되돌리기</button>`:''}<button type="button" class="sm" data-ownadd="row">＋ 줄</button><button type="button" class="sm" data-ownadd="col">＋ 칸</button><button type="button" class="sm" data-owncsv>엑셀로 내려받기</button><button type="button" class="sm" data-owndel>${sh.gsId||sh.publish?.file?'목록에서 빼기':'시트 지우기'}</button></div>`;
- if(sh.gsId && !sh.editable){
+ if(ownFixed(sh)){
+  if(dutyKept(sh))box.querySelector('p').textContent='교직원이 함께 보는 표라 관리자만 고칠 수 있어요. 고칠 것이 있으면 관리자에게 알려 주세요.';
   box.querySelectorAll('input').forEach(el=>el.readOnly=true);
   box.querySelectorAll('[data-ownadd],.ox').forEach(el=>el.hidden=true);
  }
@@ -9593,7 +9599,7 @@ function ownFoot(sh){const R=sh.rows,w=R[0].length;const sums=[...Array(w)].map(
 function ownGet(){const sh=sheet();return sh&&sh.own?sh:null}
 document.addEventListener('click',e=>{
  const sh=ownGet();if(!sh||!e.target.closest('#ownbox'))return;const R=sh.rows;
- if(sh.gsId&&!sh.editable&&e.target.closest('[data-ownadd],.ox'))return;
+ if(ownFixed(sh)&&e.target.closest('[data-ownadd],.ox'))return;
  if(e.target.closest('[data-ownundo]')){undoOwn(sh);return}
  const a=e.target.closest('[data-ownadd]');if(a){const before=ownBefore(sh);if(a.dataset.ownadd==='row')R.push(Array(R[0].length).fill(''));else R.forEach(r=>r.push(''));if(!commitOwn(sh,before))return;drawOwn(sh);if(a.dataset.ownadd==='row'){const L=document.querySelectorAll('#ownbox tbody tr');const last=L[L.length-1];last&&last.querySelector('input').focus()}else{const hs=document.querySelectorAll('#ownbox thead input');hs[hs.length-1].focus()}return}
  const dr=e.target.closest('[data-owndr]');if(dr){if(dr.dataset.arm!=='1'){dr.dataset.arm='1';dr.textContent='지움?';dr.classList.add('arm');setTimeout(()=>{if(dr.isConnected){dr.dataset.arm='';dr.textContent='×';dr.classList.remove('arm')}},4000);return}const before=ownBefore(sh);R.splice(+dr.dataset.owndr,1);if(!commitOwn(sh,before,{axis:'row',index:+dr.dataset.owndr}))return;drawOwn(sh);document.querySelector('#ownbox .ownwrap').focus({preventScroll:true});return}
@@ -9604,7 +9610,7 @@ document.addEventListener('click',e=>{
 });
 function editCell(e){
  const sh=ownGet(),t=e.target;
- if(!sh||!t.closest?.('#ownbox')||t.readOnly)return;
+ if(!sh||!t.closest?.('#ownbox')||t.readOnly||ownFixed(sh))return;
  if(t.dataset.ownname!=null){
    const name=t.value.trim()||'이름 없는 표';
    if(sh.name===name)return;
@@ -9620,7 +9626,7 @@ function editCell(e){
 document.addEventListener('input',editCell);
 document.addEventListener('change',editCell);
 document.addEventListener('paste',e=>{const t=e.target;if(!t.closest||!t.closest('#ownbox')||t.readOnly||t.dataset.or==null)return;const txt=(e.clipboardData||{}).getData?e.clipboardData.getData('text/plain'):'';if(!txt||!/[\t\n]/.test(txt.replace(/\n$/,'')))return;e.preventDefault();
- const sh=ownGet();if(!sh||sh.gsId&&!sh.editable)return;const R=sh.rows;const rows=txt.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(l=>l.split('\t'));const r0=+t.dataset.or,c0=+t.dataset.oc;
+ const sh=ownGet();if(!sh||ownFixed(sh))return;const R=sh.rows;const rows=txt.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(l=>l.split('\t'));const r0=+t.dataset.or,c0=+t.dataset.oc;
  const k0=r0===0?-1:ownOrd.indexOf(r0);
  const nextWidth=rows.reduce((w,r)=>Math.max(w,c0+r.length),R[0].length);
  if((sh.gsId||sh.publish)&&(nextWidth>100||Math.max(k0+1+rows.length,R.length)*nextWidth>20000||k0+1+rows.length>2000)){
@@ -9868,7 +9874,7 @@ document.addEventListener('click',e=>{const ed=e.target.closest('[data-dued]');i
  if(e.target.closest('[data-ducancel]')){drawDuty();return}
  if(e.target.id==='duadd'){const L=$('dlist');L.insertAdjacentHTML('afterbegin',dutyForm(0));L.querySelector('.duf input').focus();return}
  const dd=e.target.closest('[data-dudel]');if(dd){if(dd.dataset.arm!=='1'){dd.dataset.arm='1';dd.textContent='한 번 더 누르면 지워요';return}const sh=dutySheet();if(sh.gsId&&!sh.editable){toastMsg('보기 전용 시트예요.');return}const nm=(sh.rows[+dd.dataset.dudel]||[])[0];if(!commitRows(sh,sh.rows.filter((_,i)=>i!==+dd.dataset.dudel),{axis:'row',index:+dd.dataset.dudel}))return;drawDuty();toastMsg(`${nm||''} 선생님 줄을 업무분장표에서 지웠어요.`)}});
-document.addEventListener('submit',e=>{const f=e.target.closest('[data-duf]');if(!f)return;e.preventDefault();const sh=dutySheet(),C=dutyCols(sh);if(sh.gsId&&!sh.editable){toastMsg('보기 전용 시트예요.');return}const ri=+f.dataset.duf;const w=sh.rows[0].length;const r=ri?sh.rows[ri].slice():Array(w).fill('');
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-duf]');if(!f)return;e.preventDefault();const sh=dutySheet(),C=dutyCols(sh);if(ownFixed(sh)){toastMsg('보기 전용 시트예요.');return}const ri=+f.dataset.duf;const w=sh.rows[0].length;const r=ri?sh.rows[ri].slice():Array(w).fill('');
  ['n','pos','g','work','room'].forEach(k=>{if(C[k]>=0)r[C[k]]=f[k].value.trim()});if(!r[0])return;const rows=sh.rows.slice();if(ri)rows[ri]=r;else rows.push(r);if(!commitRows(sh,rows))return;drawDuty();toastMsg(ri?'업무분장을 고쳤어요.':`${r[0]} 선생님을 더했어요.`)});
 $('dq').oninput=drawDuty;
 
@@ -9878,17 +9884,18 @@ async function lockRequest(op,row){
  try{
   const result=await window.dashApp.lock(op,row);
   if(!result.error)return result;
-  toastMsg(result.error)
+  toastMsg(safeWhy(result.code)||result.error)
  }catch{toastMsg('잠금 정보를 처리할 수 없어요. 다시 시도해 주세요.')}
  return null
 }
 function showLog(rows){
+ rows=seenWith(rows,false);
  $('locklog').innerHTML=rows.map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')||'<p class="muted">아직 열어 본 사람이 없어요.</p>'
 }
 async function drawLocks(){
  drawDocs();
  const adm=isAdmin();$('lockf').hidden=!adm;$('lockloghd').hidden=!adm;
- $('lockrole').textContent=schoolMode?'이 PC의 같은 Windows 사용자에서만 공유돼요. 다른 PC에는 아직 전달되지 않아요.':'학교 로그인 연결 전에는 기존 PC 자료만 보여요. 실제 잠금 정보를 입력하지 마세요.';
+ $('lockrole').textContent=schoolMode?'':'학교 로그인 연결 전에는 기존 PC 자료만 보여요. 실제 잠금 정보를 입력하지 마세요.';
  const data=schoolMode?await lockRequest('list'):{items:S.locks,log:[]};
  if(!data){$('locks').textContent='잠금 정보를 불러오지 못했어요.';return}
  lockRows=data.items;
@@ -9956,7 +9963,7 @@ const DOC_ERR={size:'파일이 너무 커요. 10MB까지 넣을 수 있어요.',
 let docState=null,docBusy='',docArm='',docAsk=null,docShown=null;
 async function docCall(op,input){
  let r;try{r=await docApi(op,input)}catch{r={error:'failed'}}
- if(!r||r.error)throw Error(DOC_ERR[r?.error]||'학교 기본 자료를 안전하게 저장하거나 열 수 없어요. 다시 시도해 주세요.');
+ if(!r||r.error)throw Error(DOC_ERR[r?.error]||safeWhy(r?.error)||'학교 기본 자료를 안전하게 저장하거나 열 수 없어요. 다시 시도해 주세요.');
  return r;
 }
 const docSize=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
@@ -9976,7 +9983,7 @@ function paintDocs(){
  $('adminDocs').hidden=!manage;
  // 관리자가 아니면 넣기·바꾸기·지우기 단추를 아예 만들지 않는다.
  $('adminDocRows').innerHTML=manage?slots.map(s=>docRow(s,true)).join(''):'';
- $('docLog').innerHTML=(manage?docState?.log||[]:[]).map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')||'<p class="muted">아직 기록이 없어요.</p>';
+ $('docLog').innerHTML=(manage?seenWith(docState?.log||[],true):[]).map(x=>`<div class="li"><span class="tt">${esc(whenTxt(x.at))} · ${esc(x.who)} · ${esc(x.name)} ${esc(x.act)}</span></div>`).join('')||'<p class="muted">아직 기록이 없어요.</p>';
  // 선생님 화면에는 넣어 둔 것만 보여 준다. 업무배정표는 업무분장에, 나머지는 잠금 정보에.
  const duty=slots.find(s=>s.slot==='duty');
  $('dutyDoc').innerHTML=duty?.file?docRow(duty,false):'';
@@ -9985,7 +9992,7 @@ function paintDocs(){
 async function drawDocs(){
  if(!schoolMode||!docApi){docState=null;paintDocs();return}
  try{docState=await docCall('list')}catch{docState=null}
- paintDocs();docBackfill();
+ paintDocs();docBackfill();drawSafe();
 }
 // 전에 넣어 두었지만 읽지 못한 자료를 한 번 알아서 다시 읽어 넣는다. 읽는 방법을 고칠 때마다 DOC_READER를 올리면
 // 그 전에 못 읽은 파일을 한 번 더 읽는다(v0.1.50까지는 실제 한글 파일의 압축을 풀지 못해 파일만 보관됐다).
@@ -10036,6 +10043,71 @@ async function docBackfill(){
   }
  }catch{}finally{backfilling=false}
 }
+/* 비상연락망과 학교 계정을 선생님들 PC에서도 보기(나나 결정 2026-12-25). 암호화와 전달은 본체(school-safe.cjs)가 맡고, 화면은 켜고 끄기만 한다. */
+let safeState=null,safeArm=false,safeNote='',safeAt=0,safeBusy=false,seenRows=[];
+const SAFE_ERR={network:'학교 폴더에 연결하지 못해 바꾸지 않았어요. 인터넷을 확인하고 다시 눌러 주세요.',changed:'다른 관리자가 방금 바꿨어요. 새 내용을 받았으니 다시 눌러 주세요.',
+ duplicate:'함께 보는 학교 자료 파일이 학교 폴더에 둘 있어요. 구글 드라이브에서 하나를 지운 뒤 다시 눌러 주세요.',
+ unverified:'함께 보는 학교 자료가 온전한지 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.',missing:'함께 볼 자료가 없어요. 비상연락망이나 학교 계정을 먼저 넣어 주세요.',
+ fileSize:'자료가 너무 커서 함께 볼 수 없어요. 파일 크기를 줄여 주세요.',
+ permission:'학교 공유 폴더에 저장할 권한을 확인하지 못했어요. 학교 드라이브 연결을 확인해 주세요.'};
+const safeWhy=code=>code?SAFE_ERR[code]||(Object.hasOwn(sErrors,code)?sErrors[code]:''):'';
+// 다른 PC에서 본 기록까지 더한다. 비상연락망·계정 안내는 학교 기본 자료 쪽에, 나머지는 잠금 정보 쪽에 보여 준다.
+function seenWith(rows,files){
+ const titles=['비상연락망','학교 계정 안내'],key=x=>[x.at,x.who,x.name,x.act].join('|'),have=new Set(rows.map(key));
+ return rows.concat(seenRows.filter(x=>titles.includes(x.name)===files&&!have.has(key(x)))).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,60)
+}
+async function safeCall(op,input){
+ const got=await docApi(op,input).catch(()=>null);
+ if(!got||got.error)throw Error(safeWhy(got?.error)||'학교 자료를 함께 보는 일을 마치지 못했어요. 다시 시도해 주세요.');
+ return got
+}
+async function drawSafe(){
+ let s=null;
+ if(schoolMode&&docApi)s=await docApi('together').catch(()=>null);
+ safeState=s&&typeof s.on==='boolean'?s:null;paintSafe()
+}
+function paintSafe(){
+ const s=safeState,admin=isAdmin(),ready=!!(drive.connected&&drive.folderId&&drive.team);
+ let html='';
+ if(s&&admin){
+  if(s.on)html='<span>승인된 선생님들 PC에서도 보고 복사할 수 있어요.'+(s.alone?' 이 PC에만 있는 자료가 '+s.alone+'개 더 있어요.':' 여기서 고치면 함께 바뀌어요.')+'</span>'+
+   (s.alone&&ready?'<button type="button" class="sm" data-safeshare>모두 함께 보기</button>':'')+
+   '<button type="button" class="sm" data-safestop>'+(safeArm?'한 번 더 누르면 선생님들 PC에서 사라져요':'함께 보기 멈추기')+'</button>';
+  else if(s.alone)html='<span>지금은 이 PC에서만 보여요.'+(ready?'':' 공유 자료 → 공유 폴더에서 학교 드라이브를 연결하면 선생님들 PC에도 보이게 할 수 있어요.')+'</span>'+
+   (ready?'<button type="button" class="sm" data-safeshare>선생님들 PC에도 보이기</button>':'');
+ }else if(s&&!ready&&!s.on&&!drive.waiting)html='<span>공유 자료 → 공유 폴더에서 학교 드라이브를 연결하면 관리자가 넣은 자료가 여기에 보여요.</span>';
+ if(safeNote)html+='<span role="status">'+esc(safeNote)+'</span>';
+ document.querySelectorAll('.safeShare').forEach(box=>{box.hidden=!html;if(box.innerHTML!==html)box.innerHTML=html})
+}
+// 관리자가 함께 보기로 둔 자료를 이 PC에 받는다. 뒤에서 하는 일이라 못 받아도 화면에 오류를 띄우지 않는다.
+async function safeSync(now){
+ if(safeBusy||!schoolMode||!docApi||!drive.connected||!drive.folderId||!drive.team||!now&&Date.now()-safeAt<60000){paintSafe();return}
+ safeBusy=true;safeAt=Date.now();
+ try{const got=await docApi('sync').catch(()=>null);if(got?.changed)await drawLocks();else await drawSafe()}finally{safeBusy=false}
+}
+addEventListener('hashchange',()=>{if(curView==='info-locks')safeSync()});
+setInterval(()=>{if(!document.hidden)safeSync()},600000);
+function safeShare(){
+ if(!isAdmin()||!safeState)return;
+ const what=safeState.docs.map(x=>'<b>'+esc(x)+'</b>').concat(safeState.items?['아이디·비밀번호 <b>'+safeState.items+'개</b>']:[]).join(', ');
+ sForm('선생님들 PC에도 보이기','<p>'+what+'</p><p>암호화해서 학교 공유 폴더에 저장해요. 승인된 선생님이 대시보드를 열면 알아서 들어가고, ‘보기’와 ‘복사’를 할 수 있어요. 볼 때마다 기록되고, 다음부터 관리자가 고치면 함께 바뀌어요.</p>'+
+  '<label class="soption"><input type="checkbox" required name="safe"><span>나이스·K-에듀파인 같은 개인 계정 비밀번호와 학생 개인정보가 없어요.</span></label>','함께 보기',async()=>{
+  safeState=await safeCall('share',{confirmed:true});safeNote='';
+  await drawLocks();toastMsg('비상연락망과 학교 계정을 선생님들과 함께 봐요.')
+ })
+}
+document.addEventListener('click',async e=>{
+ if(e.target.closest('[data-safeshare]')){safeShare();return}
+ if(!e.target.closest('[data-safestop]')||!isAdmin())return;
+ if(!safeArm){safeArm=true;paintSafe();setTimeout(()=>{if(safeArm){safeArm=false;paintSafe()}},4000);return}
+ safeArm=false;safeNote='멈추는 중이에요.';paintSafe();
+ try{safeState=await safeCall('unshare',{confirmed:true});safeNote='';seenRows=[];toastMsg('함께 보기를 멈췄어요. 이 PC의 자료는 그대로 있어요.')}catch(err){safeNote=err.message}
+ await drawLocks()
+});
+for(const id of ['lockloghd','docLogBox'])$(id).addEventListener('toggle',async e=>{
+ if(!e.target.open||!safeState?.on||!isAdmin())return;
+ try{seenRows=(await safeCall('seen')).rows||[];const data=await lockRequest('list');if(data)showLog(data.log);paintDocs()}catch{}
+});
 async function docPut(slot,file,sure){
  if(!file||docBusy||!isAdmin())return;
  const note=$('docNote'),row=docState?.slots.find(s=>s.slot===slot);if(!row)return;
@@ -10295,12 +10367,11 @@ async function docAuto(slot,text,image,cut){
  if(slot==='accounts'){
   const items=accountsFromRows(rows);
   if(!items.length)return{html:' 아이디·비밀번호 칸을 찾지 못해 잠금 정보에는 넣지 못했어요. ‘보기’에서 읽은 내용을 고친 뒤 ‘잠금 정보에 하나씩 넣기’를 눌러 주세요.'};
-  const now=await lockRequest('list');if(!now)return{html:' 잠금 정보를 열지 못해 넣지 못했어요. ‘보기’에서 ‘잠금 정보에 하나씩 넣기’를 눌러 주세요.'};
-  const have=new Set((now.items||[]).map(x=>x.name));let put=0,skip=0;
-  for(const x of items){if(have.has(x.name)){skip++;continue}if(await lockRequest('save',{name:x.name,kind:'공용 아이디',value:x.value}))put++;else break}
+  const done=await lockRequest('saveAll',{items:items.map(x=>({name:x.name,kind:'공용 아이디',value:x.value}))});
+  if(!done)return{html:' 잠금 정보에 넣지 못했어요. ‘보기’에서 ‘잠금 정보에 하나씩 넣기’를 눌러 주세요.'};
+  const {put,skip}=done;
   drawLocks();
-  return{applied:put>0,html:' 잠금 정보에 <b>'+put+'개</b>를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+(put+skip<items.length?' 나머지는 넣지 못했어요.':'')+
-   ' 가려서 보이고 볼 때마다 기록돼요. 개인 계정 비밀번호가 섞여 있으면 업무 정보 → 잠금 정보에서 지워 주세요.'+warn};
+  return{applied:put>0,html:' 잠금 정보에 <b>'+put+'개</b>를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+   ' 가려서 보이고 볼 때마다 기록돼요. 개인 계정 비밀번호가 섞여 있으면 업무 정보 → 잠금 정보에서 지워 주세요.'+warn};
  }
  return{html:' ‘보기’를 누르면 정리된 표가 보여요.'+warn};
 }
@@ -10363,11 +10434,12 @@ $('docBody').addEventListener('submit',async e=>{
  if(e.target.id==='lockPutF'){
   const items=rows.filter(x=>x.name&&x.value);if(!items.length){note.textContent='넣을 것이 없어요.';return}
   const b=e.target.querySelector('button.pri');if(b.disabled)return;b.disabled=true;
-  const have=new Set((lockRows||[]).map(x=>x.name));let put=0,skip=0;
-  for(const x of items){if(have.has(x.name)){skip++;continue}if(await lockRequest('save',{name:x.name,kind:'공용 아이디',value:x.value}))put++;else break}
+  const done=await lockRequest('saveAll',{items:items.map(x=>({name:x.name,kind:'공용 아이디',value:x.value}))});
   if(docShown!==d)return;
+  if(!done){b.disabled=false;note.textContent='잠금 정보에 넣지 못했어요. 다시 시도해 주세요.';return}
+  const {put,skip}=done;
   $('docForm').innerHTML='';drawLocks();
-  note.textContent='잠금 정보에 '+put+'개를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+(put+skip<items.length?' 나머지는 넣지 못했어요. 다시 시도해 주세요.':'')+' 업무 정보 → 잠금 정보에 가려서 보여요.';
+  note.textContent='잠금 정보에 '+put+'개를 넣었어요.'+(skip?' 이름이 같은 '+skip+'개는 이미 있어 그대로 두었어요.':'')+' 업무 정보 → 잠금 정보에 가려서 보여요.';
  }
 });
 async function docView(slot){
@@ -11003,7 +11075,7 @@ function gradeOwner(n){const s=staff().find(x=>new RegExp(n+'\\s*학년').test(x
 // ‘김별은’, ‘김별이’는 세 글자 이름일 수도 있으므로 뒤에 다른 말이 이어질 때만 조사로 본다. 조사는 받침에 맞는 것만 받는다.
 function nameHits(t,names){
  // ‘박나는 1학년 인솔’은 박나가 맡은 일이다. ‘박나는 1학년 2반’, ‘박나는 3-1 담임’은 세 글자 이름의 명단일 수 있어 정하지 않는다.
- const room='\\d+\\s*(?:학년|반|-\\s*\\d+)?(?:\\s*\\d+\\s*반)?\\s*(?:(?:담임|부장|교사|선생|전담|교과)|$|[,\\/)\\n])';
+ const room='\\d+\\s*(?:학년|반|-\\s*\\d+(?:\\s*반)?)?(?:\\s*\\d+\\s*반)?\\s*(?:(?:담임|부장|교사|선생|전담|교과)|$|[,\\/)\\n])';
  const after=n=>{
   const end=(n.charCodeAt(n.length-1)-0xAC00)%28>0;
   return '선생|교사|쌤|님|부장|담임|교감|교장|주무관|실무사|강사|(?:'+(end?'과|이랑':'와|랑')+'|에게|께서|께|한테|및)(?![가-힣])|(?:'+(end?'은|이':'는|가')+')\\s+(?!선생|교사|쌤|부장|담임)(?:[가-힣]{2}|(?!'+room+')[0-9A-Za-z]\\S*\\s+[가-힣A-Za-z0-9])'
@@ -11307,6 +11379,9 @@ function noteRoles(text,names){
 /* ---------- 한 번 넣으면 이어지기: 쓴 돈을 말로 적기 ---------- */
 const SPMONEY=/(?<![\d.,])(?:(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:만(?:\s*\d+\s*천|\s*\d[\d,]*)?|천)?\s*원|\d+(?:\.\d+)?\s*만(?:\s*\d+\s*천|\s*\d{1,3}(?:,?\d{3})?)?(?=\s|$|[,.]|어치|을|를|에|으로))/g;
 const SPDONE=/썼|샀|긁었|사\s?왔|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)[ .!]*$|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)[ .!]*$|(?<![가-힣])(?:삼|씀|사\s?옴)[ .!]*$/m;
+// ‘결제 완료 (법인카드)’, ‘결제 완료, 어제’처럼 뒤에 메모가 붙은 것도 쓴 돈이다. ‘결제 완료(예정)’은 아니다.
+const SPCLOSED=/(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?=\s*[,，;·(\[]|\s+(?:오늘|어제|그제|그저께|엊그제|\d))(?!\s*[,，;·(\[]?[^,，;)\]\n]*(?:예정|여부|확인|아직|아님|아니|안\s*됨|보류|대기|요망|필요|되면|하면))/m;
+const spent=s=>SPDONE.test(s)||SPCLOSED.test(s);
 // ‘안 샀어’, ‘못 샀어’, ‘사지 않았어’, ‘결제 안 했어’, ‘미결제’는 쓴 돈이 아니다. ‘교실 안 쓰레기통’, ‘교실 안 사물함’은 산 물건이다.
 const SPNOT=/(?<![가-힣])(?:안|못)\s*(?:썼|샀|냈|쓰(?:고|지|려|면|는|기)|써(?![가-힣])|[쓴산](?=\s)|사(?=\s*(?:왔|옴|오)|(?:고|지|려|면|는)(?![가-힣]))|(?:구입|구매|결제|지출|사용|집행|계산)(?=\s*(?:하|했|함|한|할|됐|됨|되)|[\s.!]*$))|(?:사|쓰|내|구입하|구매하|결제하|지출하|사용하|집행하)지\s*(?:는|도|를)?\s*(?:않|못|말)|(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)(?:은|는|을|를|도|이|가)?\s*(?:안|못)\s*(?:했|함|됐|됨|되|돼|하)|(?:결제|이체|송금|납부)\s*(?:실패|오류)|미(?:결제|지출|구입|구매|집행|납)/m;
 // ‘구매 보류’, ‘결제 대기’, ‘살 계획’, ‘사려고’는 아직 쓰지 않은 돈이다.
@@ -11314,7 +11389,7 @@ const SPPLAN=/(?:구입|구매|결제|지출|집행|사용)\s*(?:을|를)?\s*(?:
 // 견적·품의·주문만 적힌 금액은 아직 낸 돈이 아닐 수 있다. ‘주문해서 샀어’처럼 쓴 말이 함께 있으면 쓴 돈이다.
 const SPWAIT=/견적(?!서\s*(?:인쇄|출력|복사|용지))|품의|주문|발주|예약|계약|청구/;
 // 쪽지 칸에 적은 글이 부탁이나 안내가 아니라 내가 쓴 돈을 적은 것인지 본다.
-const spendLike=t=>{const s=String(t||'').trim();return s.length<200&&!!s.match(SPMONEY)&&SPDONE.test(s)&&!SPNOT.test(s)&&!SPPLAN.test(s)&&!/주세요|주시|바랍|부탁|까지|안내(?!장|판|문|서|책|지)|신청|제출|품의|[?？]/.test(s)};
+const spendLike=t=>{const s=String(t||'').trim();return s.length<200&&!!s.match(SPMONEY)&&spent(s)&&!SPNOT.test(s)&&!SPPLAN.test(s)&&!/주세요|주시|바랍|부탁|까지|안내(?!장|판|문|서|책|지)|신청|제출|품의|[?？]/.test(s)};
 const spWords=t=>[...new Set(String(t||'').split(/[\s·,\/()]+/).filter(w=>w.length>=2&&!/^\d/.test(w)))];
 function spendDay(s){
  const near=n=>{const d=new Date(TODAY);d.setDate(d.getDate()-n);return ymd(d)};
@@ -11374,7 +11449,7 @@ function spendSay(text){
    const d=spendDay(line);if(d&&/^[\s\-*•·○:()\[\]]*(?:에)?\s*(?:산|쓴)?\s*(?:것|거|돈|내역|지출|구입|구매|결제)?[\s:()\[\]]*$/.test(d.cut?line.replace(d.cut,' '):line.replace(/\d{1,2}\s*일/,' ')))day=d;
    continue
   }
-  const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*)?[\s,.·]*/,'');
+  const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*|\s*(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?![가-힣])(?:\s*\([^)]*\))?)?[\s,.·]*/,'');
   const noun=s=>{const d=spendDay(s);return (d?s.replace(d.cut,' '):s).replace(/[^가-힣A-Za-z]/g,'').replace(/(?:에서|에|으로|로|을|를)$/,'')};
   const lead=noun(line.slice(0,hits[0].index)),b0=lead&&spNames().some(n=>spKey(n.split('|').slice(1).join('|'))===lead.replace(/(?:예산|비)?$/,'')||spKey(n.split('|').slice(1).join('|'))===lead);
   // ‘35,000원으로 색종이 샀어’처럼 금액이 먼저면 뒤의 말을 본다.
@@ -11413,7 +11488,7 @@ function spendSay(text){
    const many=!each&&amt?+(tail.match(/^\s*[xX×*]\s*(\d+)/)||tail.match(/^\s*(\d+)\s*(?:개|권|장|명|팩|통|박스|상자|세트|묶음|자루|병|봉지|봉|포대|켤레|벌|대|매|줄|다발|그루|마리|인분|캔|롤|부|판)(?![가-힣])/)||hits.length===1&&after&&tail.match(/^\s+(?:[가-힣]+\s+){1,3}(\d+)\s*(?:개|권|장|명|팩|통|박스|상자|세트|묶음|자루|병|봉지|봉|포대|켤레|벌|대|매|줄|다발|그루|마리|인분|캔|롤|부|판)(?![가-힣])/)||[])[1]||0:0;
    if(many>1){choices=[amt*many,amt];amt=0}
    if(!amt)doubt.push(choices.length?'한 개 값인지 모두 합친 값인지 골라 주세요.':'금액을 확인해 주세요.');
-   if(/환불|반품|취소|반납|남았|남은|잔액|감액|예정|사야|살\s*거|할\s*거|필요/.test(line)||SPNOT.test(line)||SPPLAN.test(line)||SPWAIT.test(line)&&!SPDONE.test(line)||
+   if(/환불|반품|취소|반납|남았|남은|잔액|감액|예정|사야|살\s*거|할\s*거|필요/.test(line)||SPNOT.test(line)||SPPLAN.test(line)||SPWAIT.test(line)&&!spent(line)||
     // 걷거나 내 달라는 글은 쓴 돈이 아니다. ‘안내장 인쇄’는 산 것이다.
     /주세요|주시|바랍|부탁|걷(?:어|습|을|는|고|기)|수합|모금|안내(?!장|판|문|서|책|지)|(?:요일|\d\s*일|오늘|내일|이번\s*주)\s*까지|[?？]/.test(line))doubt.push('쓴 돈이 맞는지 확인해 주세요.');
    if(!date)doubt.push('쓴 날짜를 골라 주세요.');

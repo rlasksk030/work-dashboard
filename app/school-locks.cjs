@@ -1,7 +1,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 
-// 단계 1에서는 같은 Windows 사용자 영역 안에서만 공유합니다.
+// 이 Windows 사용자 영역에 보관합니다. 다른 PC와 함께 보는 일은 school-safe.cjs가 맡습니다.
 // 값은 목록에 담지 않으며 읽기 기록을 저장한 다음에만 반환합니다.
 function access(store, user, op, input = {}) {
   const admin = user?.role === 'admin';
@@ -20,6 +20,22 @@ function access(store, user, op, input = {}) {
   }
   if (!admin) throw Error();
   if (op === 'delete' && item) data.items.splice(data.items.indexOf(item),1);
+  else if (op === 'saveAll') {
+    // 자료 하나에서 읽은 여러 계정을 한 번에 넣습니다. 이름이 같은 것은 그대로 둡니다.
+    const list = input.items, have = new Set(data.items.map(x => x.name));
+    if (!Array.isArray(list) || !list.length || list.length > 200) throw Error();
+    let put = 0;
+    for (const x of list) {
+      if (typeof x?.name !== 'string' || !x.name.trim() || x.name.length > 160 || typeof x.value !== 'string' || !x.value ||
+          x.value.length > 2048 || !['공용 아이디','실 비밀번호','기타'].includes(x.kind)) throw Error();
+      const name = x.name.trim();
+      if (have.has(name)) continue;
+      have.add(name);put++;
+      data.items.push({ id:randomUUID(), name, kind:x.kind, value:x.value });
+    }
+    if (put) store.write(data);
+    return { ok:true, put, skip:list.length - put };
+  }
   else if (op === 'save') {
     if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 160 ||
         typeof input.value !== 'string' || input.value.length > 2048) throw Error();
