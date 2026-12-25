@@ -149,6 +149,10 @@ app.whenReady().then(async()=>{
   await paste('학습 지원 도화지 7,400원 샀고 학습 지원 가위 5,100원도 샀어. '+ko(day(16))+'까지 물품표 제출해 주세요');
   const n=await state();assert.deepEqual(n.spends.slice(0,n.spends.length-b).map(x=>x.amt).sort(),[5100,7400]);
   await js("document.getElementById('drop').value='';true");
+  // ‘씀’ 뒤에 예산 이름이 오거나 ‘법인카드’로 끝나도 예산이다. 달력에 넣지 않는다.
+  const e=(await state()).events.length,p=(await state()).spends.length;
+  await paste('오늘 간식비 2,700원 씀 학급운영비');await paste('학습 지원 풀 외 3건 3,900원 법인카드');
+  const m=await state();assert.equal(m.events.length,e);assert.deepEqual(m.spends.slice(0,m.spends.length-p).map(x=>x.biz+x.amt).sort(),['학급운영비2700','학습 지원3900'].sort());
   log('환불·다른 선생님의 지출은 묻고, 여러 지출과 할 일은 함께 등록');
  }
  // 표에 해가 없는 계획서: 요일이 맞으면 넣고, 요일이 어긋난 지난해 계획서는 까닭을 적고 멈춘다.
@@ -173,6 +177,8 @@ app.whenReady().then(async()=>{
   assert.deepEqual(await last(),['나:사회 대본 작성','나래솔:음향, 영상 준비','다은결:좌석 배치']);
   await paste(['별빛 공개수업 운영 계획','일자: '+dot(day(28)),'시간\t활동\t담당','09:00~09:20\t등록 안내\t나래솔','09:20~10:00\t공개수업\t가온별'].join('\n'));await wait(300);
   assert.deepEqual(await last(),['나래솔:등록 안내 (09:00~09:20)','나:공개수업 (09:20~10:00)']);
+  await paste(['달빛 과학 행사 운영 계획','일시: '+dot(day(27))+' 09:00','담당: 가온별','업무 분장','- 결과 보고('+(day(35).getMonth()+1)+'. '+day(35).getDate()+'.): 나래솔'].join('\n'));await wait(300);
+  assert.deepEqual(await last(),['나:전체 담당','나래솔:'+ko(day(35))+'('+'일월화수목금토'[day(35).getDay()]+')까지 결과 보고']);
   log('역할 줄·시간표·짧은 기간이 적힌 계획서도 한 번에 등록');
   b=(await state()).events.length;await paste(table('바다 발표회',wrong));await until('/요일/.test(document.getElementById("planmsg").textContent)','요일이 다른 계획서');
   assert.equal((await state()).events.length,b,'요일이 어긋나면 등록하지 않음');await js("location.hash='data-plan'");await wait(200);await click('#plancancel');

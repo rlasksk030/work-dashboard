@@ -3935,7 +3935,7 @@ function cleanTitle(s,dm,tm){s=s.replace(HEADSUP,' ').replace(/(?:을|를|이|�
   .replace(/해야\s*(?:해요?|합니다|함|한다|돼요?|됩니다|됨)$/,'').replace(/(?<=^|\s)(내|보내|올려|마쳐)야\s*(?:해요?|합니다|함|한다|돼요?|됩니다|됨)$/,'$1')
   .replace(/\s*주시고$/,'').replace(/\s*(부탁\s*드립니다|부탁\s*드려요|부탁해요|부탁합니다)$/,'')
   .replace(/\s*주(세요|시기\s*바랍니다|십시오|시면\s*됩니다|시길\s*바랍니다|실\s*수\s*있을까요|시겠어요|시겠습니까)\??$/,'')
-  .replace(/\s*(하시기\s*바랍니다|오시기\s*바랍니다|바랍니다|있습니다|예정입니다|열립니다|엽니다|실시합니다|진행합니다|입니다|합니다|됩니다)$/,'').replace(/\s*예정대로$/,'')
+  .replace(/\s*(하시기\s*바랍니다|오시기\s*바랍니다|바랍니다|있(?:습니다|어요|을\s*예정(?:입니다|이에요))|예정입니다|열립니다|엽니다|실시합니다|진행합니다|입니다|합니다|됩니다)$/,'').replace(/\s*예정대로$/,'')
   .replace(/\s+/g,' ').trim();
  t=t.replace(/^\d\s*학년\s*선생님[,\s]*/,'').replace(/\s*잠깐\s*/,' ').replace(/\s+/g,' ').trim().replace(/들러$/,'들르기').replace(/해$/,'하기').replace(/올려$/,'올리기').replace(/보내$/,'보내기').replace(/마쳐$/,'마치기').replace(/(?<!안)내$/,'내기');
  if(ann)t=t.replace(/([가-힣]{2,})(이|가|은|는)$/,'$1');
@@ -4343,7 +4343,9 @@ function parseText(text,defCal){
  const needsStamp=!sent&&(note.screen||/^(?:보낸|받은|발신)\s*(?:시각|시간|일시|일자)\s*[:：]/m.test(text));
  text=noticeText(note.body).replace(/https?:\/\/docs\.google\.com\/spreadsheets\/[^\s<>"'）)】\]]+/gi,' ')
   // ‘(수요일)’은 ‘(수)’와 같게 읽는다(요일과 날짜가 맞는지 견줄 때도).
-  .replace(/\(\s*([월화수목금토일])(?:요일|욜)\s*\)/g,'($1)');
+  .replace(/\(\s*([월화수목금토일])(?:요일|욜)\s*\)/g,'($1)')
+  // 말끝의 ‘~^^’ ‘ㅎㅎ’는 문장이 끝난 자리이다.
+  .replace(/[~!.]*[ \t]*(?:\^[_.]?\^|ㅎ{2,}|ㅋ{2,})[;~!]*/g,'. ');
  const sender=text.match(/(?:보낸\s*사람|보낸이|발신자?|작성자|From)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)?.[1]||'';
  const dm=text.match(/^\s*\[([가-힣]{2,5})\]/m),dept=dm&&!/쪽지|오전|오후|메시지/.test(dm[1])?dm[1]:'';
  const out=[],week=weeklyNote(text,sent);
@@ -4354,6 +4356,11 @@ function parseText(text,defCal){
  // 줄이 바뀌며 ‘2027년 3월’과 ‘12일 15:00 회의’로 갈린 날짜는 다시 잇는다.
  for(let i=0;i<lines.length-1;i++)if(/(?:^|\s)(?:20\d\d\s*년\s*)?\d{1,2}\s*월$/.test(lines[i])&&/^\d{1,2}\s*일/.test(lines[i+1]))lines.splice(i,2,lines[i]+' '+lines[i+1]);
  // ‘제출 기한: … / 제출물: …’은 두 줄로 읽는다. ‘장소는 회의실이고 시간은 15시입니다’도 장소와 시간을 나눠 읽는다.
+ // ‘제출물: 보고서’ 다음 줄에 ‘제출 기한: 1. 15.(금)’이 오면 ‘보고서 1. 15.(금)까지 제출’ 한 줄로 읽는다.
+ for(let i=0;i<lines.length-1;i++){
+  const a=lines[i].match(/^[^가-힣]*제출\s*(?:물|서류|자료)\s*[:：]\s*(.+)$/),b=lines[i+1].match(/^[^가-힣]*(?:제출\s*)?(?:기한|마감)\s*[:：]\s*(.*\d.*?)(?:\s*까지)?\s*$/);
+  if(a&&b&&!findDate(a[1]))lines.splice(i,2,a[1]+' '+b[1]+'까지 제출')
+ }
  for(let i=0;i<lines.length;i++){
   const m=lines[i].match(/^(.*(?:기한|마감|까지).*?)\s*[\/|,]\s*((?:제출물|제출\s*(?:서류|자료))\s*[:：].+)$/);
   if(m)lines.splice(i,1,m[1],m[2]);
@@ -4578,7 +4585,7 @@ function parseText(text,defCal){
    if(title==='(제목 없음)'){on=false;warn=(warn?warn+' ':'')+'업무명을 입력해 주세요.'}
    // 숫자나 기호만 남은 제목(‘1’)은 글을 잘못 나눈 것이다. 알아서 넣지 않는다.
    else if(!/[가-힣A-Za-z]/.test(title)){on=false;warn=(warn?warn+' ':'')+'업무명을 확인해 주세요.'}
-   const cal=defCal==='auto'?(kind==='마감'||/출장|참석\s*바랍|담당자\s*협의|들러|들르/.test(s)?'me':'school'):defCal;
+   const cal=defCal==='auto'?(kind==='마감'||/출장|참석\s*바랍|담당자\s*협의|들러|들르/.test(s)||/(?:연가|병가|조퇴|육아시간)\s*(?:입니다|이에요|예요|를?\s*(?:씁|쓰|냅|냈|사용))/.test(s)&&!/선생|교사/.test(s)?'me':'school'):defCal;
    const c={id:uid(),on,date,time:tm.invalid?'':chosenTime?.time||'',ttxt:tm.ttxt||(open?first.time+'~':'')||slotLabel(slot)||half?.[1]||'',title,kind,cal,from:ls,dept,sent,place:place||cell||venue?.place||'',warn,src:s};
    if(kind==='마감'&&!status&&/까지/.test(body))c.title=c.title.replace(/^((?:[가-힣A-Za-z0-9]+\s+){0,3}[가-힣]*(?:자료|명단|보고서|신청서|동의서|계획서|서류))[은는을를]?$/,'$1 제출');
    if(choice&&kind==='마감'&&!period&&!status){
@@ -4642,11 +4649,11 @@ const ROSTERWEAK=/^(?:[가-힣]{2}|[가-힣]{2,3}(?:부|실|과|팀|반|회|계|
 const ROSTERSURNAME=/^[가김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추소석선설마길위표명기라왕금옥육인맹제모탁국어은편용]/;
 function rosterRows(text,domain){
  const want=String(domain||'').trim().toLowerCase(),rows=[],seen=new Set();
- let masked=0,other=0,same=0;
+ let masked=0,other=0,same=0,above='',here='';
  // 주소가 읽힌 줄들 사이에 낀, 주소를 읽지 못한 줄. 글자 읽기가 한 줄의 주소만 엉뚱하게 읽으면 그 선생님이 말없이 빠지므로 따로 알린다.
  const gaps=[];let hits=0,firstHit=-1,lastHit=-1,at=-1;
  for(const raw of String(text||'').split(/\r?\n/)){
-  at++;
+  at++;if(here)above=here;here=raw.trim();
   // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다.
   // 글자 읽기가 @와 점 주변에 넣은 빈칸만 붙인다. 주소 앞부분의 점이 쉼표로 읽혔거나 빈칸으로 사라진 것(‘taemin, jo@’, ‘junseo jung@’)도 점으로 잇는다.
   const line=raw.replace(/\s*@\s*/g,'@').replace(/(@[A-Za-z0-9.-]*[A-Za-z0-9])\s*\.\s*(?=[A-Za-z]{2,}(?![A-Za-z0-9@]))/g,'$1.')
@@ -4697,7 +4704,10 @@ function rosterRows(text,domain){
     return /^[가-힣]{2,4}$/.test(n)?n:''})();
    // 주소 하나 앞에 이름으로 보이는 말이 둘 이상이면(‘가상가 가상나 a@’) 누구의 주소인지 알 수 없다. 이름을 짐작하지 않는다.
    const crowd=bare.trim().split(/[\s|,;:·\t\/]+/).filter(x=>/^[가-힣]{3}$/.test(x)&&ROSTERSURNAME.test(x)&&!ROSTERSKIP.test(x)&&!ROSTERDUTY.test(x)&&(!ROSTERWEAK.test(x)||/[실회]$/.test(x))).length>=2;
-   const name=before.includes('*')?'':paired?paired[order]:crowd?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
+   // 주소가 먼저 오고 이름이 뒤에 오거나(‘a@… 가상가 (교감)’), 이름과 주소가 한 줄씩 번갈아 있는 자료
+   const solo=t=>{const m=String(t||'').replace(/[(（\[][^)）\]]*[)）\]]/g,' ').trim().match(/^([가-힣]{2,4})(?=$|[\s|,\t])/);return m&&!ROSTERSKIP.test(m[1])&&!ROSTERDUTY.test(m[1])&&ROSTERSURNAME.test(m[1])?m[1]:''};
+   const beside=found.length===1&&!/[가-힣*]/.test(before)?solo(line.slice(last))||(!/[가-힣]/.test(line)&&/^[가-힣]{2,4}(?:\s*[(（][^)）]*[)）])?$/.test(above)?solo(above):''):'';
+   const name=beside?beside:before.includes('*')?'':paired?paired[order]:crowd?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
     bare.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t)&&!ROSTERDUTY.test(t))||'';
    // 빈칸을 점으로 이어 만든 주소(‘staff alpha@’ → ‘staff.alpha@’)는 원문에 그대로 있지 않다. 맞춰 보라고 표시한다.
    // 점이 쉼표로 읽힌 것(‘garam, kim@’)은 글자 읽기에서 흔한 일이라 표시하지 않는다.
@@ -10406,9 +10416,21 @@ const DUTY_DEPT=/(부|과|팀|학년|학급|위원회)$|(행정|교무|보건|�
 function dutyFromRows(rows){
  const flat=c=>String(c||'').replace(/\s/g,'');
  let T=rows.filter(r=>r.length>1);if(!T.length)return[];
+ // 담당을 ‘정’과 ‘부’ 두 칸에 나눠 적은 표: ‘부’ 담당도 한 사람으로 넣고 업무 앞에 (부)를 적는다.
+ const duo=k=>new RegExp('^(?:담당자?)?[(（]?'+k+'[)）]?(?:담당자?)?$'),two=T.findIndex(r=>r.some(c=>duo('정').test(flat(c)))&&r.some(c=>duo('부').test(flat(c))));
+ if(two>=0){
+  const h=T[two],a=h.findIndex(c=>duo('정').test(flat(c))),b=h.findIndex(c=>duo('부').test(flat(c))),w=h.findIndex(c=>/업무|분장|사무|내용/.test(flat(c)));
+  const less=r=>r.filter((_,i)=>i!==b);
+  T=[less(h.map((c,i)=>i===a?'담당자':i===w?'업무':c)),...T.slice(two+1).flatMap(r=>flat(r[b])?[less(r),less(r.map((c,i)=>i===a?r[b]:i===w&&flat(c)?'(부) '+c:c))]:[less(r)])]
+ }
  const NAME=/^(성명|이름|담당자|담당교사|담임교사|교사명|직원명|담당)$/,WORK=/업무|분장|사무/;
  const HEAD=/^(순|순번|번호|연번|구분|부서|분과|소속|직위|직급|직책|직명|직종|성명|이름|담당자|담당|담당교사|담임|학년|학급|담당업무|업무|업무분장|분장사무|사무분장|장소|위치|근무장소|비고|전화|전화번호|연락처|내선|내선번호)$/;
- const person=c=>{const m=/^([가-힣]{2,5})(?:[(（\[]([^)）\]]{1,12})[)）\]])?$/.exec(flat(c));
+ // ‘교장 김가람’ ‘교무부장 박다온’ ‘이나래 교사’는 직위를 떼고 이름만 쓴다.
+ const JOB='교장|교감|원장|원감|수석교사|[가-힣]{0,5}(?:부장|실장|교사|주무관|실무사|팀장|강사|담임)';
+ const person=c=>{const raw=String(c||'').replace(/\s+/g,' ').trim(),jm=raw.match(new RegExp('^('+JOB+') ([가-힣]{2,4})$'))||raw.match(/^(교장|교감|행정실장)([가-힣]{3})$/),je=!jm&&raw.match(new RegExp('^([가-힣]{2,4}) ('+JOB+'|선생님)$'));
+  if(jm&&DUTY_SUR.includes(jm[2][0]))return {n:jm[2],note:jm[1]};
+  if(je&&DUTY_SUR.includes(je[1][0]))return {n:je[1],note:je[2]==='선생님'?'':je[2]};
+  const m=/^([가-힣]{2,5})(?:[(（\[]([^)）\]]{1,12})[)）\]])?$/.exec(flat(c).replace(/외\d+[명인]$/,''));
   return m&&!/^(성명|이름|합계|총계|계|담당자|담당|공석|미정|미발령|결원|없음|해당없음|교사|교원|비고)$/.test(m[1])?{n:m[1],note:m[2]||''}:null};
  // 이름으로 보이는 칸: 성씨로 시작하고, 부서·직위 이름이 아닌 것. 어느 열이 이름 칸인지 고를 때만 쓴다.
  // 네 글자는 두 글자 성씨일 때만 이름으로 본다(‘연수안내’, ‘예산안내’ 같은 낱말을 사람으로 넣지 않도록).
@@ -10442,6 +10464,11 @@ function dutyFromRows(rows){
  if(cols.room<0)cols.room=best(i=>real.filter(r=>/^[가-힣0-9·\- ]{2,10}(실|관|강당|운동장|센터)$/.test(String(r[i]||'').trim())).length,2);
  // 머리줄을 글자로 알아보지 못한 표(어두운 머리줄이 깨져 읽힌 캡처)에서는, 이름으로 보이는 첫 줄 앞의 줄을 버린다.
  if(guessed&&hi<0){const first=body.findIndex(r=>r&&likely(r[cols.n]));if(first>0)body=body.slice(first)}
+ // 한 칸에 여러 사람(‘김가람, 이나래’)이 적혀 있으면 사람마다 한 줄로 나눈다.
+ body=body.flatMap(r=>{
+  const parts=r?String(r[cols.n]||'').split(/\s*[,，·\/、]\s*/).filter(x=>x.trim()):[];
+  return parts.length>1&&parts.every(person)?parts.map(x=>r.map((c,i)=>i===cols.n?x:c)):[r]
+ });
  const out=[];let last=null;
  for(const r of body){
   if(!r){last=null;continue}
@@ -10462,6 +10489,15 @@ function dutyFromRows(rows){
   const pos=v(cols.pos)||v(cols.kind)||who.note,room=v(cols.room);
   out.push(last={n:who.n,pos,g:v(cols.g)||dutyGroup(pos,room),work,room,g0:v(cols.g)});
  }
+ // ‘업무 | 담당자’처럼 업무가 먼저 오는 표는 한 사람이 여러 줄에 나온다. 부서·직위가 다르게 적히지 않았으면 한 사람으로 모은다.
+ if(cols.work>=0&&cols.work<cols.n){
+  const one=[];
+  for(const x of out){
+   const y=one.find(o=>o.n===x.n&&!(flat(o.g0)&&flat(x.g0)&&flat(o.g0)!==flat(x.g0))&&!(flat(o.pos)&&flat(x.pos)&&flat(o.pos)!==flat(x.pos)));
+   if(y){if(x.work&&!y.work.includes(x.work))y.work+=(y.work?', ':'')+x.work;for(const k of ['pos','g','g0','room'])y[k]=y[k]||x[k]}else one.push(x)
+  }
+  out.length=0;out.push(...one)
+ }
  for(const x of out){delete x.half;delete x.g0}
  return out;
 }
@@ -10475,8 +10511,22 @@ const ACC_ID=/^(아이디|계정|계정명|로그인|로그인ID|접속ID|사용
 function accountsFromRows(rows){
  const flat=c=>String(c||'').replace(/\s/g,''),key=c=>flat(c).replace(/[:：]+$/,''),isId=c=>ACC_ID.test(key(c)),isPw=c=>ACC_PW.test(key(c));
  const ascii=c=>/^[\x21-\x7e]{2,}$/.test(flat(c)),word=c=>!!flat(c)&&!isId(c)&&!isPw(c)&&!/^(내용|항목|값|비고)$/.test(key(c));
- const item=(name,id,pw)=>({name:String(name||'').trim(),value:[id&&'아이디 '+String(id).trim(),pw&&'비밀번호 '+String(pw).trim()].filter(Boolean).join(' / ')});
- const done=list=>{const seen=new Set();return list.filter(x=>x.name&&x.value&&!seen.has(x.name)&&seen.add(x.name))};
+ const item=(name,id,pw,tag)=>({tag:String(tag||'').trim(),name:String(name||'').replace(/^\s*\(?\d{1,2}[.)]\s+/,'').trim(),value:[id&&'아이디 '+String(id).trim(),pw&&'비밀번호 '+String(pw).trim()].filter(Boolean).join(' / ')});
+ // 같은 사이트에 계정이 둘이면(관리자·일반) 구분을 이름 뒤에 붙여 둘 다 남긴다.
+ const done=list=>{
+  const L=list.filter((x,i,all)=>x.name&&x.value&&all.findIndex(y=>y.name===x.name&&y.value===x.value)===i),seen=new Set();
+  return L.map(x=>{
+   let name=L.filter(y=>y.name===x.name).length>1&&x.tag&&x.tag!==x.name?x.name+' ('+x.tag+')':x.name;
+   for(let n=2,base=name;seen.has(name);n++)name=base+' '+n;
+   seen.add(name);return {name,value:x.value}
+  })
+ };
+ // ‘아이디/비밀번호’를 한 칸에 적은 표는 두 칸으로 나눈다.
+ const pair=/^(?:아이디|계정|ID)\s*[\/,·(（]\s*(?:비밀번호|비번|암호|패스워드|PW|PASSWORD)[)）]?$/i,ph=rows.findIndex(r=>r.length>1&&r.some(c=>pair.test(flat(c))));
+ if(ph>=0){
+  const k=rows[ph].findIndex(c=>pair.test(flat(c)));
+  rows=rows.map((r,i)=>{if(i<ph||r.length<=k)return r;const m=String(r[k]||'').trim().match(/^(\S+?)\s*(?:\s\/\s|[\/,]|\s|\()\s*(\S+?)\)?$/);return [...r.slice(0,k),...(i===ph?['아이디','비밀번호']:m?[m[1],m[2]]:[r[k],'']),...r.slice(k+1)]})
+ }
  const T=rows.filter(r=>r.length>1);
  // ① 한 줄에 아이디와 비밀번호 머리말이 함께 있거나, 머리말이 하나뿐인 표
  const both=T.findIndex(r=>r.some(isId)&&r.some(isPw));
@@ -10485,7 +10535,8 @@ function accountsFromRows(rows){
  if(hi>=0){
   const h=T[hi],id=h.findIndex(isId),pw=h.findIndex(isPw);
   let name=h.findIndex((c,i)=>i!==id&&i!==pw&&ACC_NAME.test(flat(c)));if(name<0)name=h.findIndex((_,i)=>i!==id&&i!==pw);
-  return done(T.slice(hi+1).map(r=>item(r[name],id>=0&&r[id],pw>=0&&r[pw])));
+  const tag=h.findIndex((c,i)=>i!==name&&/구분|용도|권한|종류|비고/.test(flat(c)));
+  return done(T.slice(hi+1).map(r=>item(r[name],id>=0&&r[id],pw>=0&&r[pw],tag>=0&&r[tag])));
  }
  // ② 세로로 적은 표와 ③ 줄글: 줄을 차례로 훑어 ‘아이디 → 값’, ‘비밀번호 → 값’을 짝짓는다.
  const out=[];let cur=null,title='';
@@ -10504,6 +10555,7 @@ function accountsFromRows(rows){
    if(cur&&(cur.id||cur.pw))start(cells[1]);else cur={name:cells[1],id:'',pw:''};title=cells[1];continue}
   // 줄글: ‘학교 누리집 아이디: … 비밀번호: …’ 또는 이름 한 줄 아래에 ‘아이디: …’, ‘비밀번호: …’
   const line=cells.join(' ');let m,first=-1,hit=false;KV.lastIndex=0;
+  const wifi=line.match(/^[^가-힣A-Za-z]*SSID\s*[:：]?\s*(\S+)$/i);if(wifi){title=(title?title+' ':'')+'('+wifi[1]+')';continue}
   while((m=KV.exec(line))){
    const pwKey=ACC_PW.test(m[1]);if(first<0)first=m.index;
    const lead=line.slice(0,first).replace(/[\s:：\-·\/(]+$/,'').trim();
@@ -11367,6 +11419,11 @@ function wholeSpan(d,text){
   .replace(/[월화수목금]요일|\(\s*[월화수목금]\s*\)|오전|오후|교시|부터|까지|[년월일시분]/g,'');
  return /[가-힣]/.test(left)?d:{...d,warn:''}
 }
+function dueIn(text){
+ const d=noteDate(text);if(!d)return {text,due:''};
+ const at=itemDue(d.m);
+ return {text:text.replace(d.m,'').replace(/[(（]\s*(?:[~～]|[월화수목금토일]|까지|\s)*\s*[)）]/g,' ').replace(/^\s*(?:\([월화수목금토일]\)\s*)?까지\s*/,'').replace(/\s+/g,' ').trim(),...at}
+}
 // 줄 맨 앞이 업무분장표의 이름이면 그 사람들과 맡은 일을 돌려준다.
 function nameLine(line){
  const m=line.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,30}?)\s*[:：]\s*(.{2,})$/);if(!m)return null;
@@ -11392,9 +11449,11 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
   if(r.length>=2&&r.some(c=>/^(담당|담당자|책임자|성명|이름)$/.test(c.replace(/\s/g,'')))&&!r.some(c=>findDate(c))){const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));ahd={o:ix(/^(담당|담당자|책임자|성명|이름)$/),c:ix(/역할|업무|내용|분야|구분|활동|프로그램|순서|할일/),x:ix(/세부|비고|내용/),t:ix(/^(시간|시각)$/),d:ix(/^(기한|마감|마감일|제출일|제출기한|완료일|완료기한|처리기한)$/)};hd=null;continue}
   if(r.length===1){const m=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?(일\s*시|일\s*자|행사\s*일|날\s*짜|기\s*간)\s*[:：]\s*(.+)$/);if(m){mainDates=wholeSpan(planDates(m[2]),m[2]);main=mainDates?.days[0]||null;continue}
    const pm=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?장\s*소\s*[:：]\s*(.+)$/);if(pm){place=pm[1].trim();continue}
-   const am=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,14})\s*[:：]\s*([^:：]+)$/);if(am&&!/대\s*상|목\s*적|방\s*침|근\s*거|예\s*산|참\s*석/.test(am[1])){const W=whoIn(am[2]);if(W.length&&!findDate(j)){W.forEach(w=>it.push({on:true,who:w,text:am[1].trim(),due:''}));continue}}
+   const am=j.match(/^[\s○●◦·•\-※]*(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?([^:：]{2,14})\s*[:：]\s*([^:：]+)$/);if(am&&!/대\s*상|목\s*적|방\s*침|근\s*거|예\s*산|참\s*석/.test(am[1])){const W=whoIn(am[2]);if(W.length&&!findDate(j)){W.forEach(w=>it.push({on:true,who:w,text:/^(?:담당자?|총괄|책임자)$/.test(am[1].replace(/\s/g,''))?'전체 '+am[1].trim():am[1].trim(),due:''}));continue}
+    // ‘결과 보고(4. 30.): 가온별’은 괄호 안의 날짜가 그 일의 기한이다.
+    if(W.length&&findDate(am[1])&&!findDate(am[2])){const at=dueIn(am[1]);W.forEach(w=>it.push({on:true,who:w,...at}));continue}}
    // ‘가온별: 사회 및 시나리오 작성’처럼 이름이 앞에 오는 역할 줄
-   const nm=findDate(j)?null:nameLine(j);if(nm){nm.who.forEach(w=>it.push({on:true,who:w,text:nm.text,due:''}));continue}}
+   const nm=nameLine(j);if(nm){const at=findDate(j)?dueIn(nm.text):{text:nm.text,due:''};nm.who.forEach(w=>it.push({on:true,who:w,...at}));continue}}
   if(hd&&r.length>=2){const dc=r[hd.d]||'';let fd=planDates(dc)||planDates(j);
    // 날짜 칸이 빈 줄(위 칸과 합친 표)은 버리지 않는다. 윗줄 날짜를 넣어 두고 확인을 받는다.
    if(!fd&&!dc&&above&&hd.d>=0&&(hd.c>=0?r[hd.c]:r.some(Boolean)))fd={days:[above],time:'',warn:'날짜 칸이 비어 있어 윗줄 날짜를 넣었어요. 확인하세요.'};
@@ -11645,7 +11704,7 @@ function noteRoles(text,names){
 }
 /* ---------- 한 번 넣으면 이어지기: 쓴 돈을 말로 적기 ---------- */
 const SPMONEY=/(?<![\d.,])(?:(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:만(?:\s*\d+\s*천|\s*\d[\d,]*)?|천)?\s*원|\d+(?:\.\d+)?\s*만(?:\s*\d+\s*천|\s*\d{1,3}(?:,?\d{3})?)?(?=\s|$|[,.]|어치|을|를|에|으로))/g;
-const SPDONE=/썼|샀|긁었|사\s?왔|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)[ .!]*$|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)[ .!]*$|(?<![가-힣])(?:삼|씀|사\s?옴)[ .!]*$/m;
+const SPDONE=/(?<![가-힣])씀(?=\s+[가-힣])|(?:법인|학교|신용|체크)\s*카드[ .!]*$|썼|샀|긁었|사\s?왔|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈|(?<!미)(?:결제|지출|구입|구매)[ .!]*$|(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)[ .!]*$|(?<![가-힣])(?:삼|씀|사\s?옴)[ .!]*$/m;
 // ‘결제 완료 (법인카드)’, ‘결제 완료, 어제’처럼 뒤에 메모가 붙은 것도 쓴 돈이다. ‘결제 완료(예정)’은 아니다.
 const SPCLOSED=/(?<!미)(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?=\s*[,，;·(\[]|\s+(?:오늘|어제|그제|그저께|엊그제|\d))(?!\s*[,，;·(\[]?[^,，;)\]\n]*(?:예정|여부|확인|아직|아님|아니|안\s*됨|보류|대기|요망|필요|되면|하면))/m;
 const spent=s=>SPDONE.test(s)||SPCLOSED.test(s);
