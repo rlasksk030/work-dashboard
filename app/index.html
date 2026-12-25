@@ -2614,6 +2614,7 @@ body:has(>#upStrip:not([hidden])) #mapp{top:var(--upH,46px)}
 /* 창 안의 구글 시트: 위 띠와 왼쪽 메뉴는 그대로 두고 본문 자리를 채운다. 도구 줄은 얇은 장부 줄 하나. */
 #bookPane.embed>:not(#embedBox){display:none!important}
 #embedBox{position:fixed;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;min-width:0;background:#fff}
+#staffSurveys.embed>:not(#embedBox){display:none!important}
 #embedBox[hidden]{display:none}
 body.embedOn{overflow:hidden}
 .embedBar{display:flex;align-items:center;gap:2px;min-height:34px;padding:0 10px;border-bottom:1px solid var(--line);background:#fff;font-size:.875rem;white-space:nowrap}
@@ -2621,7 +2622,7 @@ body.embedOn{overflow:hidden}
 .embedBar #embedState{flex:1 1 0;min-width:0;margin-left:10px;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
 body .embedBar button{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;color:#385776!important;font-size:.875rem;font-weight:500;padding:6px 8px!important;min-height:32px;min-width:0}
 body .embedBar button:hover{text-decoration:underline}body .embedBar button:disabled{color:var(--mut)!important;text-decoration:none}
-body .embedBar button[aria-pressed="true"]{font-weight:700;background:#eef2f7!important}
+body #embedBox .embedBar button[aria-pressed="true"]{font-weight:700;background:#eef2f7!important;color:#385776!important}
 body .embedBar #embedClose{flex:none;margin-right:6px;font-weight:700}
 .embedZoom{display:inline-flex;align-items:center;margin-right:6px;padding-right:6px;border-right:1px solid var(--line)}.embedZoom output{min-width:44px;text-align:center;color:var(--ink);font-variant-numeric:tabular-nums}
 #embedHost{flex:1 1 auto;min-height:0;background:#fff}#embedHost[hidden]{display:none}
@@ -3546,7 +3547,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
    </div>
 <div data-v="info-duty" class="panel" data-p="duty" data-name="업무분장표">
     <div class="ph"><h3>업무분장표</h3><span class="scope sh">함께 보는 칸</span></div>
-    <div id="dcont"></div><div id="dutyDoc"></div>
+    <div id="dcont"></div><div id="dutyDoc"></div><div id="dutyShare" class="row small" hidden></div>
     <p class="muted small">업무분장표 첫 칸에 이름을, ‘이메일’ 열에 학교 AIEP 주소를 적으면 공동 요청에 이름과 담당 업무가 함께 보여요.</p>
     <div class="row"><input id="dq" type="search" placeholder="업무나 이름으로 찾기" aria-label="업무분장 검색" style="flex:1 1 240px"><button type="button" class="sm" id="duadd">＋ 사람 더하기</button></div>
     <div class="row" id="dgrp" style="flex-wrap:wrap;gap:6px"></div>
@@ -3565,10 +3566,11 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
 <div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><button type="button" id="showGuide" class="sm">메뉴 사용법</button><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>기본 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><label class="row small" style="min-height:44px"><input id="autoPref" type="checkbox"> 쪽지·캡처·계획서의 분명한 일정을 이 PC에 자동 등록</label>
-<details id="datePrefs"><summary>요일로 적은 기한 자동 보정</summary>
-<label class="row small" style="min-height:44px"><input id="learnDates" type="checkbox"> 이 PC에서 고친 날짜로 배우기</label>
+<details id="datePrefs"><summary>고친 내용 배우기 · 날짜와 제목</summary>
+<label class="row small" style="min-height:44px"><input id="learnDates" type="checkbox"> 이 PC에서 고친 날짜와 제목으로 배우기</label>
 <p class="small">쪽지·캡처·계획서에서 행사와 함께 요일만 적은 기한을 고칠 때 배워요. 비슷한 수정이 3번 이상 쌓이고 방향이 뚜렷하면 행사 전후 중 더 알맞은 날짜를 먼저 보여 줘요. 적힌 날짜는 바꾸지 않아요.</p>
-<p class="small">학습용으로 문서나 이름을 모으지 않아요. 이 PC에 숫자만 남기고 외부로 보내지 않아요.</p>
+<p class="small">쪽지에서 읽은 제목이나 종류(마감·일정)를 고치면, 다음에 같은 제목이 올 때 고친 대로 먼저 넣어 보여 줘요. 한 번 고친 것은 확인을 받고, 같은 수정이 두 번 쌓이면 바로 등록해요.</p>
+<p class="small">학습용으로 문서를 따로 모으지 않아요. 날짜는 숫자만 남기고, 제목은 등록한 일정에 처음 읽은 제목을 함께 적어 둬요. 모두 이 PC에만 있고 외부로 보내지 않아요.</p>
 <div class="row small"><span id="learnState" role="status"></span><button type="button" class="linkish" id="clearDatesModel">학습 초기화</button></div></details>
 <label class="tick" style="min-height:44px"><input type="checkbox" id="resumeMenu"> 마지막으로 쓴 업무 메뉴에서 시작</label><details id="yearPanel"><summary>학년도 준비 · 이전 학년도 보기</summary>
  <div class="row"><select id="workYear" aria-label="볼 학년도"></select><button type="button" id="yearCalendar">달력 보기</button></div>
@@ -6066,7 +6068,7 @@ function drawCands(){
   <select data-ci="${i}" data-k="cal" aria-label="달력"><option value="me" ${c.cal==='me'?'selected':''}>내 업무</option><option value="school" ${c.cal==='school'?'selected':''}>학교 주간업무</option></select>
   <select data-ci="${i}" data-k="kind" aria-label="종류"><option ${c.kind==='마감'?'selected':''}>마감</option><option ${c.kind==='일정'?'selected':''}>일정</option></select>
   <input data-ci="${i}" data-k="from" value="${esc(c.from)}" placeholder="보낸 사람" aria-label="보낸 사람"></div>
-  ${ownRow(c,i)}${withRow(c,i)}<div class="src">근거 · ${esc(c.src)}</div></details>
+  ${ownRow(c,i)}${withRow(c,i)}<div class="src">근거 · ${esc(c.src)}</div></details>${c.fix?`<div class="src">전에 고친 대로 넣었어요 · 처음 읽은 것은 ‘${esc(c.first.title)}’(${esc(c.first.kind)})</div>`:''}
   ${taskTabControl(c,i)}${noteExtras(c,i)}${refPicker(c,i)}<div class="src" data-related="${i}" ${noteReview(c)?'':'hidden'}>${esc(noteReview(c))}</div>${candMeta(c)}${otherDue(c,i)}</div>`).join('')+(submitting?'':`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`);
  if(active)$('cands').querySelector('[data-ci="'+active.index+'"][data-k="'+active.key+'"]')?.focus({preventScroll:true});
 }
@@ -6202,23 +6204,51 @@ function dateModel(){
  }catch{return defaults}
 }
 function showDateModel(){
- const m=dateModel();
+ const m=dateModel(),n=m.count+S.events.filter(e=>e.was).length;
  $('learnDates').checked=m.enabled;
- $('learnState').textContent=m.count?'반영한 수정 '+m.count+'건':'아직 반영한 수정이 없어요.';
- $('clearDatesModel').disabled=!m.count
+ $('learnState').textContent=n?'반영한 수정 '+n+'건':'아직 반영한 수정이 없어요.';
+ $('clearDatesModel').disabled=!n
 }
 function writeDateModel(m){
  try{localStorage.setItem(dateKey(),JSON.stringify(m))}
  catch{showDateModel();$('learnState').textContent='날짜 보정 설정을 저장하지 못했어요.';return false}
  showDateModel();return true
 }
+$('datePrefs').ontoggle=showDateModel;
 $('learnDates').onchange=e=>{
  if(writeDateModel({...dateModel(),enabled:e.target.checked}))dateLinks=new WeakMap()
 };
 $('clearDatesModel').onclick=()=>{
- if(!confirm('이 PC에서 배운 날짜 보정을 초기화할까요? 이미 저장한 일정은 그대로 남아요.'))return;
+ if(!confirm('이 PC에서 배운 날짜와 제목을 초기화할까요? 이미 저장한 일정은 그대로 남아요.'))return;
+ const had=S.events.some(e=>e.was);
+ if(had&&!saveLists({events:S.events.map(({was,...e})=>e)})){$('learnState').textContent='배운 내용을 지우지 못했어요.';return}
  if(writeDateModel({enabled:dateModel().enabled,count:0,weights:{},samples:{}}))dateLinks=new WeakMap()
 };
+// 전에 고친 제목과 종류를, 처음 읽은 제목이 같은 쪽지에 먼저 넣어 보여 준다(나나 요청: 자체 학습).
+// 따로 모으지 않는다. 등록한 일정에 처음 읽은 제목(was)을 함께 적어 두었다가 견준다. 그 일정을 지우거나 등록을 취소하면 배운 것도 사라진다.
+const wasKey=t=>String(t||'').normalize('NFC').replace(/\s+/g,'').toLowerCase();
+// ‘보고서 제출’, ‘자료 확인’처럼 흔한 말뿐인 제목은 다른 일에도 똑같이 쓰이므로 배우지 않는다.
+const COMMON=/제출|자료|보고서|보고|회의록|회의|연수|안내|신청서|신청|명단|서류|확인|작성|참석|참여|협의회|협의|계획서|계획|결과|마감|회신|등록|준비|업무|관련|내용|입력|이수|교육|행사|일정|실시|요청|파일|송부|취합|완료|[^가-힣a-z]/g;
+const canTeach=t=>wasKey(t).length>=5&&wasKey(t).replace(COMMON,'').length>=2&&!roughTitle(t)&&!/제목 없음/.test(t);
+function pastFix(title,kind){
+ if(!dateModel().enabled||!canTeach(title))return null;
+ const key=wasKey(title),hits=S.events.filter(e=>e.was?.t===key&&e.was.k===kind);
+ // 같은 제목을 다르게 고친 적이 있으면 어느 쪽인지 알 수 없으므로 쓰지 않는다.
+ if(!hits.length||new Set(hits.map(e=>wasKey(e.title)+'|'+e.kind)).size!==1)return null;
+ const to=hits.at(-1),digits=t=>(String(t).match(/\d+/g)||[]).join();
+ // 고친 제목에만 있는 숫자(날짜·차시)는 그때만 맞는 말일 수 있다.
+ if(roughTitle(to.title)||!to.title.trim()||!['마감','일정'].includes(to.kind)||digits(to.title)!==digits(title)||wasKey(to.title)===key&&to.kind===kind)return null;
+ // 같은 쪽지에서 나온 일정(다음 주로 베낀 것 포함)은 한 번으로 센다.
+ return {title:to.title,kind:to.kind,n:new Set(hits.map(e=>e.src||e.id)).size}
+}
+function useFix(c){
+ c.first={title:c.title,kind:c.kind};
+ if(c.status||c.week||c.warn)return;
+ const fix=pastFix(c.title,c.kind);if(!fix)return;
+ c.title=fix.title;c.kind=fix.kind;c.fix=fix
+}
+// 등록할 때 처음 읽은 것과 달라졌거나, 배운 대로 넣은 것이면 그 일정에 처음 제목을 남긴다.
+const wasOf=c=>c?.first&&canTeach(c.first.title)&&dateModel().enabled&&(c.fix||wasKey(c.title)!==wasKey(c.first.title)||c.kind!==c.first.kind)?{was:{t:wasKey(c.first.title),k:c.first.kind}}:{};
 function suggestDay(x,anchor,text){
  const c=x.choice;
  if(!c?.flexible||x.needsStamp||x.status||x.warn||x.week||!x.date||x.date!==c.date||c.before<=ymd(TODAY))return;
@@ -6257,7 +6287,7 @@ function learnDays(pairs){
  }
 }
 showDateModel();
-function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?noteRoleFit(parseText(lastText,$('defcal').value),lastText):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{suggestDay(c,c.anchorTitle,c.src);const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});attachHints();drawCands();drawNoteMe();
+function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?noteRoleFit(parseText(lastText,$('defcal').value),lastText):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());cands.forEach(c=>{suggestDay(c,c.anchorTitle,c.src);useFix(c);const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});attachHints();drawCands();drawNoteMe();
  const text=lastText;
  requestAnimationFrame(()=>{
   const controls=$('candbtns');
@@ -6283,7 +6313,7 @@ function register(withEvents,submit=false){
  if(withEvents&&!made.length){toastMsg('등록할 일정과 날짜를 확인해 주세요.');return}
  if(made.some(c=>c.noteFor&&findEv(c.noteFor)?.date!==c.week.options.find(o=>o.id===c.noteFor)?.date)){toastMsg('주간업무 날짜가 바뀌었어요. 다시 일정을 뽑아 주세요.');return}
  const sent=noteHead(lastText).stamp,from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
- const evs=made.map(c=>({id:uid(),cal:c.cal,date:c.date,time:c.time,ttxt:noteEnd(c)?(c.end===''?'':c.time+'~'+(c.end||noteEnd(c))):!c.time?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
+ const evs=made.map(c=>({id:uid(),...wasOf(c),cal:c.cal,date:c.date,time:c.time,ttxt:noteEnd(c)?(c.end===''?'':c.time+'~'+(c.end||noteEnd(c))):!c.time?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,src:lastText,done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
  const nt=t=>String(t||'').replace(/\s+|하기$/g,'');
  const fresh=[],changes=[],upd=[],ids=[];let dup=0,sharedCount=0;
  for(const [index,ev] of evs.entries()){
@@ -6664,7 +6694,7 @@ function clearDates(text,list,relative=false){
 function autoNote(capture=false){
  if(!$('auto').checked||!lastText||sheetCue(lastText))return false;
  // 조금이라도 애매하면 등록하지 않고, 왜 멈췄는지 후보 위에 적어 확인을 받는다.
- const why=cands.length?noteUnsure(lastText,cands):'';
+ const why=cands.length?noteUnsure(lastText,cands)||(cands.some(c=>c.fix?.n<2)?'전에 고치신 대로 바꿔 두었어요.':''):'';
  if(why){$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:why+' 알아서 넣지 않았어요. 아래 내용을 확인한 뒤 등록해 주세요.'}));return false}
  if(noteStatus(lastText)||!clearDates(lastText,cands,!capture))return false;
  register(true);
@@ -7527,6 +7557,7 @@ const sErrors={
  picker:'연결을 마치지 못했어요. 학교 공용 계정과 지정 시트를 확인해 주세요.',
  exists:'같은 이름의 공유 폴더가 있어요. 다시 불러와 확인해 주세요.',depth:'폴더는 20단계까지 만들 수 있어요.',
  survey:'질문과 서로 다른 선택지 2~10개를 확인해 주세요.',link:'구글폼의 짧게 줄이지 않은 응답자 링크를 붙여넣으세요.',
+ formMake:'구글이 새 구글폼을 만들어 주지 않았어요. ‘만들어 둔 구글폼 연결’을 고르면 구글에서 만든 폼을 넣을 수 있어요.',
  changed:'설문 질문이나 내 응답이 바뀌었어요. 다시 열어 확인해 주세요.',
  fileSize:'빈 파일이나 500MB가 넘는 파일은 올릴 수 없어요.',filename:'파일 이름을 200자 이내로 확인해 주세요.',
  unverified:'학교 폴더의 원본과 제출 파일이 일치하는지 확인하지 못했어요. 완료 처리를 보류했어요.',
@@ -7647,7 +7678,7 @@ async function surveyRoute(created){
   if(created&&!items.some(i=>i.id===created.id))items.unshift(created);
   surveyMessage(items.length?'':'아직 등록된 학교 설문이 없어요.');
   for(const item of items){
-   const b=document.createElement('button');b.type='button';b.textContent=(item.mode==='form'?'구글폼 · ':'')+item.name+'  ›';
+   const b=document.createElement('button');b.type='button';b.textContent=(['form','gform'].includes(item.mode)?'구글폼 · ':'')+item.name+'  ›';
    b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','surveyDetail');
    b.onclick=()=>openSurvey(item.id,b);list.appendChild(b);
    if(item.id===created?.id)b.click();
@@ -7663,6 +7694,12 @@ async function openSurvey(id,button){
  function draw(s){
   box.replaceChildren();
   box.setAttribute('role','group');box.setAttribute('aria-label',s.title);
+  const act=(text,run)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=run;return b};
+  if(s.mode==='gform'){
+   const hint=document.createElement('p');hint.textContent='응답은 구글폼에 저장돼요. 학생 개인정보와 비공개 자료는 입력하지 마세요.';
+   box.append(hint,act('응답하기  ›',()=>openForm(id,'formView',s.title)),act('질문 고치기 · 응답 보기  ›',()=>openForm(id,'formEdit',s.title)));
+   return
+  }
   if(s.mode==='form'){
    if(!/^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]{16,180}\/viewform$/.test(s.url))throw Error(sErrors.link);
    const link=document.createElement('a');link.href=s.url;link.target='_blank';link.rel='noopener noreferrer';
@@ -7670,7 +7707,10 @@ async function openSurvey(id,button){
    const hint=document.createElement('p');hint.textContent='학교 AIEP로 응답하세요. 학생 개인정보와 비공개 자료는 입력하지 마세요. 응답은 구글폼에 저장돼요.';
    const frame=document.createElement('iframe');frame.title='학교 구글폼 · '+s.title;
    frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin');
-   frame.src=s.url+'?embedded=true';box.append(hint,link,frame);
+   frame.src=s.url+'?embedded=true';box.append(hint);
+   // 설치판에서는 구글 로그인이 이어지는 창 안 화면으로도 연다.
+   if(embedUsable())box.append(act('로그인이 필요할 때 · 대시보드 안에서 응답  ›',()=>openForm(s.url.split('/').at(-2),'formLink',s.title)));
+   box.append(link,frame);
    return
   }
   const note=document.createElement('p');note.textContent='한 가지를 선택해 주세요. 응답 이력은 승인 교직원과 학교 공용 계정이 볼 수 있어요.';box.append(note);
@@ -7703,27 +7743,29 @@ $('surveyNew').onclick=()=>{
  const folder=drive.folderId,key=crypto.randomUUID();
  sForm('학교 설문 만들기',
   '<label class="questionField">질문 또는 설문 제목<input name="title" required maxlength="120" autofocus></label>'+
-  '<label class="questionField">방법<select id="surveyMode"><option value="choice">선택형 · 한 가지 고르기</option><option value="form">구글폼 연결</option></select></label>'+
+  '<label class="questionField">방법<select id="surveyMode"><option value="choice">선택형 · 한 가지 고르기</option><option value="gform">구글폼 새로 만들기</option><option value="form">만들어 둔 구글폼 연결</option></select></label>'+
   '<label class="questionField" id="surveyLines">선택지 · 한 줄에 하나씩 2~10개<textarea rows="3" id="surveyChoices" required placeholder="오전&#10;오후"></textarea></label>'+
+  '<p id="surveyMade" hidden>학교 폴더에 구글폼을 만들고 바로 열어요. 질문을 넣은 뒤 구글폼 화면의 ‘게시’를 눌러야 응답을 받을 수 있어요.</p>'+
   '<div id="surveyGoogle" hidden><a href="https://drive.google.com/drive/folders/'+encodeURIComponent(folder)+'" target="_blank" rel="noopener noreferrer">학교 폴더에서 구글폼 만들기 ↗</a>'+
   '<p>학교 AIEP로 폴더에서 새로 만들기 → Google 설문지를 선택하세요. 승인 교직원에게만 게시하고 긴 응답자 링크를 복사하세요.</p>'+
   '<label class="questionField">응답자 링크<input type="url" id="surveyURL" maxlength="600" placeholder="https://docs.google.com/forms/…"></label>'+
   '<label class="soption"><input type="checkbox" id="surveyScope"><span>학교 공유 드라이브의 설문이고 응답 대상을 승인 교직원으로 제한했어요.</span></label></div>'+
-  '<p class="snotice">설문은 학교 폴더에 저장돼요. 선택형 응답 이력은 승인 교직원과 학교 공용 계정이 볼 수 있어요. 민감한 설문에는 쓰지 마세요.</p>'+
+  '<p class="snotice">설문은 학교 폴더에 저장돼요. 선택형 응답 이력과 여기서 만든 구글폼의 응답은 승인 교직원과 학교 공용 계정이 볼 수 있어요. 민감한 설문에는 쓰지 마세요.</p>'+
   '<label class="soption"><input type="checkbox" required name="safe"><span>학생 개인정보와 비공개 자료가 없어요.</span></label>',
   '만들고 공유',async form=>{
    const mode=$('surveyMode').value,title=form.elements.title.value.trim();
-   const data=mode==='choice'?{choices:$('surveyChoices').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}:{url:$('surveyURL').value.trim()};
+   const data=mode==='gform'?{}:mode==='choice'?{choices:$('surveyChoices').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}:{url:$('surveyURL').value.trim()};
    if(curView!=='req-poll'||!surveyReady()||folder!==drive.folderId)throw Error(sErrors.folder);
    const {item}=await sheetCall('makeSurvey',{folder,title,mode,...data,key,confirmed:true});
    toastMsg('학교 설문을 등록했어요.');surveyRoute(item);
+   if(mode==='gform')openForm(item.id,'formEdit',item.name);
   });
  const toggle=()=>{
-  const google=$('surveyMode').value==='form';
-  $('surveyLines').hidden=google;$('surveyGoogle').hidden=!google;
-  $('surveyChoices').disabled=google;
+  const mode=$('surveyMode').value,google=mode==='form';
+  $('surveyLines').hidden=mode!=='choice';$('surveyGoogle').hidden=!google;$('surveyMade').hidden=mode!=='gform';
+  $('surveyChoices').disabled=mode!=='choice';
   for(const id of ['surveyURL','surveyScope']){$(id).required=google;$(id).disabled=!google}
-  $('sheetAccept').textContent=google?'구글폼 연결':'만들고 공유';
+  $('sheetAccept').textContent=google?'구글폼 연결':mode==='gform'?'만들고 열기':'만들고 공유';
  };
  $('surveyMode').onchange=toggle;toggle();
 };
@@ -7738,7 +7780,7 @@ async function sheetStatus(again){
  if(drive.waiting)statusTimer=setTimeout(()=>sheetStatus(true),[5,15,30,60][Math.min(statusTries++,3)]*1000);
  else statusTries=0;
  if(again&&drive.waiting)return;
- sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();
+ sheetNotice();setupDriveFolder();drawChecklists();refreshFolder();surveyRoute();getBookList();drawDutyShare();dutyPull();
 }
 function sForm(heading,body,action,submit,discard){
  const d=sheetDialog;
@@ -8056,9 +8098,11 @@ function removeFile(sh){
  const otherTabs=sh.gsId&&S.sheets.some(s=>s!==sh&&s.gsId===sh.gsId);
  const listed=sh.gsId&&(otherTabs||starts.some(s=>s.id===sh.gsId));
  const detach=()=>{
-  const before=S.sheets;
+  const before=S.sheets,skip=S.ui.dutySkip;
   S.sheets=before.filter(s=>s!==sh);
-  if(!save()){S.sheets=before;throw Error('PC 저장을 확인해 주세요.')}
+  // 목록에서 뺀 업무분장표는 다시 알아서 넣지 않는다.
+  if(sh.gsId&&sh.team&&/업무\s*분장/.test(sh.name))S.ui.dutySkip=sh.gsId;
+  if(!save()){S.sheets=before;if(skip)S.ui.dutySkip=skip;else delete S.ui.dutySkip;throw Error('PC 저장을 확인해 주세요.')}
   clearTimeout(fileTimers.get(sh));fileTimers.delete(sh);fileAlerts.delete(sh);
   sheetSel=S.sheets[0]?.id;drawSheets();drawDerived();
  };
@@ -8691,14 +8735,18 @@ const EMBED_WHY={
  crashed:'시트 화면이 멈췄어요. 다시 시도해 주세요.'};
 function drawEmbed(){
  const on=!!embed;
- $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on);
+ const form=!!embed?.kind,home=form?$('staffSurveys'):$('bookPane'),what=form?'구글폼이':'시트가';
+ // 폼은 학교 설문 화면에서, 시트는 업무 시트 화면에서 같은 자리에 띄운다.
+ if(on&&$('embedBox').parentElement!==home)home.append($('embedBox'));
+ $('embedBox').hidden=!on;$('bookPane').classList.toggle('embed',on&&!form);$('staffSurveys').classList.toggle('embed',on&&form);
  if(!on){embedSent='';return}
- $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||'구글 시트';
- $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 시트가 열리고, 로그아웃하거나 PC를 껐다 켜도 그대로예요. 구글이 보통 14일쯤마다 한 번 다시 확인해요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.popupFull?' 인증 창은 한 번에 세 개까지 열 수 있어요. 열려 있는 창을 닫고 다시 눌러 주세요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않았어요.'+(embed.awaySent===true?' 기본 브라우저로 보냈어요.':embed.awaySent===false?' 기본 브라우저도 열지 못했어요. 브라우저를 직접 열어 확인해 주세요.':''):''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 시트가 열리고, 다음부터는 묻지 않아요.':'고친 내용은 구글 시트에 바로 저장돼요.';
+ $('embedName').textContent=[embed.book,embed.name].filter(Boolean).join(' › ')||(form?'구글폼':'구글 시트');
+ $('embedClose').textContent=form?'‹ 설문 목록':'‹ 시트 목록';$('embedClose').title=(form?'구글폼을':'시트를')+' 닫고 목록으로 돌아가요';$('embedHost').setAttribute('aria-label',form?'구글폼':'구글 시트');
+ $('embedState').textContent=embed.fail?'':embed.loading?'여는 중…':embed.sso?'학교 통합 로그인 화면이에요('+embed.sso+'). 로그인을 마치면 '+what+' 열리고, 로그아웃하거나 PC를 껐다 켜도 그대로예요. 구글이 보통 14일쯤마다 한 번 다시 확인해요.'+(embed.popup?' 로그인에 필요한 창을 따로 열었어요. 그 창에서 마치면 여기로 이어져요.':'')+(embed.popupFull?' 인증 창은 한 번에 세 개까지 열 수 있어요. 열려 있는 창을 닫고 다시 눌러 주세요.':'')+(embed.away?' 다른 곳('+embed.away+')으로 가는 이동은 이 창에서 열지 않았어요.'+(embed.awaySent===true?' 기본 브라우저로 보냈어요.':embed.awaySent===false?' 기본 브라우저도 열지 못했어요. 브라우저를 직접 열어 확인해 주세요.':''):''):embed.signin?'구글 로그인 화면이에요. 학교 계정으로 한 번 로그인하면 '+what+' 열리고, 다음부터는 묻지 않아요.':embed.kind==='formEdit'?'질문을 넣고 ‘게시’를 누르면 응답을 받아요. 고친 내용은 바로 저장돼요.':form?'응답을 마치면 ‘제출’을 눌러 주세요.':'고친 내용은 구글 시트에 바로 저장돼요.';
  drawEmbedLogin();
  $('embedPct').textContent=Math.round(embed.zoom*100)+'%';
  $('embedFail').hidden=!embed.fail;$('embedHost').hidden=!!embed.fail;
- $('embedWhy').textContent=embed.fail?EMBED_WHY[embed.fail]||'시트를 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
+ $('embedWhy').textContent=embed.fail?(form?EMBED_WHY[embed.fail]?.replace(/구글 시트를|시트 화면이/,m=>m==='시트 화면이'?'구글폼 화면이':'구글폼을'):EMBED_WHY[embed.fail])||(form?'구글폼을':'시트를')+' 이 창 안에서 열지 못했어요. 브라우저에서 열어 주세요.':'';
  $('embedDrawn').hidden=!(drive.connected&&assignedBook(embed.id));
  $('embedOut').disabled=$('embedIn').disabled=!!embed.fail;
 }
@@ -8730,11 +8778,11 @@ async function embedLogin(op,input){
 function embedApply(s){
  if(!embed||!s||s.error)return;
  if(s.open===false){embed=null;drawEmbed();filePicker();embedSync();return}
- if(s.id&&s.id!==embed.id)return;
+ if(s.id&&(s.id!==embed.id||(s.kind||'')!==(embed.kind||'')))return;
  embed.fail=s.fail||'';embed.loading=!!s.loading;embed.signin=!!s.signin;embed.sso=typeof s.sso==='string'?s.sso.slice(0,80):'';embed.away=typeof s.away==='string'?s.away.slice(0,80):'';embed.popup=Number.isInteger(s.popup)&&s.popup>0;embed.popupFull=s.popupFull===true;embed.awaySent=typeof s.awaySent==='boolean'?s.awaySent:null;
  embed.login=['saved','other','none'].includes(s.login)?s.login:'';embed.loginUser=typeof s.loginUser==='string'?s.loginUser.slice(0,12):'';embed.loginStop=s.loginStop===true;embed.loginBusy=s.loginBusy===true;
  if(Number.isFinite(s.zoom))embed.zoom=s.zoom;
- if(Number.isInteger(s.tab)&&s.tab!==embed.tab){
+ if(!embed.kind&&Number.isInteger(s.tab)&&s.tab!==embed.tab){
   // 구글 화면 안에서 다른 탭으로 옮기면 이름도 따라 바꾼다.
   embed.tab=s.tab;embed.key='g:'+embed.id+':'+s.tab;
   embed.name=books.get(embed.id)?.tabs.find(t=>t.tab===s.tab)?.name||bookNames[embed.id]?.tabs?.[s.tab]||'';
@@ -8742,14 +8790,23 @@ function embedApply(s){
  if(embed.fail==='blocked'){try{localStorage.setItem(EMBED_OFF,String(Date.now()))}catch{}}
  drawEmbed();embedSync();
 }
+// 구글폼 열기. 창 안에 열 수 없는 PC(좁은 창, 구글이 창 안 로그인을 받지 않은 곳)에서는 기본 브라우저로 연다.
+const formUrl=(id,kind)=>'https://docs.google.com/forms/d/'+(kind==='formLink'?'e/':'')+encodeURIComponent(id)+(kind==='formEdit'?'/edit':'/viewform');
+async function openForm(id,kind,name){
+ if(typeof id!=='string'||!/^[\w-]{10,180}$/.test(id))return;
+ if(embedReady===null)await embedAsk;
+ if(embedUsable())return embedOpen({key:'f:'+kind+':'+id,id,tab:0,kind,name,book:kind==='formEdit'?'질문 고치기':'구글폼 응답'});
+ window.open(formUrl(id,kind),'_blank','noopener,noreferrer');
+}
 async function embedOpen(x){
  if(orig)closeOriginal();
  if($('sheetWide').open)sheetExpanded(false);
- embed={key:x.key,id:x.id,tab:x.tab,name:String(x.name||'').replace(/ ↗$/,''),book:x.book,fail:'',loading:true,signin:false,zoom:embed?.zoom||1};
- rememberChoice(x.key);drawEmbed();filePicker();embedSync();
+ embed={key:x.key,id:x.id,tab:x.tab,kind:x.kind,name:String(x.name||'').replace(/ ↗$/,''),book:x.book,fail:'',loading:true,signin:false,zoom:embed?.zoom||1};
+ if(!x.kind)rememberChoice(x.key);
+ drawEmbed();filePicker();embedSync();
  let res;
- try{res=await embedApi('open',{id:x.id,tab:x.tab})}catch{res={error:'failed'}}
- if(!embed||embed.id!==x.id)return;
+ try{res=await embedApi('open',{id:x.id,tab:x.tab,...(x.kind?{kind:x.kind}:{})})}catch{res={error:'failed'}}
+ if(!embed||embed.key!==x.key&&(x.kind||embed.id!==x.id))return;
  if(res?.error){embed.fail=res.error;embed.loading=false;drawEmbed();embedSync();return}
  embedSent='';embedApply(res);
 }
@@ -8770,7 +8827,7 @@ function embedCovered(r){
 }
 function embedSync(){
  if(!embedApi)return;
- const active=!!embed&&curView==='data-sheet'&&innerWidth>=760;
+ const active=!!embed&&curView===(embed.kind?'req-poll':'data-sheet')&&innerWidth>=760;
  document.body.classList.toggle('embedOn',active);
  if(active){
   // 1366px 노트북에서도 시트가 좁지 않게 왼쪽 메뉴를 접는다. 넓은 화면에서는 그대로 두고, '넓게 보기'로 바꿀 수 있다.
@@ -8830,12 +8887,14 @@ if(embedApi){
   if(!embed)return;
   const res=await embedApi('external').catch(()=>({error:'failed'}));
   // 본체가 열지 못하면 평소의 새 창 열기로 넘긴다.
-  if(res?.error)window.open(bookUrl(embed.id,embed.tab),'_blank','noopener');
+  if(res?.error)window.open(embed.kind?formUrl(embed.id,embed.kind):bookUrl(embed.id,embed.tab),'_blank','noopener');
  };
  $('embedExternal').onclick=$('embedBrowser').onclick=outside;
  $('embedClose').onclick=embedClose;
  // 시트를 보는 중에 메뉴에서 ‘업무 시트’(또는 공유 자료)를 다시 누르면 목록으로 돌아가요.
- document.addEventListener('click',e=>{const a=e.target.closest?.('a[href="#data-sheet"],a[href="#data"],[data-go="data-sheet"],[data-mgo="data-sheet"]');if(a&&embed&&curView==='data-sheet'&&!a.closest('#embedBox'))embedClose()});
+ document.addEventListener('click',e=>{const a=e.target.closest?.('a[href="#data-sheet"],a[href="#data"],[data-go="data-sheet"],[data-mgo="data-sheet"]');if(a&&embed&&!embed.kind&&curView==='data-sheet'&&!a.closest('#embedBox'))embedClose();
+  // 구글폼을 보는 중에 ‘조사’ 메뉴를 다시 눌러도 목록으로 돌아간다.
+  const p=e.target.closest?.('a[href="#req-poll"],[data-go="req-poll"],[data-mgo="req-poll"]');if(p&&embed?.kind&&curView==='req-poll'&&!p.closest('#embedBox'))embedClose()});
  $('embedDrawn').onclick=()=>{const x=embed;if(!x)return;embedClose();showOriginal(x)};
  $('origEmbed').onclick=()=>{const o=orig;if(!o||!embedReady)return;try{localStorage.removeItem(EMBED_OFF)}catch{}embedOpen(o)};
 }
@@ -9739,7 +9798,7 @@ $('gadd').onclick=()=>{const g={id:uid(),title:'새 업무 안내',owner:'',step
 
 /* ---------- duty ---------- */
 let dutyG='';
-function drawDuty(){if($('duadd'))$('duadd').hidden=!dutyCan();const D=staffAll();const q=$('dq').value.trim();
+function drawDuty(){drawDutyShare();if($('duadd'))$('duadd').hidden=!dutyCan();const D=staffAll();const q=$('dq').value.trim();
  const C=S.contacts||[];$('dcont').innerHTML=C.length?`<div class="dcont">${C.map(([k,v])=>`<span><b>${esc(k)}</b> ${esc(v)}</span>`).join('')}</div><p class="muted small" style="margin:4px 0 0">학교 대표 번호만 둬요. 개인 휴대폰 번호는 넣지 않아요. (미리보기 번호는 가짜예요)</p>`:'';
  if(!D.length){$('dlist').innerHTML='<p class="muted">이름에 "업무분장"이 들어간 시트를 등록하면 여기에 나와요.</p>';$('dgrp').innerHTML='';return}
  const G=staffGroups(D);$('dgrp').innerHTML=[['','모두 '+D.length]].concat(G.map(([g,L])=>[g,`${g} ${L.length}`])).map(([g,l])=>`<button type="button" class="sm" data-dg="${esc(g)}" aria-pressed="${dutyG===g}">${esc(l)}</button>`).join('');
@@ -9748,7 +9807,59 @@ function drawDuty(){if($('duadd'))$('duadd').hidden=!dutyCan();const D=staffAll(
  const hl=s=>{const e=esc(s);if(!q)return e;const k=esc(q);return e.split(k).join(`<mark>${k}</mark>`)};
  $('dlist').innerHTML=(best?`<p class="small" style="margin:0">‘${esc(q)}’ 담당은 <b>${esc(best.n)}</b>${best.pos?' ('+esc(best.pos)+')':''}이에요.</p>`:'')+(rows.length?rows.map(r=>`<div class="dp"><div class="row" style="justify-content:space-between"><b>${hl(r.n)} <span class="muted small">${hl(r.pos)}</span></b><span class="row" style="gap:6px"><span class="tag">${hl(r.g||'')}${r.room?' · '+hl(r.room):''}</span>${r.ri&&dutyCan()?`<button type="button" class="sm" data-dued="${r.ri}">고치기</button><button type="button" class="sm" data-dudel="${r.ri}">지우기</button>`:''}</span></div><div class="small" style="margin-top:4px">${hl(r.work)}</div></div>`).join(''):'<p class="muted">맞는 담당자를 찾지 못했어요.</p>')}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dg]');if(!b)return;dutyG=b.dataset.dg;drawDuty()});
-function dutyCan(){return V==='나'||isBoss()}
+// 학교 폴더에서 함께 보는 업무분장표는 관리자만 고친다. 이 PC에만 있는 표는 전처럼 각자 고친다.
+function dutyCan(){const sh=findSheet(/업무\s*분장/);if(schoolMode&&sh?.team)return isAdmin()&&sh.editable!==false;return V==='나'||isBoss()}
+const dutyShareable=()=>{const sh=findSheet(/업무\s*분장/);return !!(schoolMode&&isAdmin()&&drive.connected&&drive.folderId&&drive.team&&sh&&!sh.gsId&&!sh.publish&&!sh.url&&dutyRows().length)};
+const isDutyFile=f=>f?.team===true&&/업무\s*분장/.test(String(f.name))&&!/내 수정본/.test(f.name);
+function drawDutyShare(){
+ const sh=findSheet(/업무\s*분장/),can=dutyShareable(),box=$('dutyShare');
+ box.hidden=!can&&!sh?.team;
+ box.innerHTML=can?'<span>지금은 이 PC에서만 보여요.</span> <button type="button" class="sm" data-dutyshare>선생님들 PC에도 보이기</button>':
+  sh?.team?'<span>교직원이 함께 보는 표예요.'+(isAdmin()?' 여기서 고치면 선생님들 PC에도 바뀌어요.':' 고칠 것이 있으면 관리자에게 알려 주세요.')+'</span>':'';
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-dutyshare]'))dutyShare()});
+function dutyShare(){
+ if(!dutyShareable())return;
+ if($('docView').open)$('docView').close();
+ const sh=findSheet(/업무\s*분장/);
+ sForm('선생님들 PC에도 보이기','<p>업무분장표 <b>'+dutyRows().length+'명</b>을 학교 공유 폴더에 구글 시트로 저장해요. 승인된 교직원이 대시보드를 열면 알아서 들어가고, 다음부터 관리자가 고치면 함께 바뀌어요.</p>'+
+  '<label class="soption"><input type="checkbox" required name="safe"><span>학생 개인정보와 비공개 자료가 없어요.</span></label>','함께 보기',async()=>{
+  if(sh!==findSheet(/업무\s*분장/)||!dutyShareable()&&!sh.publish)throw Error('업무분장표나 학교 드라이브 연결이 바뀌었어요. 닫고 다시 눌러 주세요.');
+  if(!sh.publish){
+   const {files}=await sheetCall('list');
+   if((files||[]).some(isDutyFile))throw Error('학교 공유 폴더에 함께 보는 업무분장표가 이미 있어요. 업무 시트에서 그 표를 열어 고쳐 주세요.');
+   const own=sh.own;
+   sh.own=true;sh.publish={key:crypto.randomUUID(),choice:{scope:'all',people:(drive.staff||[]).slice()},team:true,...(drive.schoolOnly?{schoolOnly:true,folderId:drive.folderId}:{})};
+   if(!save()){sh.own=own;delete sh.publish;throw Error('PC 저장 공간을 확인해 주세요. 아직 올리지 않았어요.')}
+  }
+  await flushFile(sh);
+  if(!sh.gsId||sh.pending||sh.publish)throw Error((fileAlerts.get(sh)||'저장을 마치지 못했어요.')+' 연결되면 이어서 저장해요.');
+  drawDuty();toastMsg('업무분장표를 선생님들과 함께 봐요.');
+ });
+}
+// 관리자가 함께 보기로 둔 업무분장표를 다른 PC에서도 알아서 받는다. 이 PC에 직접 적어 둔 표가 있으면 건드리지 않는다.
+let dutyPulling=false;
+async function dutyPull(){
+ if(dutyPulling||!schoolMode||!drive.connected||!drive.folderId||!drive.team)return;
+ const have=findSheet(/업무\s*분장/),state=S;
+ if(have?.gsId){if(have.team){await flushFile(have);if(state===S)drawDuty()}return}
+ if(have&&(have.publish||have.url||dutyRows().length))return;
+ dutyPulling=true;
+ try{
+  // 묻지 않고 뒤에서 보는 일이라, 못 읽어도 화면에 오류를 띄우지 않는다.
+  const got=await sheetApi('list').catch(()=>null),list=(got?.files||[]).filter(isDutyFile);
+  // 같은 이름의 표가 둘이면 어느 것이 맞는지 알 수 없으므로 넣지 않는다.
+  if(list.length!==1||list[0].id===S.ui.dutySkip)return;
+  const doc=(await sheetApi('read',{id:list[0].id}).catch(()=>null))?.doc;
+  if(!doc||doc.id!==list[0].id||doc.team!==true||!Array.isArray(doc.rows)||doc.rows.length<2||!/이름|성명|교직원|교사/.test(String(doc.rows[0]?.[0]||'')))return;
+  const now=findSheet(/업무\s*분장/);
+  if(state!==S||!drive.connected||now!==have||now&&(now.gsId||now.publish||dutyRows().length))return;
+  const sh=have||{id:uid(),owner:'학교 드라이브'},before=have?{...have}:null;
+  fromDrive(sh,doc);if(!have)S.sheets.push(sh);
+  if(!save()){if(have){for(const k of Object.keys(sh))delete sh[k];Object.assign(sh,before)}else S.sheets.pop();return}
+  filePicker();drawDuty();drawDerived();
+ }finally{dutyPulling=false}
+}
 function dutySheet(){let sh=findSheet(/업무\s*분장/);if(!sh){sh={id:uid(),name:'업무분장표',owner:V,url:'',range:'',live:false,rows:[['이름','직위','부서','담당 업무','장소']]};S.sheets.push(sh)}return sh}
 function dutyCols(sh){const h=(sh.rows[0]||[]).map(x=>String(x||''));const ci=re=>h.findIndex(x=>re.test(x));return{n:0,pos:ci(/직위|직급/),g:ci(/부서|구분/),work:ci(/담당\s*업무|업무/),room:ci(/장소|실|비고/)}}
 function dutyForm(ri){const sh=dutySheet(),C=dutyCols(sh),r=ri?sh.rows[ri]||[]:[];const v=k=>C[k]>=0?String(r[C[k]]||''):'';
@@ -10120,6 +10231,9 @@ function accountsFromRows(rows){
 }
 //ACCREAD-END
 let dutyUndo=null,docAutoNote=null;
+// 구글 시트와 이어진 표는 줄이 줄어들면 남는 줄을 빈칸으로 덮는다(그러지 않으면 예전 사람이 구글 시트에 남는다).
+const dutyCover=(sh,rows)=>{const n=sh.gsId||sh.publish?Math.max(sh.rows.length,sh.gsBase?.rows?.length||0)-rows.length:0,w=Math.max(rows[0]?.length||1,sh.rows[0]?.length||1);
+ return n>0?rows.concat(Array.from({length:n},()=>Array(w).fill(''))):rows};
 // 읽은 사람들을 업무분장표에 넣는다. 전에 넣은 것도 파일에서 읽어 넣은 것이면 새 내용으로 통째로 바꾸고,
 // 손으로 적어 둔 표면 이름이 같은 사람만 바꾸고 없는 사람은 더한다. 넣기 전 모습은 되돌리기로 살린다.
 function dutyApply(people,fromDoc){
@@ -10146,13 +10260,13 @@ function dutyApply(people,fromDoc){
   }
  }
  if(fromDoc)S.ui.dutyDoc=true;
- if(!commitRows(sh,next)){if(fromDoc&&!was)delete S.ui.dutyDoc;return{error:'업무분장표에 저장하지 못했어요. 다시 시도해 주세요.'}}
+ if(!commitRows(sh,dutyCover(sh,next))){if(fromDoc&&!was)delete S.ui.dutyDoc;return{error:'업무분장표에 저장하지 못했어요. 다시 시도해 주세요.'}}
  dutyUndo={sh,before,was,auto:!!fromDoc};
  return{added,changed,total:people.length};
 }
 function dutyUndoNow(){
  const u=dutyUndo;dutyUndo=null;if(!u)return false;
- if(!commitRows(u.sh,u.before))return false;
+ if(!commitRows(u.sh,dutyCover(u.sh,u.before)))return false;
  if(u.was)S.ui.dutyDoc=true;else delete S.ui.dutyDoc;
  // 알아서 넣은 것을 되돌렸으면, 같은 파일을 다시 알아서 넣지 않는다.
  if(u.auto){const f=docState?.slots.find(x=>x.slot==='duty')?.file;if(f)S.ui.dutyDocTried=f.at+'|'+DOC_READER}
@@ -10176,7 +10290,7 @@ async function docAuto(slot,text,image,cut){
   const said=' <b>'+r.total+'명</b>을 업무분장표에 바로 넣었어요. 업무 정보 → 업무분장에서 볼 수 있어요.'+warn;
   // 읽은 표를 바로 열어 보여 주고, 그 안에서도 되돌릴 수 있게 한다.
   docAutoNote={slot,html:said.trim()+' <button type="button" class="sm" id="dutyUndo">되돌리기</button>'};
-  return{applied:true,open:true,html:said+' <button type="button" class="sm" id="docDutyUndo">되돌리기</button>'};
+  return{applied:true,open:true,html:said+' <button type="button" class="sm" id="docDutyUndo">되돌리기</button>'+(dutyShareable()?' <button type="button" class="sm" data-dutyshare>선생님들 PC에도 보이기</button>':findSheet(/업무\s*분장/)?.team?' 선생님들 PC에도 함께 바뀌어요.':'')};
  }
  if(slot==='accounts'){
   const items=accountsFromRows(rows);
@@ -10843,6 +10957,8 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
   const patch={title,date,time,place:$('edplace').value.trim(),owner:$('edowner').value.trim()};
   if(shifted)patch.ttxt=end?time+'~'+end:time;
   if(shifted||date!==e.date)patch.changed={before:md(pd(e.date))+' '+(e.ttxt||e.time||''),at:new Date().toISOString()};
+  // 쪽지에서 넣은 일정의 제목을 나중에 고쳐도 배운다.
+  if(!e.was&&e.src&&wasKey(title)!==wasKey(e.title)&&canTeach(e.title)&&dateModel().enabled&&['마감','일정'].includes(e.kind))patch.was={t:wasKey(e.title),k:e.kind};
   if(!changeEvent(e,patch))return error('edgo','저장하지 못했어요. 입력한 내용은 남아 있어요.');
   const lesson=dateLinks.get(e);
   if(lesson&&lesson.shown!==date){

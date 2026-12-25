@@ -27,6 +27,8 @@ function fixture(){
   if(route.endsWith('/'+folder))return ok({id:folder,driveId,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}});
   if(route.endsWith('/files')){
    if(method==='POST'){
+    // 구글이 폼 만들기를 받지 않는 경우.
+    if(state.noForms&&/form$/.test(arg.mimeType))return {ok:false,status:400,json:async()=>({})};
     const id='fixtureFile'+state.files.size;
     const f={...arg,id,driveId,capabilities:{canAddChildren:true,canRename:true,canTrash:true,canUntrash:true}};
     state.files.set(id,f);state.cells.set(id,[]);return ok(f);
@@ -154,4 +156,24 @@ test('공유 폴더 안의 이름 바꾸기·휴지통·되돌리기는 이 앱�
  state.acl.push({type:'anyone',role:'reader'});
  assert.equal((await one('trashItem',{...at,id:b.fid})).error,'outsider');
  assert.equal(state.files.get(b.fid).trashed,undefined);
+});
+
+test('학교 폴더에 구글폼을 한 번만 만들고, 응답 집계 길로는 쓰지 않으며, 만들지 못하면 까닭을 알린다',async()=>{
+ const state=fixture(),{clients:[one,two],files,acl}=state,input={...issue(),title:'연수 희망 조사',mode:'gform'};
+ const a=await one('makeSurvey',input);
+ assert.deepEqual(a.item,{id:a.item.id,name:'연수 희망 조사',mode:'gform'});
+ assert.deepEqual(await one('makeSurvey',input),a);assert.equal(files.size,1);
+ const f=files.get(a.item.id);assert.equal(f.mimeType,'application/vnd.google-apps.form');assert.deepEqual(f.parents,[folder]);
+ assert.deepEqual((await two('surveys',{folder})).items,[a.item]);
+ const arg={folder,id:a.item.id};
+ assert.deepEqual((await two('readSurvey',arg)).survey,{mode:'gform',title:'연수 희망 조사',id:a.item.id});
+ assert.equal((await two('respondSurvey',{...arg,index:0,choice:'x',previous:null,confirmed:true})).error,'changed');
+ assert.equal((await one('makeSurvey',{...input,key:randomUUID(),confirmed:false})).error,'confirm');
+ assert.equal((await one('makeSurvey',{...input,key:randomUUID(),title:' '})).error,'survey');
+ acl.push({type:'anyone',role:'reader'});assert.equal((await two('readSurvey',arg)).error,'outsider');acl.pop();
+ // 표시만 구글폼이고 실제 종류가 다른 파일은 설문으로 보지 않는다.
+ f.mimeType='application/vnd.google-apps.spreadsheet';
+ assert.equal((await two('readSurvey',arg)).error,'permission');assert.deepEqual((await two('surveys',{folder})).items,[]);
+ f.mimeType='application/vnd.google-apps.form';
+ state.noForms=true;assert.equal((await one('makeSurvey',{...input,key:randomUUID()})).error,'formMake');assert.equal(files.size,1);
 });
