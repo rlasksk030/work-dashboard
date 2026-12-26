@@ -6,7 +6,7 @@ const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0
 const NAMES=['work|문화·체험 지원','work|학습 지원','work|독서교육','cls|학급운영비'];
 function load({names=NAMES,ui={},spends=[],rows=[],email='',today=new Date(2027,0,6)}={}){
  return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('function nameHits(','function whoIn('),section('// ONEINPUT-START','// ONEINPUT-END'),
-  '({spendSay,spendLike,noteRoles,myName,mailOf})'].join('\n'),
+  '({spendSay,spendLike,noteRoles,myName,mailOf,mateHold})'].join('\n'),
   {TODAY:today,S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
    pd:t=>new Date(t+'T00:00'),md:d=>(d.getMonth()+1)+'월 '+d.getDate()+'일',addD:(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x},
    ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
@@ -55,6 +55,21 @@ test('사람마다 맡은 일이 적힌 쪽지를 나눈다',()=>{
  assert.deepEqual(read('가온별: 안내장 만들기\n나래솔: 좌석 배치'),['가온별:안내장 만들기','나래솔:좌석 배치']);
  // 맡은 일이 아닌 말은 일로 만들지 않는다.
  for(const t of ['가온별 선생님은 출장입니다.','보낸 사람: 가온별','가온별 선생님이 요청하신 자료입니다.','받는 사람: 가온별, 나래솔'])assert.deepEqual(read(t),[],t);
+});
+test('확인 대기와 같은 사람의 다른 이름도 받는 계정과 내 이름에서 함께 보류한다',()=>{
+ const b='b@school.example',c='c@school.example';
+ const rows=[['이름','이메일'],['다은결',c]];
+ const ui={mates:{다은결:b,다은샘:b},mateBase:{다은결:null,다은샘:''},mateSame:{다은샘:{m:b,with:['다은결']}}};
+ const q=load({rows,ui,email:b});
+ for(const m of [c,'']){
+  rows[1][1]=m;
+  assert.match(q.mateHold('다은샘'),/다은결/);assert.equal(q.myName(),'');
+  ui.sheetFolders={self:'다은결'};assert.equal(q.myName(),'');delete ui.sheetFolders;
+ }
+ ui.mateBase.다은결='';
+ assert.equal(q.mateHold('다은샘'),'');assert.equal(q.myName(),'다은결');
+ ui.sheetFolders={self:'다은결'};
+ assert.equal(load({rows,ui,email:c}).myName(),'');
 });
 test('내 이름은 계정으로 찾고, 같은 이름이 둘이면 정하지 않는다',()=>{
  const rows=[['이름','담당 업무','이메일'],['가온별','정보','a@school.example'],['나래솔','방송','b@school.example'],['다은결','교무',''],['다은결','연구','']];

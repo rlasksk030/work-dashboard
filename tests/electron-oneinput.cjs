@@ -54,6 +54,26 @@ app.whenReady().then(async()=>{
  const paste=async t=>{await js("location.hash='sched-cal'");await wait(250);await js('('+function(t){const d=document.getElementById('drop');d.value='';const dt=new DataTransfer();dt.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}.toString()+')('+JSON.stringify(t)+')');await wait(500)};
 
  // 이름을 적어 부탁한 일: 다른 선생님의 일은 내 할 일로 저절로 넣지 않고, 내 일은 이름을 빼고 넣는다.
+ // 예전에 내 계정으로 골랐지만 표에는 다른 계정인 경우, 확인 전에 '나'로 결정하지 않는다(WD-076).
+ const initial=await state();
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]),rows=s.sheets.find(x=>/업무분장/.test(x.name)).rows;
+  rows[1][5]='c@school.example';s.ui.mates={'가온별':'a@school.example'};delete s.ui.mateBase;delete s.ui.mailOwn;
+  localStorage[key]=JSON.stringify(s)
+ }.toString());
+ assert.equal(await js('myName()'),'');
+ assert.deepEqual(await js('[weekWho("가온별"),weekWho("나",true)]'),['가온별','']);
+ await paste('가온별 선생님은 '+ko(day(20))+'까지 정보 기기 목록을 보내 주세요.');
+ assert.equal((await state()).events.length,initial.events.length);assert.match(await text('#cands'),/가온별 선생님에게 부탁한 일/);
+ await click('#clear');await js('document.activeElement?.blur();true');
+ const heldPlan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t가온별\t동선 안내'].join('\n');
+ await paste(heldPlan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 담당자 유지');
+ const held=await state();
+ assert.equal(held.events.find(x=>x.title==='안내장 만들기')?.owner,'가온별');
+ assert.equal(held.checklists[0].items.filter(x=>x.who==='가온별').length,2);
+ assert.equal(sent.length,0);
+ await seed('(key=>{localStorage[key]='+JSON.stringify(JSON.stringify(initial))+'})');
+ log('계정 확인 전에는 쪽지·계획서·주간업무에서 담당자 이름을 유지');
  const ownBefore=(await state()).events.length;
  await paste('나래솔 선생님은 '+ko(day(20))+'까지 방송 장비 점검표를 작성해 주세요.');
  assert.equal((await state()).events.length,ownBefore,'다른 선생님의 일');assert.match(await text('#cands'),/나래솔 선생님에게 부탁한 일로 보여요/);

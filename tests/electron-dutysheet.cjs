@@ -127,6 +127,22 @@ app.whenReady().then(async()=>{
  await start([row('가온별',A),row('다은결','')],{});await js('document.getElementById("bin").value='+JSON.stringify(JSON.stringify(back))+';document.getElementById("brestore").click();true');await until('!!document.getElementById("brok")','복원 확인');await click('#brok');await until('!!document.getElementById("brundo")','복원');
  await open();await type(2,5,'');await wait4('백업을 되살린 뒤');
  log('표와 고른 계정이 달랐으면 이메일을 지워도 직접 고르기 전에는 보내지 않음');
+ // 같은 분이라고 확인한 뒤 원래 이름에 주소 충돌이 생기면 다른 이름만 있는 부탁도 보내지 않는다(WD-076).
+ await start(two,{'다은결':B});await box();await choose('다은결',B,true);
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]);s.checklists[0].items[0].who='다은샘';localStorage[key]=JSON.stringify(s)
+ }.toString());
+ await box();assert.match(await choose('다은샘',B,true),/다은결 선생님/);
+ assert.match(await again(),/받는 계정 b@school.example/);
+ await open();await type(2,5,'');await reopen();await open();await type(2,5,C);await reopen();
+ assert.match(await box(),/다은결 선생님의 받는 계정을 먼저 확인/);assert.equal(await off(),true);assert.deepEqual(await go(),[]);
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]);s.checklists[0].items.push({id:'c1',who:'다은결',text:'방송 준비',done:false});localStorage[key]=JSON.stringify(s)
+ }.toString());
+ await box();assert.equal(await off(),true);assert.deepEqual(await go(),[]);
+ await choose('다은결',C,true);await reopen();assert.match(await box(),/받는 계정 c@school.example/);
+ assert.deepEqual(await go(),[['방송 준비',due,C]]);
+ log('받는 계정을 확인할 때까지 같은 분의 다른 이름도 보류');
  // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);
  // 사이에 다른 저장이 있어도 같다.
