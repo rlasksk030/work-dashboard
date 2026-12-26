@@ -135,3 +135,79 @@ test('인계 뒤 권한을 받은 담당자만 초대를 만들며 이전 관리
  assert.equal(result.doc.members[0].email,'new@school.example');
  await assert.rejects(issue(input,client,teacher,cloud('admin',{row:{staff_role:'teacher'}})),/pending/);
 });
+
+const {diagnose}=require('../wizard/diagnose.cjs');
+const {inspectSQL,upgradeSQL}=require('../wizard/database.cjs');
+function managed(opts={}){
+ const base=cloud('admin',opts),ref=doc.server.project;
+ const sid=doc.server.schoolId;
+ const track={writes:0,secret:0,reads:0,questions:0};
+ let ready=!!opts.ready,active=true;
+ const io={...base,active:()=>active,progress:()=>{},sleep:async()=>{},
+  confirm:async()=>{track.questions++;return !opts.stop},
+  secret:async()=>{track.secret++;return 'sbp_fc'+'z'.repeat(30)},
+  send:async(url,o)=>{
+   const u=new URL(url),reply=body=>({ok:true,json:async()=>body});
+   if(u.hostname==='api.supabase.com'){
+    assert.equal(o.headers.Authorization,'Bearer sbp_fc'+'z'.repeat(30));
+    if(u.pathname==='/v1/profile')return reply({gotrue_id:id,primary_email:opts.email||admin});
+    if(u.pathname==='/v1/projects/'+ref)return reply({ref,organization_slug:'org',organization_id:'oid',status:'ACTIVE_HEALTHY'});
+    if(u.pathname==='/v1/organizations/org')return reply({id:'oid',plan:opts.plan||'free'});
+    if(u.pathname==='/v1/organizations/org/members')return reply([{user_id:id,email:admin,role_name:opts.role||'Owner'}]);
+    assert.equal(u.pathname,'/v1/projects/'+ref+'/database/query');
+    const {query}=JSON.parse(o.body);
+    if(query===inspectSQL){
+     if(opts.changed)active=false;
+     const n=opts.partial?3:ready||opts.cached?6:0;
+     return reply([{marker:opts.marker??null,secured:6,present:n,usable:n}]);
+    }
+    track.writes++;
+    assert.equal(query,upgradeSQL(sid,id));assert.doesNotMatch(query,/create table|insert into |delete from |drop table/i);
+    ready=true;
+    if(opts.lost)throw Error('test transport');
+    return reply([]);
+   }
+   if(u.searchParams.has('limit')){
+    assert.equal(u.origin,'https://'+ref+'.supabase.co');
+    assert.equal(o.method,'GET');assert.equal(o.headers.Authorization,'Bearer session');
+    assert.equal(u.searchParams.get('limit'),'0');
+    track.reads++;
+    if(opts.down)return {ok:false,status:503,json:async()=>({code:'unavailable'})};
+    if(u.searchParams.get('select').includes('time_text')&&(!ready||opts.stale))
+     return {ok:false,status:400,json:async()=>({code:'42703'})};
+    return reply([]);
+   }
+   return base.send(url,o);
+  }};
+ return {track,run:()=>diagnose(doc,client,io)};
+}
+test('학교 점검 · 이미 연결된 학교는 관리 토큰 없이 0행 조회만 수행',async()=>{
+ const x=managed({ready:true});
+ assert.deepEqual(await x.run(),{ok:true,week:'ready'});
+ assert.deepEqual(x.track,{writes:0,secret:0,reads:6,questions:0});
+});
+test('누락 확인과 승인 후 한 번만 보완하고, 재실행 때는 관리 권한을 요청하지 않는다',async()=>{
+ const x=managed();
+ assert.deepEqual(await x.run(),{ok:true,week:'ready',repaired:true,tokens:true});
+ assert.deepEqual(await x.run(),{ok:true,week:'ready'});
+ assert.deepEqual(x.track,{writes:1,secret:1,reads:18,questions:1});
+ const y=managed({stop:true});
+ assert.deepEqual(await y.run(),{ok:true,week:'missing'});
+ assert.equal(y.track.secret,0);assert.equal(y.track.writes,0);
+});
+test('학교 불일치, 취소, 권한·소유자 불일치, 일부 적용, 연결 실패 시 서버에 쓰지 않는다',async()=>{
+ for(const opts of [{row:{school_id:id}},{row:{active:false}},{row:{staff_role:'teacher'}},
+  {claims:{email:manager}},{email:manager},{plan:'pro'},{role:'Member'},{partial:true},
+  {changed:true},{marker:'wd-'+id},{down:true},{cached:true}]){
+  const x=managed(opts),r=await x.run();
+  assert.ok(r.error,JSON.stringify(opts));assert.equal(x.track.writes,0);
+  assert.doesNotMatch(JSON.stringify(r),/session|sbp_|@school|google-test/);
+ }
+});
+test('변경 후 응답이 끊기거나 서버가 새 칸을 아직 읽지 못하면 성공 표시를 하지 않는다',async()=>{
+ const x=managed({lost:true});
+ assert.equal((await x.run()).reason,'retry');
+ assert.equal((await x.run()).week,'ready');assert.equal(x.track.writes,1);
+ const y=managed({stale:true});
+ assert.equal((await y.run()).reason,'retry');assert.equal(y.track.writes,1);
+});

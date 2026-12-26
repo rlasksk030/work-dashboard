@@ -17,8 +17,8 @@ async function readToken(parent,BrowserWindow,signal){
      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'">'+
      '<style>body{font:15px/1.65 system-ui;margin:22px;color:#263b53}input{display:block;box-sizing:border-box;width:100%;padding:10px;margin:6px 0 16px}button{padding:10px 16px;border:1px solid #adbdca;background:white;border-radius:4px}#go{background:#395875;color:white;float:right}</style>'+
      '<label>학교 조직에만 발급한 임시 관리 토큰<input id="pat" type="password" maxlength="260" autocomplete="off" placeholder="sbp_fc…" spellcheck="false"></label>'+
-     '<p>조직 조회와 새 서버 설정에 한 번 사용해요. 앱에 저장하지 않아요. 설정을 마치면 Supabase에서 바로 폐기하세요.</p>'+
-     '<button id="stop">취소</button><button id="go">무료 조직 확인</button></html>';
+     '<p>학교 서버 설정에 한 번만 사용해요. 앱에 저장하지 않아요. 설정을 마치면 Supabase에서 바로 폐기하세요.</p>'+
+     '<button id="stop">취소</button><button id="go">소유자 확인</button></html>';
     await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));
     w.show();
     return await Promise.race([cancelled,c.executeJavaScript('('+function(){

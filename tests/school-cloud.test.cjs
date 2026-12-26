@@ -40,7 +40,12 @@ function lesson(t){
       assert.equal(body.nonce,'test');return reply({user,access_token:'test-session'});
     }
     assert.equal(init.headers.Authorization,'Bearer test-session');
-    return reply(db.roles?[{staff_role:'admin',school_id:db.record.sid}]:[]);
+    if(url.includes('&limit=0')){
+      assert.equal(init.method,'GET');
+      if(db.cacheMiss&&url.includes('time_text'))return {ok:false,status:400,json:async()=>({code:'42703'})};
+      return reply([]);
+    }
+    return reply(db.roles?[{staff_role:'admin',school_id:db.record.sid,active:true}]:[]);
    }
    assert.equal(init.headers.Authorization,'Bearer '+pat);
    const route=url.slice(mg.length);
@@ -65,7 +70,8 @@ function lesson(t){
     }
     assert.match(body.query,/create table public.wd_sheet_links/);
     assert.match(body.query,/alter table public.wd_members enable row level security/i);
-    db.schema={marker:'wd-'+db.record.sid,secured:6};return reply([]);
+    assert.match(body.query,/add column deadline boolean/);
+    db.schema={marker:'wd-'+db.record.sid,secured:6,present:6,usable:6};return reply([]);
    }
    if(route===base+'/api-keys?reveal=false')return reply([{type:'secret',api_key:'not-allowed'},{type:'publishable',api_key:'sb_publishable_'+'k'.repeat(21)}]);
    if(route===base+'/config/auth'){
@@ -116,4 +122,13 @@ test('Google 앱이 서로 다르거나 표·역할·신원 대조 실패, 중�
   const x=lesson(t);setup(x);assert.equal((await x.run()).code,code);
   assert.equal(x.config,undefined);
  }
+});
+
+test('주간업무가 API에 보이지 않으면 설치를 마치지 않고, 재시도에 기존 서버만 확인한다',async t=>{
+ const x=lesson(t);x.cacheMiss=true;
+ assert.equal((await x.run()).code,'probe');
+ assert.equal(x.config,undefined);
+ x.cacheMiss=false;
+ assert.equal((await x.run()).ok,true);
+ assert.equal(x.create,1);assert.equal(x.admin,1);assert.equal(x.patch,1);
 });

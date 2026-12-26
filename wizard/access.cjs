@@ -44,6 +44,8 @@ async function member(doc,client,expected,role,io){
  const people=await request('rest/v1/rpc/wd_people',login.access_token,{});
  check(Array.isArray(people)&&people.some(p=>p.mail?.toLowerCase()===expected&&p.member_id===u.id&&p.member_role===role),'pending');
  io.signal.throwIfAborted();
+ // 진단용 인증은 이 작업의 메인 프로세스 안에서만 사용한다.
+ if(io.diagnosis&&checkAdmin)return {user,session:{uid:u.id,access:login.access_token}};
  return {people,user,refresh:tokens.refresh_token};
 }
 function restricted(doc,recipient){

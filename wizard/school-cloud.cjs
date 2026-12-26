@@ -18,6 +18,8 @@ const stages={
   wait:'서울 서버가 준비 중이에요. 잠시 후 같은 설정으로 다시 누르면 이어서 확인해요.',
   identity:'처음 선택한 학교·관리자·Google 앱·서버와 일치하지 않아요. 기존 서버는 바꾸지 않았어요.',
   schema:'새 서버의 표와 접근 권한을 확인하지 못했어요. 기존 자료가 있는 서버는 변경하지 않아요.',
+  probe:'학교 서버의 공동 업무와 주간업무 연결을 확인하지 못했어요. 새 서버를 만들지 말고 잠시 후 같은 PC에서 이어서 확인하세요.',
+  manifest:'설치 마법사의 서버 설정 파일이 맞지 않아요. 새 마법사를 받아 주세요.',
   provider:'Google 로그인 연결을 확인하지 못했어요. 같은 프로젝트의 웹 앱과 데스크톱 앱 설정을 확인하세요.',
   member:'서버에서 관리자 계정과 사용 권한을 확인하지 못했어요. 같은 PC에서 이어서 하세요.',
   local:'이 PC의 보호 저장소나 설치 폴더를 확인하세요. 기존 설정은 덮어쓰지 않아요.',
@@ -58,20 +60,7 @@ async function identify(cfg,open,signal){
   must(authorize(cfg,claims).role==='admin'&&claims.exp*1000>Date.now()+120000,'account');
   return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub};
 }
-const migrationFiles=['20261220153919_school_shared_work.sql','20261220155528_school_member_query_plan.sql',
-  '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql'];
-function schemaSQL(id){
-  must(uuid(id),'schema');
-  return ['begin;', "select pg_advisory_xact_lock(hashtext('wd_initial_setup'));",
-    "do $$ begin if exists(select 1 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','v','p','m','f')) or to_regnamespace('wd_private') is not null then raise exception 'not empty'; end if; end $$;",
-    ...migrationFiles.map(f=>readFileSync(path.join(__dirname,'..','supabase','migrations',f),'utf8')),
-    "comment on schema wd_private is 'wd-"+id+"';","notify pgrst, 'reload schema';",'commit;'].join('\n');
-}
-const inspectSQL="select obj_description(to_regnamespace('wd_private'),'pg_namespace') as marker, "+
- "to_regnamespace('wd_private') is null and not exists(select 1 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','v','p','m','f')) as empty, "+
- "count(*)::int as secured from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity "+
- "and relname in ('wd_members','wd_events','wd_requests','wd_answers','wd_sheet_links','wd_signal') "+
- "and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE')";
+const {schemaSQL,inspectSQL,upgradeSQL,layout,ready,sources}=require('./database.cjs');
 const adminSQL="insert into public.wd_members(user_id,school_id,active,staff_role) "+
  "select u.id,$2::uuid,true,'admin' from auth.users u join auth.identities i on i.user_id=u.id "+
  "where u.id=$1::uuid and u.email_confirmed_at is not null and lower(u.email)=$3 and i.provider='google' and i.provider_id=$4 "+
@@ -84,6 +73,7 @@ async function provision(input,io){
   const step=(s,label)=>{check();stage=s;io.progress(label)};
   try{
     check();
+    try{sources()}catch{throw new Stop('manifest')}
     const files=await io.pick();
     must(files,'cancel');
     const {installed,web}=registrations(files);
@@ -175,7 +165,8 @@ async function provision(input,io){
       await sql(schemaSQL(rec.sid));
       [state]=await sql(inspectSQL);
     }
-    must(state.marker==='wd-'+rec.sid&&state.secured===6,'schema');
+    const needsWeek=layout(state,rec.sid)==='old';
+    must(!needsWeek||saved,'schema');
     step('provider','4 / 5　학교 Google 로그인 설정 중');
     const keys=await mg(base+'/api-keys?reveal=false');
     const pub=keys.find(k=>k.type==='publishable'&&/^sb_publishable_[\w-]{12,150}$/.test(k.api_key)&&!k.api_key.includes('...'));
@@ -203,10 +194,16 @@ async function provision(input,io){
     must(uuid(u?.id)&&!u.is_anonymous&&u.email?.toLowerCase()===admin&&u.app_metadata?.provider==='google'&&
       u.identities?.some(i=>i.provider==='google'&&i.identity_data?.sub===proof.subject)&&login.access_token,'member');
     if(!rec.verified)await sql(adminSQL,[u.id,rec.sid,admin,proof.subject]);
-    const rows=await api(url+'/rest/v1/wd_members?select=school_id,staff_role&user_id=eq.'+u.id,'GET',undefined,
+    const rows=await api(url+'/rest/v1/wd_members?select=school_id,staff_role,active&user_id=eq.'+u.id,'GET',undefined,
       {apikey:server.key,Authorization:'Bearer '+login.access_token});
-    must(rows.length===1&&rows[0].school_id===rec.sid&&rows[0].staff_role==='admin','member');
+    must(rows.length===1&&rows[0].school_id===rec.sid&&rows[0].staff_role==='admin'&&rows[0].active===true,'member');
     rec.verified=true;store.write(rec);
+    step('probe','5 / 5　공동 업무와 주간업무 연결 확인 중');
+    if(needsWeek){
+      await sql(upgradeSQL(rec.sid,u.id));
+      must(layout((await sql(inspectSQL))[0],rec.sid)==='ready','probe');
+    }
+    must(await ready(server,login.access_token,io),'probe');
     step('local','5 / 5　이 PC에 학교 설정 적용 중');
     doc.server=server;
     const data=schoolFile(JSON.stringify(doc)).data;

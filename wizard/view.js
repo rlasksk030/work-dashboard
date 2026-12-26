@@ -22,7 +22,7 @@ function screen(name){
  }
  $('next').textContent=name==='complete'?(mode==='issue'?'처음으로':'정식판 열기'):
   name==='connect'?(auto?'설치하고 연결':'설치와 연결'):name==='confirm'?
-   ({update:'최신판 확인',join:'초대 파일 선택',teacher:'파일 선택',issue:'관리자 확인',diagnose:'권한 확인'}[mode]||'계속'):
+   ({update:'최신판 확인',join:'초대 파일 선택',teacher:'파일 선택',issue:'관리자 확인',diagnose:'서버 점검'}[mode]||'계속'):
    name==='google'&&!project?'앱 파일 선택':'다음';
  controls();
  document.querySelector('#'+name+' h1').focus();window.scrollTo(0,0);
@@ -51,7 +51,7 @@ function start(type){
   update:['정식판 설치와 업데이트','공개된 Windows 정식판의 버전과 파일 지문을 확인합니다. 학교 설정과 로그인 정보는 유지합니다.'],
   join:['우리 학교에 연결하기','학교 담당자가 보내 준 초대 파일과 연결 코드를 준비하세요. 계정 비밀번호는 입력하지 마세요.'],
   issue:['교직원 초대하기','학교의 승인된 전달 방법을 사용하세요. 초대장은 24시간 동안 해당 교사 계정으로만 연결할 수 있습니다.'],
-  diagnose:['학교 서버 연결 점검','담당자 본인의 AIEP로 로그인하세요. 미등록 PC에서는 Google 데스크톱 앱 원본이 필요합니다. 서버의 관리자 권한만 확인합니다.']
+  diagnose:['학교 서버 연결 점검','담당자 본인의 AIEP로 로그인하세요. 미등록 PC에서는 Google 데스크톱 앱 원본이 필요합니다. 공동 업무와 주간업무를 점검합니다. 주간업무 설정이 빠진 경우에만 추가 여부를 물어봅니다.']
  }[mode];
  show('joining',mode==='join');show('issuing',mode==='issue');
  $('to').required=mode==='issue';$('joinCode').required=mode==='join';
@@ -104,14 +104,15 @@ function safeResult(result){
  const headings={ok:'확인 완료',failed:'접근 확인 필요',unknown:'미확인'};
  const checks=[['업무 대시보드',result.version?'v'+result.version:'설치 확인 필요'],
  ['학교 설정',result.connected||result.state==='existing'?'이 PC에 있음':'설정 필요'],
- ['학교 서버와 계정 권한',result.verified?'확인 완료':'로그인 후 확인']];
+ ['학교 서버와 계정 권한',result.verified?'확인 완료':'로그인 후 확인'],
+ ['주간업무 공유',result.week==='ready'?(result.repaired?'설정 추가 · 확인 완료':'확인 완료'):result.week==='missing'?'설정 필요':'미확인']];
  for(const [k,t]of [['drive','드라이브 폴더'],['sheets','시트'],['forms','설문']])checks.push([t,headings[filesResult?.[k]]||'미확인']);
  $('report').replaceChildren();
  for(const [label,value]of checks){
   const a=document.createElement('dt'),b=document.createElement('dd');
   a.textContent=label;b.textContent=value;$('report').append(a,b);
  }
- diagnostic='학교 설치 마법사 0.3.0\n'+checks.map(a=>a.join(' · ')).join('\n');
+ diagnostic='학교 설치 마법사 0.4.0\n'+checks.map(a=>a.join(' · ')).join('\n');
 }
 async function action(kind,value){
  if(busy)return;
@@ -126,7 +127,7 @@ async function action(kind,value){
  if(r.error){
   if(kind==='prepare'||r.reason==='files'){project='';$('fileState').textContent='파일을 다시 선택하세요.'}
   if(r.reason==='files'&&mode==='auto'&&page==='connect')screen('google');
-  diagnostic='학교 설치 마법사 0.3.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
+  diagnostic='학교 설치 마법사 0.4.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
   if(['join','manual','teacher','auto','legacy','diagnose','issue','update'].includes(kind))$('next').textContent='다시 시도';
   warn(r.error);return;
@@ -138,10 +139,17 @@ async function go(kind,value){
  if(!r?.ok||kind==='open')return;
  $('joinCode').value='';$('to').value='';
  $('completedLabel').textContent=kind==='auto'?'5 / 5　설치 확인':kind==='manual'?'4 / 4　설치 확인':'확인 결과';
- $('finished').textContent=r.issued?'초대 파일을 저장했어요':kind==='diagnose'?'학교 서버에 연결됐어요':'업무 대시보드 v'+r.version+' 준비 완료';
- $('after').textContent=r.issued?'초대 파일과 연결 코드를 별도로 전달하세요. 정식판에서 이 선생님의 사용 승인도 확인하세요.':
+ const needsFiles=kind==='auto'&&r.drive&&(!filesResult||Object.values(filesResult).some(x=>x!=='ok'));
+ $('finished').textContent=r.week==='missing'?'주간업무 설정이 남았어요':
+  needsFiles?'학교 서버 연결 완료 · 파일 확인 필요':
+  ['manual','legacy','teacher'].includes(kind)?'이 PC에 학교 설정을 저장했어요':
+  r.issued?'초대 파일을 저장했어요':kind==='diagnose'?'학교 서버에 연결됐어요':'업무 대시보드 v'+r.version+' 준비 완료';
+ $('after').textContent=r.week==='missing'?'공동 업무는 사용할 수 있어요. 주간업무는 이 PC에만 남습니다. 나중에 학교 서버 연결 점검에서 이어서 하세요.':
+  r.repaired?'기존 자료를 유지하고 주간업무 공유 설정을 추가했어요. 대시보드를 다시 열어 주세요.':
+  needsFiles?'드라이브·시트·설문 중 미확인 항목이 있어요. 허용한 파일이 없을 수도 있습니다. 관리자 설정에서 확인하세요.':
+  r.issued?'초대 파일과 연결 코드를 별도로 전달하세요. 정식판에서 이 선생님의 사용 승인도 확인하세요.':
   r.linked?'서버에서 본인 계정을 확인했어요. 정식판을 열어 시작하세요.':
-  kind==='diagnose'?'담당자 본인 계정과 학교 서버의 관리자 권한을 확인했어요.':
+  kind==='diagnose'?'관리자 권한과 공동 업무·주간업무 연결을 확인했어요.':
   r.connected?'본인의 AIEP로 로그인하세요. 드라이브 사용 동의는 정식판에서 완료하세요.':
   r.state==='empty'?'학교 설정은 아직 없어요. 학교 담당자와 함께 연결하세요.':
   r.state==='previous'?'이전 학교 설정은 마법사에서 이어받을 수 있어요.':'기존 설정을 유지했어요.';
@@ -201,6 +209,12 @@ $('steps').onsubmit=async e=>{
  if(page==='sfAuth')screen('people');
  else if(page==='people'||page==='google'){
   data=page==='google'?options():people();if(!data)return;
+  if(page==='google'&&data.sheets&&!filesResult){
+   if(!project&&!await prepare())return;
+   const checked=await action('drive',{admin:data.members[0].email,manager:data.sheets.sharedDriveManager,folder:data.sheets.sharedFolderId});
+   if(!checked)return;
+   filesResult=checked.answer;
+  }
   if(mode==='auto'){
    if(page==='google'&&!project&&!await prepare())return;
    if(!await action('remember',data))return;

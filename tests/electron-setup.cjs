@@ -5,7 +5,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-install-')),out=process.env.
 app.setPath('userData',root);app.setPath('sessionData',root);fs.mkdirSync(out,{recursive:true});
 app.on('window-all-closed',()=>{});
 app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
-let state='empty',captured,link;
+let state='empty',captured,link,week='ready';
 ipcMain.handle('setup:link',(_,k)=>{link=k});
 ipcMain.handle('setup:run',async(e,mode,value)=>{
  if(mode==='status')return state==='draft'?{state:'empty',resume:{school:'이어서',admin:'first@school.example',id:'demo'}}:
@@ -17,7 +17,7 @@ ipcMain.handle('setup:run',async(e,mode,value)=>{
  if(mode==='join'&&value.code==='wrong')return {error:'연결 코드를 확인하세요.',reason:'invite'};
  captured={mode,value};
  e.sender.send('setup:progress',{label:'정식판 받는 중',pct:63});
- return {ok:true,issued:mode==='issue',verified:mode==='auto'||mode==='join',connected:mode!=='update',tokens:mode==='auto',state,version:'0.1.49'};
+ return {ok:true,issued:mode==='issue',week:['auto','diagnose'].includes(mode)?week:undefined,drive:mode==='auto',verified:mode==='auto'||mode==='join'||mode==='diagnose',connected:mode!=='update',tokens:mode==='auto',state,version:'0.1.49'};
 });
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function run(width){
@@ -94,6 +94,11 @@ async function run(width){
  await load('existing');await click('issue');await shot('issue');
  await js("document.querySelector('#to').value='teacher@school.example';true");await click('next');assert.equal(captured.mode,'issue');
  await click('next');await click('diagnose');await click('next');assert.equal(captured.mode,'diagnose');
+ assert.match(await js("document.querySelector('#report').innerText"),/주간업무 공유\s+확인 완료/);
+ await shot('diagnosis');
+ week='missing';await load('existing');await click('diagnose');await click('next');
+ assert.match(await js("document.querySelector('#finished').innerText"),/설정이 남았어요/);
+ await shot('missing');week='ready';
  await load('previous');await shot('legacy');await click('legacy');await click('next');assert.equal(captured.mode,'legacy');
  await load('existing');await shot('existing');await click('launch');assert.equal(captured.mode,'open');
  assert.ok(await js("['sfAuto','teacher','manual','legacy'].every(id=>!document.getElementById(id).offsetWidth)"));

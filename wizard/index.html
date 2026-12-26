@@ -18,7 +18,7 @@
 <button type="button" class="row" id="teacher"><strong>교직원입니다</strong><span>학교에서 받은 초대 파일과 연결 코드로 시작합니다.</span></button>
 <button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
 <button type="button" class="row" id="issue" hidden><strong>교직원 초대하기</strong><span>학교 관리자 인증 후 교직원 한 분의 초대 파일을 만듭니다.</span></button>
-<button type="button" class="row" id="diagnose" hidden><strong>학교 서버 연결 점검</strong><span>관리자 본인의 AIEP와 서버 권한을 확인합니다.</span></button>
+<button type="button" class="row" id="diagnose" hidden><strong>학교 서버 연결 점검</strong><span>공동 업무와 주간업무를 점검하고 빠진 설정을 추가합니다.</span></button>
 <details id="more"><summary>기존 학교 연결 · 고급 설정</summary>
 <button type="button" class="row" id="forget" hidden><strong>임시 입력 지우기</strong><span>이미 만든 서버는 유지합니다.</span></button>
 <button type="button" class="row" id="pair"><strong>담당자가 교직원 PC 준비</strong><span>초대장 없이 학교 설정과 Google 앱 파일을 함께 선택합니다.</span></button>
@@ -82,7 +82,7 @@
 <div id="folderList"></div>
 <label>학교 업무 폴더 주소 또는 ID<input id="folder"></label>
 <p class="sub">이 앱에 허용한 폴더만 보입니다. 폴더가 없으면 주소를 붙여 넣으세요. 공유 범위는 정식판에서 다시 확인합니다.</p>
-<button type="button" class="link" id="driveCheck">공용 계정으로 연결 점검</button><p class="sub" id="driveState" role="status"></p>
+<p class="sub">폴더를 지정하면 다음 단계에서 학교 공용 계정으로 연결을 확인합니다. 파일은 만들지 않아요.</p><button type="button" class="link" id="driveCheck">공용 계정으로 연결 점검</button><p class="sub" id="driveState" role="status"></p>
 </details>
 <section id="confirm" hidden>
 <h1 id="confirmTitle" tabindex="-1"></h1>
