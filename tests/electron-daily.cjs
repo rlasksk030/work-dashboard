@@ -20,15 +20,19 @@ exercise('daily',async({width,js,load,wait,until,value,click,goto,shot,data,seen
  await js("Object.defineProperty(navigator,'onLine',{value:false,configurable:true});dispatchEvent(new Event('offline'));true");
  assert.match(await js('document.querySelector(".localbadge").textContent'),/오프라인/);
  await js("delete navigator.onLine;dispatchEvent(new Event('online'));true");await wait(240);
+ // 뒤에서 동기화하는 동안에 누르면 ‘다시 눌러 주세요’라며 받지 않는다. 서식이 열릴 때까지 다시 누른다.
+ const open=q=>until('(()=>{if(!document.querySelector("#teamForm").hidden)return true;document.querySelector('+JSON.stringify(q)+').click();return !document.querySelector("#teamForm").hidden})()');
  if(width<700){
   await click('#mback');await click('[data-mnew]');await value('#mft','서식 제출');
-  await click('#mform [data-quickteam=check]');
+  await open('#mform [data-quickteam=check]');
  }else{
-  await goto('req-team');await click('[data-teamnew=check]');await value('#tfTitle','서식 제출');
+  await goto('req-team');await open('[data-teamnew=check]');await value('#tfTitle','서식 제출');
  }
  assert.equal(await js('document.querySelector("#tfTitle").value'),'서식 제출');
  assert.equal(await js('document.querySelector("#tfDate").value'),today);
- await click('#tfAll');await click('#tfSafe');await click('#tfSend');
+ await click('#tfAll');await click('#tfSafe');
+ // 뒤에서 동기화하는 동안에는 ‘보내기’가 잠깐 잠겨 눌리지 않는다. 풀리면 한 번 누른다.
+ await until('(()=>{const b=document.querySelector("#tfSend");if(b.disabled)return false;b.click();return true})()');
  await until('!!document.querySelector("#teamRequests [data-reply=done]")');
  assert.equal(data.requests.length,1);assert.equal(data.events.length,0);
  // 동기화가 도는 순간에 누르면 화면이 ‘잠시 후 응답해 주세요’라며 받지 않는다. 받을 때까지 0.5초마다 다시 누른다.
