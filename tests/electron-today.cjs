@@ -51,6 +51,11 @@ async function exercise(width){
   assert.deepEqual(issues,[],width+' '+tag+': '+issues.join(','));
  };
  await load();
+ // 검사용 PC의 화면(1920)보다 넓은 창은 운영체제가 줄인다. 그때는 창 대신 보이는 크기만 그 너비로 맞춰 같은 배치를 본다.
+ if(await js('window.innerWidth')!==width||process.env.WD_EMULATE){
+  const size={width,height:await js('window.innerHeight')};
+  w.webContents.enableDeviceEmulation({screenPosition:'desktop',screenSize:size,viewSize:size,viewPosition:{x:0,y:0},deviceScaleFactor:0,scale:1});await wait(200)
+ }
  assert.equal(await js('window.innerWidth'),width);
  assert.equal(await js('document.querySelectorAll("'+root+'[data-planday]").length'),7);
  const today=await date();
@@ -126,7 +131,9 @@ async function exercise(width){
  const swap=async (from,to,tag)=>{
   await plan('[data-hgrip="'+from+'"]');
   if(tag)await shot(tag);
-  await click('.block-menu button[data-target="'+to+'"]');
+  assert.equal(await js('document.querySelectorAll(".block-menu").length'),1,'이동창은 하나만 연다');
+  await click('.block-menu[open] button[data-target="'+to+'"]');
+  assert.equal(await js('document.querySelectorAll(".block-menu").length'),0,'고르면 바로 치운다');
   await wait(100);
  };
  await setFont(100);
@@ -154,6 +161,8 @@ async function exercise(width){
   if(!phone)assert.equal(await js('document.getElementById("drop").value+document.getElementById("memoin").value'),'입력 중초안');
   await load();
   assert.deepEqual(await order(),changed);
+  // 메뉴를 연 사이 홈이 다시 그려져도 고른 대로 옮긴다.
+  for(let i=0;i<2;i++){await plan('[data-hgrip="'+from+'"]');await js('renderHome();true');await click('.block-menu button[data-target="'+to+'"]');await wait(100);assert.deepEqual(await order(),i?changed:orig)}
   assert.equal((await state()).planMode,'month');
   await shot(mode+'-changed');
   await swap(from,to);

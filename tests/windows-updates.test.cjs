@@ -14,7 +14,7 @@ function harness(t){
  Object.assign(app,{isPackaged:true,getPath:()=>dir,getVersion:()=>'0.1.1'});
  Object.assign(w,{isDestroyed:()=>false,webContents:{send:(_,s)=>{h.last=s},executeJavaScript:async()=>JSON.stringify(h.data)}});
  const electron={app,ipcMain:{handle:(op,fn)=>handlers[op]=fn},dialog:{
-  showMessageBox:async(win,opts)=>{if(opts.type==='info')h.prompts++;return {response:h.choice}}
+  showMessageBox:async(win,opts)=>{h.box=opts;if(opts.type==='info')h.prompts++;return {response:h.choice}}
  }};
  const fakeFS={...fs.promises,writeFile:async(...a)=>{
   if(h.failWrite)throw Error('full');
@@ -54,6 +54,11 @@ test('다운로드 실패 뒤 같은 버전 재시도와 설치 중 중복 방�
  await Promise.all([h.check(),h.check()]);
  assert.equal(h.downloads,2);assert.equal(h.prompts,2);
  assert.deepEqual(h.installs,[[true,true]]);
+});
+test('로그인 전에는 자료 사본을 만들지 않으며, 만든 것처럼 알리지 않는다',async t=>{
+ const h=harness(t);h.scope=null;await h.check();
+ assert.match(h.box.detail,/사본은 새로 만들지 않아요/);assert.equal(fs.existsSync(path.join(h.dir,'update-backup')),false);
+ const g=harness(t);await g.check();assert.doesNotMatch(g.box.detail,/새로 만들지 않아요/);
 });
 test('쓰기 실패와 재열람 불일치 모두 설치 보류, 복구한 뒤 재시도',async t=>{
  const h=harness(t);

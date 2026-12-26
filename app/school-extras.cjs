@@ -106,7 +106,7 @@ function neisService({dir,cache,readConfig,send}){
    try{
     const key=fs.readFileSync(path.join(dir,'neis-key.txt'),'utf8').trim();
     const items=await schedule(cfg.neis,year,key,send);
-    if(!items.length)return {enabled:true,...last,notice:'등록된 학사일정이 없어요. 기존 일정은 유지해요.'};
+    if(!items.length)return {enabled:true,...last,empty:true,notice:'등록된 학사일정이 없어요. 기존 일정은 유지해요.'};
     const next={id,year,items,at:Date.now()};cache.write(next);
     return {enabled:true,...next};
    }catch{return {enabled:true,...last,notice:'나이스 연결과 인증키를 확인해 주세요. 기존 일정은 유지해요.'}}
@@ -126,11 +126,13 @@ function notifier({show,clock=Date.now}){
 }
 // 평일 아침의 오늘 마감 알림. 화면이 고른 제목(둘까지)과 건수만 받아 문구를 만든다. 화면에서 이미 가렸지만 한 번 더 거른다.
 const PRIVATE=/학생|상담|학부모|보호자|아동|학폭|폭력|비밀번호|비번|암호|계정|아이디|주민|연락처|전화|주소|@|\d{2,4}[-. ]\d{3,4}[-. ]\d{4}|\d{6,}/;
+// 한 글자씩 띄어 쓴 말도 붙여서 본다(화면의 unspread와 같은 규칙).
+const hidden=t=>PRIVATE.test(t)||PRIVATE.test(t.replace(/(?<![가-힣\d])([가-힣])\s+(?=[가-힣][을를이가은는의과와도에로]?(?![가-힣]))/g,'$1'))||/비밀 번호|연락 처|학부 모|학 부모|보호 자/.test(t);
 function morningNotifier({show}){
  return input=>{
   const count=input?.count,given=Array.isArray(input?.titles)?input.titles:[];
   if(!Number.isSafeInteger(count)||count<1||count>10000||given.length>2||given.length>count||given.some(t=>typeof t!=='string'))return false;
-  const titles=given.map(t=>t.replace(/[\u0000-\u001f\u007f]+/g,' ').trim()).filter(t=>t&&t.length<=24&&!PRIVATE.test(t)),rest=count-titles.length;
+  const titles=given.map(t=>t.replace(/[\u0000-\u001f\u007f]+/g,' ').trim()).filter(t=>t&&t.length<=24&&!hidden(t)),rest=count-titles.length;
   const body=titles.length?titles.join(', ')+(rest?' 외 '+rest+'건':''):'자세한 내용은 대시보드에서 확인해 주세요.';
   return show({title:'오늘 마감 '+count+'건',body,silent:false});
  };

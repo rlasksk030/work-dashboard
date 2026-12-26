@@ -796,6 +796,7 @@ test('주간업무 탭: 이름에 다른 해가 적힌 탭은 고르지 않고, 
  assert.deepEqual(picked(years,12,2025),['2025년 12월 주간업무',"'25년 12월",'12월 2주']);
  // 학년도는 그 해 3월부터 이듬해 2월까지다.
  assert.equal(weekTabYearOk('2026학년도 1월',2027,1),true);assert.equal(weekTabYearOk('2026학년도 1월',2026,1),false);
+ for(const [name,ok] of [['2025년도 12월',false],['2026년도 12월',true],['25학년 12월',false],['26학년 12월',true],['6학년 12월',true],['2025. 12월 / 2026. 12월',false],['2026. 12월 / 2026-12월 수정',true]])assert.equal(weekTabYearOk(name,2026,12),ok,name);
  assert.equal(weekTabYearOk('2026학년도 12월',2026,12),true);assert.equal(weekTabYearOk('2026학년도 12월',2027,12),false);
  const nine=Array.from({length:9},(_,i)=>'12월 자료 '+(i+1));
  assert.equal(picked(nine,12,2026).length,9);
@@ -823,7 +824,10 @@ test('요일을 시각 뒤에 적어도 날짜와 맞지 않으면 확인을 받
 test('같은 줄 앞에 빼는 돈이라고 적힌 품의금액과, 이름 뒤에 소속이 붙은 두 사람의 주소는 짐작하지 않는다',()=>{
  for(const s of ['감액: 품의금액: 50,000원','반납 | 품의금액: 50,000원','환수액 품의금액: 50,000원','차감할 품의금액: 50,000원','삭감분 품의금액: 50,000원','감액(품의금액): 50,000원'])
   assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
- assert.equal(parseSpend('건명: 검사용 지출\n감액 전 품의금액: 50,000원').amt,50000);
+ // 바뀌기 전의 금액은 마지막 금액이 아니다. 넣지 않고 그렇다고 알린다.
+ for(const s of ['감액 전 품의금액: 50,000원','변경 전 금액: 50,000원','당초 품의금액: 50,000원','건명: 도서 구입 | 감액 전 품의금액: 50,000원']){const d=parseSpend('건명: 검사용 지출\n'+s);assert.equal(d.amt,0,s);assert.match(d.help,/바뀌기 전 금액/,s)}
+ assert.equal(parseSpend('건명: 검사용 지출\n감액 전 품의금액: 50,000원\n품의금액: 30,000원').amt,30000);
+ assert.equal(parseSpend('건명: 변경 전 도면 인쇄 | 품의금액: 50,000원').amt,50000,'건명에 든 말은 이름으로 본다');
  assert.equal(parseSpend('건명: 검사용 지출\n감액 품의금액: 50,000원\n품의금액: 120,000원').amt,120000);
  const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
  for(const t of ['가상가(교무) 가상나 first@school.example','가상가 가상나(교무) first@school.example','가상가(교무)/가상나(연구) first@school.example'])assert.deepEqual(names(t),[['','first']],t);
@@ -871,7 +875,7 @@ test('빼는 돈: 차수·건수가 붙어도 받지 않고, 건명·사업명�
  for(const s of ['감액(1차) 품의금액: 50,000원','감액 1차 품의금액: 50,000원','반납 2건 | 품의금액: 50,000원','잔액: 품의금액: 50,000원','환수 3회차 / 품의금액: 50,000원'])
   assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
  for(const [s,won] of [['세부사업: 불용품 정비 | 품의금액: 50,000원',50000],['건명: 도서 반납함 구입 | 품의금액: 120,000원',120000],['건명: 교구 반납 운송비 | 품의금액: 80,000원',80000],
-  ['세부사업: 불용 도서 폐기 용역 | 합계: 200,000원',200000],['건명: 도서 반납함 구입 품의금액: 120,000원',120000],['건명: 검사용 지출 | 예산잔액: 1,200,000원 | 품의금액: 50,000원',50000],['건명: 검사용 지출 | 감액 전 품의금액: 50,000원',50000]])
+  ['세부사업: 불용 도서 폐기 용역 | 합계: 200,000원',200000],['건명: 도서 반납함 구입 품의금액: 120,000원',120000],['건명: 검사용 지출 | 예산잔액: 1,200,000원 | 품의금액: 50,000원',50000],['건명: 검사용 지출 | 감액 전 품의금액: 50,000원',0]])
   assert.equal(parseSpend(s).amt,won,s);
 });
 test('알아서 등록하기 전의 문: 조금이라도 애매한 글은 까닭을 돌려주고, 분명한 글은 그대로 지나간다',()=>{
@@ -1064,13 +1068,17 @@ const shareCheck=ui=>vm.runInNewContext([
  section('const TWOSURNAME=','function planStrangers('),
  section('const nameKey=','\n'),
  section('const MORNINGHIDE=','// 오늘 쉬는 날인지'),
- section('function weekOdd(','function weekLeftOpen('),
- '({morningTitle,oddNames,weekOdd,strangerName})'
-].join('\n'),{S:{ui},staffNames:()=>['가온별']});
+ section('function weekText(','let weekDiff='),
+ section('const WEEKMAX=','function weekWhere('),
+ '({morningTitle,oddNames,weekOdd,strangerName,weekThree,weekTake,weekLine})'
+].join('\n'),{S:{ui},staffNames:()=>['가온별'],myName:()=>ui.me||'',V:'나',WSEC:[['업무'],['출장']],wkTime:t=>(String(t).match(/\d\d:\d\d/)||[''])[0]});
 test('아침 알림 제목: 성으로 시작하는 학교 말은 이름으로 보지 않고, 명단에 없는 이름과 조심할 말은 가린다',()=>{
  const {morningTitle,strangerName}=shareCheck({});
  for(const t of ['교육과정 설문지 제출','신입생 예비소집','설문지를 걷어 제출','전입생은 서류 확인','장학사 방문 준비','기념품 구입','방과후 강사 계약','졸업생 명부 정리','학교운영 위원장 선출','이수증 제출','소화기 점검','가온별 설문지 제출'])assert.equal(morningTitle(t),t);
  for(const t of ['박서연 서류 제출','김민준 학생 상담 일지','김민준 일지 제출','박서연 설문지 제출','설문지 제출(박서연)','박서연에게 설문지 전달','남궁가온 서류 제출','신입생 상담','설문지 비밀번호 안내','장학사 연락처 010-0000-0000','재학생 현황','학부모회 총회','기념품 구입 1234567'])assert.equal(morningTitle(t),'',t);
+ // 호칭과 조사가 겹쳐 붙거나 한 글자씩 띄어 써도 가린다(WD-067).
+ for(const t of ['김가상님께 전달','김가상님이 진행','김가상선생님께 전달','김가상께 전달','김가상강사님 방문','김 가상 선생님께 전달','김 가 상 강사 방문','남궁가온님께 전달','상 담 준비','학 생 명단','비밀 번호 변경','비 밀 번 호'])assert.equal(morningTitle(t),'',t);
+ for(const t of ['강의실 정리','방송실도 점검','기간제교사 근무 안내','강사님 간담회','이번 주 소방훈련','행사 전 화요일 회의','3 학년 부 협의','봄 꽃 심기','전 직원 회의','이 달 의 행사','보건교사 회의','위원장님 인사','가온별님께 전달'])assert.equal(morningTitle(t),t);
  // 실제 이름일 수 있는 세 글자는 계속 이름으로 본다.
  for(const w of ['지도안','조리원','추경안','박서연','김민준','설문정','신입현','김은실'])assert.equal(strangerName(w,new Set()),true,w);
 });
@@ -1085,6 +1093,31 @@ test('이름이 아니라고 알려 준 말만 통과시키고, 조심할 말에
  ui.notName=['지도안','상담','학생','김민준'];
  assert.equal(q.morningTitle('지도안 제출'),'지도안 제출');assert.equal(q.weekOdd(row('지도안을 제출')),null);
  assert.equal(q.morningTitle('지도안 제출 박서연'),'');assert.equal(q.morningTitle('김민준 학생 상담 일지'),'');assert.equal(q.morningTitle('상담 일지'),'');
+ // 공유 확인 창에서 알려 주기만 하고 아직 확인을 누르지 않은 말은 그 창에서만 쓴다.
+ ui.notName=[];assert.equal(q.weekOdd(row('지도안 제출'),undefined,['지도안']),null);assert.deepEqual([...q.weekOdd(row('지도안 제출')).names],['지도안']);
  // 망가진 값이 들어 있어도 가리는 쪽으로 돈다.
  for(const bad of [null,'지도안',{지도안:1}]){ui.notName=bad;assert.equal(q.morningTitle('지도안 제출'),'')}
+});
+test('주간업무 공유 확인: 제목뿐 아니라 모두에게 보이는 칸을 다 보고, 잘리는 글과 빈칸이 될 담당자도 알린다',()=>{
+ const {weekOdd}=shareCheck({}),row=o=>({title:'교직원 연수',src:'원문',...o});
+ for(const [o,where] of [[{place:'상담실'},'장소'],[{target:'상담 담당'},'대상'],[{etc:'문의 010-0000-0000'},'비고'],[{owner:'학생 도우미'},'담당자'],[{ttxt:'상담 뒤'},'시각']]){
+  const x=weekOdd(row(o));assert.deepEqual([...x.names],[]);assert.match(x.why,new RegExp('^'+where+'에 '),where);assert.doesNotMatch(x.why,/0000/)
+ }
+ assert.deepEqual([...weekOdd(row({owner:'박서연'})).names],['박서연']);
+ // 고친 줄은 바뀐 칸만 본다. 이미 확인한 칸 때문에 다시 묻지 않는다.
+ assert.equal(weekOdd(row({place:'상담실'}),['title']),null);assert.ok(weekOdd(row({place:'상담실'}),['place']));
+ // 긴 글은 직접 넣은 줄에서도 조용히 자르지 않는다.
+ const long=weekOdd({title:'연수',etc:'가'.repeat(301)});assert.match(long.why,/비고가 300자를 넘어요\(지금 301자\)/);assert.equal(weekOdd({title:'연수',etc:'가'.repeat(300)}),null);
+ // 내 이름을 모르면 담당자 ‘나’가 빈칸으로 보인다.
+ assert.equal(weekOdd({title:'연수',owner:'나'}).me,true);assert.equal(shareCheck({me:'가온별'}).weekOdd({title:'연수',owner:'나'}),null);
+});
+test('주간업무 두 PC: 서로 다른 칸을 고쳤으면 합치고, 같은 칸을 다르게 고쳤을 때만 묻는다',()=>{
+ const {weekThree,weekTake,weekLine}=shareCheck({}),base=weekLine({title:'협의회',date:'2027-03-02',time:'14:00',place:'도서실',sec:'업무'}),flat=x=>JSON.parse(JSON.stringify(x));
+ assert.deepEqual(flat(weekThree(base,{...base,title:'새 제목'},{...base,place:'강당'})),{take:['place'],both:[]});
+ assert.deepEqual(flat(weekThree(base,{...base,title:'가',place:'강당'},{...base,title:'나',time:'15:00'})),{take:['time'],both:['title']});
+ assert.deepEqual(flat(weekThree(base,{...base,title:'가'},{...base,title:'가'})),{take:[],both:[]},'똑같이 고친 칸은 묻지 않는다');
+ // 시각과 시각 글은 함께 움직인다.
+ assert.deepEqual(flat(weekThree(base,{...base,time_text:'14:00~15:00'},{...base,time:'15:00'})),{take:[],both:['time']});
+ const mine={id:'a',title:'새 제목',date:'2027-03-02',time:'14:00',place:'도서실',note:'내 주석',src:'원문'},put=weekTake(mine,{...base,place:'강당'},['place']);
+ assert.deepEqual([put.title,put.place,put.note,put.src],['새 제목','강당','내 주석','원문']);
 });

@@ -50,9 +50,10 @@ function command(input,people){
 // 주간업무 줄도 보낼 칸만 받습니다. 쪽지 원문, 보낸 사람, 주석, 함께할 사람은 보내지 않습니다.
 function weekCommand(input){
  const {puts,dels}=input||{};
- check(Array.isArray(puts)&&puts.length<=100&&Array.isArray(dels)&&dels.length<=100&&dels.every(uuid)&&
-  new Set([...puts.map(x=>x?.id),...dels]).size===puts.length+dels.length);
- return {dels:[...dels],puts:puts.map(x=>{
+ check(Array.isArray(puts)&&puts.length<=100&&Array.isArray(dels)&&dels.length<=100&&
+  dels.every(x=>uuid(x?.id)&&Number.isSafeInteger(x.revision)&&x.revision>0)&&
+  new Set([...puts,...dels].map(x=>x?.id)).size===puts.length+dels.length);
+ return {dels:dels.map(({id,revision})=>({id,revision})),puts:puts.map(x=>{
   check(uuid(x.id)&&Number.isSafeInteger(x.revision)&&x.revision>=0&&day(x.date)&&['업무','출장','참고'].includes(x.section)&&typeof x.deadline==='boolean');
   const title=text(x.title,150),time=text(x.time,5);
   check(title&&(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time)));
@@ -255,7 +256,10 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
      const pass=async q=>{try{await result(q);return true}catch(e){if(!['conflict','duplicate'].includes(e.message))throw e;return false}};
      if(adds.length&&!await pass(table('events').insert(adds.map(row))))for(const x of adds)await pass(table('events').insert(row(x)));
      for(const x of w.puts)if(x.revision){active();await pass(table('events').update(x.fields).eq('school_id',sid).eq('id',x.id).eq('author_id',actor).eq('revision',x.revision).select('revision'))}
-     if(w.dels.length)await pass(table('events').delete().eq('school_id',sid).eq('author_id',actor).in('id',w.dels).select('id'));
+     // 마지막으로 본 판만 지운다. 그사이 다른 PC에서 고친 줄은 남고, 화면이 돌려받은 자료로 다시 묻는다.
+     for(const n of new Set(w.dels.map(x=>x.revision))){
+      active();await pass(table('events').delete().eq('school_id',sid).eq('author_id',actor).eq('revision',n).in('id',w.dels.filter(x=>x.revision===n).map(x=>x.id)).select('id'))
+     }
     }
     return {data:await refresh(),drafts:drafts(),queued:false};
    }catch(e){

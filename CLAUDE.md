@@ -36,7 +36,7 @@
 ```
 npm ci
 node --test tests/*.test.cjs
-npx electron tests/electron-usability.cjs   # 나머지 목록은 .github/workflows/windows-check.yml
+npx electron tests/electron-usability.cjs   # 나머지 목록은 tests/run-screens.cjs (새 화면 검사는 여기에 적기)
 MODE=pc WIDTH=1366 npx electron tools/screen-check.cjs
 ```
 
