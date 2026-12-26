@@ -1,0 +1,174 @@
+'use strict';
+// 주간업무 함께 쓰기. PC 여러 대와 가상 학교 서버로, 넣은 일정이 서로의 달력에 보이고 고치기·지우기 권한이 지켜지는지 본다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {createServer}=require('./fixture-server.cjs');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-week-'));
+app.setPath('userData',root);app.setPath('sessionData',root);app.on('window-all-closed',()=>{});
+const dir=process.env.WD_SHOTS||root;fs.mkdirSync(dir,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const pcs=new Map(),me=e=>pcs.get(e.sender.id);
+ipcMain.on('school:state',e=>{const p=me(e);e.returnValue={mode:'school',role:p.role,team:true,email:p.name+'@school.example',place:'aaaa1111'}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:roles',()=>({members:[]}));
+ipcMain.handle('school:setup',()=>({fields:null,source:'file',used:true,previous:false,draft:null}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:notify',()=>true);
+ipcMain.handle('school:sheets',()=>({enabled:false}));
+ipcMain.handle('school:team',async(e,op,x)=>{
+ const p=me(e);p.calls.push(op);
+ if(op==='sheetLinks')return {links:[]};
+ try{return await p.team.dispatch(op,x)}catch(err){p.failed.push(op+' '+err.message);return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'}}
+});
+async function open(db,name,role,width,part=name){
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{preload:path.resolve('app/preload.cjs'),partition:'week-'+part+width,sandbox:true,contextIsolation:true}});
+ const c=w.webContents,pc={name,role,calls:[],failed:[],errors:[],w};pcs.set(c.id,pc);
+ c.session.webRequest.onBeforeRequest({urls:['https://*/*','http://*/*']},(_,cb)=>cb({cancel:true}));
+ c.on('console-message',e=>{if(e.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(e.message))pc.errors.push(e.message.slice(0,200))});
+ const q=JSON.stringify;
+ pc.js=s=>c.executeJavaScript(s).catch(e=>{throw Error(name+' 화면에서 실패: '+s.slice(0,200)+' '+pc.errors.join(' ')+' '+e.message)});
+ pc.until=async(s,why='')=>{for(let i=0;i<100;i++){if(typeof s==='string'?await pc.js(s):await s())return;await wait(40)}throw Error('대기 실패 '+why+' '+s+' '+pc.errors.join(' ')+' '+pc.failed.join(' '))};
+ pc.click=s=>pc.js('document.querySelector('+q(s)+').click();true');
+ pc.value=(s,v)=>pc.js('(()=>{const t=document.querySelector('+q(s)+');t.value='+q(v)+';t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ pc.week=()=>pc.js('document.querySelector("#wkedit").innerText');
+ pc.load=async()=>{
+  pc.team?.close();pc.team=await db.open(name,role);pc.team.watch(()=>{if(!w.isDestroyed())c.send('school:changed')});
+  await w.loadFile(path.resolve('app/index.html'));await wait(250);
+  if(await pc.js('document.querySelector("#intro").open'))await pc.click('#introOK');
+  if(width<700&&await pc.js('!!document.querySelector("[data-pcview]")?.offsetWidth')){await pc.click('[data-pcview]');await wait(150)}
+  await pc.js('window.asked=[];window.answer=true;window.confirm=t=>{asked.push(t);return answer};true');
+  await pc.js('location.hash="sched-week"');await pc.until('!!document.querySelector("#wkform")');
+  await pc.click('[data-wkgo="7"]');await wait(80)
+ };
+ pc.key=()=>pc.js('Object.keys(localStorage).filter(k=>{try{return Array.isArray(JSON.parse(localStorage[k]).events)}catch{return false}}).sort((a,b)=>localStorage[b].length-localStorage[a].length)[0]');
+ pc.state=async()=>pc.js('JSON.parse(localStorage['+q(await pc.key())+'])');
+ // 저장된 자료를 바꾸고 다시 연다. 화면이 닫히며 덮어쓰지 않게 빈 화면에서 바꾼다.
+ pc.edit=async change=>{const k=await pc.key(),s=await pc.state();change(s);await pc.js('localStorage.setItem('+q(k)+','+q(JSON.stringify(s))+');Storage.prototype.setItem=()=>{};true');await pc.load()};
+ pc.add=async(day,o)=>{
+  await pc.js('document.querySelector(".weekEntry").open=true');
+  await pc.value('#wkfd',day);await pc.value('#wkfs',o.sec||'업무');await pc.value('#wkft',o.title);
+  for(const [k,v] of [['#wkfg',o.target],['#wkfm',o.time],['#wkfp',o.place],['#wkfo',o.owner]])await pc.value(k,v||'');
+  await pc.js('document.querySelector("#wkform").requestSubmit();true');await wait(60)
+ };
+ pc.shot=async(tag,s)=>{
+  await wait(150);
+  const bad=await pc.js('('+function(s){
+   const box=document.querySelector(s),out=[];if(!box||!box.offsetWidth)return ['안 보임'];
+   if(document.documentElement.scrollWidth>innerWidth+1||box.scrollWidth>box.clientWidth+2)out.push('가로 넘침');
+   for(const n of box.querySelectorAll('button,input,select')){if(!n.offsetWidth)continue;const r=n.getBoundingClientRect();if(r.left<-1||r.right>innerWidth+1)out.push('화면 밖 '+n.textContent);if(n.tagName==='BUTTON'&&n.scrollWidth>n.clientWidth+2)out.push('잘림 '+n.textContent)}
+   return out
+  }.toString()+')('+q(s)+')');
+  fs.writeFileSync(path.join(dir,width+'-week-'+tag+'.png'),(await c.capturePage()).resize({width}).toPNG());
+  assert.deepEqual(bad,[],width+' '+tag)
+ };
+ await pc.load();return pc
+}
+async function run(width){
+ const db=createServer({week:false}),row=t=>db.events.find(e=>e.title===t);
+ db.add('bo','admin');
+ const ana=await open(db,'ana','teacher',width);
+ // 요일에 따라 처음 보이는 주가 다르므로 화면이 고른 주를 그대로 쓴다.
+ const week=await ana.js('[...document.querySelector("#wkfd").options].map(o=>o.value)'),day=n=>week[n];
+ // 1. 서버에 칸이 아직 없는 학교: 지금처럼 이 PC에만 저장된다.
+ await ana.add(day(0),{title:'먼저 넣은 행사'});await wait(700);
+ assert.equal(db.events.length,0);assert.ok(!ana.calls.includes('week'));assert.equal(await ana.js('document.querySelector("#wkshare").hidden'),true);
+ // 2. 서버에 칸을 더한 뒤: 있던 줄은 저절로 올리지 않고 한 번 확인받는다.
+ db.week=true;
+ await ana.edit(s=>{s.ui.mates={...s.ui.mates,'가온별':'ana@school.example'}});
+ await ana.until('!document.querySelector("#wkshare").hidden');assert.equal(db.events.length,0);
+ assert.match(await ana.js('document.querySelector("#wkshare").textContent'),/이 PC에만 있는 일정 1건 확인/);
+ await ana.shot('banner','#wkedit');await ana.click('[data-weekleft]');await ana.until('!!document.querySelector("#wl0")');
+ assert.equal(await ana.js('document.querySelector("#wl0").checked'),true);await ana.shot('left','#sheetDialog');
+ await ana.click('#sheetAccept');await ana.until(()=>!!row('먼저 넣은 행사'));
+ await ana.until('document.querySelector("#wkshare").hidden');
+ // 3. 넣으면 다른 선생님 달력에 보인다. 보낼 칸만 간다.
+ await ana.add(day(1),{title:'예시 출장',sec:'출장',time:'14:30~16:00',place:'가상 연수원',owner:'나',target:'6학년'});
+ await ana.until(()=>!!row('예시 출장'));const trip=row('예시 출장');
+ assert.deepEqual([trip.section,trip.event_time,trip.time_text,trip.place,trip.owner,trip.target,trip.deadline],['출장','14:30','14:30~16:00','가상 연수원','가온별','6학년',false]);
+ const bo=await open(db,'bo','admin',width);
+ await bo.until('document.querySelector("#wkedit").innerText.includes("예시 출장")');
+ assert.match(await bo.week(),/가온별/);assert.equal(await bo.js('[...document.querySelectorAll("[data-wedit]")].length'),0,'남의 줄은 고칠 수 없다');
+ assert.equal((await bo.state()).events.filter(e=>e.title==='예시 출장').length,0,'남의 줄은 이 PC 자료에 섞이지 않는다');
+ assert.equal((await ana.state()).events.filter(e=>e.title==='예시 출장').length,1);
+ assert.equal(await ana.js('[...document.querySelectorAll("#wkedit .wer2")].filter(b=>b.textContent.includes("예시 출장")).length'),1,'넣은 사람에게 두 번 보이지 않는다');
+ // 4. 고치면 따라간다.
+ const edit=async(pc,from,to)=>{await pc.js('[...document.querySelectorAll("[data-wedit]")].find(b=>b.textContent.includes('+JSON.stringify(from)+')).click();true');await pc.value('#wkft',to);await pc.js('document.querySelector("#wkform").requestSubmit();true')};
+ await edit(ana,'예시 출장','바뀐 출장');await ana.until(()=>!!row('바뀐 출장'));assert.equal(row('바뀐 출장').id,trip.id);
+ await bo.until('document.querySelector("#wkedit").innerText.includes("바뀐 출장")');
+ // 5. 지우고 되돌리기
+ const open_=async(pc,t)=>{await pc.js('[...document.querySelectorAll("#wkedit .wer2")].find(b=>b.textContent.includes('+JSON.stringify(t)+')).click();true');await wait(80)};
+ const eid=(await ana.state()).events.find(e=>e.title==='바뀐 출장').id;
+ await ana.js('openEv('+JSON.stringify(eid)+');true');assert.match(await ana.js('document.querySelector("#evdb").innerText'),/학교 공유/);
+ await ana.click('#evdelx');await ana.click('#evdelx');await ana.until(()=>!row('바뀐 출장'));
+ await bo.until('!document.querySelector("#wkedit").innerText.includes("바뀐 출장")');
+ await ana.click('.undo-delete');await ana.until(()=>!!row('바뀐 출장'));
+ await bo.until('document.querySelector("#wkedit").innerText.includes("바뀐 출장")');
+ // 6. 관리자는 남의 일정을 지울 수 있고, 넣은 사람은 알림을 받고 다시 넣을 수 있다.
+ await open_(bo,'바뀐 출장');
+ assert.equal(await bo.js('!!document.querySelector("#edgo")'),false);assert.match(await bo.js('document.querySelector("#evdb").innerText'),/넣은 사람/);
+ await bo.shot('admin','#evd');await bo.click('#evdelteam');assert.ok(row('바뀐 출장'));await bo.click('#evdelteam');
+ await ana.until(()=>!row('바뀐 출장'));await ana.until('/학교 달력에서 지워졌어요/.test(document.querySelector("#mini-toast")?.textContent||"")');
+ await ana.until('!document.querySelector("#wkedit").innerText.includes("바뀐 출장")');
+ await ana.until('/지워진 일정 1건/.test(document.querySelector("#wkshare").textContent)');
+ await ana.click('[data-weekleft]');await ana.click('#wg0');await ana.click('#sheetAccept');await ana.until(()=>!!row('바뀐 출장'));
+ // 관리자가 아닌 선생님에게는 지우기가 없다.
+ const cy=await open(db,'cy','teacher',width);await cy.until('document.querySelector("#wkedit").innerText.includes("바뀐 출장")');
+ await open_(cy,'바뀐 출장');assert.equal(await cy.js('!!document.querySelector("#evdelteam")||!!document.querySelector("#evdelx")'),false);
+ // 담당으로 적힌 선생님에게는 내 일로 보이고 끝냈다고 표시할 수 있다. 표시는 그 PC에만 남는다.
+ await cy.edit(s=>{s.ui.mates={...s.ui.mates,'나래솔':'cy@school.example'}});
+ await ana.add(day(2),{title:'목록 점검',owner:'나래솔'});await ana.until(()=>!!row('목록 점검'));
+ await cy.until('[...document.querySelectorAll("#wkedit .wer2")].some(b=>b.textContent.includes("목록 점검")&&b.textContent.includes("내 업무"))');
+ const shared='team-'+row('목록 점검').id;await cy.js('setDone('+JSON.stringify(shared)+',true);true');
+ assert.equal((await cy.state()).ui.teamDone[shared],true);assert.equal(row('목록 점검').revision,1);
+ console.log('PASS',width,'서로의 달력에 보이기, 고치기, 지우기와 되돌리기, 관리자 지우기, 담당자 표시');
+ // 7. 인터넷이 끊기면 이 PC에 두었다가 이어지면 보낸다. 다시 켜도 마찬가지다.
+ db.up=false;await ana.add(day(2),{title:'끊긴 동안 넣음'});await wait(900);assert.ok(!row('끊긴 동안 넣음'));
+ assert.match(await ana.week(),/끊긴 동안 넣음/);
+ db.up=true;await ana.load();await ana.until(()=>!!row('끊긴 동안 넣음'));assert.equal(db.events.filter(e=>e.title==='끊긴 동안 넣음').length,1);
+ // 8. 같은 선생님의 다른 PC에서도 고칠 수 있고, 고친 것이 처음 PC로 돌아온다.
+ const two=await open(db,'ana','teacher',width,'ana-two');
+ await two.until('[...document.querySelectorAll("[data-wedit]")].some(b=>b.textContent.includes("끊긴 동안 넣음"))');
+ await edit(two,'끊긴 동안 넣음','다른 PC에서 고침');await ana.until('document.querySelector("#wkedit").innerText.includes("다른 PC에서 고침")');
+ assert.equal(db.events.filter(e=>/끊긴|다른 PC/.test(e.title)).length,1);two.w.destroy();
+ // 9. 쪽지에서 온 줄: 분명한 것은 보내고, 학생 관련 말이 있으면 확인받는다. 원문·보낸 사람·주석은 보내지 않는다. 내 업무는 보내지 않는다.
+ const ev=(id,title,o={})=>({id,cal:'school',date:day(3),time:'',title,kind:'일정',done:false,...o});
+ await ana.edit(s=>s.events.push(ev('n1','도서 목록 정리',{src:'비밀 원문',from:'보낸이',note:'내 주석',with:['함께']}),ev('n2','학생 상담 협의',{src:'원문'}),ev('n3','혼자 볼 일',{cal:'me'})));
+ await ana.until(()=>!!row('도서 목록 정리'));await wait(500);
+ assert.ok(!row('학생 상담 협의')&&!row('혼자 볼 일'));assert.ok(!/비밀 원문|보낸이|내 주석|함께/.test(JSON.stringify(db.events)));
+ await ana.until('/이 PC에만 있는 일정 1건/.test(document.querySelector("#wkshare").textContent)');
+ await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#wl0").checked'),false);await ana.click('#sheetAccept');
+ await ana.until('document.querySelector("#wkshare").hidden');assert.ok(!row('학생 상담 협의'));
+ // 10. 한꺼번에 많이 지우면 묻고, 취소하면 학교 달력에는 남는다.
+ await ana.edit(s=>{for(let i=0;i<12;i++)s.events.push(ev('m'+i,'묶음 '+i))});await ana.until(()=>db.events.filter(e=>/^묶음/.test(e.title)).length===12);
+ const drop=async(pc,test)=>{const left=(await pc.state()).events.filter(e=>!test(e));await pc.js('saveLists({events:'+JSON.stringify(left)+'});renderTop();true')};
+ await wait(500);await ana.js('answer=false;asked.length=0;true');await drop(ana,e=>/^묶음/.test(e.title));
+ await ana.until('asked.length===1');assert.match(await ana.js('asked[0]'),/12건/);await wait(500);
+ assert.equal(db.events.filter(e=>/^묶음/.test(e.title)).length,12);assert.equal(await ana.js('asked.length'),1,'한 번만 묻는다');
+ assert.equal((await ana.state()).events.filter(e=>/^묶음/.test(e.title)).length,0);assert.match(await ana.week(),/묶음 0/);
+ await ana.load();await wait(500);assert.equal((await ana.state()).events.filter(e=>/^묶음/.test(e.title)).length,0,'다시 켜도 되돌아오지 않는다');
+ // 11. 되살린 백업: 서버의 지금 내용에 맞추고, 서버에 없는 줄은 이 PC에 두고 묻는다.
+ const backup=await ana.state();
+ await edit(ana,'도서 목록 정리','도서 목록 새로 정리');await ana.until(()=>!!row('도서 목록 새로 정리'));
+ await drop(ana,e=>e.title==='먼저 넣은 행사');await ana.until(()=>!row('먼저 넣은 행사'));
+ const count=db.events.length;
+ await ana.edit(s=>{for(const k of Object.keys(s))delete s[k];Object.assign(s,backup);s.ui.weekSent.back=1});await wait(900);
+ assert.equal(db.events.length,count);assert.ok(row('도서 목록 새로 정리')&&!row('도서 목록 정리')&&!row('먼저 넣은 행사'));
+ const now=(await ana.state()).events.map(e=>e.title);assert.ok(now.includes('도서 목록 새로 정리')&&now.includes('먼저 넣은 행사'));
+ assert.match(await ana.js('document.querySelector("#wkshare").textContent'),/이 PC에만 있는 일정 1건/);
+ // 12. 서버의 내 줄이 한꺼번에 사라져도 이 PC의 줄은 지우지 않는다.
+ const mine=(await ana.state()).events.length;db.events=db.events.filter(e=>e.author_id!==db.add('ana').id);db.signal='other';
+ for(let i=0;i<3;i++){await ana.click('#teamRefresh');await wait(250)}
+ const kept=await ana.state(),had=Object.keys(backup.ui.weekSent.at).length;
+ assert.ok(had<=5||kept.events.length===mine,'한꺼번에 사라진 것은 지운 것으로 보지 않는다');
+ console.log('PASS',width,'끊김, 다른 PC, 쪽지에서 온 줄, 한꺼번에 지우기, 백업');
+}
+app.whenReady().then(async()=>{
+ for(const width of process.env.WD_WIDTH?[+process.env.WD_WIDTH]:[1366,390,320]){
+  await run(width);
+  for(const p of pcs.values()){assert.deepEqual(p.errors,[]);assert.deepEqual(p.failed,[]);if(!p.w.isDestroyed())p.w.destroy()}
+  pcs.clear()
+ }
+ app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)});

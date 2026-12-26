@@ -125,6 +125,41 @@ const run=async()=>{
   await db.exec('rollback;reset role;');
  }
  await db.exec(checkSql);
+ // 주간업무 함께 쓰기: 있던 일정은 그대로, 이전 설치판도 그대로, 고치기는 넣은 사람만, 지우기는 넣은 사람과 관리자만.
+ const kept=(await query('select * from wd_events order by id'));
+ assert.ok(kept.length>0);
+ await db.exec(readFileSync(join(__dirname,'..','supabase/migrations/20261226090000_school_shared_week.sql'),'utf8'));
+ const after=await query('select * from wd_events order by id');
+ kept.forEach((x,i)=>{for(const k in x)assert.deepEqual(after[i][k],x[k],k);assert.deepEqual([after[i].section,after[i].time_text,after[i].owner,after[i].deadline],['업무','','',false])});
+ await db.exec(checkSql);
+ await query("update wd_members set active=true,staff_role='teacher' where user_id=$1",[c]);
+ await query("insert into auth.users(id,email) values($1,'boss@school.example')",[second]);
+ await query("insert into wd_members(user_id,school_id,staff_role) values($1,$2,'admin')",[second,second]);
+ const row=async(title,extra='')=>(await query(`insert into wd_events(school_id,title,event_date${extra&&',section,time_text,target,owner,note,deadline'}) values('${school}','${title}',current_date${extra}) returning id`))[0].id;
+ await login(c);
+ const oldApp=await row('이전 설치판 일정'),week=await row('예시 출장',",'출장','14:30~16:00','6학년','가상교사','비고',false"),spare=await row('예시 행사');
+ assert.equal((await query('update wd_events set title=$1 where id=$2 and revision=1 returning revision',['이전 설치판에서 고침',oldApp]))[0].revision,2);
+ await deny(`update wd_events set section='기타' where id='${week}'`,'23514');
+ await deny(`update wd_events set time_text='${'가'.repeat(41)}' where id='${week}'`,'23514');
+ await deny(`update wd_events set author_id='${b}' where id='${week}'`);
+ await deny(`insert into wd_events(school_id,title,event_date,author_id) values('${school}','남의 이름',current_date,'${b}')`);
+ // 다른 학교 관리자는 보지도 지우지도 못한다.
+ await login(second);await rows('events',0);assert.equal((await query('delete from wd_events returning id')).length,0);
+ // 같은 학교의 다른 선생님은 보기만 한다. 관리자는 지울 수 있지만 고치지는 못한다.
+ await login(a);
+ assert.equal((await query('select owner from wd_events where id=$1',[week]))[0].owner,'가상교사');
+ assert.equal((await query("update wd_events set owner='다른 이름' where id=$1 returning id",[week])).length,0);
+ assert.equal((await query('delete from wd_events where id=$1 returning id',[week])).length,0);
+ await login(b);assert.equal((await query('select member_role from wd_people() where member_id=$1',[b]))[0].member_role,'admin');
+ assert.equal((await query("update wd_events set owner='다른 이름' where id=$1 returning id",[week])).length,0);
+ assert.equal((await query('delete from wd_events where id=$1 returning id',[week])).length,1);
+ // 사용이 해제된 선생님의 일정은 남고, 관리자가 지울 수 있다. 해제된 사람은 자기 것도 지우지 못한다.
+ await act('suspend',c,'teacher');
+ await login(c);assert.equal((await query('delete from wd_events returning id')).length,0);
+ await login(b);assert.equal((await query('delete from wd_events where id=$1 returning id',[spare])).length,1);
+ await db.exec('reset role;set role anon');await deny('select section from wd_events');
+ await db.exec('reset role;reset test.claims;');await db.exec(checkSql);
+ console.log('PASS · 주간업무 함께 쓰기: 있던 일정과 이전 설치판 유지, 고치기는 넣은 사람만, 지우기는 넣은 사람과 같은 학교 관리자만');
  console.log('PASS · 점검 SQL이 시트 링크 표의 느슨한 권한 4가지를 잡음');
  console.log('PASS · 시트 링크는 본인만 읽고 다른 교사·관리자·다른 학교·익명·정지 계정은 읽지 못함');
  console.log('PASS · 학교 관리자 승인, 해제, 인계, 원자적 요청 등록, 변경 알림 격리');
