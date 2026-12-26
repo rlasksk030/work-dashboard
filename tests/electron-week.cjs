@@ -135,16 +135,28 @@ async function pair(width){
  console.log('PASS',width,'계획서에서 온 일정의 공유 확인');
  // 17. 두 PC에서 다르게 고친 칸을 골라도, 그 창에 보이지 않은 칸은 확인받은 것이 아니다(WD-068).
  await keep(l=>l.filter(e=>!e.plan));await ana.until(()=>!row('명찰 준비'));await ana.until('document.querySelector("#wkshare").hidden');
- await keep(l=>[...l,ev('mix','가상 연수',{src:'원문'})]);await ana.until(()=>!!row('가상 연수'));await wait(400);
- for(const side of ['school','here']){
-  db.up=false;await pick('가상 연수',{place:'회의실 '+side,target:'상담 준비'});await wait(600);far(db,row('가상 연수'),{place:'도서실 '+side});db.up=true;await fresh();
-  await share('두 PC에서 다르게 고친 일정 1건');await ana.click('[data-weekleft]');assert.doesNotMatch(await ana.js('document.querySelector(".weekDiff").textContent'),/상담/);
-  await ana.click('[name="wd0"][value="'+side+'"]');await ana.click('#sheetAccept');await share('고친 내용을 보내지 않은 일정 1건');await wait(500);assert.equal(row('가상 연수').target,'');
-  assert.deepEqual((await ana.state()).events.filter(e=>e.id==='mix').map(e=>[e.place,e.target]),[[(side==='here'?'회의실 ':'도서실 ')+side,'상담 준비']]);
-  if(side==='school'){await pick('가상 연수',{target:''});await ana.until('document.querySelector("#wkshare").hidden')}
+ // 쪽지에서 온 줄도, 직접 적은 줄도 같다. 함께 보내질 칸은 창에 보여 주고, 조심할 말이 있으면 따로 묻는다(WD-069).
+ const both=async(id,t,here,far_)=>{db.up=false;await pick(t,here);await wait(600);far(db,row(t),far_);db.up=true;await fresh();await share('두 PC에서 다르게 고친 일정 1건');await ana.click('[data-weekleft]');return ana.js('document.querySelector(".weekDiff").textContent')};
+ for(const [id,t,o] of [['mix','가상 연수',{src:'원문'}],['hand','직접 적은 연수',{}]]){
+  await keep(l=>[...l,ev(id,t,o)]);await ana.until(()=>!!row(t));await wait(400);
+  for(const side of ['school','here']){
+   assert.match(await both(id,t,{place:'회의실 '+side,target:'상담 준비'},{place:'도서실 '+side}),/함께 고친 대상 상담 준비 내용은 바로 보내지 않고 한 번 더 물어봐요/);
+   if(side==='here'&&id==='hand')await ana.shot('also','#sheetDialog');
+   await ana.click('[name="wd0"][value="'+side+'"]');await ana.click('#sheetAccept');await share('고친 내용을 보내지 않은 일정 1건');await wait(500);await fresh();assert.equal(row(t).target,'');
+   assert.deepEqual((await ana.state()).events.filter(e=>e.id===id).map(e=>[e.place,e.target]),[[(side==='here'?'회의실 ':'도서실 ')+side,'상담 준비']]);
+   if(side==='school'){await pick(t,{target:''});await ana.until('document.querySelector("#wkshare").hidden')}
+  }
+  await ana.load();await share('고친 내용을 보내지 않은 일정 1건');assert.equal(row(t).target,'','다시 켜도 묻기 전에는 보내지 않는다');
+  await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftList").textContent'),/대상에 ‘상담’ 같은 말/);await ana.click('#wh0');await ana.click('#sheetAccept');
+  await ana.until(()=>row(t).target==='상담 준비');assert.equal(row(t).place,'회의실 here');await ana.until('document.querySelector("#wkshare").hidden');await wait(300);
+  // 조심할 말이 없는 칸은 창에 보여 준 뒤 함께 보낸다. 창을 취소하면 어느 칸도 보내지 않는다.
+  assert.match(await both(id,t,{place:'강당',target:'안전 연수',sec:'출장'},{place:'과학실'}),/함께 고친 (?=.*대상 안전 연수)(?=.*구분 ).*내용도 모두에게 보여요/);
+  await ana.click('#sheetCancel');await wait(400);assert.deepEqual([row(t).place,row(t).target],['과학실','상담 준비']);
+  await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="school"]');await ana.click('#sheetAccept');await ana.until(()=>row(t).target==='안전 연수');assert.deepEqual([row(t).place,row(t).section],['과학실','출장']);
+  await ana.until('document.querySelector("#wkshare").hidden');await wait(300)
  }
- await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftList").textContent'),/대상에 ‘상담’ 같은 말/);await ana.click('#wh0');await ana.click('#sheetAccept');
- await ana.until(()=>row('가상 연수').target==='상담 준비');assert.equal(row('가상 연수').place,'회의실 here');
+ // 확인이 끝난 줄을 다시 직접 고치면 전처럼 바로 보낸다.
+ await pick('직접 적은 연수',{place:'시청각실'});await ana.until(()=>row('직접 적은 연수').place==='시청각실');
  // 18. 다른 PC(새 프로필)에서 받은 내 줄을 고칠 때도 똑같이 묻는다. 조심할 말이 없으면 묻지 않는다(WD-068).
  const two=await open(db,'ana','teacher',width,'pair-new');await two.until(async()=>(await two.state()).events.some(e=>e.title==='가상 연수'));
  const turn=async o=>{const l=(await two.state()).events.map(e=>e.title==='가상 연수'?{...e,...o}:e);await two.js('saveLists({events:'+JSON.stringify(l)+'});renderTop();true')};
