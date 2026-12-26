@@ -126,7 +126,9 @@ async function exercise(width){
  const swap=async (from,to,tag)=>{
   await plan('[data-hgrip="'+from+'"]');
   if(tag)await shot(tag);
-  await click('.block-menu button[data-target="'+to+'"]');
+  assert.equal(await js('document.querySelectorAll(".block-menu").length'),1,'이동창은 하나만 연다');
+  await click('.block-menu[open] button[data-target="'+to+'"]');
+  assert.equal(await js('document.querySelectorAll(".block-menu").length'),0,'고르면 바로 치운다');
   await wait(100);
  };
  await setFont(100);

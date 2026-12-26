@@ -41,47 +41,15 @@ jobs:
         run: |
           set -e
           node --test tests/*.test.cjs
-          npx --no-install electron tests/electron-calendar.cjs
-          npx --no-install electron tests/electron-imports.cjs
-          npx --no-install electron tests/electron-display.cjs
-          npx --no-install electron tests/electron-login.cjs
-          npx --no-install electron tests/electron-recovery.cjs
-          npx --no-install electron tests/electron-carry.cjs
-          npx --no-install electron tests/electron-team.cjs
-          npx --no-install electron tests/electron-usability.cjs
-          npx --no-install electron tests/electron-learning.cjs
-          npx --no-install electron tests/electron-pdfread.cjs
-          npx --no-install electron tests/electron-docfile.cjs
-          npx --no-install electron tests/electron-notes.cjs
-          npx --no-install electron tests/electron-repair.cjs
-          npx --no-install electron tests/electron-handnote.cjs
-          npx --no-install electron tests/electron-files.cjs
-          npx --no-install electron tests/electron-budget.cjs
-          npx --no-install electron tests/electron-clean.cjs
-          npx --no-install electron tests/electron-empty.cjs
-          npx --no-install electron tests/electron-ssopopup.cjs
-          npx --no-install electron tests/electron-ssofill.cjs
-          npx --no-install electron tests/electron-drivehold.cjs
-          npx --no-install electron tests/electron-oneinput.cjs
-          npx --no-install electron tests/electron-inside.cjs
-          npx --no-install electron tests/electron-safe.cjs
-          npx --no-install electron tests/electron-batch.cjs
-          npx --no-install electron tests/electron-morning.cjs
-          npx --no-install electron tests/electron-print.cjs
-          npx --no-install electron tests/electron-week.cjs
+          node tests/run-screens.cjs main
       # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
       - name: 대시보드 안에 여는 구글 시트 화면 검사
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          & .\node_modules\.bin\electron.cmd tests/electron-embed.cjs
+          # 1366 너비 창이 필요한 검사와 표·명단·계정 캡처 검사(electron-docshapes, electron-docread)를 함께 돌린다.
+          node tests/run-screens.cjs wide
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          # 1366 너비 창이 필요한 검사는 화면을 키운 이 단계에서 함께 돌린다.
-          # 표·명단·계정 캡처 검사(electron-docshapes, electron-docread)도 여기서 돌린다. v0.1.62부터 Windows에서 통과해야 합칠 수 있다.
-          foreach ($t in 'electron-sheets','electron-original','electron-docshapes','electron-docread') {
-            & .\node_modules\.bin\electron.cmd "tests/$t.cjs"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
@@ -120,10 +88,5 @@ jobs:
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          $bad = @()
-          foreach ($t in 'daily','docs','google-errors','keep','staff','today','tree','windows','workday','workflow') {
-            Write-Output "== $t"
-            & .\node_modules\.bin\electron.cmd "tests/electron-$t.cjs"
-            if ($LASTEXITCODE -ne 0) { $bad += $t }
-          }
-          if ($bad.Count) { Write-Output "실패: $($bad -join ', ')"; exit 1 }
+          node tests/run-screens.cjs rest
+          if ($LASTEXITCODE -ne 0) { exit 1 }

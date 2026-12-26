@@ -277,9 +277,9 @@ async function check(width){
  assert.match(await js('document.getElementById("sfRosterList").innerText'),/김가상 · garamkim@school.example · 점이 빠졌을 수 있는 주소\(확인\)/);
  await type((await js('document.getElementById("sfStaff").value')).replace('garamkim','garam.kim'));
  assert.match(await js('document.getElementById("sfRosterList").innerText'),/^김가상 · garam.kim@school.example$/m);
- // 다른 사람의 주소로 바꾸면 이름을 붙이지 않는다.
+ // 다른 사람의 것일 수 있는 주소로 바꾸면 이름과 새 주소를 함께 보여 주고, 같은 선생님이라고 표시해야 잇는다.
  await type((await js('document.getElementById("sfStaff").value')).replace('bada.jung','other.person'));
- assert.match(await js('document.getElementById("sfRosterList").innerText'),/^other.person@school.example$/m);
+ assert.match(await js('document.getElementById("sfRosterList").innerText'),/정가상 · other.person@school.example · 바꾼 주소예요/);
  assert.deepEqual(await mates(),had,'저장하기 전에는 적지 않는다');
  // 예전에 잘못 적힌 짝도 저장할 때 바로잡고, 명단에 없는 주소의 짝은 지운다. 다른 학교 주소는 그대로 둔다.
  const setMates=async m=>js('saveLists({ui:'+JSON.stringify({...await stored(),mates:m})+'});true');
@@ -287,6 +287,19 @@ async function check(width){
  await setMates({'김가상':'garamkim@school.example','떠난이':'gone@school.example','바깥이':'out@other.example'});await settle();
  assert.deepEqual(await mates(),{'바깥이':'out@other.example','김가상':'garam.kim@school.example','이가상':'narae.lee@school.example','박가상':'daon.park@school.example','최가상':'maru.choi@school.example'});
  assert.equal(await mail('김가상'),'garam.kim@school.example');
+ // 비슷한 주소로 바꾼 한 줄도, 함께 고친 여러 줄도 기준이 같다. 표시한 줄만 잇고, 순서만 바꾼 줄은 그대로다(WD-068).
+ const ask=()=>js('[...document.querySelectorAll("[data-rosterok]")].map(b=>[b.dataset.rosterok,b.checked])'),yes=a=>js('document.querySelector("[data-rosterok=\\"'+a+'\\"]").click();true');
+ await setMates({});await type('');await paste('김가상\twork01@school.example\n이가상\twork02@school.example');
+ await type('work03@school.example\nwork02@school.example');assert.deepEqual(await ask(),[['work03@school.example',false]]);
+ await settle();assert.deepEqual(await mates(),{'이가상':'work02@school.example'});assert.equal(await mail('김가상'),'');
+ await yes('work03@school.example');await settle();assert.deepEqual(await mates(),{'김가상':'work03@school.example','이가상':'work02@school.example'});
+ await type('work04@school.example\nwork02@school.example');assert.deepEqual(await ask(),[['work04@school.example',false]],'또 바꾸면 다시 묻는다');
+ await setMates({});await type('');await paste('박가상\tmerge01@school.example\n정가상\tmerge02@school.example');
+ await type('merge03@school.example\nmerge04@school.example');assert.deepEqual(await ask(),[['merge03@school.example',false],['merge04@school.example',false]]);
+ await settle();assert.deepEqual(await mates(),{});await yes('merge03@school.example');await yes('merge04@school.example');await shot('mates','#schoolSetup');
+ await settle();assert.deepEqual(await mates(),{'박가상':'merge03@school.example','정가상':'merge04@school.example'});
+ await setMates({});await type('');await paste('박가상\tmerge01@school.example\n정가상\tmerge02@school.example');
+ await type('merge02@school.example\nmerge01@school.example');assert.deepEqual(await ask(),[]);await settle();assert.deepEqual(await mates(),{'박가상':'merge01@school.example','정가상':'merge02@school.example'});
  // 초기화하면 읽어 둔 짝도 버린다.
  await js('window.__form=[...document.querySelectorAll("#schoolForm input,#schoolForm textarea,#schoolForm select")].filter(el=>el.id).map(el=>[el.id,el.type==="checkbox"?el.checked:el.value]);document.getElementById("schoolForm").reset();true');await wait(80);
  await setMates({});await type('garam.kim@school.example');await settle();assert.deepEqual(await mates(),{});

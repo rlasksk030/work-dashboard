@@ -118,7 +118,40 @@ async function pair(width){
  await ana.click('#sheetCancel');await wait(80);await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="here"]');await ana.click('#sheetAccept');await ana.until(()=>row('주간 회의 준비').place==='강당');await ana.until('document.querySelector("#wkshare").hidden');
  await wait(300);await clash('도서실','시청각실');await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="school"]');await ana.click('#sheetAccept');
  await ana.until(async()=>(await ana.state()).events.find(e=>e.title==='주간 회의 준비').place==='시청각실');await wait(300);assert.equal(row('주간 회의 준비').place,'시청각실');
- console.log('PASS',width,'두 PC에서 함께 고치기');other.close();
+ console.log('PASS',width,'두 PC에서 함께 고치기');
+ // 16. 계획서에서 나온 일정도 쪽지와 똑같이 확인받는다. 처음에도, ‘고를 때만’으로 둔 뒤에도 저절로 보내지 않는다(WD-068).
+ const plan=async(name,...list)=>{
+  await ana.value('#plantext',name+' 운영 계획\n일시\t업무 내용\t담당\n'+list.map(t=>day.replace(/-/g,'. ')+'.\t'+t).join('\n'));await ana.click('#plantextgo');await wait(300);
+  if(await ana.js('!!document.querySelector("#planreg")'))await ana.click('#planreg');
+  await ana.until(async()=>{const l=(await ana.state()).events;return list.every(t=>l.some(e=>e.title===t&&e.plan))},name)
+ };
+ const said=()=>ana.js('document.querySelector("#plansend .weekSay")?.textContent||""');
+ await plan('가상 연수','교재 준비');await wait(600);assert.ok(!row('교재 준비'));assert.match(await said(),/아직 이 PC에만 있어요/);
+ await ana.click('[data-weekleft]');assert.equal(await ana.js('!!document.querySelector("#weekAutoPick")'),true,'계획서 일정에도 다음부터 묻지 않기가 보인다');
+ await ana.js('document.querySelector("#weekAutoPick").checked=false;true');await ana.click('#sheetAccept');await ana.until(()=>!!row('교재 준비'));assert.equal((await ana.state()).ui.weekAuto,2);
+ await plan('예시 행사','무대 준비','상담 준비');await wait(600);assert.ok(!row('무대 준비')&&!row('상담 준비'));
+ await ana.js('document.querySelector("#weekAuto").checked=true;document.querySelector("#weekAuto").dispatchEvent(new Event("change"));true');
+ await plan('다른 행사','명찰 준비','상담 안내');await ana.until(()=>!!row('명찰 준비'));await wait(500);assert.ok(!row('상담 안내')&&!row('무대 준비')&&!row('상담 준비'),'조심할 말이 있으면 묻고, 먼저 이 PC에 둔 줄은 저절로 올리지 않는다');
+ console.log('PASS',width,'계획서에서 온 일정의 공유 확인');
+ // 17. 두 PC에서 다르게 고친 칸을 골라도, 그 창에 보이지 않은 칸은 확인받은 것이 아니다(WD-068).
+ await keep(l=>l.filter(e=>!e.plan));await ana.until(()=>!row('명찰 준비'));await ana.until('document.querySelector("#wkshare").hidden');
+ await keep(l=>[...l,ev('mix','가상 연수',{src:'원문'})]);await ana.until(()=>!!row('가상 연수'));await wait(400);
+ for(const side of ['school','here']){
+  db.up=false;await pick('가상 연수',{place:'회의실 '+side,target:'상담 준비'});await wait(600);far(db,row('가상 연수'),{place:'도서실 '+side});db.up=true;await fresh();
+  await share('두 PC에서 다르게 고친 일정 1건');await ana.click('[data-weekleft]');assert.doesNotMatch(await ana.js('document.querySelector(".weekDiff").textContent'),/상담/);
+  await ana.click('[name="wd0"][value="'+side+'"]');await ana.click('#sheetAccept');await share('고친 내용을 보내지 않은 일정 1건');await wait(500);assert.equal(row('가상 연수').target,'');
+  assert.deepEqual((await ana.state()).events.filter(e=>e.id==='mix').map(e=>[e.place,e.target]),[[(side==='here'?'회의실 ':'도서실 ')+side,'상담 준비']]);
+  if(side==='school'){await pick('가상 연수',{target:''});await ana.until('document.querySelector("#wkshare").hidden')}
+ }
+ await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftList").textContent'),/대상에 ‘상담’ 같은 말/);await ana.click('#wh0');await ana.click('#sheetAccept');
+ await ana.until(()=>row('가상 연수').target==='상담 준비');assert.equal(row('가상 연수').place,'회의실 here');
+ // 18. 다른 PC(새 프로필)에서 받은 내 줄을 고칠 때도 똑같이 묻는다. 조심할 말이 없으면 묻지 않는다(WD-068).
+ const two=await open(db,'ana','teacher',width,'pair-new');await two.until(async()=>(await two.state()).events.some(e=>e.title==='가상 연수'));
+ const turn=async o=>{const l=(await two.state()).events.map(e=>e.title==='가상 연수'?{...e,...o}:e);await two.js('saveLists({events:'+JSON.stringify(l)+'});renderTop();true')};
+ await turn({target:'6학년'});await two.until(()=>row('가상 연수').target==='6학년');await wait(400);
+ await turn({target:'상담 회의'});await two.until('/고친 내용을 보내지 않은 일정 1건/.test(document.querySelector("#wkshare").textContent)');await wait(500);assert.equal(row('가상 연수').target,'6학년');
+ await two.click('[data-weekleft]');await two.click('#wh0');await two.click('#sheetAccept');await two.until(()=>row('가상 연수').target==='상담 회의');two.w.destroy();
+ console.log('PASS',width,'보이지 않은 칸과 다른 PC에서 받은 줄');other.close();
 }
 async function run(width){
  const db=createServer({week:false}),row=t=>db.events.find(e=>e.title===t);

@@ -5303,6 +5303,9 @@ function weekThree(base,now,next){
  const mine=weekKeys(base,now),theirs=weekKeys(base,next),differ=weekKeys(now,next);
  return {take:theirs.filter(k=>!mine.includes(k)),both:mine.filter(k=>theirs.includes(k)&&differ.includes(k))}
 }
+// 확인받은 내용(weekYes)은 칸마다 적는다. 그때 보여 준 칸이 그 내용 그대로일 때만 다시 묻지 않는다.
+const weekSeen=(l,keys)=>Object.fromEntries(keys.flatMap(k=>k==='time'?['time','time_text']:[k]).map(k=>[k,l[k]]));
+function weekFresh(yes,l,keys){const ok=yes?JSON.parse(yes):{};return keys.filter(k=>ok[k]!==l[k]||k==='time'&&ok.time_text!==l.time_text)}
 // 아직 보내지 않고 확인을 기다리는 것. weekDiff: 두 PC에서 같은 칸을 다르게 고친 줄, weekHold: 고친 내용에 확인할 말이 있는 줄.
 let weekDiff=new Map(),weekHold=new Map();
 const weekTries=new Map();
@@ -5336,7 +5339,7 @@ function weekMeet(){
   }
   if(!x){
    if(!w.r){
-    const send=weekLine(e),odd=w.s&&w.s!==text(send)&&yes[id]!==text(send)&&weekOdd(e,weekKeys(JSON.parse(w.s),send));
+    const send=weekLine(e),odd=w.s&&w.s!==text(send)&&weekOdd(e,weekFresh(yes[id],send,weekKeys(JSON.parse(w.s),send)));
     if(odd)hold.set(id,odd);else{at[id]={...w,s:text(send)};puts.push({id:w.t,revision:0,...send})}
     continue
    }
@@ -5354,7 +5357,7 @@ function weekMeet(){
   if(cur!==e)swap(e,cur);
   at[id]={t:w.t,r:x.revision,v:n};delete ask[id];
   if(text(send)===n)continue;
-  const odd=yes[id]!==text(send)&&weekOdd(cur,weekKeys(next,send));
+  const odd=weekOdd(cur,weekFresh(yes[id],send,weekKeys(next,send)));
   if(odd)hold.set(id,odd);else puts.push({id:w.t,revision:x.revision,...send});
  }
  // 다른 PC에서 넣은 내 줄은 이 PC에서도 고칠 수 있게 잇는다. 이 PC에 있던 줄과는 모든 칸이 같을 때만 한 줄로 본다.
@@ -5369,7 +5372,7 @@ function weekMeet(){
  }
  for(const e of events)if(weekCan(e)&&!at[e.id]&&!pc[e.id]){
   // 쪽지·계획서에서 저절로 들어온 줄은 모두에게 보여도 되는지 처음 한 번 묻는다. 그 뒤에도 조심할 말이나 모르는 이름, 잘리는 글이 있으면 확인받는다.
-  if(e.src&&S.ui.weekAuto!==1||weekOdd(e)){pc[e.id]=1;continue}
+  if(weekFound(e)&&S.ui.weekAuto!==1||weekOdd(e)){pc[e.id]=1;continue}
   const t=crypto.randomUUID();at[e.id]={t,r:0,v:'',s:line(e)};puts.push({id:t,revision:0,...weekLine(e)})
  }
  if(lost.length){
@@ -5458,9 +5461,13 @@ function weekLong(e,keys=Object.keys(WEEKMAX)){
 const weekSubject=t=>t+((t.charCodeAt(t.length-1)-0xAC00)%28?'이':'가');
 // 모두에게 보이기 전에 확인할 줄인지. 괜찮으면 null. 새 줄은 모든 칸을, 고친 줄은 바뀐 칸(keys)만 본다.
 // 조심할 말이 있으면 names를 비워 기억하는 단추가 나오지 않게 한다. me는 담당자 ‘나’의 이름만 모르는 것이다.
+// 쪽지나 계획서에서 저절로 뽑은 줄. 모두에게 보일지 먼저 묻는다. 직접 적은 줄은 묻지 않는다.
+const weekFound=e=>!!(e.src||e.plan||e.from==='계획서');
+// 조심할 말을 살필 줄. 학교 달력에서 받은 내 줄(tw)은 다른 PC에서 어떻게 넣었는지 알 수 없으므로 고친 칸을 똑같이 살핀다.
+const weekGuard=e=>weekFound(e)||/^tw/.test(e.id);
 function weekOdd(e,keys=Object.keys(WEEKNAME),told=[]){
  const cells=keys.filter(k=>WEEKMAX[k]).map(k=>[k,weekRaw(e,k)]).filter(x=>x[1]),where=k=>k==='title'?'':WEEKNAME[k]+'에 ';
- if(e.src){
+ if(weekGuard(e)){
   for(const [k,t] of cells){
    const hide=hideWord(t);
    if(hide)return {names:[],why:where(k)+(/[가-힣]/.test(hide)?'‘'+hide+'’ 같은 말이 있어 보내지 않았어요.':'연락처나 번호로 보이는 글이 있어 보내지 않았어요.')}
@@ -5482,7 +5489,7 @@ function weekWhere(e){
   return weekDiff.has(String(e.id))?'diff':weekHold.has(String(e.id))?'hold':'edit'
  }
  if(!weekReady()||!weekCan(e))return '';
- return S.ui.weekPc?.[e.id]||e.src&&S.ui.weekAuto!==1||weekOdd(e)?'pc':'wait'
+ return S.ui.weekPc?.[e.id]||weekFound(e)&&S.ui.weekAuto!==1||weekOdd(e)?'pc':'wait'
 }
 // 방금 넣은 일정이 누구에게 보이는지. 보내기가 끝나면 같은 자리의 글이 바뀐다.
 const weekSay=list=>weekReady()&&list.some(e=>weekWhere(e))?'<p class="small weekSay" role="status" data-ids="'+esc(JSON.stringify(list.map(e=>e.id)))+'"></p>':'';
@@ -5523,7 +5530,7 @@ function weekLeftOpen(){
  // 두 PC에서 다르게 고친 칸만 나란히 보여 준다.
  const cell=(l,keys)=>keys.map(k=>WEEKNAME[k]+' '+(k==='time'?l.time_text||l.time||'없음':k==='deadline'?(l.deadline?'있음':'없음'):k==='section'?WSEC.find(x=>x[0]===l.section)?.[1]:l[k]||'없음')).join(' · ');
  const pick=({e,d},i)=>'<fieldset class="weekDiff"><legend>'+esc(md(pd(e.date))+' · '+e.title)+'</legend>'+[['here','이 PC',weekLine(e)],['school','학교 달력',d.next]].map(([v,t,l])=>'<label class="weekLeft"><input type="radio" name="wd'+i+'" value="'+v+'"><span>'+t+'<small>'+esc(cell(l,d.keys))+'</small></span></label>').join('')+'</fieldset>';
- const needName=[...left.map(e=>weekOdd(e)),...held.map(x=>x.o)].some(o=>o?.me),notes=left.some(e=>e.src);
+ const needName=[...left.map(e=>weekOdd(e)),...held.map(x=>x.o)].some(o=>o?.me),notes=left.some(weekFound);
  sForm(left.length?'주간업무 모두에게 보이기':'학교 주간업무 확인','<div id="weekLeftList">'+(left.length||gone.length||held.length?'<p class="small">고른 일정은 승인된 학교 선생님 모두의 달력에 보여요. 학생 개인정보가 있는 줄은 고르지 마세요.</p>':'')+
   (needName?'<label class="weekMine">내 이름<input id="weekMyName" list="stafflist" autocomplete="off" maxlength="20"><small>한 번만 적으면 돼요. 담당자 ‘나’ 대신 이 이름이 보여요.</small></label>':'')+
   (left.length?'<h4>이 PC에만 있는 일정</h4>'+'<div id="weekLeftRows">'+leftRows()+'</div><p class="small">고르지 않은 일정과 지난 일정은 이 PC에 그대로 있어요.</p>':'')+
@@ -5538,13 +5545,16 @@ function weekLeftOpen(){
    const name=$('weekMyName')?.value.trim();
    if(name){if(!/^[가-힣A-Za-z][가-힣A-Za-z ]{1,19}$/.test(name))throw Error('이름은 두 글자 이상 글자로만 적어 주세요.');if(!setMyName(nameKey(name)))throw Error('저장하지 못했어요. 그대로 두었어요.')}
    const pc={...S.ui.weekPc},back=gone.filter((x,i)=>$('wg'+i).checked).map(x=>S.events.some(e=>e.id===x.e.id)?{...x.e,id:uid()}:x.e);
-   const at={...S.ui.weekSent?.at},ask={...S.ui.weekAsk},yes={...S.ui.weekYes};let events=S.events,n=back.length;
+   const at={...S.ui.weekSent?.at},ask={...S.ui.weekAsk},yes={...S.ui.weekYes};let events=S.events,n=back.length,wait=0;
    differ.forEach((x,i)=>{
     const v=document.querySelector('[name="wd'+i+'"]:checked')?.value;if(!v)return;
     const now=weekDiff.get(x.id),e=find(x.id);
     if(!e||!same(e,x.e)||!same(now,x.d)||!at[x.id])throw moved;
     const put=weekTake(e,x.d.next,v==='here'?x.d.take:[...x.d.take,...x.d.keys]);
-    events=events.map(o=>o===e?put:o);at[x.id]={t:at[x.id].t,r:x.d.rev,v:JSON.stringify(x.d.next)};yes[x.id]=JSON.stringify(weekLine(put));n++
+    events=events.map(o=>o===e?put:o);at[x.id]={t:at[x.id].t,r:x.d.rev,v:JSON.stringify(x.d.next)};
+    // 이 창에서 보여 준 칸만 확인받은 것으로 적는다. 함께 고친 다른 칸에 살필 말이 있으면 보내지 않고 따로 묻는다.
+    const line=weekLine(put);yes[x.id]=JSON.stringify({...(yes[x.id]?JSON.parse(yes[x.id]):{}),...weekSeen(line,x.d.keys)});
+    if(weekOdd(put,weekFresh(yes[x.id],line,weekKeys(x.d.next,line))))wait++;else n++
    });
    held.forEach((x,i)=>{if(on('wh'+i)){yes[x.id]=JSON.stringify(weekLine(x.e));n++}});
    const away=new Set(asked.filter((x,i)=>on('wa'+i)).map(x=>x.id));events=events.filter(e=>!away.has(String(e.id)));for(const x of asked)delete ask[x.id];
@@ -5553,11 +5563,12 @@ function weekLeftOpen(){
    // 확인하는 동안 새로 지워진 것은 목록에 남긴다.
    const rest=(S.ui.weekGone||[]).filter(x=>!gone.some(g=>JSON.stringify(g)===JSON.stringify(x)));
    // 쪽지에서 온 줄을 하나도 고르지 않았으면 ‘다음부터 묻지 않기’로 받아들이지 않는다.
-   const box=$('weekAutoPick'),auto=!box?S.ui.weekAuto:!box.checked?2:left.some((e,i)=>e.src&&on('wl'+i))?1:S.ui.weekAuto;
+   const box=$('weekAutoPick'),auto=!box?S.ui.weekAuto:!box.checked?2:left.some((e,i)=>weekFound(e)&&on('wl'+i))?1:S.ui.weekAuto;
    if(!saveLists({events:events.concat(back),ui:{...S.ui,...(S.ui.weekSent?{weekSent:{...S.ui.weekSent,at}}:{}),weekPc:pc,weekAsk:ask,weekYes:yes,weekGone:rest,...(auto?{weekAuto:auto}:{}),...(told.length?{notName:[...new Set([...notNames(),...words()])].slice(-300)}:{})}}))throw Error('저장하지 못했어요. 그대로 두었어요.');
    // 쪽지에서 온 줄은 직접 골랐으므로 다시 묻지 않는다.
    const picked=left.filter((e,i)=>$('wl'+i).checked);weekPick([...picked,...back]);
-   renderTop();drawWeekEdit();if(n)toastMsg(n+'건을 모두의 달력에 넣고 있어요.')
+   renderTop();drawWeekEdit();if(wait)actionToast('함께 고친 다른 칸도 확인해 주세요. '+wait+'건은 아직 보내지 않았어요.','확인','undo-week',weekLeftOpen,10000);
+   else if(n)toastMsg(n+'건을 모두의 달력에 넣고 있어요.')
   });
  const box=$('weekLeftRows');if(!box)return;
  // 단추 때문에 저절로 고른 줄. 직접 누른 줄은 빼서, 되돌려도 선생님이 고른 것은 그대로 둔다.
@@ -5777,29 +5788,29 @@ $('sfFindList').onclick=e=>{
 // 읽자마자 적지 않고 rosterPairs에 두었다가, 설정을 저장할 때 그때의 명단에 있는 주소로만 확정한다. 칸에서 주소를 고치면 짝도 따라가고, 초기화하면 버린다.
 let rosterPairs=[],rosterWas=[];
 const rosterNow=()=>$('sfStaff').value.split(/\s+/).filter(Boolean).map(a=>a.toLowerCase());
-// 글자 몇 개를 바로잡은 것인지, 다른 사람의 주소로 바꾼 것인지. 두 글자 넘게 다르면 짝으로 보지 않는다.
-function nearMail(a,b){
- if(a===b)return true;if(Math.abs(a.length-b.length)>2)return false;
- let row=Array.from({length:b.length+1},(_,j)=>j);
- for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next}
- return row[b.length]<=2
-}
+// 점이 빠졌거나 1과 l, 0과 O를 잘못 읽은 것만 고쳤으면 같은 주소로 본다. 그 밖에 바뀐 주소는 다른 사람의 것일 수 있어, 같은 선생님인지 표시해야 이름을 잇는다.
+const mailShape=a=>a.split('@')[0].replace(/[._-]/g,'').replace(/[l|i]/g,'1').replace(/o/g,'0')+'@'+a.split('@')[1];
+const mailSure=r=>r.email===r.read||mailShape(r.email)===mailShape(r.read)||r.ok===r.email;
 function followRoster(){
  const now=rosterNow();
+ // 줄 수가 같으면 같은 자리의 줄을 고친 것으로 본다. 한 줄이든 여러 줄이든 기준은 같다. 순서만 바꾼 줄은 옮긴 것이므로 따라가지 않는다.
  if(now.length===rosterWas.length){
-  const at=now.flatMap((a,i)=>a===rosterWas[i]?[]:[i]);
-  if(at.length===1){const p=rosterPairs.find(x=>x.email===rosterWas[at[0]]);if(p)p.email=now[at[0]]}
+  const to=now.flatMap((a,i)=>a!==rosterWas[i]&&!rosterWas.includes(a)&&!now.includes(rosterWas[i])?[[rosterPairs.find(x=>x.email===rosterWas[i]),a]]:[]);
+  for(const [p,a] of to)if(p)p.email=a
  }
  rosterWas=now;drawRoster()
 }
 function drawRoster(){
  const list=$('sfRosterList'),have=new Set(rosterNow()),rows=rosterPairs.filter(r=>r.shown&&have.has(r.email));
- list.hidden=!rows.length;list.innerHTML=rows.map(r=>'<li>'+esc((r.name&&nearMail(r.read,r.email)?r.name+' · ':'')+r.email+(r.masked&&r.email.includes('*')?' · 가려진 주소(나중에 고치기)':'')+(r.email!==r.read?'':r.joined?' · 이어 만든 주소(확인)':r.nodot?' · 점이 빠졌을 수 있는 주소(확인)':''))+'</li>').join('')
+ list.hidden=!rows.length;list.innerHTML=rows.map(r=>r.name&&(r.ok===r.email||!mailSure(r))?
+  '<li><label><input type="checkbox" data-rosterok="'+esc(r.email)+'"'+(r.ok===r.email?' checked':'')+'> '+esc(r.name+' · '+r.email+' · 바꾼 주소예요. 같은 선생님이면 표시해 주세요.')+'</label></li>':
+  '<li>'+esc((r.name?r.name+' · ':'')+r.email+(r.masked&&r.email.includes('*')?' · 가려진 주소(나중에 고치기)':'')+(r.email!==r.read?'':r.joined?' · 이어 만든 주소(확인)':r.nodot?' · 점이 빠졌을 수 있는 주소(확인)':''))+'</li>').join('')
 }
+$('sfRosterList').addEventListener('change',e=>{const r=rosterPairs.find(x=>x.email===e.target.dataset?.rosterok);if(r)r.ok=e.target.checked?r.email:''});
 // 저장한 명단으로 이름과 주소의 짝을 확정한다. 명단에서 빠졌거나 바로잡은 옛 주소의 짝은 지운다.
 function keepMates(cfg){
  const have=new Set(cfg.members.map(m=>m.email.toLowerCase())),rows=rosterPairs.filter(r=>have.has(r.email));
- const good=rows.filter(r=>r.name&&!r.masked&&!(r.joined&&r.email===r.read)&&nearMail(r.read,r.email)&&rows.filter(x=>x.name===r.name).length===1);
+ const good=rows.filter(r=>r.name&&!r.masked&&!(r.joined&&r.email===r.read)&&mailSure(r)&&rows.filter(x=>x.name===r.name).length===1);
  const old=S.ui.mates,mates=Object.fromEntries(Object.entries(old||{}).filter(([,m])=>have.has(m)||!m.endsWith('@'+cfg.domain)));
  for(const r of good)mates[nameKey(r.name)]=r.email;
  if(JSON.stringify(old||{})===JSON.stringify(mates))return;
@@ -14658,8 +14669,10 @@ new MutationObserver(()=>{clearTimeout(labelTables.t);labelTables.t=setTimeout(l
 function openStaffTool(g){
  const id=g.dataset.staffNew;
  if(!id||!surveyReady())return;
- const view=g.dataset.mgo;
+ // 한 번 누른 것을 두 곳에서 듣는다. 두 번 열면 그사이 적은 내용이 지워지므로 마지막 것만 연다.
+ const view=g.dataset.mgo,turn=openStaffTool.n=(openStaffTool.n||0)+1;
  const open=()=>{
+  if(turn!==openStaffTool.n)return;
   if(curView!==view||!surveyReady())return;
   if(id==='fnewbtn'){
    if(!currentShared()){fSel=driveFolder().id;fPath=[];drawFolders();refreshFolder()}
@@ -14761,6 +14774,7 @@ function setupBlocks(host,mode){
  }
  function menu(g){
   const root=group(g),k=g.dataset.hgrip,mode=root.dataset.blocks;
+  document.querySelectorAll('.block-menu').forEach(d=>{d.close();d.remove()});
   const dlg=document.createElement('dialog');
   dlg.className='block-menu';dlg.setAttribute('aria-labelledby','blockTitle');
   const title=document.createElement('h2');title.id='blockTitle';title.textContent=g.getAttribute('aria-label');
@@ -14770,7 +14784,7 @@ function setupBlocks(host,mode){
    const b=document.createElement('button');b.type='button';b.textContent=name;
    if(target)b.dataset.target=target;
    // 메뉴를 연 사이 홈이 다시 그려졌으면 같은 칸의 새 손잡이로 옮긴다. 고른 것이 말없이 사라지지 않게 한다.
-   b.onclick=()=>{dlg.close();if(!g.isConnected)g=document.querySelector('[data-blocks="'+mode+'"] [data-hgrip="'+k+'"]');if(g)fn?.()};dlg.append(b);
+   b.onclick=()=>{dlg.close();dlg.remove();if(!g.isConnected)g=document.querySelector('[data-blocks="'+mode+'"] [data-hgrip="'+k+'"]');if(g)fn?.()};dlg.append(b);
   };
   for(const other of keys(root)){
    if(g!==other)add(other.getAttribute('aria-label').replace(/ 칸 옮기기$/,''),()=>move(g,other.dataset.hgrip),other.dataset.hgrip);
