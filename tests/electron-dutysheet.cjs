@@ -1,0 +1,119 @@
+'use strict';
+// 업무분장표를 어떤 순서로 고쳐도, 같은 표라면 업무가 같은 계정으로 가거나 확인받기 전에는 가지 않는지 실제 화면에서 본다(WD-073). 합성 계정과 가상 자료만 쓴다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'dutysheet-'));
+app.setPath('userData',profile);app.setPath('sessionData',profile);
+app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
+const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
+const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
+let offline=false,away=false;const sent=[],later=[];
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:sheets',()=>({enabled:false}));
+ipcMain.handle('school:roles',()=>({members:[]}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:notify',()=>true);
+ipcMain.handle('school:setup',()=>({fields:null}));
+ipcMain.handle('school:team',(_,op,x)=>{
+ if(op==='newRequest'){
+  if(offline)return {error:'storage'};
+  if(away){later.push(x);return {offline:true,drafts:[],queued:true}}
+  assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
+  const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
+  for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
+ }
+ return {data:structuredClone(data),drafts:[]}
+});
+const day=n=>{const t=new Date();t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
+const dot=t=>t.getFullYear()+'. '+(t.getMonth()+1)+'. '+t.getDate()+'.',ko=t=>(t.getMonth()+1)+'월 '+t.getDate()+'일';
+app.whenReady().then(async()=>{
+ const w=new BrowserWindow({show:false,useContentSize:true,width:1366,height:860,webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'dutysheet'}});
+ const js=c=>w.webContents.executeJavaScript(c),errors=[];
+ w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,200))});
+ const until=async(q,why)=>{for(let i=0;i<80;i++){if(await js(q))return;await wait(50)}throw Error('대기 실패 '+(why||q)+' '+errors)};
+ const text=q=>js('document.querySelector('+JSON.stringify(q)+')?.innerText||""'),click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
+ await w.loadFile(path.join(__dirname,'../app/index.html'));
+ await until('!!document.getElementById("introOK")');await js("document.getElementById('introOK').click();window.confirm=()=>true;true");
+ await click('#auto');await click('#auto');
+ const key=await js('Object.keys(localStorage).sort((a,b)=>localStorage[b].length-localStorage[a].length)[0]');
+ const state=()=>js('JSON.parse(localStorage['+JSON.stringify(key)+'])');
+ const seed=async fn=>{await js('('+fn+')('+JSON.stringify(key)+')');await w.reload();await wait(150);await until('!!document.getElementById("spsay")');await js('window.confirm=()=>true;true')};
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]);
+  s.sheets.find(x=>/업무분장/.test(x.name)).rows=[['이름','직위','부서','담당 업무','장소','이메일'],['가온별','교사','교무부','정보','','a@school.example'],['나래솔','교사','연구부','방송','','b@school.example'],['다은결','교사','생활부','안전','','']];
+  s.bud={items:[{id:'b1',kind:'work',name:'학습 지원',b:500000},{id:'b2',kind:'work',name:'독서교육',b:300000},{id:'b3',kind:'cls',name:'학급운영비',b:200000}]};
+  localStorage[key]=JSON.stringify(s)
+ }.toString());
+ const row=(n,m)=>[n,'교사','','','',m],head=['이름','직위','부서','담당 업무','장소','이메일'];
+ const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;delete s.ui.mailOwn;delete s.ui.mateBase;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
+ const box=async()=>{await js("location.hash='home'");await wait(200);await js("location.hash='req-ck'");await wait(200);await js("document.getElementById('ckmine').checked=false;drawChecklists();true");await until('!!document.querySelector("[data-ckassign=clash]")','보낼 칸 단추');await click('[data-ckassign=clash]');return again()},again=()=>js('document.querySelector("[data-assign]").innerText');
+ const choose=(n,v,yes)=>js('window.confirm=t=>{window.__ask=t;return '+yes+'};window.__ask="";(()=>{const s=document.querySelector("[data-mate='+n+']");s.value='+JSON.stringify(v)+';s.dispatchEvent(new Event("change",{bubbles:true}));return window.__ask})()');
+ // 같은 분이라는 확인은 확인받은 두 이름과 계정에만 맞다. 상대가 바뀌면 다시 묻는다(WD-072 1번).
+ const A='a@school.example',B='b@school.example',C='c@school.example',group=[row('가온별',A),row('나래솔',B)];
+ const dutyPut=rows=>js('saveLists({sheets:JSON.parse(localStorage['+JSON.stringify(key)+']).sheets.map(x=>/업무분장/.test(x.name)?{...x,rows:'+JSON.stringify([head,...rows])+'}:x)})'),dutySeed=rows=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...rows])+';localStorage[key]=JSON.stringify(s)})');
+ const go=async()=>{const n=sent.length;await js('(()=>{const b=document.querySelector("[data-assign] [data-assigngo]");if(b)b.click();return true})()');await wait(900);return sent.slice(n).map(x=>[x.title.split(' · ')[1],x.date,...x.to])},off=()=>js('document.querySelector("[data-assigngo]")?.disabled??true');
+ const one=[['다은결','좌석 준비']],due=iso(day(12)),reopen=()=>seed('(()=>{})');
+ // PC에만 있는 업무분장표를 업무 시트 화면에서 실제 칸으로 고친다.
+ const start=async(rows,mates,items)=>{await make(rows,mates,items||one);await seed('(key=>{const s=JSON.parse(localStorage[key]);const x=s.sheets.find(x=>/업무분장/.test(x.name));x.own=true;x.id="wd73";delete x.gsId;delete x.team;localStorage[key]=JSON.stringify(s)})')};
+ const open=async()=>{await js("location.hash='data-sheet'");await wait(250);await js('switchFile("wd73");true');await until('!!document.querySelector("#ownbox [data-or=\\"2\\"][data-oc=\\"0\\"]")','업무 시트')};
+ const cells=async()=>(await state()).sheets.find(x=>x.id==='wd73').rows.slice(1).map(r=>r[0]+' '+r[5]),blur=()=>js('document.activeElement.blur();true');
+ // 한 글자씩 적는다. 글자마다 저장된다.
+ const type=async(r,c,v)=>{const got=await js('(()=>{const x=document.querySelector("#ownbox [data-or=\\"'+r+'\\"][data-oc=\\"'+c+'\\"]");x.focus();x.select();if(x.value)document.execCommand("delete");for(const t of '+JSON.stringify(v)+')document.execCommand("insertText",false,t);return [x.value,document.activeElement===x]})()');assert.deepEqual(got,[v,true]);await blur()};
+ const paste=async(r,rows)=>{assert.equal(await js('(()=>{const x=document.querySelector("#ownbox [data-or=\\"'+r+'\\"][data-oc=\\"0\\"]");x.focus();const d=new DataTransfer();d.setData("text/plain",'+JSON.stringify(rows.map(x=>x.join('\t')).join('\n'))+');const e=new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true});x.dispatchEvent(e);return e.defaultPrevented})()'),true);await wait(100)};
+ const undo=async()=>{await js('document.querySelector("#ownbox [data-ownundo]").scrollIntoView({block:"center"});true');const at=await js('(()=>{const b=document.querySelector("#ownbox [data-ownundo]"),r=b.getBoundingClientRect();return b.disabled?null:{x:Math.floor(r.x+r.width/2),y:Math.floor(r.y+r.height/2)}})()');assert.ok(at,'되돌리기');for(const t of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type:t,...at,button:'left',clickCount:1});await wait(300);return text('#mini-toast')};
+ // 전임자 줄의 이름이 새 담당자로 바뀐 표. 가는 길이 달라도 확인받기 전에는 보내지 않는다(WD-073 1번).
+ const paths={
+  '바로 바꾸기':()=>type(2,0,'다은결'),
+  '비우고 적기':async()=>{await type(2,0,'');await type(2,0,'다은결')},
+  '비우고 다시 열어 적기':async()=>{await type(2,0,'');await reopen();await open();await type(2,0,'다은결')},
+  '두 칸 덮어 붙이기':()=>paste(2,[['다은결','교사']]),
+  '비우고 붙이기':async()=>{await type(2,0,'');await paste(2,[['다은결','교사']])},
+  '이메일도 비웠다가 다시 적기':async()=>{await type(2,0,'');await type(2,5,'');await type(2,0,'다은결');await type(2,5,B)}
+ };
+ for(const [name,run] of Object.entries(paths)){
+  await start(group,{});await open();await run();assert.deepEqual(await cells(),['가온별 '+A,'다은결 '+B],name);
+  assert.match(await box(),/b@school.example은 전에 나래솔 선생님의 주소였어요/,name);await reopen();
+  assert.match(await box(),/b@school.example은 전에 나래솔 선생님의 주소였어요/,name);assert.equal(await off(),true,name);assert.deepEqual(await go(),[],name)
+ }
+ // 확인하면 그 계정으로 가고 다시 묻지 않는다. 원래 이름으로 되돌리면 확인 없이 원래대로 간다.
+ await choose('다은결',B,true);await reopen();assert.match(await box(),/받는 계정 b@school.example/);assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ await start(group,{},[['나래솔','명단 정리']]);await open();await type(2,0,'');await type(2,0,'나래솔');assert.match(await box(),/받는 계정 b@school.example/);assert.deepEqual(await go(),[['명단 정리',due,B]]);
+ // 이름보다 이메일을 먼저 적은 새 줄은 전 주인이 없으므로 묻지 않는다. 이름을 적는 중간 글자를 전 주인으로 보지 않는다.
+ await start([row('가온별',A),row('','')],{});await open();await type(2,5,C);await type(2,0,'다은결');assert.match(await box(),/받는 계정 c@school.example/);
+ // 이름 없이 이메일만 있던 줄은 누구의 주소였는지 몰라 확인받는다.
+ await start([row('가온별',A),row('',B)],{});await open();await type(2,0,'다은결');assert.match(await box(),/이름 없이 적혀 있던 주소/);assert.deepEqual(await go(),[]);
+ log('업무 시트에서 이름을 비웠다가 적어도 전임자에게 보내지 않음');
+ // 계정을 고른 뒤 표에 새 이메일을 적으면, 첫 등록이든 나눠 넣든 표의 주소로 간다(WD-073 2번).
+ const two=[row('가온별',A),row('다은결',C)];
+ for(const [name,rows,run] of [['한꺼번에',[row('',''),row('','')],()=>paste(1,two)],['한 줄씩',[row('',''),row('','')],async()=>{await paste(1,two.slice(0,1));await paste(2,two.slice(1))}],['거꾸로',[row('',''),row('','')],async()=>{await paste(2,two.slice(1));await paste(1,two.slice(0,1))}],['칸마다',[row('',''),row('','')],async()=>{await type(2,5,C);await type(2,0,'다은결');await type(1,0,'가온별');await type(1,5,A)}],['한 명만',[row('',''),row('','')],()=>paste(1,two.slice(1))]]){
+  await start(rows,{});await box();await choose('다은결',B,true);await open();await run();await reopen();
+  assert.match(await box(),/받는 계정 c@school.example/,name);assert.deepEqual(await go(),[['좌석 준비',due,C]],name)
+ }
+ // 0.1.86에서 고른 계정이 지금 표와 다르면 어느 쪽이 새것인지 모르므로 한 번 확인받는다.
+ await start(two,{'다은결':B});assert.match(await box(),/업무분장표에는 c@school.example로 적혀 있고, 전에는 b@school.example을 골랐어요/);assert.deepEqual(await go(),[]);
+ await choose('다은결',C,true);await reopen();assert.match(await box(),/받는 계정 c@school.example/);
+ log('첫 업무분장표를 어떻게 넣어도 새 이메일로 보냄');
+ // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
+ await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);
+ // 사이에 다른 저장이 있어도 같다.
+ await js('saveLists({})');assert.equal(await js('mailOf("다은결")'),C);assert.match(await undo(),/되돌렸어요\.\s*$/);assert.deepEqual(await cells(),['가온별 '+A,'다은결 ']);
+ assert.match(await box(),/받는 계정 b@school.example/);await reopen();assert.match(await box(),/받는 계정 b@school.example/);assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ await start(group,{});await open();await type(2,0,'다은결');await undo();assert.deepEqual(await cells(),['가온별 '+A,'나래솔 '+B]);await type(2,0,'');await undo();await type(2,0,'다은결');assert.match(await box(),/전에 나래솔 선생님의 주소/);assert.deepEqual(await go(),[]);
+ // 그사이 계정을 새로 골랐으면 그 선택을 지우지 않고, 확인하라고 알린다. 업무 시트를 떠나면 되돌리기 기록이 없어지므로 같은 화면에서 고른 것으로 본다.
+ await start([row('가온별',A),row('다은결','')],{},[['다은결','좌석 준비'],['나래샘','물품 준비']]);await box();await choose('다은결',B,true);await open();await type(2,5,C);
+ await js('document.body.insertAdjacentHTML("beforeend","<div data-assign=clash id=pickhere><select data-mate=나래샘><option value='+B+'></option></select></div>");document.querySelector("#pickhere select").dispatchEvent(new Event("change",{bubbles:true}));document.getElementById("pickhere")?.remove();true');assert.equal(await js('mailOf("나래샘")'),B);
+ assert.match(await undo(),/그사이 고른 계정은 그대로예요/);await box();assert.equal(await js('mailOf("나래샘")'),B);assert.doesNotMatch(await box(),/다은결[^\n]*\n[^\n]*\n받는 계정 b@/);
+ log('표를 되돌리면 이어 둔 계정도 돌아옴');
+ // 표에서 이메일을 지우면 전에 고른 같은 계정을 말없이 쓰지 않는다(WD-073 4번).
+ await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,B);await type(2,5,'');await reopen();assert.match(await box(),/학교 계정 고르기/);assert.equal(await off(),true);assert.deepEqual(await go(),[]);
+ await choose('다은결',B,true);await reopen();assert.deepEqual((await box(),await go()),[['좌석 준비',due,B]]);
+ log('표에서 이메일을 지우면 계정을 다시 확인');
+ assert.deepEqual(errors,[]);app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)});

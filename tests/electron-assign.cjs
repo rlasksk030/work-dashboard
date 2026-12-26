@@ -52,7 +52,7 @@ app.whenReady().then(async()=>{
   localStorage[key]=JSON.stringify(s)
  }.toString());
  const row=(n,m)=>[n,'교사','','','',m],head=['이름','직위','부서','담당 업무','장소','이메일'];
- const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;delete s.ui.mailAsk;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
+ const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;delete s.ui.mailOwn;delete s.ui.mateBase;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
  const box=async()=>{await js("location.hash='home'");await wait(200);await js("location.hash='req-ck'");await wait(200);await js("document.getElementById('ckmine').checked=false;drawChecklists();true");await until('!!document.querySelector("[data-ckassign=clash]")','보낼 칸 단추');await click('[data-ckassign=clash]');return again()},again=()=>js('document.querySelector("[data-assign]").innerText');
  const choose=(n,v,yes)=>js('window.confirm=t=>{window.__ask=t;return '+yes+'};window.__ask="";(()=>{const s=document.querySelector("[data-mate='+n+']");s.value='+JSON.stringify(v)+';s.dispatchEvent(new Event("change",{bubbles:true}));return window.__ask})()');
  // 같은 분이라는 확인은 확인받은 두 이름과 계정에만 맞다. 상대가 바뀌면 다시 묻는다(WD-072 1번).
@@ -88,7 +88,7 @@ app.whenReady().then(async()=>{
  await dutyPut(group);assert.match(await box(),/나래솔[\s\S]*받는 계정 b@school.example/);await dutyPut([row('가온별',A),row('다은결',B)]);await box();await choose('다은결',B,true);await seed('(()=>{})');assert.match(await box(),/다은결[\s\S]*받는 계정 b@school.example/);
  // 확인이 남은 주소를 다른 이름으로 고르면 전에 누구의 주소였는지 함께 보여 준다. 같은 주소가 두 줄이어도 이름이 바뀌면 확인받는다.
  await make(group,{},both);await dutyPut([row('가온별',A),row('다은결',B)]);await box();assert.match(await choose('나래샘',B,false),/다은결 선생님에게 이어져 있어요. 전에는 나래솔 선생님의 주소였어요/);assert.equal(await off(),true);
- await make([...group,row('이가상',B)],{'다은결':C},one);await dutyPut([row('가온별',A),row('다은결',B),row('이가상',B)]);assert.match(await box(),/받는 계정 c@school.example/);
+ await make([...group,row('이가상',B)],{'다은결':C},one);await dutyPut([row('가온별',A),row('다은결',B),row('이가상',B)]);assert.match(await box(),/이가상 선생님과 같은 계정/);assert.equal(await off(),true);
  // 전에 계정을 골라 두었어도 업무분장표에 새 이메일을 적으면 새 주소로 간다.
  await make([row('가온별',A),row('다은결','')],{},one);await box();await choose('다은결',B,true);await rename(2,'다은결',false,C);await seed('(()=>{})');assert.match(await box(),/받는 계정 c@school.example/);assert.deepEqual(await go(),[['좌석 준비',iso(day(12)),C]]);
  // 칸을 띄워 둔 사이 받는 계정이 바뀌면 화면에 보인 것과 다른 사람에게 보내지 않는다.
