@@ -1,0 +1,300 @@
+'use strict';
+const {app,ipcMain,BrowserWindow,shell,dialog,safeStorage,Menu,clipboard}=require('electron');
+const path=require('node:path');
+const fs=require('node:fs');
+const {pathToFileURL}=require('node:url');
+const {randomUUID}=require('node:crypto');
+const {privateFile}=require('../app/school-login.cjs');
+const {profile,schoolFile,desktop,read,present}=require('./school-setup.cjs');
+const {ensure}=require('./release.cjs');
+const {inspect}=require('./installed.cjs');
+const {issue,unseal,accept,member}=require('./access.cjs');
+const {matchPair,drive,saveJoin,readJoin,draft,restoreDraft}=require('./guide.cjs');
+const {findSchools}=require('../app/school-extras.cjs');
+const {provision,registrations}=require('./school-cloud.cjs');
+const {readToken}=require('./school-token.cjs');
+const product='업무 대시보드';
+const dir=app.isPackaged?path.join(require('original-fs').realpathSync.native(app.getAppPath()),'wizard'):__dirname;
+const entry=path.join(dir,'index.html');
+const links={
+ two:'https://forms.gle/MQUYHstbzWwRo5abA',
+ api:'https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com,sheets.googleapis.com,forms.googleapis.com,picker.googleapis.com',
+ console:'https://console.cloud.google.com/auth/overview',
+ client:'https://console.cloud.google.com/auth/clients/create',
+ org:'https://supabase.com/dashboard/organizations',
+ tokens:'https://supabase.com/dashboard/account/tokens',
+ drive:'https://drive.google.com/drive/shared-drives',
+ release:'https://github.com/rlasksk030/work-dashboard/releases/latest'
+};
+const problems={
+ pair:'학교 설정과 Google 데스크톱 앱 JSON 두 개를 함께 선택하세요. 다른 폴더에 있다면 하나씩 선택할 수 있어요.',
+ invite:'초대 파일과 연결 코드가 맞는지 확인하세요. 담당자에게 받은 두 가지가 모두 필요해요.',
+ expired:'초대한 지 24시간이 지났거나 PC 시계가 맞지 않아요. 날짜를 확인하고 새 초대를 받으세요.',
+ identity:'학교 설정과 같은 Google 데스크톱 앱을 선택하세요. 서버가 연결된 학교에서만 초대할 수 있어요.',
+ recipient:'정식판의 학교 명단에 교직원으로 등록한 본인 이메일을 확인하세요.',
+ target:'다른 파일 이름으로 저장하세요. 기존 파일은 덮어쓰지 않아요.',
+ account:'해당 교직원 본인의 AIEP로 로그인하세요. Google 앱 등록과 학교 계정의 사용 승인을 확인하세요.',
+ manager:'학교 공용 AIEP와 파일 접근 동의를 확인하세요. 본인 교직원 계정은 이 단계에 쓸 수 없어요.',
+ server:'학교 서버의 Google 로그인 설정과 인터넷 연결을 확인하세요.',
+ pending:'학교 서버가 이 계정의 권한을 확인하지 못했어요. 담당자에게 승인 상태를 확인한 뒤 다시 시도하세요.',
+ drive:'학교 공용 계정이 이 폴더에 파일을 추가할 수 있는지 확인하세요. 폴더가 목록에 없으면 주소를 붙여 넣으세요.',
+ files:'같은 Google 프로젝트에서 받은 데스크톱용과 웹용 JSON을 하나씩 선택하세요.',
+ search:'나이스 학교를 찾지 못했어요. 학교명을 두 글자 이상 입력하거나 검색 없이 계속하세요.',
+ cancel:'중단했어요. 이미 설치한 프로그램과 만든 서버는 유지돼요.',
+ network:'GitHub에 연결할 수 없어요. 인터넷 연결과 학교 정책을 확인한 뒤 다시 시도하세요.',
+ integrity:'정식판 파일과 GitHub 배포 정보를 대조하지 못해 설치를 멈췄어요.',
+ installer:'정식판 설치를 확인하지 못했어요. 학교 보안 설정을 유지하고 담당자에게 문의하세요.',
+ changed:'설치 도중 정식판이나 학교 설정이 바뀌었어요. 다시 열어 확인하세요.',
+ mismatch:'학교 설정 파일과 같은 프로젝트의 Google 데스크톱 앱 JSON을 선택하세요.',
+ conflict:'이 PC에 다른 설정이나 로그인 기록이 있어요. 기존 값을 보존했어요. 정식판 설정에서 확인하세요.',
+ storage:'이 Windows 사용자의 보호 저장소를 열 수 없어요. 학교 담당자에게 문의하세요.',
+ schema:'설치된 버전과 마법사의 설정 형식이 달라요. 학교 설정은 변경하지 않았어요. 최신 마법사를 확인하세요.',
+ format:'학교 이름과 학교 이메일, 설정 파일 내용을 확인하세요.',
+ file:'학교에서 받은 설정 파일과 Google 데스크톱 앱 원본을 확인하세요.'
+};
+function check(ok,code){if(!ok)throw Error(code)}
+function current(){
+ const root=path.join(process.env.LOCALAPPDATA,'Programs');
+ const candidates=[product,'work-dashboard'].flatMap(dir=>[product,'work-dashboard'].map(n=>path.join(root,dir,n+'.exe')));
+ const shortcut=path.join(app.getPath('appData'),'Microsoft','Windows','Start Menu','Programs',product+'.lnk');
+ if(present(shortcut)){
+  try{
+   const p=shell.readShortcutLink(shortcut).target;
+   if(p&&path.isAbsolute(p)&&[product+'.exe','work-dashboard.exe'].includes(path.basename(p)))candidates.push(p);
+  }catch{}
+ }
+ const found=new Map();
+ for(const p of candidates){
+  if(!present(p))continue;
+  const file=require('original-fs').realpathSync.native(p);
+  check(/^[a-z]:\\/i.test(file)&&fs.lstatSync(file).isFile(),'installer');
+  found.set(file.toLowerCase(),inspect(file));
+ }
+ check(found.size<=1&&(!present(shortcut)||found.size===1),'installer');
+ return [...found.values()][0];
+}
+function checkFormat(target){
+ check(target.compatible,'schema');
+}
+function wizard(){
+ const home=app.getPath('userData');
+ const globalFile=path.join(process.env.ProgramData||'C:\\ProgramData','WorkDashboard','school-login.json');
+ const config=profile({home,globalFile,legacyHome:path.join(app.getPath('appData'),product+' 설치 마법사'),storage:safeStorage});
+ const store=privateFile(path.join(home,'setup-progress.bin'),safeStorage);
+ const draftFile=privateFile(path.join(home,'wizard-input.bin'),safeStorage);
+ let selected=null,clearTimer;
+ function clear(){clearTimeout(clearTimer);selected=null}
+ async function pair(){
+  clear();
+  const files=await pick('데스크톱용과 웹용 Google 앱 JSON 두 개 선택',true);
+  if(files.length===1)files.push(await pick('나머지 Google 앱 JSON 선택'));
+  try{
+   const reg=registrations(files);
+   selected={files,client:reg.installed,at:Date.now()};
+   clearTimer=setTimeout(clear,900000);clearTimer.unref();
+  }catch{throw Error('files')}
+ }
+ const win=new BrowserWindow({width:750,height:818,minWidth:310,minHeight:460,title:'학교 설치 마법사',backgroundColor:'#ffffff',
+  webPreferences:{preload:path.join(dir,'preload.cjs'),contextIsolation:true,nodeIntegration:false,
+   sandbox:true,devTools:false,spellcheck:false,partition:'setup-'+randomUUID()}});
+ Menu.setApplicationMenu(null);
+ win.on('closed',clear);
+ const c=win.webContents;
+ c.setWindowOpenHandler(()=>({action:'deny'}));
+ c.on('will-navigate',e=>e.preventDefault());
+ c.session.setPermissionRequestHandler((wc,permission,callback)=>callback(false));
+ c.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true}));
+ const valid=e=>!win.isDestroyed()&&e.sender===c&&e.senderFrame===c.mainFrame&&e.senderFrame.url===pathToFileURL(entry).href;
+ let job=null,installing=false;
+ win.on('close',e=>{if(installing)e.preventDefault();else job?.abort()});
+ const ask=async(message,detail,action)=>(await dialog.showMessageBox(win,{type:'question',message,detail,buttons:['취소',action],
+   cancelId:0,defaultId:0,noLink:true})).response===1;
+ const pick=async(title,multi=false,join=false)=>{
+  check(!job?.signal.aborted,'cancel');
+  const r=await dialog.showOpenDialog(win,{title,properties:['openFile','dontAddToRecent',...(multi?['multiSelections']:[])],filters:[join?{name:'학교 초대',extensions:['wdjoin']}:{name:'JSON',extensions:['json']}]});
+  check(!r.canceled,'cancel');return multi?r.filePaths:r.filePaths[0];
+ };
+ ipcMain.handle('setup:link',(e,k)=>valid(e)&&Object.hasOwn(links,k)?shell.openExternal(links[k]):false);
+ ipcMain.on('setup:cancel',e=>{if(valid(e)&&!installing)job?.abort()});
+ ipcMain.handle('setup:run',async(e,mode,input)=>{
+  if(!valid(e)||job)return {error:'진행 중인 작업을 먼저 마쳐 주세요.'};
+  const request=job=new AbortController(),signal=request.signal;
+  const active=()=>valid(e)&&!signal.aborted;
+  const progress=(label,pct)=>{if(active())c.send('setup:progress',{label,pct,installing})};
+  try{
+   const state=config.state();
+   const previous=state==='previous';
+   const io={signal,open:url=>shell.openExternal(url)};
+   if(mode==='status'){
+    let resume=null,invite=false;
+    if(state==='empty')try{
+     const rec=draftFile.read();
+     resume=restoreDraft(rec);
+     if(rec&&!resume)draftFile.clear();
+    }catch{}
+    if(state==='existing')try{invite=!!JSON.parse(config.local().data).server}catch{}
+    return {state,version:current()?.v||'',resume,invite};
+   }
+   if(mode==='search'){
+    try{return await findSchools({name:input?.name})}catch{throw Error('search')}
+   }
+   if(mode==='prepare'){
+    check(state==='empty','conflict');
+    await pair();
+    return {ok:true,project:selected.client.project};
+   }
+   if(mode==='forget'){
+    check(state==='empty','conflict');
+    if(await ask('입력해 둔 학교 정보를 지울까요?','이 PC의 임시 입력만 지웁니다. 이미 만든 서버와 설치 기록은 유지합니다.','입력 지우기')){
+     draftFile.clear();clear();return {cleared:true};
+    }
+    return {cleared:false};
+   }
+   if(mode==='remember'){
+    check(state==='empty','conflict');
+    draftFile.write(draft(input));
+    return {ok:true};
+   }
+   if(mode==='folders'||mode==='drive'){
+    check(state==='empty','conflict');
+    if(!selected)await pair();
+    const manager=input?.manager,admin=input?.admin;
+    check(typeof manager==='string'&&typeof admin==='string'&&manager.length<=254,'manager');
+    const domain=admin.split('@')[1];
+    return await drive({manager,admin,domain,folder:input.folder,client:selected.client,mode},io);
+   }
+   if(mode==='issue'||mode==='diagnose'){
+    check(state==='existing','conflict');
+    const source=config.local(),doc=JSON.parse(source.data);
+    const email=String(input?.email||'').trim().toLowerCase();
+    check(doc.server,'identity');
+    const creating=mode==='issue';
+    if(creating)check(/^[\w.+-]+@[\w.-]+$/.test(email)&&email.length<=254,'recipient');
+    check(await ask(creating?'이 선생님을 초대할까요?':'학교 서버 권한을 확인할까요?',
+     doc.name+'\n서버 '+doc.server.project+'.supabase.co\n'+(creating?
+     email+' 한 명에게만 사용하세요. 학교 설정과 데스크톱 앱 등록을 암호화합니다. 파일과 코드는 승인된 별도 경로로 전달하세요.':
+     '로그인한 계정의 관리자 권한만 확인합니다. 업무 자료는 가져오지 않아요.'),'관리자 인증'),'cancel');
+    const client=(!creating&&config.registered())||desktop(await pick('학교의 Google 데스크톱 앱 원본 선택'));
+    progress('담당자 본인의 AIEP와 학교 서버 권한 확인 중');
+    if(!creating){
+     await member(doc,client,null,'admin',io);
+     return {ok:true,connected:true,verified:true,version:current()?.v||'',state,drive:!!doc.sheets};
+    }
+    const sealed=await issue(source.data,client,email,io);
+    check(active()&&source.data===config.local().data,'changed');
+    const file=await dialog.showSaveDialog(win,{title:'학교 초대 파일 저장 · 기존 파일은 유지합니다',defaultPath:'학교초대-'+randomUUID().slice(0,8)+'.wdjoin',
+      filters:[{name:'학교 초대',extensions:['wdjoin']}],properties:['dontAddToRecent']});
+    check(active()&&!file.canceled&&file.filePath,'cancel');
+    saveJoin(file.filePath,sealed.text);
+    const shown=await dialog.showMessageBox(win,{type:'info',message:'연결 코드를 지금 기록해 주세요',detail:sealed.code+
+     '\n\n이 창을 닫으면 다시 볼 수 없어요. 파일과 다른 안전한 경로로 해당 교사에게만 전달하세요. 24시간 안에 연결할 수 있어요. 복사하면 Windows 클립보드 기록에 남을 수 있어요.',buttons:['닫기','코드 복사'],cancelId:0,defaultId:0,noLink:true});
+    if(shown.response===1)clipboard.writeText(sealed.code);
+    return {ok:true,issued:true};
+   }
+   if(mode==='open'){
+    const target=current();check(target,'installer');
+    app.releaseSingleInstanceLock();
+    const msg=await shell.openPath(target.file);
+    if(msg){if(!app.requestSingleInstanceLock())app.quit();throw Error('installer')}
+    setTimeout(()=>app.quit(),200);return {ok:true};
+   }
+   check(['update','auto','teacher','legacy','manual','join'].includes(mode),'format');
+   const writing=mode!=='update';
+   if(writing){
+    check(safeStorage.isEncryptionAvailable(),'storage');
+    check(mode==='legacy'?previous:state==='empty','conflict');
+   }
+   let ready,client,invitation,linked=false;
+   if(mode==='join'){
+    const p=await pick('담당자에게 받은 학교 초대 파일 선택',false,true);
+    invitation=await unseal(readJoin(p),String(input?.code||''));
+    const {doc,email}=invitation;
+    check(await ask(doc.name+'에 연결할까요?',email+'\n학교 서버 '+doc.server.project+'.supabase.co\n담당자에게 확인한 학교와 주소가 맞을 때만 계속하세요. 이 PC에서 로그인이 유지됩니다.','본인 확인 후 연결'),'cancel');
+   }
+   if(mode==='auto'){
+    if(!selected)await pair();
+    schoolFile(JSON.stringify({...input,clientId:selected.client.id}));
+   }
+   if(mode==='teacher'||mode==='legacy'){
+    if(previous)({school:ready,client}=config.oldSchool());
+    else{
+     const files=await pick('학교 설정과 데스크톱 앱 JSON 선택 · 순서 무관',true);
+     if(files.length===1)files.push(await pick('나머지 JSON 파일 선택'));
+     ({school:ready,client}=matchPair(files));
+    }
+    if(!client)client=desktop(await pick('같은 학교의 Google 데스크톱 앱 JSON 선택'));
+    check(client.id===JSON.parse(ready.data).clientId,'mismatch');
+   }else if(mode==='manual'){
+    client=desktop(await pick('Google 데스크톱 앱 원본 선택'));
+    ready=schoolFile(JSON.stringify({...input,clientId:client.id}));
+   }
+   if(ready)check(await ask('이 Windows 사용자에게 학교 설정을 적용할까요?',ready.review+'\n로그인과 서버 사용 승인은 별도로 진행해요.','적용하고 계속'),'cancel');
+   check(active(),'cancel');
+   progress('GitHub에서 최신 정식판 확인 중');
+   const target=await ensure({current,temp:app.getPath('temp'),signal,
+    confirm:async(a,b)=>ask('업무 대시보드 v'+a.v+'을 설치할까요?',
+     (b?'설치된 버전 v'+b.v+' → v'+a.v:'이 Windows 사용자에게 설치해요.')+
+     '\nGitHub 공개 설치 파일 · '+Math.ceil(a.size/1048576)+' MB\n학교 자료는 보내지 않아요. 서명되지 않은 파일일 수 있으니 학교의 실행 정책을 따라 주세요.','정식판 설치'),
+    progress:(label,pct,running)=>{installing=!!running;progress(label,pct)}});
+   installing=false;
+   check(active(),'cancel');
+   if(!writing)return {ok:true,version:target.v,state};
+   checkFormat(target);
+   function install(data,reg,fresh){
+    const now=current();
+    check(active()&&now?.v===target.v&&now.file===target.file&&config.state()===state,'changed');
+    checkFormat(now);
+    linked=!!fresh;
+    return config.install(data,reg,previous,fresh);
+   }
+   if(invitation){
+    progress('초대받은 교직원 AIEP와 서버 승인 확인 중');
+    await accept(invitation,{...io,install});
+   }else if(ready)install(ready.data,client);
+   else{
+    const result=await provision(input,{store,signal,active,progress,
+     open:url=>shell.openExternal(url),secret:()=>readToken(win,BrowserWindow,signal),
+     pick:async()=>{
+      if(!selected||Date.now()-selected.at>900000)await pair();
+      const {files,client}=selected;
+      const now=registrations(files);
+      check(now.installed.id===client.id&&now.installed.project===client.project,'files');
+      return files;
+     },
+     choose:async names=>{
+      if(!names.length||names.length>8)return -1;
+      return (await dialog.showMessageBox(win,{message:'학교 전용 무료 조직을 고르세요.',buttons:['취소',...names.map(s=>s.replace(/[\p{C}&]/gu,' ').slice(0,60))],
+       noLink:true,defaultId:0,cancelId:0})).response-1;
+     },
+     confirm:p=>ask(p.continuing?'이 학교의 설정을 이어서 할까요?':'새 무료 서버를 만들까요?',
+      [p.school+' · '+p.admin+' 한 명만 최초 관리자','Google 프로젝트 '+p.google,
+       'Supabase '+p.org.replace(/[\p{C}]/gu,' ')+' / '+p.project+' · 서울 Free',
+       '학교 표와 권한을 만들고 본인의 로그인 정보를 서버에서 확인해요.',
+       '추가 결제는 하지 않아요. DB 암호는 무작위 생성 후 보관하지 않아요. 중단해도 생성된 서버는 남아요.'].join('\n'),
+      p.continuing?'계속 설정':'서버 만들고 연결'),install});
+    if(!result.ok)return {error:result.message,reason:result.code,tokens:true};
+   }
+   clear();
+   try{draftFile.clear()}catch{}
+   return {ok:true,version:target.v,connected:true,tokens:mode==='auto',verified:!!invitation||mode==='auto',linked};
+  }catch(err){
+   const reason=signal.aborted?'cancel':err.message;
+   if(err.name==='TimeoutError'||err instanceof TypeError&&err.message==='fetch failed')return {error:problems.network,reason:"network"};
+   return {reason:Object.hasOwn(problems,reason)?reason:"check",error:(Object.hasOwn(problems,reason)&&problems[reason])||(['teacher','manual','legacy'].includes(mode)?problems.file:problems.network)};
+  }finally{job=null;installing=false}
+ });
+ win.loadFile(entry);
+}
+if(!app.isPackaged||process.platform!=='win32'){app.quit()}
+else{
+ // 정식판과 같은 Windows 사용자 보호 저장소를 사용한다. 마법사의 웹 콘텐츠는 별도 메모리 파티션에만 둔다.
+ const home=path.join(app.getPath('appData'),product);
+ fs.mkdirSync(home,{recursive:true});
+ app.setPath('userData',home);
+ if(!app.requestSingleInstanceLock()){
+  dialog.showErrorBox('학교 설치 마법사','업무 대시보드와 설치 마법사를 모두 닫고 다시 열어 주세요.');app.quit();
+ }else{
+  app.whenReady().then(wizard);
+  app.on('window-all-closed',()=>app.quit());
+ }
+}
