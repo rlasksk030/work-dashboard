@@ -103,3 +103,27 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/windows-check.ps1
+  # 위 작업과 나란히 돌리는 나머지 화면 검사
+  screens:
+    if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 나머지 화면 검사
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          $bad = @()
+          foreach ($t in 'daily','docs','google-errors','keep','staff','today','tree','windows','workday','workflow') {
+            Write-Output "== $t"
+            & .\node_modules\.bin\electron.cmd "tests/electron-$t.cjs"
+            if ($LASTEXITCODE -ne 0) { $bad += $t }
+          }
+          if ($bad.Count) { Write-Output "실패: $($bad -join ', ')"; exit 1 }

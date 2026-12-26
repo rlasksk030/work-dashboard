@@ -235,7 +235,8 @@ test('주간업무: 정한 칸만 보내고 틀린 구분·날짜·시각·겹�
  const id=randomUUID();
  for(const bad of [{section:'기타'},{date:'2027-02-30'},{time:'24:00'},{title:' '},{title:'가'.repeat(151)},{note:'가'.repeat(301)},{owner:'줄\n바꿈'},{deadline:'yes'},{id:'x'},{revision:-1}])
   assert.throws(()=>weekCommand({puts:[weekRow(bad)],dels:[]}),JSON.stringify(bad));
- assert.throws(()=>weekCommand({puts:[weekRow({id})],dels:[id]}));
+ assert.throws(()=>weekCommand({puts:[weekRow({id})],dels:[{id,revision:1}]}));
+ for(const bad of [id,{id},{id,revision:0},{id:'x',revision:1}])assert.throws(()=>weekCommand({puts:[],dels:[bad]}),JSON.stringify(bad));
  assert.throws(()=>weekCommand({puts:Array.from({length:101},()=>weekRow()),dels:[]}));
 });
 test('주간업무: 두 선생님이 함께 보고, 고치기는 넣은 사람만, 지우기는 넣은 사람과 관리자만',async()=>{
@@ -248,14 +249,18 @@ test('주간업무: 두 선생님이 함께 보고, 고치기는 넣은 사람�
  assert.equal((await ana.dispatch('week',{puts:[x,z],dels:[]})).data.events.length,3);
  const seen=(await cy.dispatch('sync')).data.events.find(e=>e.id===x.id);
  assert.deepEqual([seen.section,seen.time_text,seen.owner,seen.target],['출장','14:30~16:00','가상교사','6학년']);
- await cy.dispatch('week',{puts:[{...x,revision:1,title:'남이 고침'}],dels:[y.id]});
+ await cy.dispatch('week',{puts:[{...x,revision:1,title:'남이 고침'}],dels:[{id:y.id,revision:1}]});
  assert.equal(db.events.find(e=>e.id===x.id).title,'예시 출장');assert.equal(db.events.length,3);
  await assert.rejects(cy.dispatch('deleteEvent',{id:y.id,revision:1,confirm:true}),/conflict/);
  await bo.dispatch('sync');await bo.dispatch('week',{puts:[{...x,revision:1,title:'관리자가 고침'}],dels:[]});
  assert.equal(db.events.find(e=>e.id===x.id).title,'예시 출장');
  assert.equal((await bo.dispatch('deleteEvent',{id:y.id,revision:1,confirm:true})).data.events.length,2);
- const now=await ana.dispatch('week',{puts:[{...x,revision:1,title:'넣은 사람이 고침'}],dels:[z.id]});
+ const now=await ana.dispatch('week',{puts:[{...x,revision:1,title:'넣은 사람이 고침'}],dels:[{id:z.id,revision:1}]});
  assert.deepEqual(now.data.events.map(e=>[e.title,e.revision]),[['넣은 사람이 고침',2]]);
+ // 마지막으로 본 판과 다르면(다른 PC에서 그사이 고쳤으면) 지우지 않는다.
+ const kept=await ana.dispatch('week',{puts:[],dels:[{id:x.id,revision:1}]});
+ assert.deepEqual(kept.data.events.map(e=>[e.title,e.revision]),[['넣은 사람이 고침',2]]);
+ assert.equal((await ana.dispatch('week',{puts:[],dels:[{id:x.id,revision:2}]})).data.events.length,0);
  for(const t of [ana,bo,cy])t.close();
 });
 test('주간업무: 바뀐 것이 없으면 다시 받지 않고, 바뀌면 바뀐 것만 받으며, 지운 것도 알아챈다',async()=>{
@@ -267,7 +272,7 @@ test('주간업무: 바뀐 것이 없으면 다시 받지 않고, 바뀌면 바�
  assert.equal(db.read,0);
  await ana.dispatch('week',{puts:[weekRow({title:'하나 더'})],dels:[]});db.read=0;
  assert.equal((await cy.dispatch('sync')).data.events.length,41);assert.equal(db.read,1);
- await ana.dispatch('week',{puts:[],dels:[list[0].id]});
+ await ana.dispatch('week',{puts:[],dels:[{id:list[0].id,revision:1}]});
  const after=(await cy.dispatch('sync')).data.events;assert.equal(after.length,40);assert.ok(!after.some(e=>e.id===list[0].id));
  ana.close();cy.close();
 });
@@ -275,7 +280,7 @@ test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공�
  const db=createServer({week:false}),ana=await db.open('ana');
  const o=await ana.dispatch('newEvent',{reviewed:true,title:'예전 방식',date:'2027-03-01'});
  assert.equal(o.data.week,false);assert.equal(o.data.events.length,1);
- const w=await ana.dispatch('week',{puts:[weekRow()],dels:[db.events[0].id]});
+ const w=await ana.dispatch('week',{puts:[weekRow()],dels:[{id:db.events[0].id,revision:1}]});
  assert.equal(w.data.week,false);assert.equal(db.events.length,1);
  db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
 });

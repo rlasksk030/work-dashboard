@@ -65,6 +65,61 @@ async function open(db,name,role,width,part=name){
  };
  await pc.load();return pc
 }
+// 다른 PC에서 고친 것처럼 서버의 줄을 바꾼다.
+const far=(db,x,o)=>{Object.assign(x,o,{revision:x.revision+1,updated_at:new Date().toISOString()});db.signal='far'+Math.random()};
+// 같은 선생님의 두 PC. 이 PC에만 두기로 한 줄이 새지 않는지, 지우기와 고치기가 겹칠 때 어느 쪽도 말없이 사라지지 않는지 본다.
+async function pair(width){
+ const db=createServer({week:true}),ana=await open(db,'ana','teacher',width,'pair'),row=t=>db.events.find(e=>e.title===t);
+ const day=(await ana.js('[...document.querySelector("#wkfd").options].map(o=>o.value)'))[2],id=()=>db.add('ana').id;
+ const other=await db.open('ana','teacher');
+ const put=o=>other.dispatch('week',{puts:[{id:require('node:crypto').randomUUID(),revision:0,date:day,time:'',place:'',section:'업무',time_text:'',target:'',owner:'',note:'',deadline:false,...o}],dels:[]});
+ const ev=(id,title,o={})=>({id,cal:'school',date:day,time:'',title,kind:'일정',done:false,...o});
+ const keep=async change=>{const list=change((await ana.state()).events);await ana.js('saveLists({events:'+JSON.stringify(list)+'});renderTop();true')};
+ const pick=(from,o)=>keep(l=>{const i=l.findIndex(e=>e.title===from);assert.ok(i>=0,from);l[i]={...l[i],...o};return l});
+ const fresh=async()=>{db.signal='far'+Math.random();await ana.click('#teamRefresh');await wait(300)};
+ const share=t=>ana.until('new RegExp('+JSON.stringify(t)+').test(document.querySelector("#wkshare").textContent)',t);
+ // 13. ‘이 PC에만’ 두기로 한 줄은 다른 PC에서 같은 날 같은 제목의 일정을 넣어도 이어지지 않고, 나중에 고쳐도 새지 않는다.
+ await ana.edit(s=>{s.events.push(ev('keep','자료 점검',{place:'나만 볼 장소',etc:'나만 볼 메모'}));s.ui.weekPc={keep:2};s.ui.weekSent={who:id(),at:{}}});
+ await put({title:'자료 점검',place:'공동 회의실'});await fresh();
+ await ana.until(async()=>(await ana.state()).events.filter(e=>e.title==='자료 점검').length===2);
+ await keep(l=>l.map(e=>e.id==='keep'?{...e,etc:'고친 비밀 메모'}:e));await fresh();await wait(500);
+ let s=await ana.state();assert.equal(s.ui.weekPc.keep,2);assert.ok(!s.ui.weekSent.at.keep);
+ assert.deepEqual(db.events.map(x=>[x.title,x.place,x.note,x.revision]),[['자료 점검','공동 회의실','',1]]);
+ // 아직 묻지 않은 줄은 내용이 모두 같을 때만 한 줄로 잇는다.
+ await ana.edit(s=>{s.events.push(ev('same','똑같은 일정',{place:'강당',ttxt:'',sec:'업무',target:'',owner:'',etc:''}),ev('near','비슷한 일정',{place:'나만 볼 장소'}));s.ui.weekPc={...s.ui.weekPc,same:1,near:1}});
+ await put({title:'똑같은 일정',place:'강당'});await put({title:'비슷한 일정',place:'강당'});await fresh();await wait(400);s=await ana.state();
+ assert.ok(s.ui.weekSent.at.same&&!s.ui.weekPc.same);assert.equal(s.ui.weekPc.near,1);assert.equal(s.events.filter(e=>e.title==='비슷한 일정').length,2);
+ await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#wl0").checked'),false,'같은 제목이 이미 있으면 미리 고르지 않는다');
+ assert.match(await ana.js('document.querySelector("#weekLeftRows").textContent'),/같은 날 같은 제목의 내 일정이 학교 달력에 있어요 \(장소 강당\)/);await ana.shot('twin','#sheetDialog');
+ await ana.click('#sheetAccept');await wait(300);assert.equal((await ana.state()).ui.weekPc.near,2);assert.equal(db.events.filter(e=>e.title==='비슷한 일정').length,1);
+ console.log('PASS',width,'이 PC에만 둔 줄은 새지 않음');
+ // 14. 끊긴 동안 지운 줄을 다른 PC에서 고쳤으면 지우지 않고 다시 묻는다. 고치지 않은 줄은 그대로 지운다.
+ await ana.add(day,{title:'지울 원안'});await ana.add(day,{title:'그냥 지울 것'});await ana.until(()=>!!row('지울 원안')&&!!row('그냥 지울 것'));await wait(400);
+ db.up=false;await keep(l=>l.filter(e=>!['지울 원안','그냥 지울 것'].includes(e.title)));await wait(700);
+ far(db,row('지울 원안'),{title:'확정한 새 안'});db.up=true;await fresh();
+ await share('지운 뒤 바뀐 일정 1건');await ana.until(()=>!row('그냥 지울 것'));assert.ok(row('확정한 새 안'));
+ assert.equal((await ana.state()).events.filter(e=>e.title==='확정한 새 안').length,1);
+ await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#wa0").checked'),false);await ana.shot('again','#sheetDialog');await ana.click('#sheetAccept');
+ await ana.until('document.querySelector("#wkshare").hidden');await wait(300);assert.ok(row('확정한 새 안'),'고르지 않으면 남는다');
+ // 다시 같은 일이 생겼을 때 고르면 지운다.
+ db.up=false;await keep(l=>l.filter(e=>e.title!=='확정한 새 안'));await wait(700);far(db,row('확정한 새 안'),{place:'강당'});db.up=true;await fresh();
+ await share('지운 뒤 바뀐 일정 1건');await ana.click('[data-weekleft]');await ana.click('#wa0');await ana.click('#sheetAccept');await ana.until(()=>!row('확정한 새 안'));
+ console.log('PASS',width,'끊긴 동안 지운 줄과 다른 PC의 고치기');
+ // 15. 두 PC에서 서로 다른 칸을 고치면 합치고, 같은 칸을 다르게 고치면 고를 때까지 어느 쪽도 바꾸지 않는다.
+ await ana.add(day,{title:'주간 회의',place:'회의실'});await ana.until(()=>!!row('주간 회의'));await wait(400);
+ db.up=false;await pick('주간 회의',{title:'주간 회의 준비'});await wait(600);far(db,row('주간 회의'),{place:'도서실'});db.up=true;await fresh();
+ await ana.until(()=>row('주간 회의 준비')?.place==='도서실');assert.equal((await ana.state()).events.find(e=>e.title==='주간 회의 준비').place,'도서실');
+ const clash=async(a,b)=>{db.up=false;await pick('주간 회의 준비',{place:a});await wait(600);far(db,row('주간 회의 준비'),{place:b});db.up=true;await fresh();await share('두 PC에서 다르게 고친 일정 1건')};
+ await clash('강당','시청각실');await fresh();await wait(400);
+ assert.equal(row('주간 회의 준비').place,'시청각실');assert.equal((await ana.state()).events.find(e=>e.title==='주간 회의 준비').place,'강당');
+ await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector(".weekDiff").textContent'),/이 PC장소 강당학교 달력장소 시청각실/);await ana.shot('clash','#sheetDialog');
+ // 고르는 사이 다른 PC에서 또 고쳤으면 옛 내용을 보고 고른 것이 되므로 다시 확인받는다.
+ far(db,row('주간 회의 준비'),{place:'과학실'});await fresh();await ana.click('[name="wd0"][value="here"]');await ana.click('#sheetAccept');await ana.until('/그사이 내용이 바뀌었어요/.test(document.querySelector("#sheetError")?.textContent||"")');assert.equal(row('주간 회의 준비').place,'과학실');
+ await ana.click('#sheetCancel');await wait(80);await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="here"]');await ana.click('#sheetAccept');await ana.until(()=>row('주간 회의 준비').place==='강당');await ana.until('document.querySelector("#wkshare").hidden');
+ await wait(300);await clash('도서실','시청각실');await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="school"]');await ana.click('#sheetAccept');
+ await ana.until(async()=>(await ana.state()).events.find(e=>e.title==='주간 회의 준비').place==='시청각실');await wait(300);assert.equal(row('주간 회의 준비').place,'시청각실');
+ console.log('PASS',width,'두 PC에서 함께 고치기');other.close();
+}
 async function run(width){
  const db=createServer({week:false}),row=t=>db.events.find(e=>e.title===t);
  db.add('bo','admin');
@@ -134,6 +189,12 @@ async function run(width){
  assert.equal(db.events.filter(e=>/끊긴|다른 PC/.test(e.title)).length,1);two.w.destroy();
  // 9. 쪽지에서 온 줄: 분명한 것은 보내고, 학생 관련 말이 있으면 확인받는다. 원문·보낸 사람·주석은 보내지 않는다. 내 업무는 보내지 않는다.
  const ev=(id,title,o={})=>({id,cal:'school',date:day(3),time:'',title,kind:'일정',done:false,...o});
+ // 9-0. 쪽지에서 온 줄은 모두에게 보여도 되는지 처음 한 번 묻는다. 고르지 않으면 묻지 않기로 받아들이지 않는다.
+ await ana.edit(s=>s.events.push(ev('q1','첫 쪽지 일정',{src:'원문',place:'강당',target:'6학년',etc:'준비물 확인'})));
+ await ana.until('/이 PC에만 있는 일정 1건/.test(document.querySelector("#wkshare").textContent)');await wait(500);assert.ok(!row('첫 쪽지 일정'),'묻기 전에는 보내지 않는다');
+ await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftRows").textContent'),/장소 강당 · 대상 6학년 · 비고 준비물 확인/);
+ assert.equal(await ana.js('document.querySelector("#weekAutoPick").checked'),true);await ana.shot('first','#sheetDialog');
+ await ana.click('#sheetAccept');await ana.until(()=>!!row('첫 쪽지 일정'));assert.equal((await ana.state()).ui.weekAuto,1);
  await ana.edit(s=>s.events.push(ev('n1','도서 목록 정리',{src:'비밀 원문',from:'보낸이',note:'내 주석',with:['함께']}),ev('n2','학생 상담 협의',{src:'원문'}),ev('n3','혼자 볼 일',{cal:'me'})));
  await ana.until(()=>!!row('도서 목록 정리'));await wait(500);
  assert.ok(!row('학생 상담 협의')&&!row('혼자 볼 일'));assert.ok(!/비밀 원문|보낸이|내 주석|함께/.test(JSON.stringify(db.events)));
@@ -163,6 +224,22 @@ async function run(width){
  assert.deepEqual((await ana.state()).ui.notName,['지도안']);
  // 배운 내용 초기화를 누르면 함께 잊는다.
  await ana.js('answer=true;showDateModel();document.querySelector("#clearDatesModel").click();true');assert.deepEqual((await ana.state()).ui.notName,[]);
+ // 9-2. 장소·대상에 조심할 말이 있어도 확인받고, 보낸 뒤에 그런 말로 고쳐도 확인받기 전에는 고친 내용을 보내지 않는다.
+ await ana.edit(s=>s.events.push(ev('r1','교직원 연수',{src:'원문',place:'상담실'}),ev('r2','비품 정리',{src:'원문'})));
+ await ana.until(()=>!!row('비품 정리'));await ana.until('/이 PC에만 있는 일정 1건/.test(document.querySelector("#wkshare").textContent)');assert.ok(!row('교직원 연수'));
+ await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftRows").textContent'),/장소에 ‘상담’ 같은 말/);await ana.click('#wl0');await ana.click('#sheetAccept');await ana.until(()=>row('교직원 연수')?.place==='상담실');
+ await edit(ana,'비품 정리','상담 일정');await ana.until('/고친 내용을 보내지 않은 일정 1건/.test(document.querySelector("#wkshare").textContent)');await wait(500);
+ assert.ok(row('비품 정리')&&!row('상담 일정'));await ana.js('openEv("r2");true');assert.match(await ana.js('document.querySelector("#evdb").innerText'),/보내기 전 확인 필요/);await ana.js('document.querySelector("#evd").hidden=true;true');
+ await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#wh0").checked'),false);await ana.shot('hold','#sheetDialog');await ana.click('#wh0');await ana.click('#sheetAccept');await ana.until(()=>!!row('상담 일정'));
+ // 9-3. 담당자 ‘나’의 이름을 모르면 빈칸으로 보내지 않고 이름을 묻는다. 한 번 적으면 다음부터 묻지 않는다.
+ await cy.edit(s=>{s.ui.mates={}});await cy.add(day(4),{title:'이름 없는 담당',owner:'나'});
+ await cy.until('/이 PC에만 있는 일정 1건/.test(document.querySelector("#wkshare").textContent)');await wait(400);assert.ok(!row('이름 없는 담당'));
+ await cy.click('[data-weekleft]');await cy.value('#weekMyName','나래솔');await cy.click('#sheetAccept');await cy.until(()=>row('이름 없는 담당')?.owner==='나래솔');
+ await cy.add(day(4),{title:'두 번째 담당',owner:'나'});await cy.until(()=>row('두 번째 담당')?.owner==='나래솔');
+ // 긴 제목은 조용히 자르지 않고 저장 전에 알린다.
+ await ana.add(day(4),{title:'가'.repeat(151)});assert.match(await ana.week(),/제목이 150자를 넘어요/);assert.ok(!(await ana.state()).events.some(e=>e.title.length>150));
+ await ana.js('document.querySelector("#wkform").reset();true');
+ console.log('PASS',width,'쪽지 첫 공유 확인, 칸마다 확인, 고친 내용 확인, 담당자 이름');
  // 10. 한꺼번에 많이 지우면 묻고, 취소하면 학교 달력에는 남는다.
  await ana.edit(s=>{for(let i=0;i<12;i++)s.events.push(ev('m'+i,'묶음 '+i))});await ana.until(()=>db.events.filter(e=>/^묶음/.test(e.title)).length===12);
  const drop=async(pc,test)=>{const left=(await pc.state()).events.filter(e=>!test(e));await pc.js('saveLists({events:'+JSON.stringify(left)+'});renderTop();true')};
@@ -189,7 +266,7 @@ async function run(width){
 }
 app.whenReady().then(async()=>{
  for(const width of process.env.WD_WIDTH?[+process.env.WD_WIDTH]:[1366,390,320]){
-  await run(width);
+  if(process.env.WD_PART!=='pair')await run(width);if(process.env.WD_PART!=='run')await pair(width);
   for(const p of pcs.values()){assert.deepEqual(p.errors,[]);assert.deepEqual(p.failed,[]);if(!p.w.isDestroyed())p.w.destroy()}
   pcs.clear()
  }

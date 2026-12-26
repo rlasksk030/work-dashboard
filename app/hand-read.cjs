@@ -297,8 +297,8 @@ function mendLine(hand,print){
   }
   // 어느 쪽을 채웠든 마지막에 완성된 날짜 전체를 다시 본다. 채워서 달력에 없는 날이 새로 생겼으면(평년의 ‘2월 29일’, ‘4월 31일’) 채우지 않는다.
   const out=src.join('');
-  // 달과 날 사이에 어떤 괄호·기호가 끼어 있어도(‘2월 〈29일〉’, ‘2월 【29일】’) 한 날짜로 본다.
-  const wrong=text=>[...text.replace(/\s+/g,'').matchAll(/(\d{1,2})월[^\d가-힣A-Za-z]{0,12}(\d{1,2})일/g)].filter(m=>{
+  // 달과 날 사이에 어떤 괄호·기호나 말이 끼어 있어도(‘2월 〈29일〉’, ‘2월 중 29일’) 한 날짜로 본다. 다른 달이 끼면 그 달의 날짜다.
+  const wrong=text=>[...text.replace(/\s+/g,'').matchAll(/(\d{1,2})월[^\d월]{0,12}(\d{1,2})일/g)].filter(m=>{
     const month=+m[1],day=+m[2];
     if(month<1||month>12||day<1||day>LAST[month])return true;
     if(month!==2||day!==29)return false;
