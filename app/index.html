@@ -2880,6 +2880,8 @@ body :is(#evd,#mform,[data-p=budget]) button{border-radius:4px!important}
 .weekLeft{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;border-bottom:1px solid #e3e7ec;overflow-wrap:anywhere}
 .weekLeft input{flex:none;width:18px;height:18px;margin-top:2px}
 .weekLeft small{display:block;color:#5b6673}
+.weekLeft:has(+.weekName){border-bottom:0;padding-bottom:4px}
+.weekName{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:0 0 10px 28px;border-bottom:1px solid #e3e7ec;font-size:13px}
 .weekEntry summary{cursor:pointer;color:#385571;font-weight:600;padding:10px 0}
 .weeks .plan-date .extraPreview{display:none}
 @media(min-width:1650px) and (min-height:960px){
@@ -3611,6 +3613,7 @@ body:not(.tb) #bview#bview .bpart .cd h3{background:none!important;padding:0!imp
 <p class="small">쪽지·캡처·계획서에서 행사와 함께 요일만 적은 기한을 고칠 때 배워요. 비슷한 수정이 3번 이상 쌓이고 방향이 뚜렷하면 행사 전후 중 더 알맞은 날짜를 먼저 보여 줘요. 적힌 날짜는 바꾸지 않아요.</p>
 <p class="small">쪽지에서 읽은 제목이나 종류(마감·일정)를 고치면, 다음에 같은 제목이 올 때 고친 대로 먼저 넣어 보여 줘요. 한 번 고친 것은 확인을 받고, 같은 수정이 두 번 쌓이면 바로 등록해요.</p>
 <p class="small">확인해 달라고 멈춘 쪽지를 보고 그대로 등록하시면 그 답도 배워요. 같은 문장, 같은 일의 오전·오후, 넣을 달력, 준비물 담기는 두 번, ‘셋째 주까지’처럼 주만 적힌 날짜는 세 번 똑같이 고르시면 다음부터 묻지 않아요. 취소·변경·미정이라는 말과 요일이 틀린 날짜는 늘 여쭤봐요.</p>
+<p class="small">주간업무 확인 목록에서 ‘이름이 아니에요’를 누른 말도 이 PC에서 기억해요. 학생·상담·비밀번호 같은 말은 기억하지 않고 늘 여쭤봐요.</p>
 <p class="small">학습용으로 문서를 따로 모으지 않아요. 날짜는 숫자만 남기고, 제목과 고른 답은 등록한 일정에 함께 적어 둬요. 모두 이 PC에만 있고 외부로 보내지 않아요.</p>
 <div class="row small"><span id="learnState" role="status"></span><button type="button" class="linkish" id="clearDatesModel">학습 초기화</button></div></details>
 <label class="tick" style="min-height:44px"><input type="checkbox" id="resumeMenu"> 마지막으로 쓴 업무 메뉴에서 시작</label><details id="yearPanel"><summary>학년도 준비 · 이전 학년도 보기</summary>
@@ -5312,7 +5315,7 @@ function weekMeet(){
  }
  for(const e of events)if(weekCan(e)&&!at[e.id]&&!pc[e.id]){
   // 쪽지에서 저절로 들어온 줄에 학생·상담 같은 말이나 모르는 이름이 있으면 모두에게 보이기 전에 확인받는다.
-  if(e.src&&!morningTitle(e.title+(e.etc?' '+e.etc:''))){pc[e.id]=1;continue}
+  if(weekOdd(e)){pc[e.id]=1;continue}
   const t=crypto.randomUUID();at[e.id]={t,r:0,v:''};puts.push({id:t,revision:0,...weekLine(e)})
  }
  if(lost.length){
@@ -5388,13 +5391,27 @@ function weekBanner(){
  el.innerHTML=el.hidden?'':(weekStuck?'<span role="status">학교 서버에 넣지 못한 줄이 '+weekStuck+'건 있어요. 공동 업무에서 새로고침해 주세요.</span> ':'')+
   (n||g?'<button type="button" class="sm" data-weekleft>'+[n&&'이 PC에만 있는 일정 '+n+'건',g&&'학교 달력에서 지워진 일정 '+g+'건'].filter(Boolean).join(' · ')+' 확인</button>':'')
 }
+// 쪽지에서 온 줄이 왜 걸렸는지. 걸리지 않았으면 null. 조심할 말이 있으면 names를 비워 기억하는 단추가 나오지 않게 한다.
+function weekOdd(e){
+ const t=e.title+(e.etc?' '+e.etc:'');
+ if(!e.src||morningTitle(t))return null;
+ const hide=t.replace(/\s+/g,' ').match(MORNINGHIDE)?.[0],names=hide?[]:oddNames(t),say=names.map(n=>'‘'+n+'’').join(', ');
+ return {names,why:hide?/[가-힣]/.test(hide)?'‘'+hide+'’ 같은 말이 있어 보내지 않았어요.':'연락처나 번호로 보이는 글이 있어 보내지 않았어요.':
+  names.length?say+' 때문에 보내지 않았어요. 업무분장표에 없는 사람 이름으로 보여요.':'제목이 없어 보내지 않았어요.'}
+}
 function weekLeftOpen(){
  if(!weekReady())return;
  const left=weekLeft(),gone=[...S.ui.weekGone||[]];
  const row=(id,on,e,why)=>'<label class="weekLeft"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><span>'+esc([md(pd(e.date)),e.ttxt||e.time,e.title,e.owner].filter(Boolean).join(' · '))+(why?'<small>'+why+'</small>':'')+'</span></label>';
- const odd=e=>!!e.src&&!morningTitle(e.title+(e.etc?' '+e.etc:''));
+ // 이 창에서 ‘이름이 아니에요’를 누른 말. 잘못 눌렀으면 그 자리에서 되돌린다.
+ const told=[];
+ const leftRows=()=>left.map((e,i)=>{
+  const o=weekOdd(e),mine=told.filter(n=>left.findIndex(x=>x.src&&(x.title+' '+(x.etc||'')).includes(n))===i);
+  return row('wl'+i,!o,e,o?esc(o.why):'')+(o?.names.length||mine.length?'<div class="weekName">'+(o?.names||[]).map(n=>'<button type="button" class="sm" data-notname="'+esc(n)+'">'+esc(n)+': 이름이 아니에요</button>').join('')+
+   mine.map(n=>'<span>‘'+esc(n)+'’ 기억했어요. 다음부터 묻지 않아요. </span><button type="button" class="sm" data-isname="'+esc(n)+'">되돌리기</button>').join('')+'</div>':'')
+ }).join('');
  sForm('주간업무 모두에게 보이기','<div id="weekLeftList"><p class="small">고른 일정은 승인된 학교 선생님 모두의 달력에 보여요. 학생 개인정보가 있는 줄은 고르지 마세요.</p>'+
-  (left.length?'<h4>이 PC에만 있는 일정</h4>'+left.map((e,i)=>row('wl'+i,!odd(e),e,odd(e)?'이름이나 학생 관련 말이 있어 보내지 않았어요.':'')).join('')+'<p class="small">고르지 않은 일정과 지난 일정은 이 PC에 그대로 있어요.</p>':'')+
+  (left.length?'<h4>이 PC에만 있는 일정</h4>'+'<div id="weekLeftRows">'+leftRows()+'</div><p class="small">고르지 않은 일정과 지난 일정은 이 PC에 그대로 있어요.</p>':'')+
   (gone.length?'<h4>학교 달력에서 지워진 내 일정</h4>'+gone.map((x,i)=>row('wg'+i,false,x.e,'고르면 다시 넣어요.')).join('')+'<p class="small">고르지 않은 지워진 일정은 이 목록에서 사라져요.</p>':'')+
   (left.length||gone.length?'':'<p>확인할 일정이 없어요.</p>')+'</div>','확인',()=>{
    const pc={...S.ui.weekPc},back=gone.filter((x,i)=>$('wg'+i).checked).map(x=>S.events.some(e=>e.id===x.e.id)?{...x.e,id:uid()}:x.e);
@@ -5407,7 +5424,18 @@ function weekLeftOpen(){
    // 쪽지에서 온 줄은 직접 골랐으므로 다시 묻지 않는다.
    const picked=left.filter((e,i)=>$('wl'+i).checked);weekPick([...picked,...back]);
    renderTop();drawWeekEdit();if(n)toastMsg(n+'건을 모두의 달력에 넣고 있어요.')
-  })
+  });
+ const box=$('weekLeftRows');if(box)box.onclick=ev=>{
+  const b=ev.target.closest('[data-notname],[data-isname]');if(!b)return;
+  const add=b.dataset.notname,n=add||b.dataset.isname,rest=notNames().filter(x=>x!==n);
+  if(!saveLists({ui:{...S.ui,notName:add?[...rest,n].slice(-300):rest}})){$('sheetError').textContent='저장하지 못했어요. 그대로 두었어요.';return}
+  if(add)told.push(n);else told.splice(told.indexOf(n),1);
+  // 이 말로 걸렸다가 풀린 줄만 골라 주고, 다시 걸린 줄은 고른 것을 푼다. 나머지는 선생님이 고른 그대로 둔다.
+  const was=left.map((e,i)=>$('wl'+i).checked),hit=e=>(e.title+' '+(e.etc||'')).includes(n);
+  box.innerHTML=leftRows();
+  left.forEach((e,i)=>{$('wl'+i).checked=e.src&&hit(e)?!weekOdd(e):was[i]});
+  $('wl'+Math.max(0,left.findIndex(e=>e.src&&hit(e)))).focus()
+ }
 }
 // 직접 고른 줄을 보낼 줄로 적어 둔다.
 function weekPick(list){
@@ -5911,10 +5939,17 @@ async function desktopNotices(){
 /* 아침 알림(나나 요청): 알림 설정에서 켠 사람에게만, 평일 아침에 오늘 마감을 하루 한 번 윈도우 알림으로 알린다. 토·일요일과 공휴일에는 울리지 않는다.
    잠금 정보는 읽지 않는다. 학생·상담·비밀번호·연락처로 보이는 말이나 교직원 명단에 없는 이름이 있으면 제목을 빼고 건수만 알린다. */
 const MORNING_KEY='work-dash-morning-v1',morningStart=Date.now();
-const morningHidden=t=>/학생|상담|학부모|보호자|아동|유아|원아|학폭|폭력|학대|징계|선도|비밀번호|비번|패스워드|암호|계정|아이디|인증|주민|연락처|전화|휴대|주소|병원|진단|질병|투약|건강|장애|특수|위기|결석|유예|수급|저소득|한부모|다문화|자살|자해|성적|평가\s*결과|급여|인사기록|비공개|대외비|@|\d{2,4}[-. ]\d{3,4}[-. ]\d{4}|\d{6,}/i.test(t);
+const MORNINGHIDE=/학생|상담|학부모|보호자|아동|유아|원아|학폭|폭력|학대|징계|선도|비밀번호|비번|패스워드|암호|계정|아이디|인증|주민|연락처|전화|휴대|주소|병원|진단|질병|투약|건강|장애|특수|위기|결석|유예|수급|저소득|한부모|다문화|자살|자해|성적|평가\s*결과|급여|인사기록|비공개|대외비|@|\d{2,4}[-. ]\d{3,4}[-. ]\d{4}|\d{6,}/i;
+// 교사가 ‘이름이 아니에요’라고 알려 준 말(S.ui.notName). 단추를 눌렀을 때만 적고, 조심할 말을 가리는 데에는 쓰지 않는다.
+const notNames=()=>Array.isArray(S.ui.notName)?S.ui.notName:[];
+// 글에서 업무분장표에 없는 사람 이름으로 보이는 말
+function oddNames(t){
+ const known=new Set([...staffNames().map(nameKey),...notNames()]);
+ return [...new Set(String(t||'').split(/[^가-힣]+/).flatMap(w=>[w,w.replace(/(?:에게|이랑|선생님|님|군|양|이|가|은|는|을|를|의|와|과)$/,'')].find(x=>strangerName(x,known))||[]))]
+}
 function morningTitle(t){
- const s=String(t||'').replace(/\s+/g,' ').trim(),known=new Set(staffNames().map(nameKey));
- if(!s||morningHidden(s)||s.split(/[^가-힣]+/).some(w=>[w,w.replace(/(?:에게|이랑|선생님|님|군|양|이|가|은|는|을|를|의|와|과)$/,'')].some(x=>strangerName(x,known))))return '';
+ const s=String(t||'').replace(/\s+/g,' ').trim();
+ if(!s||MORNINGHIDE.test(s)||oddNames(s).length)return '';
  return s.length>24?s.slice(0,23)+'…':s
 }
 // 오늘 쉬는 날인지: 주말, 공휴일, 나이스 학사일정에 적힌 선거일·임시공휴일.
@@ -5934,8 +5969,8 @@ async function morningAlert(){
  if(morningBusy||!morningWaits(now)||nQuietNow())return;
  const [h,m]=String(nSet().morning.at||'08:40').split(':').map(Number);
  if(now.getHours()*60+now.getMinutes()<h*60+m)return;
- // 늦게 켰으면 학교 자료를 받은 뒤에 알린다. 연결이 안 되면 1분만 기다린다.
- if((window.dashApp.team&&!teamData||!neisSeen)&&Date.now()-morningStart<60000)return;
+ // 늦게 켰으면 학교 자료를 받은 뒤에 알린다. 연결이 안 되면 1분만 기다린다. 학교 서버를 쓰지 않는 PC는 받을 자료가 없어 기다리지 않는다.
+ if((schoolChannel&&!teamData||!neisSeen)&&Date.now()-morningStart<60000)return;
  morningBusy=true;
  try{
   const list=morningList(k);
@@ -6674,7 +6709,7 @@ function dateModel(){
  }catch{return defaults}
 }
 function showDateModel(){
- const m=dateModel(),n=m.count+S.events.filter(e=>e.was||e.oks?.length).length;
+ const m=dateModel(),n=m.count+S.events.filter(e=>e.was||e.oks?.length).length+notNames().length;
  $('learnDates').checked=m.enabled;
  $('learnState').textContent=n?'반영한 수정 '+n+'건':'아직 반영한 수정이 없어요.';
  $('clearDatesModel').disabled=!n
@@ -6691,7 +6726,7 @@ $('learnDates').onchange=e=>{
 $('clearDatesModel').onclick=()=>{
  if(!confirm('이 PC에서 배운 내용을 모두 초기화할까요? 이미 저장한 일정은 그대로 남아요.'))return;
  const had=S.events.some(e=>e.was||e.oks||e.oku);
- if(had&&!saveLists({events:S.events.map(({was,oks,oku,...e})=>e)})){$('learnState').textContent='배운 내용을 지우지 못했어요.';return}
+ if((had||notNames().length)&&!saveLists({events:S.events.map(({was,oks,oku,...e})=>e),ui:{...S.ui,notName:[]}})){$('learnState').textContent='배운 내용을 지우지 못했어요.';return}
  if(writeDateModel({enabled:dateModel().enabled,count:0,weights:{},samples:{}}))dateLinks=new WeakMap()
 };
 // 전에 고친 제목과 종류를, 처음 읽은 제목이 같은 쪽지에 먼저 넣어 보여 준다(나나 요청: 자체 학습).
@@ -12174,8 +12209,10 @@ function planShow(rows,file,source){planDraft={...parsePlan(rows),rows,file,sour
 const NOTNAME2=/^(?:강사|강당|공동|공통|공용|전원|전담|전교|전문|위원|위탁|조장|조원|조별|지원|지도|지역|주임|주무|주관|주간|기사|기관|기타|노조|신규|신입|신청|원장|원감|원아|원어|차장|국장|소장|소속|남자|여자|임원|고문|고등|선생|선임|선택|유아|유관|정원|정비|안내|문화|추후|추진|편집|용역|육성|진행|제작|이장|장소|구청|시청|명단|도우|표창|천막|함께|채점|방역|변경|현장|현관|인원|인쇄|인솔|인계|인사|문서|문의|서류|서명|서식|전달|전시|전화|전산|전입|전출|배부|배치|배송|배정|배포|설문|설치|마감|마련|기안|기록|기초|기념|기본|제출|제안|제공|오전|오후|오늘|정리|정문|정산|홍보|공문|공지|공사|공연|공유|현황|현수|하교|하반|차량|차례|주차|주말|주방|주제|우천|우편|우유|방과|방문|방송|방학|석식|선발|선출|명부|명함|조치|조식|조리|조사|조율|조회|지정|지참|지출|지급|지침|원본|원격|원서|도움|이동|이용|유지|유의|임시|임대|장비|장부|심사|심의|신고|신설|신체|송부|송출|민원|민간|변동|성과|성금|소개|소감|소품|소독|소방|안건|안부|양식|여비|여행|연락|연수|연습|옥상|용품|육상|은행|채용|천체|최종|추가|추천|추첨|표지|한글|한식|한복|허가|황사|구두|구매|구비|구성|구역|국기|권장|금액|금일|강의|강연|고정|명절|모금|모둠|모집|목록|목표|노트|나눔)$/;
 // 네 글자는 ‘안전교육’, ‘서류제출’처럼 일의 이름이 대부분이라, 두 글자 성으로 시작하는 것만 사람으로 본다.
 const TWOSURNAME=/^(?:남궁|황보|제갈|선우|사공|서문|독고|동방)[가-힣]{2}$/;
+// 성으로 쓰는 글자로 시작하지만 사람 이름이 아닌 세 글자 학교 말. 말 전체가 같을 때만 본다. 실제 이름일 수 있는 말(지도안·조리원·추경안)은 넣지 않는다.
+const NOTNAME3=/^(?:설문지|신입생|전입생|전출생|편입생|신규자|전입자|전출자|전보자|우등생|고학년|전학년|장학사|장학관|장학금|장학회|위원장|위원회|임원회|전교회|임시회|육성회|공청회|송별회|전시회|공모전|원어민|전문가|전담사|지킴이|배움터|어린이|어버이|유공자|우수자|주관자|기념품|기념일|방학식|방학중|소집일|선거일|선거관|현충일|한글날|성탄절|신학기|하반기|이수증|명세서|정산서|지출서|서약서|공문서|공고문|기안문|서식류|문서함|배정표|채점표|심사표|조사표|편성표|편제표|명렬표|주간표|유인물|홍보물|소식지|최종본|변경안|임명장|임용장|표창장|장려상|표지판|현수막|국기함|강사료|인건비|구입비|지원금|전입금|성과급|임대차|소모품|기자재|소화기|구급함|인쇄기|마스크|노트북|모니터|주차장|민원실|노후관|안전망|문화재|한마당)$/;
 // 담당 칸에 적혔지만 업무분장표에 없어 할 일을 나누지 못한 이름. 말없이 빠지지 않게 알린다.
-const strangerName=(w,known)=>(TWOSURNAME.test(w)||/^[가-힣]{3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두|의점|안내|신청|보고|자료|장소|주제|예산|운동|교실|강당|고무|종이/.test(w);
+const strangerName=(w,known)=>(TWOSURNAME.test(w)||/^[가-힣]{3}$/.test(w)&&ROSTERSURNAME.test(w))&&!ROSTERSKIP.test(w)&&!ROSTERDUTY.test(w)&&(!ROSTERWEAK.test(w)||/[실회]$/.test(w))&&!NOTNAME3.test(w)&&!known.has(w)&&!/교사|교원|직원|담임|학생|전체|모두|의점|안내|신청|보고|자료|장소|주제|예산|운동|교실|강당|고무|종이/.test(w);
 function planStrangers(rows){
  const known=new Set(staffNames().map(nameKey)),out=new Set(),stranger=w=>strangerName(w,known);let at=-1;
  // ‘재료 배부: 박서연’ ‘박서연: 뒷정리’처럼 글로 적은 역할. 계획서가 역할을 나누는 글일 때만 본다.
