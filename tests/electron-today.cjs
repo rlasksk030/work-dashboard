@@ -51,6 +51,11 @@ async function exercise(width){
   assert.deepEqual(issues,[],width+' '+tag+': '+issues.join(','));
  };
  await load();
+ // 검사용 PC의 화면(1920)보다 넓은 창은 운영체제가 줄인다. 그때는 창 대신 보이는 크기만 그 너비로 맞춰 같은 배치를 본다.
+ if(await js('window.innerWidth')!==width||process.env.WD_EMULATE){
+  const size={width,height:await js('window.innerHeight')};
+  w.webContents.enableDeviceEmulation({screenPosition:'desktop',screenSize:size,viewSize:size,viewPosition:{x:0,y:0},deviceScaleFactor:0,scale:1});await wait(200)
+ }
  assert.equal(await js('window.innerWidth'),width);
  assert.equal(await js('document.querySelectorAll("'+root+'[data-planday]").length'),7);
  const today=await date();
