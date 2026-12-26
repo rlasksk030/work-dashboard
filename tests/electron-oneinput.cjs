@@ -54,6 +54,57 @@ app.whenReady().then(async()=>{
  const paste=async t=>{await js("location.hash='sched-cal'");await wait(250);await js('('+function(t){const d=document.getElementById('drop');d.value='';const dt=new DataTransfer();dt.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}.toString()+')('+JSON.stringify(t)+')');await wait(500)};
 
  // 이름을 적어 부탁한 일: 다른 선생님의 일은 내 할 일로 저절로 넣지 않고, 내 일은 이름을 빼고 넣는다.
+ // 예전에 내 계정으로 골랐지만 표에는 다른 계정인 경우, 확인 전에 '나'로 결정하지 않는다(WD-076).
+ const initial=await state();
+ await seed(function(key){
+  const s=JSON.parse(localStorage[key]),rows=s.sheets.find(x=>/업무분장/.test(x.name)).rows;
+  rows[1][5]='c@school.example';s.ui.mates={'가온별':'a@school.example'};delete s.ui.mateBase;delete s.ui.mailOwn;
+  localStorage[key]=JSON.stringify(s)
+ }.toString());
+ assert.equal(await js('myName()'),'');
+ assert.deepEqual(await js('[weekWho("가온별"),weekWho("나",true)]'),['가온별','']);
+ await paste('가온별 선생님은 '+ko(day(20))+'까지 정보 기기 목록을 보내 주세요.');
+ assert.equal((await state()).events.length,initial.events.length);assert.match(await text('#cands'),/가온별 선생님에게 부탁한 일/);
+ await click('#clear');await js('document.activeElement?.blur();true');
+ const heldPlan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t가온별\t동선 안내'].join('\n');
+ await paste(heldPlan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 담당자 유지');
+ const held=await state();
+ assert.equal(held.events.find(x=>x.title==='안내장 만들기')?.owner,'가온별');
+ assert.equal(held.checklists[0].items.filter(x=>x.who==='가온별').length,2);
+ assert.equal(sent.length,0);
+ await seed('(key=>{localStorage[key]='+JSON.stringify(JSON.stringify(initial))+'})');
+ log('계정 확인 전에는 쪽지·계획서·주간업무에서 담당자 이름을 유지');
+ // 막기만 하지 않고 그 자리에서 본인인지 한 번 묻는다. 취소하면 아무것도 바뀌지 않고, 확인하면 이름으로 남겨 둔 일도 내 일이 된다(WD-078 2번).
+ const self=(mail,ui={},more=[])=>seed('(key=>{const s='+JSON.stringify(initial)+',rows=s.sheets.find(x=>/업무분장/.test(x.name)).rows;rows[1][5]='+JSON.stringify(mail)+';rows.push(...'+JSON.stringify(more)+');for(const k of ["mates","mateBase","mateSame","mailOwn"])delete s.ui[k];s.ui.sheetFolders={self:"가온별"};Object.assign(s.ui,'+JSON.stringify(ui)+');localStorage[key]=JSON.stringify(s)})');
+ const answer=v=>js('window.asks=[];window.confirm=t=>{asks.push(t);return '+v+'};true'),mineNote='가온별 선생님은 '+ko(day(20))+'까지 정보 기기 목록을 보내 주세요.';
+ for(const [mail,ui] of [['c@school.example',{}],['gaon@office.example',{}],['c@school.example',{sheetFolders:null,mates:{'가온별':'a@school.example'}}]]){
+  await self(mail,ui);assert.equal(await js('myName()'),'');await paste(mineNote);
+  assert.match(await text('#noteMe'),/‘가온별’ 이름으로 적힌 일이 내 일인지/);
+  await answer(false);await click('#noteMe [data-iam]');await wait(200);
+  assert.equal(await js('myName()'),'');assert.equal((await state()).events.length,initial.events.length);assert.deepEqual((await state()).ui.mates||{},ui.mates||{});
+  await answer(true);await click('#noteMe [data-iam]');await until('!document.getElementById("noteMe")','본인 확인');
+  assert.ok((await js('asks[0]')).includes(mail)&&/지금 로그인한 계정\(a@school\.example\)/.test(await js('asks[0]')));
+  assert.equal(await js('myName()'),'가온별');assert.equal((await state()).events.filter(x=>/정보 기기 목록/.test(x.title)).length,1,mail);
+  await seed('(()=>{})');assert.equal(await js('myName()'),'가온별','다시 켜도 묻지 않는다');
+  // 그 뒤에 표의 이메일이 또 바뀌면 다시 묻는다.
+  await seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows[1][5]="b2@school.example";localStorage[key]=JSON.stringify(s)})');assert.equal(await js('myName()'),'');
+ }
+ await self('c@school.example');await paste(heldPlan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서');
+ assert.equal((await state()).events.find(x=>x.title==='안내장 만들기')?.owner,'가온별');await answer(true);await click('#plansend [data-iam]');await wait(300);
+ const own=await state();assert.equal(own.events.find(x=>x.title==='안내장 만들기')?.owner,'나');assert.equal(own.events.find(x=>x.title==='음향 점검')?.owner,'나래솔');
+ assert.deepEqual(own.checklists[0].items.map(x=>x.who).sort(),['나','나','나래솔','나래솔']);assert.equal(sent.length,0);
+ // 표에 내 이름과 내 계정이 함께 적혀 있으면 묻지 않는다. 업무별로 두 줄이거나 다른 줄이 같은 이메일을 써도 같다(WD-078 2·3번).
+ const line=(n,m)=>[n,'교사','','체육','',m];
+ for(const more of [[line('가온별','a@school.example')],[line('교무실','a@school.example')]]){await self('a@school.example',{},more);assert.equal(await js('myName()'),'가온별');assert.deepEqual(await js('[weekWho("가온별"),weekWho("나",true)]'),['나','가온별'])}
+ // 이름이 같은 다른 사람일 수 있으면 주간업무에 내 이름만 붙이고, 내 일로 담는 것은 한 번 확인받는다. 표가 달라지면 다시 묻는다.
+ await self('',{},[line('가온별','')]);assert.equal(await js('myName()'),'');assert.deepEqual(await js('[weekWho("가온별"),weekWho("나",true)]'),['가온별','가온별']);
+ await answer(false);assert.match(await js('setMyName("가온별")'),/같은 이름이 둘/);assert.equal(await js('myName()'),'');
+ await answer(true);assert.equal(await js('setMyName("가온별")'),'');assert.equal(await js('myName()'),'가온별');
+ await seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows[1][5]="c@school.example";localStorage[key]=JSON.stringify(s)})');assert.equal(await js('myName()'),'');
+ // 두 줄이 모두 다른 계정이면 이름만 보고 내 일정으로 보내지 않는다.
+ await self('c@school.example',{},[line('가온별','b2@school.example')]);assert.equal(await js('weekWho("나",true)'),'');
+ await seed('(key=>{localStorage[key]='+JSON.stringify(JSON.stringify(initial))+'})');
+ log('내 이름이 표와 어긋나면 그 자리에서 한 번 확인하고 이어 가기');
  const ownBefore=(await state()).events.length;
  await paste('나래솔 선생님은 '+ko(day(20))+'까지 방송 장비 점검표를 작성해 주세요.');
  assert.equal((await state()).events.length,ownBefore,'다른 선생님의 일');assert.match(await text('#cands'),/나래솔 선생님에게 부탁한 일로 보여요/);
@@ -265,7 +316,7 @@ app.whenReady().then(async()=>{
  // 두 이름이 한 계정으로 이어져 있으면 어느 쪽에도 보내지 않고, 두 이름을 보여 주며 계정을 다시 고르게 한다(WD-071).
  // 업무분장표와 저장한 짝이 엇갈린 때, 그리고 짝만 겹치고 한 사람의 일만 있을 때.
  const row=(n,m)=>[n,'교사','','','',m],head=['이름','직위','부서','담당 업무','장소','이메일'];
- const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
+ const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;delete s.ui.mailOwn;delete s.ui.mateBase;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
  const box=async()=>{await js("location.hash='home'");await wait(200);await js("location.hash='req-ck'");await wait(200);await js("document.getElementById('ckmine').checked=false;drawChecklists();true");await until('!!document.querySelector("[data-ckassign=clash]")','보낼 칸 단추');await click('[data-ckassign=clash]');return again()},again=()=>js('document.querySelector("[data-assign]").innerText');
  const choose=(n,v,yes)=>js('window.confirm=t=>{window.__ask=t;return '+yes+'};window.__ask="";(()=>{const s=document.querySelector("[data-mate='+n+']");s.value='+JSON.stringify(v)+';s.dispatchEvent(new Event("change",{bubbles:true}));return window.__ask})()');
  await make([row('가온별','a@school.example'),row('나래솔','b@school.example'),row('다은결','c@school.example')],{'다은결':'b@school.example'},[['나래솔','좌석 준비'],['다은결','물품 준비']]);
