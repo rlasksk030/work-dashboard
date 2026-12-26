@@ -5141,6 +5141,8 @@ const save=()=>{if(restorePreview)return true;const watched=mailWatch(),ok=Store
 // 받는 사람은 업무분장표를 고친 순서와 상관없이 지금의 표와 아래 두 기록으로 정한다(WD-073). 직전 저장과 견주면 빈칸을 거치거나 처음 등록할 때 놓친다.
 // S.ui.mailOwn[주소]=[이름들]: 이 주소의 주인으로 알고 있는 이름. 이름 칸을 비우거나 줄을 지워도 남는다. 여기에 없는 이름이 그 주소를 쓰면 보내기 전에 한 번 확인받는다.
 // S.ui.mateBase[이름]=주소: 계정을 고를 때 업무분장표에 적혀 있던 이메일(없으면 ''). 표가 그 뒤에 달라졌으면 고른 계정보다 표를 따른다.
+// null은 표와 고른 계정이 달랐는데 아직 확인받지 않은 것. 표의 이메일을 지우거나 다시 켜도 남고, 계정을 직접 고르거나 표가 고른 계정과 같아져야 풀린다(WD-075).
+// '-주소'는 고를 때 적혀 있던 그 이메일을 표에서 지운 것. 고른 계정을 그대로 쓰지만, 같은 이메일을 다시 적으면 어느 쪽인지 확인받는다.
 let mailSeen=null,mailSkip=false,mateTurn=0;
 const mateKeys=['mates','mateBase','mateSame','mailOwn'],mateKeep=()=>Object.fromEntries(mateKeys.map(k=>[k,S.ui[k]])),matePut=was=>{for(const k of mateKeys)S.ui[k]=was[k]};
 // 이 주소의 주인을 names로 정한다. 다른 계정을 고른 이름은 전에 함께 확인받은 주소의 주인에서 뺀다. 혼자 남은 이름은 전 주인으로 남겨 둔다.
@@ -5151,17 +5153,21 @@ function mateSettle(list,typing){
  const own={...(S.ui.mailOwn||{})},mates={...(S.ui.mates||{})},base={...(S.ui.mateBase||{})};let moved=false;
  if(!typing)for(const {mail} of list)if(mail.includes('@')&&!own[mail]){own[mail]=[...new Set(list.filter(x=>x.mail===mail).map(x=>x.n))];moved=true}
  for(const {n,mail} of list){
-  if(!mail||!mates[n]||!own[mail]?.includes(n)||list.filter(x=>x.n===n).length>1)continue;
-  if(mail===mates[n]||!typing&&base[n]!==undefined&&base[n]!==mail){delete mates[n];delete base[n];moved=true}
+  if(!mail||!mates[n]||mail!==mates[n]&&(typing||base[n]===mail))continue;
+  if(base[n]==='-'+mail){base[n]=null;moved=true;continue}
+  // 표가 이 이름의 주소를 분명히 말하면 표로 넘긴다. 전임자의 주소가 딸려 왔거나 같은 이름이 둘이면 아직 모르는 것이다.
+  if(own[mail]?.includes(n)&&(mail===mates[n]||base[n]!=null)&&list.filter(x=>x.n===n).length===1){delete mates[n];delete base[n];moved=true}
+  else if(base[n]!==null){base[n]=null;moved=true}
  }
+ if(!typing)for(const n of Object.keys(mates))if(base[n]&&base[n][0]!=='-'&&!list.some(x=>x.n===n&&x.mail)){base[n]='-'+base[n];moved=true}
  if(moved)Object.assign(S.ui,{mailOwn:own,mates,mateBase:base})
 }
 // 자료를 새로 열었을 때의 기준. 이름 없이 이메일만 남은 줄은 누구의 주소였는지 모르므로 나중에 이름을 적으면 확인받는다.
 function mailReset(){
  const list=dutyMails(),sh=findSheet(/업무\s*분장/),col=mailCol(sh?.rows?.[0]),own={...(S.ui.mailOwn||{})},base={...(S.ui.mateBase||{})};
  if(col>0)for(const r of sh.rows.slice(1)){const m=String(r[col]||'').trim().toLowerCase();if(m.includes('@')&&!nameKey(r[0])&&!own[m]&&!list.some(x=>x.mail===m))own[m]=[]}
- // 0.1.86까지는 고를 때의 표를 적어 두지 않았다. 지금 표와 다르면 어느 쪽이 새것인지 모르므로 비워 두고 확인받는다.
- for(const [n,m] of Object.entries(S.ui.mates||{}))if(base[n]===undefined){const t=dutyMailOf(n,list);if(!t||t===m)base[n]=t}
+ // 0.1.86까지는 고를 때의 표를 적어 두지 않았다. 지금 표와 다르면 어느 쪽이 새것인지 모르므로 확인받는다.
+ for(const [n,m] of Object.entries(S.ui.mates||{}))if(base[n]===undefined){const t=list.filter(x=>x.n===n&&x.mail).map(x=>x.mail);base[n]=t.some(x=>x!==m)?null:t[0]||''}
  if(Object.keys(own).length)S.ui.mailOwn=own;if(Object.keys(base).length)S.ui.mateBase=base;
  mateSettle(list);mailSeen={state:S,list}
 }
@@ -5881,7 +5887,7 @@ function rosterState(){
   if(edited)o.ask='바꾼 주소예요. 같은 선생님이면 표시해 주세요.'+(held?' '+held:'');
   else if(pair.length)o.ask=pair.join('·')+' 선생님 줄에도 같은 주소가 적혀 있어요. '+r.name+' 선생님 주소가 맞으면 표시해 주세요.';
   else if(held)o.ask=held+' '+r.name+' 선생님 주소가 맞으면 표시해 주세요.';
-  else if(prior&&prior!==r.email&&(now.has(prior)||dutyMailOf(k,duty)===prior))o.ask='지금은 '+prior+'로 이어져 있어요. 이 주소가 맞으면 표시해 주세요.';
+  else if(prior&&prior!==r.email&&(now.has(prior)||!['',r.email].includes(dutyMailOf(k,duty))||S.ui.mateBase?.[k]===null))o.ask='지금은 '+prior+'로 이어져 있어요. 이 주소가 맞으면 표시해 주세요.';
   o.sure=!o.ask||r.ok===r.email;return o
  });
  // 같은 이름이나 같은 주소가 둘이면 표시한 쪽을 따르고, 표시가 없으면 어느 쪽도 잇지 않는다.
@@ -12064,6 +12070,7 @@ function restore(txt){
    try{renderAll()}catch{}
    bmsg('복원에 실패했어요. 기존 자료를 유지했어요. 파일 형식과 PC 저장 공간을 확인해 주세요.');return;
   }finally{restorePreview=false}
+  mailReset();
   $('bin').value='';clearYearDrafts();quickDraft=null;
   bookOpen.clear();bookClosed.clear();bookScope='all';$('bookFind').value='';
   getBookList();
@@ -12077,7 +12084,7 @@ function restore(txt){
    try{S=JSON.parse(baseline);if(S.ui?.weekSent)S.ui.weekSent.back=1;sheetSel='training';renderAll();if(!Store.save(S))throw Error('storage')}
    catch{S=v;try{renderAll()}catch{};bmsg('되돌리지 못했어요. 복원한 자료를 그대로 두었어요.');return}
    finally{restorePreview=false}
-   getBookList();bmsg('바꾸기 전 자료로 되돌렸어요.');
+   mailReset();getBookList();bmsg('바꾸기 전 자료로 되돌렸어요.');
   };
  };
 }
@@ -12771,7 +12778,7 @@ function mateMap(){
  const duty=dutyMails(),count=new Map(),tie=new Map();
  for(const x of duty)count.set(x.n,(count.get(x.n)||0)+1);
  for(const x of duty)if(count.get(x.n)===1&&x.mail)tie.set(x.n,x.mail);
- for(const [n,m] of Object.entries(S.ui.mates||{})){const b=S.ui.mateBase?.[n],t=tie.get(n);if(m&&!(count.get(n)>1)&&!(t&&b!==undefined&&b!==t))tie.set(n,m)}
+ for(const [n,m] of Object.entries(S.ui.mates||{})){const b=S.ui.mateBase?.[n],t=tie.get(n);if(m&&!(count.get(n)>1)&&!(t&&b!=null&&b!==t&&b!=='-'+t))tie.set(n,m)}
  return tie
 }
 // S.ui.mateSame[이름]={m:주소,with:[이름들]}: 이 이름과 with의 이름들이 같은 선생님이고 계정이 m이라고 확인받은 것.
@@ -12794,7 +12801,9 @@ function mateHold(name){
  const k=nameKey(name),m=mailOf(name);if(!m)return '';
  const other=mateClash(name);if(other.length)return other.join('·')+' 선생님과 같은 계정('+m+')으로 이어져 있어 보내지 않아요. 맞는 계정을 골라 주세요.';
  if(mateStale(name)){const w=(S.ui.mateSame[k].with||[]).join('·');return m+(w?'은 '+w+' 선생님과 같은 분으로 확인한 계정인데, 그 선생님의 계정이 바뀌었어요.':'은 전에 다른 이름과 같은 분으로 확인한 계정이에요.')+' 맞는 계정을 다시 골라 주세요.'}
- const t=dutyMailOf(k);if(t&&t!==m)if(S.ui.mateBase?.[k]===undefined)return '업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요. 맞는 계정을 다시 골라 주세요.';
+ // 표와 고른 계정이 달랐으면, 그 뒤에 표의 이메일을 지웠어도 직접 고르기 전에는 보내지 않는다.
+ const t=dutyMailOf(k),b=S.ui.mateBase?.[k];
+ if(S.ui.mates?.[k]===m&&t!==m&&(b===null||t&&(b===undefined||b==='-'+t)))return (t?'업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요.':'전에 고른 '+m+'이 업무분장표에 적혀 있던 이메일과 달랐어요.')+' 맞는 계정을 다시 골라 주세요.';
  const was=mailOld(k,m);
  return was?m+(was.length?'은 전에 '+was.join('·')+' 선생님의 주소였어요.':'은 이름 없이 적혀 있던 주소예요.')+' 맞는 계정을 다시 골라 주세요.':''
 }
@@ -15516,7 +15525,7 @@ async function carryCheck(manual){
   const now=carryPlan(found),old=S;
   if(!now.total){carryBar('');return}
   S=now.next;
-  if(!save()){S=old;carryBar('<p>저장하지 못해 가져오지 않았어요. PC 저장 공간을 확인해 주세요.</p><span class="backupActions"><button type="button" id="carryClose">닫기</button></span>');$('carryClose').onclick=()=>carryBar('');return}
+  if(!save()){S=old;mailReset();carryBar('<p>저장하지 못해 가져오지 않았어요. PC 저장 공간을 확인해 주세요.</p><span class="backupActions"><button type="button" id="carryClose">닫기</button></span>');$('carryClose').onclick=()=>carryBar('');return}
   carryUndo=now.added;
   renderAll();
   carryBar('<p><b>가져왔어요.</b><br>'+esc(now.what)+'<br>원래 자료는 그대로 남아 있어요.</p><span class="backupActions"><button type="button" id="carryBack">되돌리기</button><button type="button" id="carryClose">닫기</button></span>');

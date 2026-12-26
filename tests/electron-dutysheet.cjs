@@ -100,6 +100,33 @@ app.whenReady().then(async()=>{
  await start(two,{'다은결':B});assert.match(await box(),/업무분장표에는 c@school.example로 적혀 있고, 전에는 b@school.example을 골랐어요/);assert.deepEqual(await go(),[]);
  await choose('다은결',C,true);await reopen();assert.match(await box(),/받는 계정 c@school.example/);
  log('첫 업무분장표를 어떻게 넣어도 새 이메일로 보냄');
+ // 0.1.86에서 고른 계정과 표가 달랐다면, 표의 이메일을 지워도 직접 고르기 전에는 보내지 않는다(WD-075).
+ const clash=/맞는 계정을 다시 골라 주세요/,wait4=async name=>{for(const again of [false,true]){if(again)await reopen();const t=await box();assert.match(t,clash,name);assert.doesNotMatch(t,/받는 계정/,name);assert.equal(await off(),true,name);assert.deepEqual(await go(),[],name)}};
+ const wipes={
+  '이메일만 지우기':()=>type(2,5,''),
+  '다시 열고 지우기':async()=>{await reopen();await open();await type(2,5,'')},
+  '이름과 이메일을 지우고 이름만 다시 적기':async()=>{await type(2,0,'');await type(2,5,'');await type(2,0,'다은결')},
+  '줄을 빈칸으로 덮어 붙이고 이름만 다시 적기':async()=>{await paste(2,[['','','','','','']]);await type(2,0,'다은결')},
+  '다른 주소를 적었다가 지우기':async()=>{await type(2,5,'d@school.example');await type(2,5,'')}
+ };
+ for(const [name,run] of Object.entries(wipes)){await start(two,{'다은결':B});assert.match(await box(),clash,name);await open();await run();assert.equal((await cells())[1],'다은결 ',name);await wait4(name)}
+ // 직접 고르면 어느 쪽이든 그 계정으로 가고, 다시 켜도 묻지 않는다.
+ for(const pick of [B,C]){await start(two,{'다은결':B});await open();await type(2,5,'');await box();await choose('다은결',pick,true);await reopen();assert.match(await box(),new RegExp('받는 계정 '+pick));assert.deepEqual(await go(),[['좌석 준비',due,pick]])}
+ // 고른 뒤에 표의 이메일을 지우는 것과, 처음부터 표에 이메일이 없던 평범한 선택.
+ await start(two,{'다은결':B});await box();await choose('다은결',C,true);await open();await type(2,5,'');assert.match(await box(),/학교 계정 고르기/);assert.deepEqual(await go(),[]);
+ await start([row('가온별',A),row('다은결','')],{'다은결':B});assert.match(await box(),/받는 계정 b@school.example/);assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ // 표의 주소 대신 다른 계정을 고른 뒤 그 주소를 지우면 고른 계정으로 가고, 지웠던 주소를 다시 적으면 어느 쪽인지 확인한다.
+ await start(two,{'다은결':B});await box();await choose('다은결',B,true);await open();await type(2,5,'');assert.match(await box(),/받는 계정 b@school.example/);await open();await type(2,5,C);await wait4('지운 주소 다시 적기');
+ // 되돌리면 다툼도 그대로 돌아온다. 같은 이름이 두 줄이었어도 같다.
+ await start(two,{'다은결':B});await open();await type(2,5,'');await undo();assert.deepEqual(await cells(),['가온별 '+A,'다은결 '+C]);assert.match(await box(),/업무분장표에는 c@school.example로 적혀 있고/);
+ await start([row('가온별',A),row('다은결',C),row('다은결','')],{'다은결':B});await open();await type(3,0,'');await type(2,5,'');await wait4('같은 이름 두 줄');
+ // 전임자의 주소가 딸려 와 멈춘 뒤 그 주소를 지워도, 전에 고른 계정으로 말없이 보내지 않는다.
+ await start(group,{});await box();await choose('다은결',C,true);await open();await type(2,0,'다은결');assert.match(await box(),clash);await open();await type(2,5,'');await wait4('딸려 온 주소 지우기');
+ // 0.1.86에서 만든 백업을 되살린 바로 뒤에도 같다.
+ await start(two,{'다은결':B});const back=await state();for(const k of ['mateBase','mailOwn','mateSame'])delete back.ui[k];
+ await start([row('가온별',A),row('다은결','')],{});await js('document.getElementById("bin").value='+JSON.stringify(JSON.stringify(back))+';document.getElementById("brestore").click();true');await until('!!document.getElementById("brok")','복원 확인');await click('#brok');await until('!!document.getElementById("brundo")','복원');
+ await open();await type(2,5,'');await wait4('백업을 되살린 뒤');
+ log('표와 고른 계정이 달랐으면 이메일을 지워도 직접 고르기 전에는 보내지 않음');
  // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);
  // 사이에 다른 저장이 있어도 같다.
