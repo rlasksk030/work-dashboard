@@ -4,7 +4,9 @@
 const {launchWorkspace}=require('./sheet-workspace.cjs');
 const {schoolFiles}=require('./school-files.cjs');
 const {schoolSurveys}=require('./school-surveys.cjs');
+const {safeFolder}=require('./school-safe.cjs');
 const {sheetView,inputMode,cellText,range:viewRange,FIELDS:VIEWFIELDS}=require('./sheet-view.cjs');
+const {temporary,leads}=require('./school-login.cjs');
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const MIME = 'application/vnd.google-apps.spreadsheet';
@@ -71,13 +73,54 @@ function plan(base, local, remote, deletes=[]) {
   if (mine.length>height) requests.push({appendDimension:{sheetId,dimension:'ROWS',length:mine.length-height}});
   if (mine[0].length>width) requests.push({appendDimension:{sheetId,dimension:'COLUMNS',length:mine[0].length-width}});
   const merged=grid(other);
+  // 칸은 자리(몇째 줄, 몇째 칸)로 견준다. 그 사이 구글에서 줄이나 칸의 차례가 바뀌었으면(정렬, 끼워 넣기) 같은 자리가 다른 사람의 줄이다.
+  // 내가 고친 칸이 있는 줄·칸이 옮겨졌거나 그 줄의 이름(첫 칸)·칸의 머리글(첫 줄)이 달라졌으면 쓰지 않고 보류한다.
+  const line=(arr,r)=>JSON.stringify(arr[r]||[]), column=(arr,c)=>JSON.stringify(arr.map(row=>row[c]??''));
+  const moved=(at,size,read)=>{
+    const was=read(before,at), now=read(other,at);
+    if (was===now) return false;
+    for (let k=0;k<size;k++) if (k!==at && read(before,k)!==read(other,k) && (read(other,k)===was || read(before,k)===now)) return true;
+    return false;
+  };
+  // 줄의 이름이 첫 칸이 아닐 수도 있다(응답 | 담당). 내가 고치지 않은 칸들이 지금은 다른 줄과 더 많이 맞으면 그 줄이 옮겨진 것이다.
+  // 정렬하면서 다른 칸까지 고쳐 줄이 글자 그대로 남지 않았을 때도 이것으로 잡는다. 칸(세로)도 같은 방법으로 본다.
+  // 줄(strict)은 더 엄하게 본다. 담당 열만 정렬했거나 담당자를 다른 사람으로 바꿨으면 그 줄이 아직 같은 사람의 줄인지 알 수 없다.
+  // 누구의 줄인지 말해 주는 칸(머리글이 담당·이름·학년 같은 칸)이 달라졌거나, 내가 건드리지 않은 칸의 절반 이상이 달라졌거나,
+  // 다른 줄이 그만큼 맞으면(동점) 쓰지 않는다. 비고처럼 다른 칸 하나를 누가 고친 것은 전처럼 함께 살린다.
+  const IDENT=/^(?:담당|담당자|담당교사|성명|이름|교사|교사명|대상|대상자|신청자|제출자|작성자|학년|반|학년반|번호|부서|소속|업무|직위|아이디|이메일|메일)$/;
+  const names=k=>{for(let r=0;r<before.length;r++)if(IDENT.test(String(before[r]?.[k]??'').replace(/\s/g,'')))return true;return false};
+  const strayed=(at,size,span,cell,mineAt,strict)=>{
+    const own=[];
+    for (let k=0;k<span;k++) { const v=cell(before,at,k); if (v!=='' && mineAt(k)===v) own.push([k,v]); }
+    if (!own.length) return false;
+    const score=j=>own.reduce((n,[k,v])=>n+(cell(other,j,k)===v),0), here=score(at);
+    if (here===own.length) return false;
+    if (strict) {
+      if (here*2<=own.length || own.some(([k,v])=>cell(other,at,k)!==v && names(k))) return true;
+      for (let j=0;j<size;j++) if (j!==at && score(j)>=here) return true;
+      return false;
+    }
+    for (let j=0;j<size;j++) if (j!==at && score(j)>here) return true;
+    return false;
+  };
+  const rowCell=(arr,r,c)=>arr[r]?.[c]??'', colCell=(arr,c,r)=>arr[r]?.[c]??'';
+  const rowsMoved=new Map(), colsMoved=new Map();
+  const safe=(r,c)=>{
+    if (!changedElsewhere) return true;
+    const tall=Math.max(before.length,other.length), wide=Math.max(before[0].length,other[0].length);
+    if (!rowsMoved.has(r)) rowsMoved.set(r,moved(r,tall,line) || strayed(r,tall,wide,rowCell,k=>mine[r]?.[k]??'',true));
+    if (!colsMoved.has(c)) colsMoved.set(c,moved(c,wide,column) || strayed(c,wide,tall,colCell,k=>mine[k]?.[c]??''));
+    if (rowsMoved.get(r) || colsMoved.get(c)) return false;
+    // 줄의 이름(첫 칸)·칸의 머리글(첫 줄)이 달라졌어도 보류한다. 그 칸 자체를 고치는 것은 칸끼리의 견줌(아래)으로 충분하다.
+    return (c===0||(before[r]?.[0]??'')===(other[r]?.[0]??'')) && (r===0||(before[0]?.[c]??'')===(other[0]?.[c]??''));
+  };
   for (let r=0;r<mine.length;r++) {
     if (!merged[r]) merged[r]=[];
     let span;
     for (let c=0;c<mine[r].length;c++) {
       const a=before[r]?.[c]??'', b=mine[r][c], g=other[r]?.[c]??'';
       if (a===b || b===g) { span=null; continue; }
-      if (g!==a) return {conflict:true};
+      if (g!==a || !safe(r,c)) return {conflict:true};
       if (!span) {
         span=[];
         requests.push({updateCells:{start:{sheetId,rowIndex:r,columnIndex:c},rows:[{values:span}],fields:'userEnteredValue'}});
@@ -99,14 +142,17 @@ function plan(base, local, remote, deletes=[]) {
 }
 const folderOps=['folderFiles','makeFolder','uploadFile','forgetUpload','renameItem','trashItem','restoreItem'];
 function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor=0,send=fetch}) {
-  let access, pending, storagePolicy;
+  let access, pending, storagePolicy, began;
   const locks=new Set();
   function check(){
     const cfg=login.readConfig(), member=cfg?.members.get(user.email);
     if (signal.aborted || !active() || !(user.expires>Date.now()) || !member || cfg.clientId!==user.clientId ||
         cfg.school!==user.school || (member.subject && member.subject!==user.subject)) fail('account');
-    const manager=!!cfg.sharedDriveManager && member.role==='admin';
-    if(manager && (user.role!=='admin'||(user.team && user.team.role!=='admin')))fail('account');
+    // 공용 계정은 설정의 관리자이면서 지금 역할도 관리자인 사람만 씁니다. 둘이 다르면 교사로 다룹니다(자기 계정).
+    const manager=!!cfg.sharedDriveManager && leads(cfg,user);
+    // 이 연결을 연 뒤에 그 처지가 달라지면(권한을 넘겼거나 받았으면) 이어 쓰지 않습니다. 프로그램이 바뀐 역할로 연결을 새로 엽니다.
+    began??=manager;
+    if(began!==manager)fail('account');
     const policy=JSON.stringify([cfg.sharedFolder,cfg.sharedDriveManager,manager]);
     storagePolicy??=policy;
     if(storagePolicy!==policy)fail('folder');
@@ -117,18 +163,28 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     return cfg;
   }
-  const managerMode=cfg=>!!cfg.sharedDriveManager && cfg.members.get(user.email)?.role==='admin';
+  const managerMode=cfg=>!!cfg.sharedDriveManager && leads(cfg,user);
   async function token(connect=false) {
     const cfg=check(),manager=managerMode(cfg);
     if (!cfg.sheets) fail('disabled');
     if (!connect && access?.until>Date.now()) return access;
     if (!pending) {
       pending=login.fileToken(user,connect,signal,manager).then(t=>{check();access=t;return t;})
-        .catch(()=>fail('connect')).finally(()=>{pending=null;});
+        // 인터넷이 잠깐 안 되는 것(network)과 연결이 해제된 것(connect)을 나눈다. 앞의 것은 보관한 연결이 그대로다.
+        .catch(e=>fail(temporary(e)?'network':'connect')).finally(()=>{pending=null;});
     }
     return pending;
   }
-  async function driveRequest(url,method,body,headers,guard,resumable=false) {
+  // 구글이 403으로 답해도 ‘요청이 잠깐 몰림’이나 학교 망의 차단 화면(HTML)은 권한이 없는 것이 아니다.
+  async function crowded(res){
+    if(/html/i.test(res.headers?.get?.('content-type')||''))return true;
+    try{
+      const {error}=await res.json();
+      return [error?.status,...(error?.errors||[]).map(x=>x.reason)].some(x=>
+        ['rateLimitExceeded','userRateLimitExceeded','sharingRateLimitExceeded','backendError','RESOURCE_EXHAUSTED'].includes(x));
+    }catch{return false}
+  }
+  async function driveRequest(url,method,body,headers,guard,resumable=false,again=false) {
     const t=await token();
     if(!t)fail('connect');
     if(!check().sheets)fail('disabled');
@@ -141,8 +197,16 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     } catch { fail('network'); }
     if(!check().sheets)fail('disabled');
     guard?.();
-    if(res.status===401){access=null;fail('connect');}
+    // 401은 한 시간짜리 사용권만 만료된 것일 수 있다(처리되지 않은 요청이라 다시 보내도 겹치지 않는다).
+    // 보관한 연결로 사용권을 새로 받아 한 번만 다시 보내고, 그래도 거절하면 그때 연결이 풀린 것으로 본다.
+    if(res.status===401){
+      if(access===t)access=null;
+      // 새 사용권으로도 401인데 답이 HTML이면 구글이 아니라 학교 망의 차단 화면이다.
+      if(again)fail(/html/i.test(res.headers?.get?.('content-type')||'')?'network':'connect');
+      return driveRequest(url,method,body,headers,guard,resumable,true);
+    }
     if(resumable&&method==='PUT'&&[308,404].includes(res.status))return res;
+    if(res.status===403&&await crowded(res))fail('network');
     if(res.status===403||res.status===404)fail('permission');
     if(res.status===409)fail('duplicate');
     if(res.status===429||res.status>=500)fail('network');
@@ -209,7 +273,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   const surveys=schoolSurveys({api,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
   function allowed(f) {
     const cfg=check();
-    return validId(f.id) && !f.trashed && f.mimeType===MIME && f.appProperties?.wdKind!=='survey' &&
+    return validId(f.id) && !f.trashed && f.mimeType===MIME && !['survey','safelog'].includes(f.appProperties?.wdKind) &&
       (teamFile(f) || !f.driveId && !cfg.sharedDriveManager && (f.ownedByMe || f.owners?.some(o=>cfg.members.has(o.emailAddress?.toLowerCase()))));
   }
   function summary(f) {
@@ -274,9 +338,10 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   }
   // 시작 링크는 렌더러가 주장한 값이 아니라 현재 계정의 서버 명단에서 대조합니다.
   async function requireAssignment(id) {
-    const cfg=check(),role=managerMode(cfg)?'admin':'teacher';
-    if(!validId(id)||!cfg.sharedDriveManager||user.role!==role||cfg.members.get(user.email)?.role!==role||
-       user.team?.role!==role||typeof user.team.dispatch!=='function')fail('permission');
+    // 계정의 역할과 서버의 역할이 같아야 합니다. 설정의 관리자와 지금 역할이 다른 사람은 교사 자리에서 자기 시작 링크만 엽니다.
+    const cfg=check();
+    if(!validId(id)||!cfg.sharedDriveManager||!['admin','teacher'].includes(user.role)||!cfg.members.has(user.email)||
+       user.team?.role!==user.role||typeof user.team.dispatch!=='function')fail('permission');
     let result;
     try{result=await user.team.dispatch('sheetLinks')}catch{fail('network')}
     check();
@@ -297,7 +362,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(e.code==='permission')fail('pickerRequired');
       throw e;
     }
-    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('permission');
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||['survey','safelog'].includes(f.appProperties?.wdKind))fail('permission');
     if(f.driveId||teamFile(f)){
       if(!teamFile(f))fail('folder');
       await teamAccess(id);
@@ -318,7 +383,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     let f;
     try{f=await api(DRIVE+'/'+id,{...driveParams,fields:keys})}
     catch(e){if(e.code==='permission')fail('weeklyPick');throw e}
-    if(f.id!==id||f.trashed||f.mimeType!==MIME||f.appProperties?.wdKind==='survey')fail('weeklyKind');
+    if(f.id!==id||f.trashed||f.mimeType!==MIME||['survey','safelog'].includes(f.appProperties?.wdKind))fail('weeklyKind');
     if(teamFile(f))await teamAccess(id);
     return f;
   }
@@ -362,8 +427,13 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
   }
   async function dispatch(op,x) {
     const cfg=check();
-    if(op==='status')return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
-      connected:!!(cfg.sheets&&await token().catch(()=>null)),staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
+    if(op==='status'){
+      // waiting: 인터넷이 잠깐 안 되어 확인하지 못했다. 화면은 ‘연결 안 됨’으로 굳히지 않고 다시 확인한다.
+      let connected=false,waiting=false;
+      if(cfg.sheets)try{connected=!!await token()}catch(e){waiting=e?.code==='network'}
+      return {enabled:cfg.sheets,managerMode:managerMode(cfg),team:!!cfg.sharedFolder,schoolOnly:!!cfg.sharedDriveManager,folderId:cfg.sheets?cfg.sharedFolder:undefined,
+        connected,waiting,staff:[...cfg.members.keys()].filter(m=>m!==user.email)};
+    }
     if(op==='connect'){
       if(managerMode(cfg)!==(x.managerMode===true))fail('confirm');
       return {connected:!!await token(true)};
@@ -397,10 +467,27 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       const chosen=x.chosen===true;
       if(chosen?(years.length>1||(years.length===1&&+years[0]!==year-Number(month<3))):
          (!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3)))fail('permission');
+      // ‘12월’ 탭이 하나 있으면 그것만 읽는다. 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월’) 가운데 고른 탭을 읽는다(화면의 weekTabs와 같은 규칙).
+      const flatName=t=>String(t.name||'').replace(/\s+/g,'');
       const titles=[month+'월',...(month<3?['내년('+month+'월)']:[])];
-      const matches=book.tabs.filter(t=>titles.includes(t.name.replace(/\s+/g,'')));
-      if(matches.length!==1||matches[0].tab!==tab)fail('tab');
-      const title=matches[0].name;
+      // ‘1월’과 ‘내년(1월)’이 함께 있으면 ‘내년’ 탭을 읽는다(화면의 weekTabs와 같은 규칙).
+      const every=book.tabs.filter(t=>titles.includes(flatName(t))),next=every.filter(t=>flatName(t).startsWith('내년('));
+      const exact=every.length>1&&next.length===1?next:every;
+      if(exact.length>1)fail('tab');
+      // 탭 이름에 해가 적혀 있으면 고른 달의 해와 같아야 한다(화면의 weekTabYearOk와 같은 규칙). ‘2026학년도’는 그 해 3월부터 이듬해 2월까지다.
+      const yearOk=name=>{
+        const full=y=>y.length===2?2000+ +y:+y;
+        const school=[...name.matchAll(/(?:^|[^0-9])(20\d{2}|\d{2})학년도?/g)].map(m=>full(m[1]));
+        // 고른 달 바로 앞에 붙은 해가 있으면 그 해만 본다(뒤에 학년도가 따로 적혀 있어도 달에 붙은 해가 먼저다). 해가 둘 이상인데 어느 해의 달인지 모르면 고르지 않는다(화면의 weekTabYearOk와 같은 규칙).
+        const tied=[...name.matchAll(new RegExp('(?:^|[^0-9])(20\\d{2}|\\d{2})(?:년도?|[.\\-/])0?'+month+'월','g'))].map(m=>full(m[1]));
+        if(tied.length)return tied.every(y=>y===year);
+        if(school.length)return school.includes(year-Number(month<3));
+        const years=[...new Set([...name.matchAll(/(?:^|[^0-9])(20\d{2})(?![0-9])/g)].map(m=>+m[1]).concat([...name.matchAll(/(?:^|[^0-9])(\d{2})년/g)].map(m=>2000+ +m[1])))];
+        return !years.length||years.length===1&&years[0]===year};
+      const loose=exact.length?exact:book.tabs.filter(t=>new RegExp('(?:^|[^0-9])0?'+month+'월').test(flatName(t))&&yearOk(flatName(t)));
+      const match=loose.find(t=>t.tab===tab);
+      if(!match)fail('tab');
+      const title=match.name;
       // 탭 번호로 요청해 이름 변경·동명 탭 교체 중에도 다른 시트를 읽지 않습니다.
       const result=await api(SHEETS+id+'/values:batchGetByDataFilter',{},'POST',{
         dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],
@@ -410,7 +497,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(assigned)await requireAssignment(id);
       else await chosenFile(id);
       const range=result.valueRanges?.[0]?.valueRange;
-      if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title+"'"].includes(range.range.split('!')[0]))fail('tab');
+      // 구글은 탭 이름의 작은따옴표를 둘로 적어 준다(‘'26년 5월’ → '''26년 5월'!A1). 이름에 느낌표가 있을 수 있어 마지막 느낌표 앞까지를 이름으로 본다.
+      if(result.valueRanges?.length!==1||!range?.range||![title,"'"+title.replace(/'/g,"''")+"'"].includes(range.range.slice(0,range.range.lastIndexOf('!'))))fail('tab');
       const rows=range.values||[];
       if(!Array.isArray(rows)||rows.length>500)fail('weeklyLimit');
       if(rows.some(r=>!Array.isArray(r)||r.length>8)||
@@ -491,6 +579,15 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       }
       return linkedTabs(x.id);
     }
+    if(op==='tellDuty'){
+      // 함께 보는 업무분장표가 어느 파일인지 학교 폴더에 적어 둡니다. 다른 선생님 계정에서 안 보일 때 한 번에 고르게 하려는 것입니다.
+      if(user.role!=='admin'||!cfg.sharedFolder)fail('permission');
+      const L=(await list()).filter(f=>teamFile(f)&&/업무\s*분장/.test(f.name)&&!/내 수정본/.test(f.name));
+      if(L.length===1)await dispatchSafely.safe.tell('duty',L[0].id);
+      // 공용 계정은 학교 폴더에 만든 표를 모두 봅니다. 그 계정에도 없으면 지운 것입니다.
+      else if(!L.length&&managerMode(cfg))await dispatchSafely.safe.tell('duty',null);
+      return {ok:true};
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
@@ -543,15 +640,19 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     }
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
-  return async (op,x={})=>{
+  const dispatchSafely=async (op,x={})=>{
     const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'?op:folderOps.includes(op)?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
     catch(e){return {error:['account','disabled','connect','busy','permission','network','rejected','confirm','picker','pickerRequired','workspace',
-      'exists','depth','survey','link','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyPick','weeklyKind','name','size','people','tab','acl','folder',
+      'exists','depth','survey','link','formMake','changed','duplicate','filename','unverified','fileSize','tooMany','weeklyLimit','weeklyPick','weeklyKind','name','size','people','tab','acl','folder',
       'pickFolder','folderAccess','outsider','manager','staffRole','noAdd','missing','noEdit','noTrash','readOnly','formula'].includes(e?.code)?e.code:'failed'};}
     finally {if(lock)locks.delete(lock);}
   };
+  // 비상연락망과 학교 계정을 함께 보는 통로는 본체만 씁니다. 화면이 부르는 작업 이름(op)으로는 닿지 않습니다.
+  dispatchSafely.safe=safeFolder({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user,
+    manager:()=>managerMode(check()),pick:ids=>grant(ids,false)});
+  return dispatchSafely;
 }
 module.exports={schoolSheets,plan,audience};

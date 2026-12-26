@@ -8,7 +8,15 @@ const hangul=t=>(String(t).match(/[가-힣]/g)||[]).length;
 function amountOf(t){
   const all=flat(t);
   if(/[가-힣a-zA-Z]/.test(all))return null;
+  // 감액·반납처럼 빼는 금액(-120,000, △50,000, (30,000))은 보통 금액으로 받지 않습니다.
+  // 부호를 떼고 넣으면 줄여야 할 돈이 쓸 돈으로 바뀝니다. 읽지 못한 칸으로 두어 사람이 확인하게 합니다.
+  // 통화 기호가 끼어 있거나(‘(₩120,000)’) 부호가 뒤에 붙은 것(‘120,000-’)도 같다.
+  const bare=all.replace(/[₩￦]/g,'');
+  if(/^[^\d]*[-－−–—△▲▽▼][^\d]*\d/.test(bare)||/^[(（][\d.,]+[)）]$/.test(bare)||/\d[.,]?[-－−–—△▲▽▼]$/.test(bare))return null;
   const s=all.replace(/^[^\d]+|[^\d]+$/g,'');
+  // 빈칸으로 갈려 읽힌 숫자는 뒤 묶음이 세 자리(천 단위)일 때만 한 금액으로 봅니다. ‘1 2’를 12원으로 잇지 않습니다.
+  const parts=String(t).trim().replace(/^[^\d]+|[^\d]+$/g,'').split(/\s+/);
+  if(parts.slice(1).some(p=>!/^[.,]?\d{3}(?:[.,]|$)/.test(p)))return null;
   // 쉼표 하나가 빠져 읽힌 것(1864,600)은 받되, 뒤쪽 묶음이 세 자리가 아니면 버립니다.
   if(!/^\d+([.,]\d{3})*$/.test(s))return null;
   const v=Number(s.replace(/[.,]/g,''));
@@ -68,10 +76,17 @@ function vote(list){
   const ranked=[...count].sort((a,b)=>b[1]-a[1]);
   if(!ranked.length)return {amt:0,choices:[]};
   const sure=ranked[0][1]>=2&&(ranked.length===1||ranked[0][1]>ranked[1][1]);
-  return {amt:sure?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4)};
+  // rival: 고른 금액과 다른데도 두 번 넘게 읽힌 금액. 한 번만 나온 것은 틀리게 읽힌 숫자로 보고 알리지 않는다.
+  // 그런 금액이 있으면(합계와 세부 금액이 다르게 적힌 표) 많이 읽힌 쪽으로 정하지 않고 후보로만 돌려준다.
+  // 크기가 딴판인 수(수량 칸의 ‘2’ 같은 것)는 같은 금액을 달리 읽은 것이 아니므로 견주지 않는다.
+  // 다만 금액 꼴인 수(천 원 이상)가 두 번 넘게 읽혔으면 배율이 커도 견준다(합계 1,800,000과 세부 100,000).
+  const close=(a,b)=>a>=1000&&b>=1000||a>=b/10&&a<=b*10;
+  const rival=sure&&ranked[1]&&ranked[1][1]>=2&&close(ranked[1][0],ranked[0][0])?ranked[1][0]:0;
+  return {amt:sure&&!rival?ranked[0][0]:0,choices:ranked.map(r=>r[0]).slice(0,4),rival};
 }
 const textCells=row=>row.filter(c=>hangul(c.t)>=2&&amountOf(c.t)===null);
-const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ');
+// ‘활동’은 글꼴에 따라 ‘환동’으로 읽힌다. 예산 이름에 ‘환동’은 없으므로 바로잡는다(‘환동해’는 둔다).
+const tidy=t=>String(t).replace(/^[\s*_,.|ㅣ:;、」」」-]+|[\s_|ㅣ、]+$/g,'').replace(/\s+/g,' ').replace(/환(\s?)동(?!해)/g,'활$1동');
 
 // 예산세부항목 명세서(지출결의서에 붙는 표)
 function statement(rows,all){
@@ -84,16 +99,26 @@ function statement(rows,all){
   const top=rows.slice(start+1,etc<0?rows.length:etc),bottom=etc<0?[]:rows.slice(etc+1);
   const isSum=r=>/^합계/.test(flat(r[0].t));
   const sumRow=top.find(isSum);
-  const money=top.filter(r=>!isSum(r)).flatMap(r=>inRow(all,r));
+  // 꺾인 글자가 ‘2000’ 같은 수로 잘못 읽히기도 한다. 합계 줄의 금액 칸과 같은 자리에 있는 것만 금액으로 본다.
+  const under=(sumRow?inRow(all,sumRow):[]).filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
+  const money=top.filter(r=>!isSum(r)).flatMap(r=>inRow(all,r)).filter(m=>!under.length||under.some(s=>m.x<s.x2&&m.x2>s.x));
   // 지출결의금액은 금액 줄의 맨 오른쪽 칸입니다. 줄이 하나일 때는 그 줄과 합계 줄, 아래 표의 금액이 모두 같은 값입니다.
   const rightmost=list=>list.length?[list[list.length-1]]:[];
   const lines=top.filter(r=>!isSum(r)&&inRow(all,r).length&&!textCells(r).length);
   // 사업·과목 줄은 금액 칸보다 왼쪽에 글자만 있는 줄입니다. 머리칸이 틀리게 읽혀 남더라도,
   // 금액 줄이 하나인 명세서에서는 합계 바로 위의 두 줄이 사업 줄과 과목 줄입니다.
-  const edge=money.length?Math.min(...money.map(m=>m.x)):Infinity;
-  const names=top.filter(r=>!isSum(r)&&textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head)&&Math.max(...r.map(c=>c.x))<edge);
+  // 머리칸의 ‘목’ 같은 글자가 숫자 한두 자리로 읽히기도 한다. 금액 칸의 자리는 세 자리가 넘는 금액으로만 잡는다.
+  const sums=money.filter(m=>Math.max(m.eng||0,m.kor||0)>=100);
+  const edge=sums.length?Math.min(...sums.map(m=>m.x)):Infinity;
+  // 두 줄에 걸친 금액 칸이 사업 줄과 한 줄로 묶여 읽히기도 한다(Windows 글꼴). 금액 칸 자리보다 왼쪽의 칸만 놓고 본다.
+  const left=r=>r.filter(c=>c.x<edge);
+  const names=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).length>=2&&textCells(r).length===r.length&&!r.every(head));
   const pair=lines.length<=1?names.slice(-2):names.slice(0,2);
-  const biz=pair[0]?.map(c=>tidy(c.t))||[],item=pair[1]?.map(c=>tidy(c.t))||[];
+  // 긴 사업 이름은 칸 안에서 두 줄로 꺾인다. 그러면 글자 줄이 둘보다 많거나 적게 나오고, 아래 과목 줄을 사업으로 잘못 고를 수 있다.
+  // 이때는 folded로 알려 칸마다 다시 읽게 하고, 줄이 하나뿐이면 사업 이름을 비워 둔다.
+  const wordy=top.filter(r=>!isSum(r)).map(left).filter(r=>textCells(r).some(c=>!head(c)));
+  const folded=lines.length<=1&&(names.length!==2||wordy.length!==2),lone=folded&&names.length<2;
+  const biz=lone?[]:pair[0]?.map(c=>tidy(c.t))||[],item=pair[lone?0:1]?.map(c=>tidy(c.t))||[];
   const paid=[],people=[];
   for(const r of bottom){
     const t=textCells(r),n=inRow(all,r);
@@ -102,11 +127,12 @@ function statement(rows,all){
     if(t.length>=2){people.push({who:tidy(t[t.length-2].t),what:tidy(t[t.length-1].t)});paid.push(...rightmost(n))}
   }
   const single=lines.length<=1;
-  const picked=vote([...rightmost(sumRow?inRow(all,sumRow):[]),...(single?money:[]),...(single||people.length===1?paid:[])]);
+  const {rival,...picked}=vote([...rightmost(sumRow?inRow(all,sumRow):[]),...(single?money:[]),...(single||people.length===1?paid:[])]);
   const title=people.length?people[0].what+(people.length>1?' 외 '+(people.length-1)+'건':''):'';
   const help=['예산세부항목 명세서',biz.length?'사업 '+biz.filter(Boolean).join(' › '):'',item.length?'과목 '+item.filter(Boolean).join(' › '):'',
-    people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':''].filter(Boolean);
-  return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:[...biz].reverse().concat(item),...picked,date:'',dates:[],help};
+    people.length?'수령인 '+people.map(p=>p.who).join(', '):'',lines.length>1?'세부사업이 여러 줄이에요. 합계 금액으로 읽었어요.':'',
+    rival?'합계와 금액이 서로 다르게 적혀 있어요.':''].filter(Boolean);
+  return {kind:'명세서',title,bizTxt:biz[biz.length-1]||'',bizNames:lone?[]:[...biz].reverse().concat(item),...picked,date:'',dates:[],help,...(folded?{folded}:{})};
 }
 
 // K-에듀파인 품의 등록 화면
@@ -192,4 +218,30 @@ function budgetFromTable(table){
   }
   return {text,fields};
 }
-module.exports={budgetFromTable,amountOf,hangulNumber};
+// 칸마다 읽은 글은 낱글자 사이가 벌어진다(‘교 육 활동’). 한 글자만 떨어진 곳을 붙인다.
+const close=t=>{let s=tidy(t),was;do{was=s;s=s.replace(/(^|\s)([가-힣]) (?=[가-힣])/g,'$1$2')}while(s!==was);return s};
+// 표의 선으로 나눈 칸(grid)에서 합계 바로 위 두 줄이 사업 줄과 과목 줄이다. 칸 수가 맞지 않으면 쓰지 않는다.
+function namesFromGrid(grid){
+  const at=(grid||[]).findIndex(r=>/^합계/.test(flat(r[0]||'')));
+  if(at<2)return null;
+  const words=r=>r.filter(t=>hangul(t)>=2&&amountOf(t)===null).map(close);
+  const biz=words(grid[at-2]),item=words(grid[at-1]);
+  return biz.length===3&&item.length===3?{biz,item}:null;
+}
+// 캡처 하나를 읽어 예산 칸을 채운다. 사업 이름이 두 줄로 꺾인 명세서만 칸마다 한 번 더 읽는다(몇 초 더 걸린다).
+async function readBudget(pixels,width,height,{readTable,readGrid}){
+  const table=await readTable(pixels,width,height);
+  if(!table)return null;
+  const out=budgetFromTable(table),f=out.fields;
+  if(f?.folded){
+    const found=namesFromGrid(await readGrid(pixels,width,height));
+    if(found){
+      const {biz,item}=found,parts=f.help.split(' · ').filter(t=>!/^(?:사업|과목) /.test(t));
+      parts.splice(1,0,'사업 '+biz.join(' › '),'과목 '+item.join(' › '));
+      Object.assign(f,{bizTxt:biz[2],bizNames:[...biz].reverse().concat(item),help:parts.join(' · ')});
+    }
+    delete f.folded;
+  }
+  return out;
+}
+module.exports={budgetFromTable,readBudget,namesFromGrid,amountOf,hangulNumber};

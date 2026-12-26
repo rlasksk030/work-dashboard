@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
-const {schoolTeam,command,serverPolicy}=require('../app/school-team.cjs');
+const {schoolTeam,command,weekCommand,serverPolicy}=require('../app/school-team.cjs');
 const {notifier,schedule,findSchools}=require('../app/school-extras.cjs');
 const {receiveCode}=require('../app/school-login.cjs');
 const a=randomUUID(),b=randomUUID(),sid=randomUUID();
@@ -163,7 +163,8 @@ test('작성자만 공동 요청을 고치고 확인한 최신 일정과 요청�
  assert.equal(state.requests[0].due,edit.date);assert.equal(state.requests[0].revision,2);
  await assert.rejects(t.dispatch('deleteRequest',{id,revision:2}),/input/);
  await assert.rejects(t.dispatch('deleteRequest',{id,revision:1,confirm:true}),/conflict/);
- await assert.rejects(t.dispatch('deleteEvent',{id:event,revision:1,confirm:true}),/conflict/);
+ // 다른 선생님이 넣은 일정은 관리자만 지울 수 있다.
+ state.role='teacher';await assert.rejects(t.dispatch('deleteEvent',{id:event,revision:1,confirm:true}),/conflict/);state.role='admin';
  state.up=false;await assert.rejects(t.dispatch('deleteRequest',{id,revision:2,confirm:true}),/offline/);
  state.up=true;assert.equal((await t.dispatch('sync')).drafts.length,0);assert.equal(state.requests.length,1);
  await t.dispatch('deleteRequest',{id,revision:2,confirm:true});assert.equal(state.requests.length,0);
@@ -187,4 +188,100 @@ test('아직 로그인하지 않은 선생님의 사용 승인은 거절로 끝�
  state.stale=true;
  assert.ok(Array.isArray((await t.manage('approve',other,'pending')).members));
  t.close();
+});
+test('서버 로그인을 새로 받지 못한 채 물어 돌아온 빈 명단은 거절이 아니라 잠깐 끊긴 것으로 본다',async t=>{
+ // 실제 서버 도구(supabase-js)를 그대로 쓰고 통신만 꾸민다.
+ const {createClient}=require('@supabase/supabase-js');
+ const actor=randomUUID(),before=global.fetch;t.after(()=>{global.fetch=before});
+ let refresh=true,listed=true,life=3600;
+ const J=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+ const session=()=>({access_token:'signed',refresh_token:'again',token_type:'bearer',expires_in:life,expires_at:Math.floor(Date.now()/1000)+life,
+  user:{id:actor,aud:'authenticated',email:mail,is_anonymous:false,app_metadata:{provider:'google'},user_metadata:{}}});
+ global.fetch=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/token'){
+   if(u.searchParams.get('grant_type')==='refresh_token'&&!refresh)return J({code:'refresh_token_not_found',message:'x'},400);
+   return J(session());
+  }
+  // 이름 없이(공개 키로) 물으면 서버는 빈 명단을 준다.
+  const signed=new Headers(opts.headers).get('authorization')==='Bearer signed';
+  if(u.pathname.endsWith('/wd_members'))return J(signed&&listed?[{school_id:sid,staff_role:'teacher'}]:[]);
+  if(u.pathname.endsWith('/wd_people'))return J([{member_id:actor,mail,member_role:'teacher'}]);
+  throw Error('blocked');
+ };
+ const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store:{read:()=>null,write(){}},createClient});
+ const team=await open();t.after(()=>team.close());
+ assert.equal(await team.verify(),'teacher');
+ listed=false;await assert.rejects(team.verify(),{message:'denied'});listed=true;
+ life=-10;await team.renew({token:'test'}).catch(()=>{});
+ refresh=false;await assert.rejects(team.verify(),{message:'offline'});
+ // 구글 확인으로 다시 로그인하면 이어진다.
+ life=3600;assert.equal(await team.renew({token:'test'}),'teacher');
+});
+
+test('아침 알림: 건수와 고른 제목만 받고, 조심할 말이 든 제목은 본체에서도 뺀다',()=>{
+ const {morningNotifier}=require('../app/school-extras.cjs'),shown=[],send=morningNotifier({show:o=>{shown.push(o.title+' | '+o.body);return true}});
+ assert.equal(send({count:3,titles:['계획서 제출','목록표 확인']}),true);
+ send({count:2,titles:['학생 상담 기록','010-1234-5678']});send({count:1,titles:['줄\n바꿈']});
+ assert.deepEqual(shown,['오늘 마감 3건 | 계획서 제출, 목록표 확인 외 1건','오늘 마감 2건 | 자세한 내용은 대시보드에서 확인해 주세요.','오늘 마감 1건 | 줄 바꿈']);
+ send({count:2,titles:['상 담 준비','비밀 번호 변경']});assert.equal(shown.at(-1),'오늘 마감 2건 | 자세한 내용은 대시보드에서 확인해 주세요.','띄어 쓴 말도 뺀다');
+ for(const bad of [undefined,{count:0},{count:1.5},{count:1,titles:['가','나']},{count:5,titles:['가','나','다']},{count:1,titles:[{}]}])assert.equal(send(bad),false);
+});
+
+const {createServer}=require('./fixture-server.cjs');
+const weekRow=(o={})=>({id:randomUUID(),revision:0,title:'예시 출장',date:'2027-03-02',time:'14:30',place:'회의실',section:'출장',time_text:'14:30~16:00',target:'6학년',owner:'가상교사',note:'',deadline:false,...o});
+test('주간업무: 정한 칸만 보내고 틀린 구분·날짜·시각·겹친 번호는 거절한다',()=>{
+ const out=weekCommand({puts:[{...weekRow(),src:'쪽지 원문',from:'보낸 사람',with:['함께']}],dels:[]});
+ assert.deepEqual(Object.keys(out.puts[0].fields).sort(),['deadline','event_date','event_time','note','owner','place','section','target','time_text','title']);
+ const id=randomUUID();
+ for(const bad of [{section:'기타'},{date:'2027-02-30'},{time:'24:00'},{title:' '},{title:'가'.repeat(151)},{note:'가'.repeat(301)},{owner:'줄\n바꿈'},{deadline:'yes'},{id:'x'},{revision:-1}])
+  assert.throws(()=>weekCommand({puts:[weekRow(bad)],dels:[]}),JSON.stringify(bad));
+ assert.throws(()=>weekCommand({puts:[weekRow({id})],dels:[{id,revision:1}]}));
+ for(const bad of [id,{id},{id,revision:0},{id:'x',revision:1}])assert.throws(()=>weekCommand({puts:[],dels:[bad]}),JSON.stringify(bad));
+ assert.throws(()=>weekCommand({puts:Array.from({length:101},()=>weekRow()),dels:[]}));
+});
+test('주간업무: 두 선생님이 함께 보고, 고치기는 넣은 사람만, 지우기는 넣은 사람과 관리자만',async()=>{
+ const db=createServer({week:true}),ana=await db.open('ana'),bo=await db.open('bo','admin'),cy=await db.open('cy');
+ const x=weekRow(),y=weekRow({title:'예시 행사',section:'업무'});
+ const first=await ana.dispatch('week',{puts:[x,y],dels:[]});
+ assert.equal(first.data.week,true);assert.equal(first.data.events.length,2);assert.equal(first.data.events[0].updated_at,undefined);
+ // 보냈는데 답을 못 받아 다시 보내도 겹치지 않고, 함께 보낸 새 줄은 들어간다.
+ const z=weekRow({title:'새 줄'});
+ assert.equal((await ana.dispatch('week',{puts:[x,z],dels:[]})).data.events.length,3);
+ const seen=(await cy.dispatch('sync')).data.events.find(e=>e.id===x.id);
+ assert.deepEqual([seen.section,seen.time_text,seen.owner,seen.target],['출장','14:30~16:00','가상교사','6학년']);
+ await cy.dispatch('week',{puts:[{...x,revision:1,title:'남이 고침'}],dels:[{id:y.id,revision:1}]});
+ assert.equal(db.events.find(e=>e.id===x.id).title,'예시 출장');assert.equal(db.events.length,3);
+ await assert.rejects(cy.dispatch('deleteEvent',{id:y.id,revision:1,confirm:true}),/conflict/);
+ await bo.dispatch('sync');await bo.dispatch('week',{puts:[{...x,revision:1,title:'관리자가 고침'}],dels:[]});
+ assert.equal(db.events.find(e=>e.id===x.id).title,'예시 출장');
+ assert.equal((await bo.dispatch('deleteEvent',{id:y.id,revision:1,confirm:true})).data.events.length,2);
+ const now=await ana.dispatch('week',{puts:[{...x,revision:1,title:'넣은 사람이 고침'}],dels:[{id:z.id,revision:1}]});
+ assert.deepEqual(now.data.events.map(e=>[e.title,e.revision]),[['넣은 사람이 고침',2]]);
+ // 마지막으로 본 판과 다르면(다른 PC에서 그사이 고쳤으면) 지우지 않는다.
+ const kept=await ana.dispatch('week',{puts:[],dels:[{id:x.id,revision:1}]});
+ assert.deepEqual(kept.data.events.map(e=>[e.title,e.revision]),[['넣은 사람이 고침',2]]);
+ assert.equal((await ana.dispatch('week',{puts:[],dels:[{id:x.id,revision:2}]})).data.events.length,0);
+ for(const t of [ana,bo,cy])t.close();
+});
+test('주간업무: 바뀐 것이 없으면 다시 받지 않고, 바뀌면 바뀐 것만 받으며, 지운 것도 알아챈다',async()=>{
+ const db=createServer({week:true}),ana=await db.open('ana'),cy=await db.open('cy');
+ const list=Array.from({length:40},(_,i)=>weekRow({title:'일정 '+i}));
+ await ana.dispatch('week',{puts:list,dels:[]});await cy.dispatch('sync');
+ db.old();db.read=0;
+ for(let i=0;i<5;i++)assert.equal((await cy.dispatch('sync')).data.events.length,40);
+ assert.equal(db.read,0);
+ await ana.dispatch('week',{puts:[weekRow({title:'하나 더'})],dels:[]});db.read=0;
+ assert.equal((await cy.dispatch('sync')).data.events.length,41);assert.equal(db.read,1);
+ await ana.dispatch('week',{puts:[],dels:[{id:list[0].id,revision:1}]});
+ const after=(await cy.dispatch('sync')).data.events;assert.equal(after.length,40);assert.ok(!after.some(e=>e.id===list[0].id));
+ ana.close();cy.close();
+});
+test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공동 일정만 쓰고 아무것도 보내지 않는다',async()=>{
+ const db=createServer({week:false}),ana=await db.open('ana');
+ const o=await ana.dispatch('newEvent',{reviewed:true,title:'예전 방식',date:'2027-03-01'});
+ assert.equal(o.data.week,false);assert.equal(o.data.events.length,1);
+ const w=await ana.dispatch('week',{puts:[weekRow()],dels:[{id:db.events[0].id,revision:1}]});
+ assert.equal(w.data.week,false);assert.equal(db.events.length,1);
+ db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
 });

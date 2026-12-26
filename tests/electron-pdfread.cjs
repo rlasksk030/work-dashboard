@@ -1,7 +1,9 @@
 // PDF로 넣은 표를 이 PC 안에서 읽는지 확인합니다. 모두 가상 자료입니다.
 const {app,BrowserWindow,WebContentsView}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const assert=require('node:assert/strict'),path=require('node:path');
-const {readPdf}=require('../app/pdf-table.cjs');
+const {readPdf,readPdfInfo}=require('../app/pdf-table.cjs');
 app.disableHardwareAcceleration();
 const {plainPdf,plainRows}=require('./fixture-pdf.cjs');
 app.whenReady().then(async()=>{
@@ -38,6 +40,34 @@ app.whenReady().then(async()=>{
     {...use,scanned:1,ocr:async(px,pw,ph)=>{seen.push([px.length,pw,ph]);return [['읽은','표']]}});
   assert.deepEqual(scan,[['읽은','표']]);
   assert.equal(seen.length,1);assert.equal(seen[0][0],seen[0][1]*seen[0][2]);assert.ok(seen[0][1]<=4200&&seen[0][2]<=4200&&seen[0][0]<=8000000);
+  // 4-1) 일부만 읽었으면 그 사실을 함께 돌려준다: 쪽 수 한도에 걸린 것, 글자 인식을 하지 않고 넘긴 스캔 쪽. 다 읽었으면 표시가 없다.
+  const two=await print('<p>첫 쪽의 가상 글자입니다</p><p style="page-break-before:always">둘째 쪽의 가상 글자입니다</p>');
+  const part=await readPdfInfo(two,{...use,pages:1});
+  assert.deepEqual(part.cut,{total:2,read:1,scans:0,lines:false});assert.ok(part.rows.some(r=>/첫 쪽/.test(r.join(' ')))&&!part.rows.some(r=>/둘째 쪽/.test(r.join(' '))));
+  const whole=await readPdfInfo(two,use);
+  assert.equal(whole.cut,undefined);assert.ok(whole.rows.some(r=>/둘째 쪽/.test(r.join(' '))));
+  const skipped=await readPdfInfo(await print('<div style="width:300px;height:200px;border:2px solid #000"></div><div style="page-break-before:always;width:300px;height:200px;border:2px solid #000"></div>'),
+    {...use,scanned:1,ocr:async()=>[['읽은','표']]});
+  assert.deepEqual(skipped.cut,{total:2,read:2,scans:1,lines:false});
+  // 4-2) 스캔 쪽을 읽어 보려다 실패했거나(null·오류) 글자를 하나도 못 얻었으면 그 쪽도 못 읽은 쪽으로 센다.
+  const mixed=await print('<p>첫 쪽의 가상 글자입니다</p><div style="page-break-before:always;width:300px;height:200px;border:2px solid #000"></div>');
+  for(const ocr of [async()=>null,async()=>{throw Error('fail')},async()=>[],async()=>[['','']]]){
+    const lost=await readPdfInfo(mixed,{...use,ocr});
+    assert.deepEqual(lost.cut,{total:2,read:2,scans:1,lines:false});assert.ok(lost.rows.some(r=>/첫 쪽/.test(r.join(' '))));
+  }
+  assert.equal((await readPdfInfo(mixed,{...use,ocr:async()=>[['읽은','표']]})).cut,undefined);
+  // 4-3) 글자가 있는 쪽에 큰 그림이 함께 있으면(표를 찍어 붙인 문서) 그림 속 글은 읽지 않았다고 알린다. 작은 그림(로고)은 알리지 않는다.
+  const bmp=(bw,bh)=>{const line=(bw*3+3)&~3,head=Buffer.alloc(54),body=Buffer.alloc(line*bh,255);
+    head.write('BM');head.writeUInt32LE(54+body.length,2);head.writeUInt32LE(54,10);head.writeUInt32LE(40,14);head.writeInt32LE(bw,18);head.writeInt32LE(bh,22);
+    head.writeUInt16LE(1,26);head.writeUInt16LE(24,28);head.writeUInt32LE(body.length,34);
+    for(let y=10;y<bh-10;y+=12)body.fill(0,y*line+30,y*line+(bw-10)*3);
+    return 'data:image/bmp;base64,'+Buffer.concat([head,body]).toString('base64')};
+  let asked=0;
+  const withPic=await readPdfInfo(await print('<p>교직원 운영 계획 가상 문서입니다</p><img src="'+bmp(480,160)+'" style="width:480px;height:160px">'),{...use,ocr:async()=>{asked++;return [['읽은','표']]}});
+  assert.ok(withPic.rows.some(r=>/운영 계획/.test(r.join(' '))));
+  assert.deepEqual(withPic.cut,{total:1,read:1,scans:0,lines:false,pics:1});assert.equal(asked,0);
+  const withLogo=await readPdfInfo(await print('<p>교직원 운영 계획 가상 문서입니다</p><img src="'+bmp(80,80)+'" style="width:80px;height:80px">'),use);
+  assert.equal(withLogo.cut,undefined);
   // 5) PDF가 아니거나 깨진 파일, 너무 큰 파일은 읽지 않는다
   assert.equal(await readPdf(new Uint8Array(Buffer.from('PK\x03\x04 not a pdf')),use),null);
   assert.equal(await readPdf(new Uint8Array(Buffer.from('%PDF-1.4\nbroken')),use),null);
@@ -49,6 +79,6 @@ app.whenReady().then(async()=>{
   const tried=await probe.webContents.executeJavaScript(`Promise.all(['https://school.example/x.js',${JSON.stringify(require('node:url').pathToFileURL(require('node:os').tmpdir()).href+'/x.js')}].map(u=>import(u).then(()=>'loaded',()=>'blocked')))`);
   assert.deepEqual(tried,['blocked','blocked']);
   probe.webContents.close();assert.ok(session);
-  console.log('PASS pdf table / merged cells / standard cmap / plain lines / scanned to ocr / bad files / isolation');
+  console.log('PASS pdf table / merged cells / standard cmap / plain lines / scanned to ocr / text with picture / bad files / isolation');
   w.destroy();app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

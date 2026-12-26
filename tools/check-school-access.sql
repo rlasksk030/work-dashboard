@@ -19,6 +19,9 @@ begin
     or has_any_column_privilege('authenticated','public.wd_members','INSERT,UPDATE')
     or has_table_privilege('authenticated','public.wd_members','DELETE')
     or has_column_privilege('authenticated','public.wd_answers','respondent_id','UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','author_id','INSERT,UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','school_id','UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','revision','INSERT,UPDATE')
   then raise exception 'Check policies and column privileges'; end if;
   if to_regclass('public.wd_signal') is not null then
     if not (select relrowsecurity from pg_class where oid='public.wd_signal'::regclass)
@@ -29,6 +32,18 @@ begin
       or has_function_privilege('anon','public.wd_new_request(uuid,uuid,text,text,date,uuid[])','EXECUTE')
       or has_function_privilege('authenticated','wd_private.notify_team()','EXECUTE')
     then raise exception 'Check school RPC and realtime grants';end if;
+  end if;
+  -- 업무 시트의 개인별 시작 위치: 본인 줄만 읽고, 화면에서는 고치거나 지우지 못해야 합니다.
+  if to_regclass('public.wd_sheet_links') is not null then
+    if not (select relrowsecurity from pg_class where oid='public.wd_sheet_links'::regclass)
+      or has_any_column_privilege('anon','public.wd_sheet_links','SELECT,INSERT,UPDATE,REFERENCES')
+      or has_table_privilege('anon','public.wd_sheet_links','DELETE,TRUNCATE,TRIGGER')
+      or has_any_column_privilege('authenticated','public.wd_sheet_links','INSERT,UPDATE,REFERENCES')
+      or has_table_privilege('authenticated','public.wd_sheet_links','DELETE,TRUNCATE,TRIGGER')
+      or (select count(*) from pg_policies where schemaname='public' and tablename='wd_sheet_links'
+            and cmd='SELECT' and roles=array['authenticated']::name[])<>1
+      or (select count(*) from pg_policies where schemaname='public' and tablename='wd_sheet_links')<>1
+    then raise exception 'Check sheet link privileges'; end if;
   end if;
   if (select count(*) from pg_trigger where tgfoid='wd_private.next_revision()'::regprocedure
       and tgenabled='O') <> 3 then raise exception 'Check revision triggers'; end if;
@@ -41,6 +56,9 @@ begin
   if exists(select from public.wd_members) or exists(select from public.wd_answers)
     or exists(select from public.wd_events) or exists(select from public.wd_requests)
   then raise exception 'Unapproved access'; end if;
+  if to_regclass('public.wd_sheet_links') is not null then
+    if exists(select from public.wd_sheet_links) then raise exception 'Unapproved access'; end if;
+  end if;
 end;
 $verify$;
 commit;

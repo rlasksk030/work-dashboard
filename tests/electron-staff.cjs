@@ -1,6 +1,8 @@
 'use strict';
 // 외부 통신은 차단하고 일반 교직원 화면, preload 호출 및 화면 배치를 점검한다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-staff-'));
@@ -32,6 +34,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
   const file={driveId:'fixtureFile',name:x.name,url:'https://drive.google.com/file/d/fixtureFile/view'};
   files.push(file);return {file};
  }
+ if(op==='list')return {files:[]};
  if(op==='surveys')return {items:[]}; // 방금 만든 파일이 아직 드라이브 검색에 보이지 않는 경우
  if(op==='makeSurvey'&&x.confirmed&&x.folder===folderId){
   const item={id:'surveyFixture'+items.length,...x,name:x.title,mine:null,counts:[0,0]};
@@ -124,11 +127,15 @@ async function check(width){
  await click('#folderUndo');
  await until('document.querySelector("#files").innerText.includes("연수 계획.hwpx")&&document.getElementById("folderUndo").hidden');
  assert.equal(files.length,1);
+ // 한 번 누르면 창도 한 번만 연다. 두 번 열면 그사이 적은 내용이 지워진다(WD-068).
+ await js('window.__forms=0;new MutationObserver(m=>{for(const r of m)for(const n of r.addedNodes)if(n.id==="sheetForm"||n.querySelector?.("#sheetForm"))__forms++}).observe(document.body,{childList:true,subtree:true});true');
  await quick('surveyNew');await until('!!document.getElementById("surveyChoices")?.offsetWidth');
  await js('document.querySelector("#sheetForm [name=title]").value="공동 연수 희망 시간";document.querySelector("#surveyChoices").value="오전\\n오후";true');
  await shot('survey-new','#sheetDialog');
  await click('#sheetForm [name=safe]');
- assert.ok(await js('document.getElementById("sheetForm").checkValidity()'));
+ await wait(300);assert.equal(await js('__forms'),1,'설문 창은 한 번만 열린다');
+ // 실패하면 어느 칸인지 이름만 알린다(적은 내용은 남기지 않는다).
+ assert.deepEqual(await js('[...document.getElementById("sheetForm").elements].filter(e=>!e.checkValidity()).map(e=>e.name||e.id)'),[]);
  await click('#sheetAccept');
  await until('!document.getElementById("sheetDialog").open');
  assert.equal(items.length,1);

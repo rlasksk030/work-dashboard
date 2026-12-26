@@ -54,7 +54,10 @@ function setupStore({ configFile, kept, policy }) {
     // 한 번이라도 로그인한 설정에서는 바꾸지 못하게 합니다.
     const moved = old.school !== cfg.school;
     if (user) {
-      if (now.source === '' || user.school !== old.school || !old.members.has(user.email) || old.members.get(user.email).role !== 'admin') fail('denied');
+      // 지금 역할이 관리자인 사람만 바꿉니다. 호출한 쪽이 역할을 확인해 넘기면 그 역할을, 아니면 설정에 적힌 역할을 봅니다.
+      // (관리자 권한을 넘겨받은 사람은 설정에 아직 교사로 적혀 있습니다. 그 사람이 저장해야 설정의 관리자가 바뀝니다.)
+      if (now.source === '' || user.school !== old.school || !old.members.has(user.email) ||
+          (user.role || old.members.get(user.email).role) !== 'admin') fail('denied');
       if (moved) fail('school');
       if (cfg.clientId !== old.clientId) fail('client');
       if (adminOf(next) !== user.email) fail('admin');
@@ -63,7 +66,9 @@ function setupStore({ configFile, kept, policy }) {
       if (moved && now.used) fail('school');
     }
     const part = c => [c.clientId, c.sheets, c.sharedFolder || '', c.sharedDriveManager || '', c.server || null, c.neis || null];
-    return { now, cfg, reload: !same(part(old), part(cfg)) };
+    // 관리자가 바뀌면 공용 계정을 쓰는 사람이 달라지므로 로그인부터 다시 엽니다.
+    const handover = adminOf(now.doc) !== adminOf(next);
+    return { now, cfg, handover, reload: handover || !same(part(old), part(cfg)) };
   }
   function put(next, now) {
     if (now.source === 'file') {
@@ -80,10 +85,10 @@ function setupStore({ configFile, kept, policy }) {
     catch { fail('storage'); }
   }
   function apply(next, user) {
-    const { now, reload } = check(next, user);
+    const { now, reload, handover } = check(next, user);
     if (same(now.doc, next)) return { ok: true, same: true, reload: false };
     put(next, now);
-    return { ok: true, reload };
+    return { ok: true, reload, ...(handover ? { handover: true } : {}) };
   }
   // 바로 앞 설정으로 되돌립니다. 되돌린 뒤에는 지금 설정이 '바로 앞'이 됩니다.
   function restore(user) {

@@ -47,7 +47,10 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  await focus('#bookTree [data-star]');await click('#bookTree [data-star]');
  assert.equal(await js('document.activeElement.dataset.scope'),'stars');
  await click('#bookNew');await value('#bookDest','자료정리/연수');await click('#sheetAccept');await wait(240);
- assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수');
+ // 느린 검사용 PC(Windows)에서는 새 폴더로 초점이 옮겨 가는 데 더 걸린다. 옮겨 갈 때까지 기다린 뒤 본다.
+ await until('document.activeElement.closest("[data-folder]")?.dataset.folder==="자료정리/연수"').catch(()=>{});
+ assert.equal(await js('document.activeElement.closest("[data-folder]")?.dataset.folder'),'자료정리/연수',
+  await js('JSON.stringify([document.activeElement.tagName,document.activeElement.id,document.activeElement.className,[...document.querySelectorAll("[data-folder]")].map(e=>e.dataset.folder).slice(0,8),innerWidth])'));
  if(width===1366)data.extraFiles=Array.from({length:12},(_,i)=>({id:'unavailableFile'+i,name:'테스트 파일 '+i,team:true}));
  await click('[data-scope=team]');await until('!!document.querySelector("[data-common-doc]")');
  await value('#bookFind','공유 양식');
@@ -85,6 +88,42 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  assert.equal((await state()).events[0].id,'event0');
  assert.equal(await preview(fixture),true);await click('#brok');
  assert.equal((await state()).events[0].id,'prior');
+ // 백업에는 어느 계정·업무 공간에서 만들었는지 짧은 표시가 들어간다(주소 자체는 넣지 않는다). 다른 곳의 백업이면 바꾸기 전에 알린다.
+ const mine=JSON.parse(await js('backupJSON()'));
+ assert.match(mine.backupOf,/^[0-9a-z]{1,8}$/);assert.ok(!JSON.stringify(mine).includes('@'),'백업에 계정 주소를 넣지 않는다');
+ const warned=()=>js('document.querySelector("#bmsg").textContent.includes("다른 계정이나 다른 업무 공간에서 만든 백업")');
+ assert.equal(await preview(mine),true);assert.equal(await warned(),false,'같은 공간의 백업');
+ assert.equal(await preview(fixture),true);assert.equal(await warned(),false,'표시가 없는 예전 백업은 알 수 없다');
+ assert.equal(await preview({...mine,backupOf:'other1'}),true);assert.equal(await warned(),true,'다른 공간의 백업');
+ // 같은 계정이라도 다른 학교에서 만든 백업이면 따로 알린다. 학교를 견주는 값은 자료에 남기지 않는다.
+ const elsewhere=()=>js('document.querySelector("#bmsg").textContent.includes("다른 학교에서 만든 백업")');
+ assert.equal(mine.backupAt,'aaaa1111');
+ assert.equal(await preview(mine),true);assert.equal(await elsewhere(),false,'같은 학교의 백업');
+ assert.equal(await preview(fixture),true);assert.equal(await elsewhere(),false,'학교 표시가 없는 예전 백업은 알 수 없다');
+ assert.equal(await preview({...mine,backupAt:'bbbb2222'}),true);assert.equal(await elsewhere(),true,'다른 학교의 백업');
+ // 학교 표시가 없는 예전 백업은 어느 학교 것인지 알 수 없다고 알린다.
+ const unknown=()=>js('document.querySelector("#bmsg").textContent.includes("어느 학교에서 만든 백업인지 적혀 있지 않아요")');
+ assert.equal(await preview(fixture),true);assert.equal(await unknown(),true,'학교 표시가 없는 백업');
+ assert.equal(await preview(mine),true);assert.equal(await unknown(),false,'학교 표시가 있는 백업');
+ // 공유하기로 정한 말과 설정은 그 선생님의 결정이라, 다른 계정·학교의 백업에서는 가져오지 않는다(WD-067). 같은 계정이면 그대로 온다.
+ const ruled={...mine,ui:{...mine.ui,notName:['가상말'],weekAuto:1}},rules=()=>js('document.querySelector("#bmsg").textContent.includes("가져오지 않아요")');
+ assert.equal(await preview(ruled),true);assert.equal(await rules(),false);await click('#brok');assert.deepEqual([(await state()).ui.notName,(await state()).ui.weekAuto],[['가상말'],1]);
+ assert.equal(await preview({...ruled,backupOf:'other1'}),true);assert.equal(await rules(),true);await click('#brok');assert.deepEqual([(await state()).ui.notName?.length||0,(await state()).ui.weekAuto||0],[0,0]);
+ assert.equal(await preview({...ruled,backupAt:'bbbb2222'}),true);assert.equal(await rules(),true);
+ await click('#brok');
+ const swapped=await state();assert.ok(!swapped.ui.notName?.length&&!swapped.ui.weekAuto);assert.equal(Object.hasOwn(swapped,'backupAt'),false,'학교 표시는 자료에 남기지 않는다');
+ assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');
+ // 내용이 하나도 없는 백업은 바꾸기 전에 따로 알리고, 잘못 바꿨으면 바로 되돌릴 수 있다.
+ assert.equal(await preview({...mine,events:[],checklists:[],sheets:[],memos:[]}),true);
+ assert.ok(await js('document.querySelector("#bmsg").textContent.includes("하나도 없어요")'),await js('document.querySelector("#bmsg").textContent'));
+ await click('#brok');
+ assert.equal((await state()).events.length,0);
+ assert.ok(await js('!!document.querySelector("#brundo")'),'되돌리기 단추');
+ await click('#brundo');
+ assert.equal((await state()).events[0].id,mine.events[0].id,'바꾸기 전 자료로 되돌린다');
+ assert.equal(await preview(mine),true);
+ assert.ok(!(await js('document.querySelector("#bmsg").textContent.includes("하나도 없어요")')),'내용이 있는 백업에는 알리지 않는다');
+ await click('#brno');
  if(width===1366){
   const pending=structuredClone(fixture);
   pending.sheets.push({id:'wait',name:'저장 대기',owner:'나',gsId:'personalSheet1234',gsBase:{tab:0},pending:true,cuts:[],rows:[['제목'],['내용']]});

@@ -11,7 +11,7 @@ const fixtures=[];
 const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit,rosterRows}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
- section('const HOL=','const wd='),
+ section('const HOLS=','const wd='),
  section('//PARSER-START','//PARSER-END'),
  section('function spendWon(','function drawSpConf('),
  section('function mParse(','function previewQuick('),
@@ -24,6 +24,63 @@ test('품의 단위와 숫자가 온전할 때만 원으로 환산한다',()=>{
  for(const [s,expected] of [['12 만 원',120000],['125,000원',125000],['12만 3천 원',123000],['12.5만원',125000],['1,2원',0],['12만 원 / 9만원',0],['12 원\n품의금액 13 원',0],['1 2만 원',0],['약 15만원',0],['12억 원',0]]){
   assert.equal(parseSpend('품 의 금 액 : '+s).amt,expected,s);
  }
+});
+test('예산 글: 감액·잔액으로 적힌 금액은 쓸 돈으로 넣지 않고, 소수 금액을 날짜로 읽지 않는다',()=>{
+ assert.equal(parseSpend('건명: 검사용 지출\n(120,000원)').amt,0);
+ for(const line of ['- 120,000원','△ 120,000원','감액 120,000원','집행잔액 120,000원','( 120,000원)','반납 120,000원','120,000원-']){
+  const d=parseSpend('건명: 검사용 지출\n'+line);
+  assert.equal(d.amt,0,line);assert.match(d.help,/넣지 않았어요/,line);
+ }
+ // 금액 뒤에 붙은 말(‘120,000원 감액’)과 그 말만 적힌 바로 윗줄도 본다.
+ for(const line of ['120,000원 감액','감액\n120,000원','120,000원 반납 예정','반납 금액\n금액: 120,000원','금액: 120,000원 감액']){
+  assert.equal(parseSpend('건명: 검사용 지출\n'+line).amt,0,line);
+ }
+ assert.equal(parseSpend('건명: 검사용 지출\n금액 120,000원\n잔액 30,000원').amt,120000);
+ assert.equal(parseSpend('건명: 감액 없는 검사용 지출\n120,000원').amt,120000);
+ // ‘금액’·‘합계’ 이름표가 붙어 있어도 빼는 돈·남은 돈이면 넣지 않는다.
+ for(const line of ['감액 금액: 50,000원','반납 금액: 50,000원','잔액 금액: 500,000원','집행 잔액 합계: 500,000원','이월 금액 30,000원']){
+  const d=parseSpend('건명: 검사용 지출\n'+line);
+  assert.equal(d.amt,0,line);assert.match(d.help,/넣지 않았어요/,line);
+ }
+ assert.equal(parseSpend('건명: 검사용 지출\n금액: 50,000원').amt,50000);
+ assert.equal(parseSpend('건명: 검사용 지출\n품의금액: 50,000원\n잔액: 450,000원').amt,50000);
+ assert.equal(parseSpend('건명: 검사용 지출\n120,000원').amt,120000);
+ assert.equal(parseSpend('건명: 검사용 지출\n금 120,000원').amt,120000);
+ const d=parseSpend('건명: 검사용 지출\n품의금액 1.5만 원');
+ assert.equal(d.amt,15000);assert.equal(d.date,'');assert.equal(d.dates.length,0);
+ assert.equal(parseSpend('건명: 검사용 지출\n품의금액 12만 원\n기안일 2027. 4. 8.').date,'2027-04-08');
+});
+test('명단: 주소 앞 칸이 업무 말이면 그 앞의 이름을 쓰고, 이름과 주소를 가로로 늘어놓은 줄은 차례대로 짝짓는다',()=>{
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ assert.deepEqual(names('가상가 | 업무 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 정보 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('가상가 | 연구기획 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('교무부 가상가 first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('업무 first@school.example'),[['','first']]);
+ // 주소 앞 칸이 목록에 없는 업무·부서 말이어도 그 앞에 세 글자 이름이 있으면 이름을 쓴다.
+ for(const duty of ['연수','복지부','늘봄','과학실','기록','홍보팀','돌봄교실'])assert.deepEqual(names('가상가 | '+duty+' | first@school.example'),[['가상가','first']],duty);
+ // 부서가 앞에 오는 표와, ‘실’로 끝나는 이름은 그대로다.
+ assert.deepEqual(names('복지부 | 가상가 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('교무부 | 김영실 | first@school.example'),[['김영실','first']]);
+ assert.deepEqual(names('김영실 | first@school.example'),[['김영실','first']]);
+ assert.deepEqual(names('김영실 | 연수 | first@school.example'),[['김영실','first']]);
+ // 글자 읽기가 한 줄의 주소만 엉뚱하게 읽으면 그 줄이 말없이 빠지지 않게 이름을 따로 돌려준다.
+ const table=mid=>rosterRows(['이름 이메일 직위','가상가 first@school.example 교사',mid,'가상다 third@school.example 교사'].join('\n'),'school.example');
+ assert.deepEqual([...table('가 상 나 521308.10(95다1001.6%307016 교사').lost],['가상나']);
+ assert.deepEqual([...table('가 상 나 521308.10(95다1001.6%307016 교사').rows.map(r=>r.name)],['가상가','가상다']);
+ // 주소가 읽힌 줄, 칸 안에서 줄이 바뀐 업무 글, 표의 맨 위·맨 아래 줄은 세지 않는다.
+ assert.equal(table('가상나 second@school.example 교사').lost,undefined);
+ assert.equal(table('교육과정 운영 및 평가').lost,undefined);
+ assert.equal(rosterRows('가상나 521308.10(95다1001 교사\n가상가 first@school.example\n가상다 third@school.example','school.example').lost,undefined);
+ // ‘교무부장’ 같은 직책은 사람 이름으로 넣지 않는다.
+ assert.deepEqual(names('가상가 교무부장 first@school.example second@school.example'),[['가상가','first'],['','second']]);
+ assert.deepEqual(names('가상가 | 연구부장 | first@school.example'),[['가상가','first']]);
+ assert.deepEqual(names('부장 first@school.example'),[['','first']]);
+ assert.deepEqual(names('가상가   가상나   first@school.example   second@school.example'),[['가상가','first'],['가상나','second']]);
+ // 이름과 주소의 수가 맞지 않으면 짐작해 붙이지 않는다.
+ assert.deepEqual(names('가상가 가상나 가상다 first@school.example second@school.example'),[['','first'],['','second']]);
+ // 이름과 주소가 번갈아 놓인 줄은 전과 같다.
+ assert.deepEqual(names('가상가 first@school.example 가상나 second@school.example'),[['가상가','first'],['가상나','second']]);
 });
 test('기안일과 납품기한은 순서와 무관하게 구분한다',()=>{
  const d=parseSpend('납 품 기한 : 2027. 4. 28.\n기 안 일 : 2027. 4. 8.\n품의금액 : 12만 원\n잔액 : 34만원');
@@ -90,12 +147,12 @@ test('여러 날과 서로 다른 두 시각은 자동 등록하지 않는다',(
  assert.equal(e.on,false);assert.equal(e.title,'교직원 연수');
  assert.equal(april('4월 7일 2시 기획 회의 3시 전체 회의').on,false);
 });
-const {importWeekly,weekClipboard}=vm.runInNewContext([
+const {importWeekly,weekClipboard,weekShape,weekAs,weekMapFits}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('//PARSER-START','//PARSER-END'),
  section('function okSecHead','function weekCandidates'),
  section('function wkTime(','let wkEditId='),
- '({importWeekly,weekClipboard})'
+ '({importWeekly,weekClipboard,weekShape,weekAs,weekMapFits})'
 ].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture'});
 test('12월과 새해가 만나는 주를 한 번씩 읽고 빈 열과 셀 안 줄바꿈을 유지한다',()=>{
  const rows=weekClipboard('\t월\t화\t수\t목\t금\r\n구분\t28\t29\t30\t31\t1\r\n"교육\n활동"\t\t\t\t"1.협의 / 2시 반\n연수"\t기념일');
@@ -162,10 +219,113 @@ test('학년·날짜가 들어간 제목과 구분용 빗금을 구별한다',()
  assert.equal(r[0].title,'1/2학년 현장체험학습');assert.equal(r[0].time,'09:00');assert.equal(r[0].place,'박물관');
  assert.equal(r[1].title,'6/7 담당자 연수');assert.equal(r[2].time,'14:30');
 });
+// 여섯 주로 된 월별 탭(가상): 일요일부터 시작하고, 앞뒤 달의 날짜가 섞이며, 맨 아래에 다음 달 날짜만 있는 주가 한 줄 더 있다.
+const sixWeeks=(y,m,fill={})=>{
+ const rows=[['','','년도','월',m+'월'],['','',String(y),String(m)],[],['','일','월','화','수','목','금','토'],[]];
+ const first=new Date(y,m-1,1),day=new Date(y,m-1,1-first.getDay());
+ for(let w=0;w<6;w++){
+  rows.push(['구분',...Array.from({length:7},()=>{const n=String(day.getDate());day.setDate(day.getDate()+1);return n})]);
+  rows.push(...(fill[w]||[[],['교육\n활동\n추진\n업무'],[],['출장'],['주요\n참고사항']]));
+ }
+ rows.push([],['입력\n방법','한 칸에 부서별로 적어 주세요']);
+ return rows
+};
+test('여섯 주로 된 월별 탭: 맨 아래 다음 달 주 때문에 그 달 전체를 거절하지 않는다',()=>{
+ const work=['교육\n활동\n추진\n업무','','1. 부서 협의/14:00~15:00/회의실/김가람'];
+ for(const [y,m,date] of [[2026,12,'2026-11-30'],[2027,1,'2027-01-04'],[2027,2,'2027-02-01'],[2026,8,'2026-08-03']]){
+  const week=m===12?0:1;
+  const {out,skipped}=importWeekly(sixWeeks(y,m,{1:[work],5:[[...work.slice(0,2),'1. 다음 달 일정']]}),y,m);
+  assert.deepEqual(Array.from(skipped),[],y+'-'+m);
+  assert.equal(out.filter(e=>e.title==='부서 협의').length,1,y+'-'+m);
+  assert.ok(out.every(e=>e.date.startsWith(y+'-'+String(m).padStart(2,'0'))),y+'-'+m);
+  // 다음 달 날짜만 있는 주의 일정은 이 달에 넣지 않는다.
+  const lastSunday=new Date(y,m-1,1);lastSunday.setDate(1-lastSunday.getDay()+35);
+  if(lastSunday.getMonth()!==m-1)assert.ok(!out.some(e=>e.title==='다음 달 일정'),y+'-'+m);
+ }
+ // 다른 달의 표는 전처럼 모두 거절한다.
+ assert.throws(()=>importWeekly(sixWeeks(2026,12),2026,10),/연월이 달라요/);
+ assert.throws(()=>importWeekly(sixWeeks(2026,12),2027,1),/연월이 달라요/);
+});
+test('한 주의 날짜만 요일과 안 맞으면 그 주만 빼고 알린다',()=>{
+ const rows=sixWeeks(2026,12,{2:[['교육활동','','맞는 주 일정']],3:[['교육활동','','틀린 주 일정']]});
+ const at=rows.map((r,i)=>r[0]==='구분'?i:-1).filter(i=>i>=0)[3];
+ rows[at]=['구분','21','22','23','24','25','26','27'];
+ const {out,skipped}=importWeekly(rows,2026,12);
+ assert.deepEqual(Array.from(out,e=>e.title),['맞는 주 일정']);assert.deepEqual(Array.from(skipped),['21~27일']);
+});
+test('요일이 똑같은 앞뒤 달의 주, 요일 줄 없는 표, 최신 주가 위인 표를 제 날짜로 읽는다',()=>{
+ const week=(a,b)=>['구분',...Array.from({length:b-a+1},(_,i)=>String(a+i))],W=['','일','월','화','수','목','금','토'];
+ const ev=(name,col=2)=>{const r=['교육활동'];r[col]=name;return r};
+ const read=(rows,y,m)=>{const {out,skipped}=importWeekly(rows,y,m);return [Array.from(out,e=>e.title+' '+e.date.slice(5)).join(),Array.from(skipped).join()]};
+ const march=[W,week(22,28),ev('앞 달'),week(1,7),ev('가'),week(8,14),ev('나'),week(15,21),ev('다'),week(22,28),ev('라')];
+ // 2026년 2월은 28일이라 3월과 요일이 같다.
+ assert.deepEqual(read([...march,['구분','29','30','31','1','2','3','4'],ev('마')],2026,3),['가 03-02,나 03-09,다 03-16,라 03-23,마 03-30','']);
+ assert.deepEqual(read([W,...march.slice(3),week(1,7),ev('다음 달')],2026,2),['가 02-02,나 02-09,다 02-16,라 02-23','']);
+ // 최신 주를 위에 적은 표
+ assert.deepEqual(read([W,week(22,28),ev('라'),week(15,21),ev('다'),week(8,14),ev('나'),week(1,7),ev('가')],2026,3),['가 03-02,나 03-09,다 03-16,라 03-23','']);
+ // 요일 줄이 없으면 이 달에 맞지 않는 주는 빼고 알린다.
+ assert.deepEqual(read([week(26,30),ev('앞 달',1),week(2,6),ev('가',1),week(9,13),ev('나',1),week(16,20),ev('다',1)],2026,3),['가 03-02,나 03-09,다 03-16','26~30일']);
+ // 최신 주가 위인 두 주가 달을 걸친 표. 순서를 바꿔 적어도 같은 날짜로 읽는다.
+ const D=['','월','화','수','목','금'],one=[week(4,8),ev('가',1)],two=[['구분','28','29','30','31','1'],ev('나',5)];
+ assert.deepEqual(read([D,...one,...two],2027,1),['나 01-01,가 01-04','']);
+ assert.deepEqual(read([D,...two,...one],2027,1),['나 01-01,가 01-04','']);
+ // 3월 표를 두고 2월을 고르면, 요일이 같더라도 2월 일정으로 넣지 않는다.
+ const mar=[D,week(22,26),ev('앞 달',1),week(1,5),ev('가',1),week(8,12),ev('나',1),week(15,19),ev('다',1)];
+ assert.throws(()=>importWeekly(mar,2027,2),/연월이 달라요/);
+ assert.deepEqual(read(mar,2027,3),['가 03-01,나 03-08,다 03-15','']);
+ // 끝에 다음 달 주가 붙은 3월 표를 2월로, 앞에 1월 주가 붙은 2월 표를 3월로 골라도 마찬가지다.
+ const long=[D,week(2,6),ev('가',1),week(9,13),ev('나',1),week(16,20),ev('다',1),week(23,27),ev('라',1),['구분','30','31','1','2','3'],ev('마',1)];
+ assert.throws(()=>importWeekly(long,2026,2),/연월이 달라요/);
+ assert.deepEqual(read(long,2026,3),['가 03-02,나 03-09,다 03-16,라 03-23,마 03-30','']);
+ const feb=[D,week(25,29),ev('앞 달',1),...[1,8,15,22].flatMap((n,i)=>[week(n,n+4),ev('가나다라'[i],1)])];
+ assert.throws(()=>importWeekly(feb,2027,3),/연월이 달라요/);
+ assert.deepEqual(read(feb,2027,2),['가 02-01,나 02-08,다 02-15,라 02-22','']);
+ // 2월 마지막 주와 3월 첫 주는 요일이 이어진다. 거꾸로 적어도 2월 것을 3월로 넣지 않고, 뺐다고 알린다.
+ const last=[week(23,27),ev('졸업',1)],start=[week(2,6),ev('입학',1)];
+ for(const rows of [[D,...start,...last],[D,...last,...start]]){
+  assert.deepEqual(read(rows,2026,3),['입학 03-02','']);assert.deepEqual(read(rows,2026,2),['졸업 02-23','']);
+  assert.deepEqual(Array.from(importWeekly(rows,2026,3).unsure),['23~27일'])
+ }
+});
+test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 줄임말·날짜·괄호 안의 빗금은 그대로 둔다',()=>{
+ const one=(text,label='교육활동')=>{
+  const {out}=importWeekly([['','월','화','수','목','금'],['구분','21','22','23','24','25'],[label,text]],2026,12);
+  return out.map(e=>[e.title,e.target,e.ttxt,e.place,e.owner,e.etc].join('|'))
+ };
+ assert.deepEqual(Array.from(one('1. 도서관 개방/학생/12:20~13:00')),['도서관 개방|학생|12:20~13:00|||']);
+ assert.deepEqual(Array.from(one('2. 2학기 워크숍(1차)/14:30~/회의실/김가람')),['2학기 워크숍(1차)||14:30~|회의실|김가람|']);
+ assert.deepEqual(Array.from(one('1.2027교육과정연수/가상대/08:30~14:30/교감')),['2027교육과정연수||08:30~14:30||교감|가상대']);
+ assert.deepEqual(Array.from(one('4. 2027.3.1.자 서류 취합(~12.4)/교감')),['2027.3.1.자 서류 취합(~12.4)||||교감|']);
+ assert.deepEqual(Array.from(one('체육 수업/ 가람반/ 3교시/ 놀이터/이나래')),['체육 수업|가람반|3교시|놀이터|이나래|']);
+ assert.deepEqual(Array.from(one('설명회/가상학생교육문화관/10시-12시/교장')),['설명회||10:00~12:00|가상학생교육문화관|교장|']);
+ // 빗금에서 줄이 바뀐 것은 한 건이다.
+ assert.deepEqual(Array.from(one('1.간담회 및 정원 회의\n/가상카페/13:00~17:00 /교감\n2. 학습공동체/10시-16:30/교장','출장')),
+  ['간담회 및 정원 회의||13:00~17:00|가상카페|교감|','학습공동체||10:00~16:30||교장|']);
+ // 괄호 안의 빗금은 나누지 않는다. 이름 안에 시각이 하나면 그 시각을 쓴다.
+ assert.deepEqual(Array.from(one('시업식(2-6학년/1교시/강당)/김가람')),['시업식(2-6학년/1교시/강당)||||김가람|']);
+ assert.deepEqual(Array.from(one('놀이시설 점검(09:00~09:30 방문 예정)')),['놀이시설 점검(09:00~09:30 방문 예정)||09:00~09:30|||']);
+ for(const same of ['유/초 연계 교육 협의','월/수 방과후 안내','교사/학생 공동 연수','6/7 담당자 연수','1/2학년 현장체험학습','12. 24. 방학식 준비',
+  '3. 1절 기념행사','5. 18 계기교육','6. 25 추모행사','12. 24 성탄행사','교사/학부모/학생 설문조사'])
+  assert.deepEqual(Array.from(one(same)),[same+'|||||'],same);
+ for(const [text,title] of [['2. 2학기 워크숍','2학기 워크숍'],['1. 6급 연수','6급 연수'],['4. 15명 견학','15명 견학']])
+  assert.deepEqual(Array.from(one(text)),[title+'|||||'],text);
+ assert.deepEqual(Array.from(one('유/초/중 연계 수업/10:00/교무실/김가상')),['유/초/중 연계 수업||10:00|교무실|김가상|']);
+ // 맨 뒤의 이름이 ‘실’로 끝나도 담당자다. 방 이름은 장소다.
+ assert.deepEqual(Array.from(one('학부모 상담/14:00/김영실')),['학부모 상담||14:00||김영실|']);
+ assert.deepEqual(Array.from(one('연수/14:00/정보실')),['연수||14:00|정보실||']);
+});
 const parsePlan=vm.runInNewContext([
  section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),
  section('function gradeOwner(','const PLANEX='),'parsePlan'
 ].join('\n'),{TODAY:new Date(2026,11,21),staff:()=>[]});
+test('계획서의 미정인 날짜는 고르지 않은 채 보여 주고, 장소만 미정이면 그대로 둔다',()=>{
+ const plan=parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','사전 협의 (장소 미정)','나'],['2027. 1. 6.(수)','현장 체험 (미정)','나'],['2027. 1. 7.(목)','평가회 추후 확정','나']]);
+ assert.deepEqual(Array.from(plan.events,e=>[e.on,!!e.warn].join()),['true,false','false,true','false,true']);
+ assert.deepEqual(Array.from(plan.items,e=>e.on),[true,false,false]);
+ // 한 ‘미정’이 날짜와 장소에 함께 걸리면 날짜도 미정이다.
+ for(const [t,on] of [['일시·장소 미정',false],['날짜 및 장소 미정',false],['일시, 강사, 장소 미정',false],['장소·일시 미정',false],['강사·장소 미정',true]])
+  assert.equal(parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','현장 체험 ('+t+')','나']]).events[0].on,on,t);
+});
 test('계획서의 잘못된 날짜·취소·기간을 일정과 담당자 할 일에 똑같이 반영한다',()=>{
  const plan=parsePlan([['연수 계획'],['일시','내용','담당'],['2. 30.(화)','회의','나'],['4.12~4.13','실습','나'],['4월 15일','안전 점검 취소','나']]);
  assert.equal(plan.events.some(e=>e.date==='2027-03-02'),false);
@@ -494,4 +654,470 @@ test('교직원 명단에서 이름과 주소를 뽑고, 가려진 주소는 표
  assert.deepEqual(Array.from(rosterRows('주소 없음\n@\n가*다 ***@school.example\n***@school.example').rows,x=>[x.email,x.masked]),[['***@school.example',true]]);
  // 글자 읽기가 이름 글자 사이를 띄워도 붙여서 읽는다.
  assert.deepEqual(Array.from(rosterRows("차 카타 nsh3000@school.example\n하 가 나 'nan1@school.example").rows,x=>x.name),['차카타','하가나']);
+ // 주소 앞부분의 점이 쉼표나 빈칸으로 읽힌 것은 점으로 잇고, 이름 앞에 섞여 읽힌 글자(목록 화면의 동그란 머리글자)는 뺀다.
+ const odd=rosterRows('B 조 태민 taemin, jo@school.example 사용 중\n쉐 정 준 서 junseo jung@school.example 사용 중\n제) 정 마 루 maru.jung@school.example 사용 중\n김가람 garam kim@school.example 교사','school.example');
+ assert.deepEqual(Array.from(odd.rows,x=>[x.name,x.email]),[['조태민','taemin.jo@school.example'],['정준서','junseo.jung@school.example'],['정마루','maru.jung@school.example'],['김가람','garam.kim@school.example']]);
+ // 주소 앞의 안내 낱말(ID, 이메일)은 주소에 붙이지 않는다.
+ assert.deepEqual(Array.from(rosterRows('ID one@school.example\nemail two@school.example','').rows,x=>x.email),['one@school.example','two@school.example']);
+});
+
+// 바깥 검토(세 번째)에서 나온 쪽지·계획서·명단 사례. 가상 값만 쓴다.
+test('‘회의 없음’, ‘회의 불참’은 취소 안내로 보고 저절로 등록하지 않는다', () => {
+ for(const t of ['2029년 6월 19일 14:00 회의 없음','2029년 6월 20일 14:00 회의 불참','2029년 6월 20일 14:00 협의회 참석이 어렵습니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ // 일정이 없다는 말이 아닌 ‘없음’은 그대로 등록 후보로 둔다.
+ for(const t of ['2029년 6월 19일 14:00 회의, 준비물 없음','2029년 6월 19일 14:00 연수, 변동 없음','2029년 6월 19일 14:00 회의입니다. 간식은 없습니다.']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
+ }
+});
+test('‘회의는 안 합니다’, ‘없을 예정’은 저절로 등록하지 않고, ‘불참자 명단 제출’은 취소로 보지 않는다', () => {
+ for(const t of ['2029년 6월 18일 14시 회의 참석이 어렵습니다','2029년 6월 18일 14시 연수 참석 불가','2029년 6월 18일 14시 회의 참석 못 합니다','2029년 6월 18일 14시 회의 불참']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ // 조사가 ‘을·를’이거나 사이에 ‘진행’이 끼어도 열리지 않는다는 말이다.
+ for(const t of ['2029년 7월 3일 14시 회의를 안 합니다','2029년 7월 5일 14시 연수 진행 안 함','2029년 7월 5일 14시 회의를 하지 않습니다','2029년 7월 5일 14시 협의회 개최는 안 합니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ // ‘취소되지 않았습니다’는 취소가 아니다. 뜻이 뒤집힌 글이라 알아서 넣지는 않는다.
+ for(const t of ['2029년 7월 5일 14시 회의는 취소되지 않았습니다','2029년 7월 5일 14시 연수는 취소가 아닙니다']){
+  const [c]=note(t);assert.equal(c.status,'change',t);assert.equal(c.on,false,t);
+ }
+ for(const t of ['2029년 7월 5일 14시 수업 진행 안내','2029년 7월 5일 14시 행사 운영안 협의','2029년 7월 5일 14시 수업을 안내합니다']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);
+ }
+ for(const t of ['2029년 6월 18일 14시 회의는 안 합니다','2029년 6월 19일 15시 협의회는 없을 예정입니다','2029년 6월 19일 15시 연수 안 함','2029년 6월 19일 15시 회의는 안 열립니다']){
+  const [c]=note(t);assert.equal(c.status,'cancel',t);assert.equal(c.on,false,t);
+ }
+ for(const t of ['2029년 6월 18일 협의회 불참자 명단 제출','2029년 6월 18일 연수 불참 사유서 제출','2029년 6월 18일 14시 회의 안내','2029년 6월 18일 14시 교육 안내입니다',
+   '2029년 3월 12일 15:00 교직원 회의 (불참 예정자는 미리 알려 주세요)','2029년 3월 12일 학부모 상담 참석이 불가능한 분은 담임에게 연락',
+   '2029년 3월 12일 안전 연수 참석 못 하시는 분은 영상으로 대체','2029년 3월 12일 협의회 참석이 어렵다면 미리 연락','2029년 3월 12일 연수 참석 불가 시 사유서 제출',
+   '2029년 3월 12일 15:00 교직원 회의 (불참자는 미리 알려 주세요)','2029년 3월 12일 안전 연수 불참 시 사유서 제출','2029년 3월 12일 체험학습 불참 학생 명단 제출']){
+  const [c]=note(t);assert.notEqual(c.status,'cancel',t);assert.equal(c.on,true,t);
+ }
+});
+test('계획서: 날짜와 시간을 다른 칸에 적은 표도 끝 시각·교시를 남기고, 이상한 시각과 조사 붙은 요일·짧은 줄은 확인을 받는다', () => {
+ const row=(head,cells)=>parsePlan([['가상 계획'],head,cells]).events[0];
+ const T=['날짜','시간','업무','담당'];
+ const range=row(T,['2029년 6월 20일','14:00~16:00','운영 협의','가상가']);
+ assert.equal(range.time,'14:00');assert.equal(range.ttxt,'14:00~16:00');assert.equal(range.on,true);
+ const two=row(T,['2029년 6월 21일','09:00 및 14:00','교직원 연수','가상가']);
+ assert.equal(two.on,false);assert.match(two.warn,/시각이 여럿/);
+ const slot=row(T,['2029년 6월 22일','3·4교시','업무 연수','가상가']);
+ assert.equal(slot.time,'');assert.equal(slot.ttxt,'3·4교시');assert.equal(slot.on,true);
+ const back=row(T,['2029년 6월 28일','16:00~14:00','운영 회의','가상가']);
+ assert.equal(back.on,false);assert.match(back.warn,/시각을 다시/);
+ // 시간 칸의 머리글이 없어도 시각만 적힌 칸을 읽는다. 쉼표로 늘어놓은 교시도 모두 남긴다.
+ assert.equal(row(['날짜','구분','업무','담당'],['2029년 6월 20일','14:00~16:00','운영 협의','가상가']).ttxt,'14:00~16:00');
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 25일 3,4교시','행사 준비','가상가']).ttxt,'3,4교시');
+ // 2029년 6월 18일은 월요일이다. 요일 뒤에 ‘에’, ‘까지’가 붙어도 날짜와 견준다.
+ for(const cell of ['2029년 6월 18일 화요일에 14:00','2029년 6월 18일 화요일까지 15:00','2029년 6월 18일 화요일부터 6월 20일']){
+  const e=row(['일시','업무','담당'],[cell,'협의회','가상가']);assert.equal(e.on,false,cell);assert.match(e.warn,/요일/,cell);
+ }
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 18일 월요일에 14:00','협의회','가상가']).on,true);
+ // 머리글보다 칸이 적은 줄에서 담당 칸이 마지막 칸이면 담당을 짐작하지 않는다(빠진 칸이 담당일 수도, 그 뒤의 칸일 수도 있다).
+ const short=row(['일시','업무','담당','장소'],['2029년 6월 27일 14:30','기획 협의','도서실']);
+ assert.equal(short.on,false);assert.match(short.warn,/칸 수가 머리글보다/);assert.equal(short.ownerTxt,'');assert.equal(short.owner,'');
+ // 담당 칸이 통째로 빠진 줄, 칸 수가 맞는 줄은 그대로다.
+ assert.equal(row(['일시','업무','담당'],['2029년 6월 27일 14:30','기획 협의']).on,true);
+ assert.equal(row(['일시','업무','담당','장소'],['2029년 6월 27일 14:30','기획 협의','가상가','도서실']).ownerTxt,'가상가');
+});
+test('계획서: 괄호 없는 요일도 날짜와 견주고, 끝 시각·교시는 남기며 시각이 여럿이면 멈춘다', () => {
+ const one=cell=>parsePlan([['가상 계획'],['일시','내용','담당'],[cell,'점검 회의','가상가']]).events[0];
+ // 2029년 6월 18일은 월요일이다.
+ const day=one('2029년 6월 18일 화요일 3시');
+ assert.equal(day.on,false);assert.match(day.warn,/요일/);
+ assert.equal(one('2029년 6월 18일 월요일 14:00').on,true);
+ const range=one('2029년 6월 19일 14:00~16:00');
+ assert.equal(range.on,true);assert.equal(range.time,'14:00');assert.equal(range.ttxt,'14:00~16:00');
+ const slot=one('2029년 6월 20일 3·4교시');
+ assert.equal(slot.on,true);assert.equal(slot.time,'');assert.equal(slot.ttxt,'3·4교시');
+ const two=one('2029년 6월 21일 09:00 및 14:00');
+ assert.equal(two.on,false);assert.match(two.warn,/시각이 여럿/);
+});
+test('교시를 여럿 적은 줄의 제목에 교시 숫자가 남지 않는다', () => {
+ for(const t of ['2029년 6월 21일 1,2교시 연수','2029년 6월 21일 1, 2, 3교시 연수','2029년 6월 21일 1~2교시 연수']){
+  const [c]=note(t);assert.equal(c.title,'연수',t);assert.equal(c.date,'2029-06-21',t);
+ }
+});
+test('달과 날이 줄바꿈으로 갈려도 같은 날짜로 읽고, ‘(수요일)’도 요일로 견준다', () => {
+ assert.equal(note('2027년 3월\n12일 15:00 회의')[0].date,'2027-03-12');
+ // 2029년 6월 18일은 월요일이다. ‘(수요일)’이라고 적혀 있으면 ‘(수)’와 똑같이 알린다.
+ const long=note('2029. 6. 18. (수요일) 14:00 자료 준비')[0],short=note('2029. 6. 18. (수) 14:00 자료 준비')[0];
+ assert.match(short.warn||'',/요일/);assert.equal(long.warn,short.warn);assert.equal(long.on,short.on);
+});
+test('계획서: 요일이 맞지 않거나 시간이 거꾸로 된 줄은 저절로 등록하지 않는다', () => {
+ const day=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 18.(수요일) 14:00','자료 준비','가상가']]).events[0];
+ assert.equal(day.on,false);assert.ok(day.warn);
+ const time=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 19. 14:00~13:00','기획 회의','가상가']]).events[0];
+ assert.equal(time.on,false);assert.match(time.warn,/시각/);
+});
+test('계획서: ‘1차 점검’과 ‘2차 점검’을 따로 두고, 날짜 칸이 빈 줄도 빠뜨리지 않는다', () => {
+ const round=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 20.','1차 점검','가상가'],['2029. 6. 27.','2차 점검','가상가']]);
+ assert.deepEqual(Array.from(round.events,x=>x.title),['1차 점검','2차 점검']);
+ const blank=parsePlan([['가상 계획'],['일시','내용','담당'],['2029. 6. 20.','체험 준비','가상가'],['','체험 안내','가상나']]);
+ const left=[...blank.events,...blank.items].find(x=>/체험 안내/.test(x.title||x.text||''));
+ assert.ok(left,'날짜 칸이 빈 줄이 남는다');
+ assert.match(JSON.stringify(blank),/윗줄 날짜/);
+});
+test('교직원 명단: 업무명을 이름으로 넣지 않고, 겹친 가림 주소와 이어 만든 주소를 알린다', () => {
+ assert.equal(rosterRows('가상가 | 연구기획 | first@school.example','school.example').rows[0].name,'가상가');
+ const hidden=rosterRows('가상가 a***@school.example\n가상나 a***@school.example','school.example');
+ assert.equal(hidden.rows.length,1);assert.equal(hidden.same,1);
+ const tied=rosterRows('가상가  staff alpha@school.example','school.example').rows[0];
+ assert.equal(tied.email,'staff.alpha@school.example');assert.equal(tied.joined,true);
+ assert.equal(rosterRows('가상가 first@school.example','school.example').rows[0].joined,undefined);
+});
+test('열리지 않거나 정해지지 않았다는 쪽지(보류·중지·중단·미진행·백지화)는 알아서 넣지 않는다',()=>{
+ for(const s of ['2029년 7월 2일 14시 교직원 연수 보류','2029년 7월 3일 14시 교직원 회의 중지','2029년 7월 11일 14시 시범 연수 미진행',
+  '2029년 7월 12일 10시 체육 행사 중단','2029년 7월 13일 15시 교직원 협의회 백지화','2029년 7월 16일 15시 학부모 설명회 순연',
+  '2029년 7월 8일 14시 교직원 연수 무산','2029년 7월 9일 14시 예정된 교직원 연수 철회']){
+  const c=note(s)[0];assert.ok(c.status,s);assert.equal(c.on,false,s);
+ }
+ // 그 일에 관한 다른 일을 시키는 글과 ‘중단원’은 그대로 일정·할 일이다.
+ for(const s of ['2029년 7월 5일까지 중단 사유서 제출','2029년 7월 6일까지 보류 건 보고','2029년 7월 9일 14시 수학 중단원 평가 협의회']){
+  const c=note(s)[0];assert.ok(!c.status,s);
+ }
+});
+test('이름표 앞에 감액·반납이 붙은 품의금액과, 이름 둘에 주소 하나인 명단 줄은 짐작하지 않는다',()=>{
+ for(const s of ['감액 품의금액: 50,000원','반납 품의금액: 50,000원','감액\n품의금액: 50,000원'])assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
+ assert.equal(parseSpend('건명: 검사용 지출\n품의금액: 50,000원').amt,50000);
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ assert.deepEqual(names('가상가 가상나 first@school.example'),[['','first']]);
+ assert.deepEqual(names('가상가 가상나 first@school.example second@school.example'),[['가상가','first'],['가상나','second']]);
+ assert.deepEqual(names('가상가 | 과학실 | first@school.example'),[['가상가','first']]);
+});
+test('주간업무 탭: 이름에 다른 해가 적힌 탭은 고르지 않고, 달 이름이 든 탭은 몇 개든 모두 고른다',()=>{
+ const {weekTabs,weekTabYearOk}=vm.runInNewContext(section('function weekTabYearOk(','const weekMonthTabs=')+'\n({weekTabs,weekTabYearOk})');
+ const tabs=names=>names.map((name,tab)=>({name,tab}));
+ const picked=(names,m,y)=>Array.from(weekTabs(tabs(names),m,y),t=>t.name);
+ const years=['2025년 12월 주간업무','2026년 12월 주간업무','2027년 12월 주간업무',"'25년 12월",'2026.12월 계획','12월 2주'];
+ assert.deepEqual(picked(years,12,2026),['2026년 12월 주간업무','2026.12월 계획','12월 2주']);
+ assert.deepEqual(picked(years,12,2025),['2025년 12월 주간업무',"'25년 12월",'12월 2주']);
+ // 학년도는 그 해 3월부터 이듬해 2월까지다.
+ assert.equal(weekTabYearOk('2026학년도 1월',2027,1),true);assert.equal(weekTabYearOk('2026학년도 1월',2026,1),false);
+ for(const [name,ok] of [['2025년도 12월',false],['2026년도 12월',true],['25학년 12월',false],['26학년 12월',true],['6학년 12월',true],['2025. 12월 / 2026. 12월',false],['2026. 12월 / 2026-12월 수정',true]])assert.equal(weekTabYearOk(name,2026,12),ok,name);
+ assert.equal(weekTabYearOk('2026학년도 12월',2026,12),true);assert.equal(weekTabYearOk('2026학년도 12월',2027,12),false);
+ const nine=Array.from({length:9},(_,i)=>'12월 자료 '+(i+1));
+ assert.equal(picked(nine,12,2026).length,9);
+ assert.deepEqual(picked(['12월','12월 2주'],12,2026),['12월']);
+ // ‘1월’과 ‘내년(1월)’이 함께 있으면 ‘내년’ 탭이다.
+ assert.deepEqual(picked(['1월','2월','12월','내년(1월)','내년(2월)'],1,2027),['내년(1월)']);
+ assert.deepEqual(picked(['1월','1월'],1,2027),[]);
+});
+test('열 수 없다는 쪽지(미시행·진행 불가)는 알아서 넣지 않고, 학업중단·철회서·중단 없는 같은 말은 취소로 보지 않는다',()=>{
+ for(const s of ['2029년 9월 8일 14시 교직원 협의회 미시행','2029년 9월 9일 14시 학교 행사 진행 불가','2029년 9월 10일 14시 연수 개최가 어렵습니다','2029년 9월 11일 14시 방과후 미운영']){
+  const c=note(s)[0];assert.ok(c.status,s);assert.equal(c.on,false,s);
+ }
+ for(const s of ['3월 15일 학업중단 예방 연수','3월 15일 학업중단 숙려제 협의회','3월 15일 중단 없는 교육과정 협의회','3월 15일까지 연수 철회서 제출',
+  '3월 15일 연수 보류하지 않고 예정대로 진행','3월 15일 연수 중단하지 않고 진행','3월 15일까지 진행 불가 사유서 제출','3월 15일까지 잠정안 검토']){
+  const c=note(s)[0];assert.ok(!c.status,s+' → '+c.status);
+ }
+});
+test('요일을 시각 뒤에 적어도 날짜와 맞지 않으면 확인을 받는다',()=>{
+ // 2029년 6월 18일은 월요일이다.
+ for(const s of ['2029년 6월 18일 14시(화) 연수','2029년 6월 18일(화) 14시 협의회','2029년 6월 18일 오후 2시 30분 (화) 연수','2029년 6월 18일 오후 두 시 화요일 연수','2029년 6월 18일 14:00(화) 연수']){
+  const c=note(s)[0];assert.equal(c.on,false,s);assert.match(c.warn,/요일/,s);
+ }
+ for(const s of ['2029년 6월 18일 14시(월) 연수','2029년 6월 18일(월) 14시 협의회']){const c=note(s)[0];assert.equal(c.on,true,s);assert.equal(c.date,'2029-06-18')}
+});
+test('같은 줄 앞에 빼는 돈이라고 적힌 품의금액과, 이름 뒤에 소속이 붙은 두 사람의 주소는 짐작하지 않는다',()=>{
+ for(const s of ['감액: 품의금액: 50,000원','반납 | 품의금액: 50,000원','환수액 품의금액: 50,000원','차감할 품의금액: 50,000원','삭감분 품의금액: 50,000원','감액(품의금액): 50,000원'])
+  assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
+ // 바뀌기 전의 금액은 마지막 금액이 아니다. 넣지 않고 그렇다고 알린다.
+ for(const s of ['감액 전 품의금액: 50,000원','변경 전 금액: 50,000원','당초 품의금액: 50,000원','건명: 도서 구입 | 감액 전 품의금액: 50,000원']){const d=parseSpend('건명: 검사용 지출\n'+s);assert.equal(d.amt,0,s);assert.match(d.help,/바뀌기 전 금액/,s)}
+ assert.equal(parseSpend('건명: 검사용 지출\n감액 전 품의금액: 50,000원\n품의금액: 30,000원').amt,30000);
+ assert.equal(parseSpend('건명: 변경 전 도면 인쇄 | 품의금액: 50,000원').amt,50000,'건명에 든 말은 이름으로 본다');
+ assert.equal(parseSpend('건명: 검사용 지출\n감액 품의금액: 50,000원\n품의금액: 120,000원').amt,120000);
+ const names=t=>Array.from(rosterRows(t,'school.example').rows,x=>[x.name,x.email.split('@')[0]]);
+ for(const t of ['가상가(교무) 가상나 first@school.example','가상가 가상나(교무) first@school.example','가상가(교무)/가상나(연구) first@school.example'])assert.deepEqual(names(t),[['','first']],t);
+ assert.deepEqual(names('가상가(교무) first@school.example'),[['가상가','first']]);
+});
+test('주간업무 탭: 두 자리 학년도와, 해가 둘 적힌 이름은 그 달에 붙은 해로 가린다',()=>{
+ const {weekTabYearOk}=vm.runInNewContext(section('function weekTabYearOk(','const weekMonthTabs=')+'\n({weekTabYearOk})');
+ for(const [name,y,m,ok] of [['25학년도 12월',2026,12,false],['25학년도 3월',2026,3,false],['25학년도 3월',2025,3,true],['25학년도 1월',2026,1,true],['26학년도 3월',2026,3,true],
+  ['2025년 12월 (2026년 계획)',2026,12,false],['2025년 12월 (2026년 계획)',2025,12,true],['2025년12월~2026년1월',2026,12,false],['2025년12월~2026년1월',2026,1,true],['2025년12월~2026년1월',2025,12,true],
+  ['2025-2026 12월',2026,12,false],['2026 주간업무 12월',2026,12,true],['2026.12월',2026,12,true],['25.12월',2026,12,false],['12월',2026,12,true]])
+  assert.equal(weekTabYearOk(name,y,m),ok,name+' '+y+'-'+m);
+});
+test('다른 메뉴에서 붙여넣은 글: 판 번호와 소수는 날짜로 보지 않는다',()=>{
+ const {noteLike}=vm.runInNewContext(section('function noteLike(','// 붙여넣기를 그 칸이 직접')+'\n({noteLike})');
+ for(const t of ['v0.1.61 업데이트 안내','평균 3.5점','1/2쪽 참고','판 2.10.3 안내','문서번호 1234-5 참고'])assert.equal(noteLike(t),false,t);
+ for(const t of ['3.15 회의','3/15 연수','12.24. 회의','2026.3.15. 협의회','3월 5일','다음 주 수요일 오후 두 시','14:30 회의'])assert.equal(noteLike(t),true,t);
+});
+test('열리지 않는다는 말(휴강·폐지)과 열릴지 모른다는 말(개최 불투명)은 기본 선택을 풀고, 보류분·잠정안은 이름으로 본다',()=>{
+ for(const s of ['2029년 9월 10일 14시 교직원 연수 휴강','2029년 9월 13일 14시 교육과정 연수 일정 폐지','2029년 9월 18일 14시 교직원 회의 개최 불투명','2029년 9월 19일 14시 방과후 강좌 폐강']){
+  const c=note(s)[0];assert.ok(c.status,s);assert.equal(c.on,false,s);
+ }
+ for(const s of ['3월 15일 예산 보류분 정산 마감','3월 15일 잠정안 내용 검토 회의','3월 15일 폐지 수집 행사','3월 15일까지 보류분을 정산'])assert.ok(!note(s)[0].status,s+' → '+note(s)[0].status);
+ assert.equal(note('3월 15일 연수 보류 안내')[0].status,'change');
+});
+test('‘밤 8시’는 20시로, ‘낮 2시’는 14시로 읽고, ‘밤 12시’처럼 갈리는 시각은 확인을 받는다',()=>{
+ for(const [s,time] of [['2029년 9월 10일 밤 8시 시설 점검','20:00'],['2029년 9월 20일 밤 9시 30분 시설 점검','21:30'],['2029년 9월 10일 낮 2시 시설 점검','14:00'],['2029년 9월 10일 낮 12시 시설 점검','12:00'],['2029년 9월 10일 저녁 8시 시설 점검','20:00']]){
+  const c=note(s)[0];assert.deepEqual([c.time,c.title,c.on],[time,'시설 점검',true],s);
+ }
+ for(const s of ['2029년 9월 10일 밤 12시 시설 점검','2029년 9월 10일 밤 1시 시설 점검','2029년 9월 10일 낮 8시 시설 점검'])assert.equal(note(s)[0].on,false,s);
+});
+test('시각이 범위이거나 괄호가 전각이어도 요일이 날짜와 다르면 확인을 받는다',()=>{
+ // 2029년 6월 18일은 월요일이다.
+ for(const s of ['2029년 6월 18일 14:00~15:00(화) 연수','2029년 6월 18일 14시（화） 교직원 연수','2029년 6월 18일 오후 2시부터 4시까지 (화) 연수','2029년 6월 18일 14:00-15:00 화요일 연수']){
+  const c=note(s)[0];assert.equal(c.on,false,s);assert.match(c.warn,/요일/,s);
+ }
+ for(const s of ['2029년 6월 18일 14:00~15:00(월) 연수','2029년 6월 18일 14시（월） 교직원 연수']){const c=note(s)[0];assert.equal(c.on,true,s);assert.equal(c.date,'2029-06-18')}
+});
+test('주간업무 탭: 달에 붙은 해가 뒤에 적힌 학년도보다 먼저다',()=>{
+ const {weekTabYearOk}=vm.runInNewContext(section('function weekTabYearOk(','const weekMonthTabs=')+'\n({weekTabYearOk})');
+ for(const [name,y,m,ok] of [['2025년 12월(2026학년도 준비)',2026,12,false],['2025년 12월(2026학년도 준비)',2025,12,true],['2027년 1월(2026학년도)',2027,1,true],['2027년 1월(2026학년도)',2026,1,false],
+  ['2026학년도 12월',2026,12,true],['2026학년도 1월',2027,1,true],['2026학년도 1월',2026,1,false]])
+  assert.equal(weekTabYearOk(name,y,m),ok,name+' '+y+'-'+m);
+});
+test('빼는 돈: 차수·건수가 붙어도 받지 않고, 건명·사업명에 든 ‘불용·반납’은 이름으로 본다',()=>{
+ for(const s of ['감액(1차) 품의금액: 50,000원','감액 1차 품의금액: 50,000원','반납 2건 | 품의금액: 50,000원','잔액: 품의금액: 50,000원','환수 3회차 / 품의금액: 50,000원'])
+  assert.equal(parseSpend('건명: 검사용 지출\n'+s).amt,0,s);
+ for(const [s,won] of [['세부사업: 불용품 정비 | 품의금액: 50,000원',50000],['건명: 도서 반납함 구입 | 품의금액: 120,000원',120000],['건명: 교구 반납 운송비 | 품의금액: 80,000원',80000],
+  ['세부사업: 불용 도서 폐기 용역 | 합계: 200,000원',200000],['건명: 도서 반납함 구입 품의금액: 120,000원',120000],['건명: 검사용 지출 | 예산잔액: 1,200,000원 | 품의금액: 50,000원',50000],['건명: 검사용 지출 | 감액 전 품의금액: 50,000원',0]])
+  assert.equal(parseSpend(s).amt,won,s);
+});
+test('알아서 등록하기 전의 문: 조금이라도 애매한 글은 까닭을 돌려주고, 분명한 글은 그대로 지나간다',()=>{
+ const {noteUnsure}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOLS=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('function noteUnsure(','// 해가 분명한 날짜'),'({noteUnsure})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const one=d=>[{date:d}];
+ for(const [s,why] of [['2029년 9월 10일 14시 교직원 연수 휴강',/휴강/],['2029년 9월 10일 14시 회의를 안 한다',/안/],['2029년 9월 10일 14시 회의는 안합니다',/안/],['2029년 9월 10일 14시 협의회 (준비물 없음)',/없/],
+  ['2029년 9월 10일 14시 연수, 늦지 않아도 됨',/않/],['2029년 9월 10일 14시 체육대회(우천 시 강당)',/우천/],['2029년 9월 10일 14시 연수 예정이나 추후 확정',/추후/],['2029년 9월 10일 14시 연수 진행할까요?',/\?/],
+  ['2029년 9월 10일 8시 시설 점검',/오전인지 오후인지/],['2029년 9월 10일 7시 회식',/오전인지 오후인지/],['2029년 9월 10일 6:00 출발',/오전인지 오후인지/],
+  ['2029년 6월 18일 14시（화） 교직원 연수',/요일/],['2029년 6월 18일 14:00~15:00(화) 연수',/요일/],['2029년 6월 18일 연수 안내, 화요일 14시',/요일/]])
+  assert.match(noteUnsure(s,one(s.includes('6월 18일')?'2029-06-18':'2029-09-10')),why,s);
+ for(const s of ['2029년 9월 10일 14시 교직원 연수','2029년 9월 10일 14시 연수, 늦지 않게 참석','2029년 9월 10일 14시 연수, 빠짐없이 참석','2029년 9월 10일 오후 2시 교직원 회의 안내','2029년 9월 10일 8:30 등교 지도','2029년 9월 10일 밤 8시 시설 점검','2029년 9월 10일 오전 8시 시설 점검','2029년 9월 10일 2시 30분 안전 교육',
+  '2029년 9월 10일 10시 편안한 마음 연수','보낸 시각: 2029-09-03 (월) 09:12\n2029년 9월 10일 14시 연수','2029년 9월 10일(월) 14:00~15:00 연수'])
+  assert.equal(noteUnsure(s,one('2029-09-10')),'',s);
+});
+test('분명한 쪽지는 묻지 않고, 두 줄로 나눠 적은 시각과 제출물을 앞 일정에 붙인다',()=>{
+ const {parseText:read,clearDates}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOLS=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('// 목록 번호(‘1. 1월 11일’)','// 넣은 글이 쓴 돈이면').split('function autoNote')[0],'({parseText,clearDates})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const see=s=>Array.from(read(s,'auto'),c=>[c.date,c.time,c.title,c.on&&!c.warn].join('|'));
+ const auto=s=>clearDates(s,read(s,'auto'),true);
+ // 이어 적은 시각은 새 일정이 아니다.
+ assert.deepEqual(see('1월 13일에 직원 협의회가 있습니다. 시간은 15시입니다.'),['2027-01-13|15:00|직원 협의회|true']);
+ assert.deepEqual(see('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.'),['2027-01-13|15:30|직원 협의회 안내|true']);
+ assert.equal(read('1월 13일 직원 협의회 안내입니다. 장소는 회의실이고 시간은 15시 30분입니다.','auto')[0].place,'회의실');
+ assert.deepEqual(see('직원 협의회가 1월 11일에서 1월 13일로 변경되었습니다. 시간은 15시입니다.').length,1);
+ // 무엇을 내는지 알아내고, 모르면 묻는다.
+ for(const s of ['제출 기한: 2027. 1. 19.(화) 17:00 / 제출물: 교육과정 평가 설문','제출 기한: 2027. 1. 19.(화) 17:00\n제출물: 교육과정 평가 설문']){assert.deepEqual(see(s),['2027-01-19|17:00|교육과정 평가 설문 제출|true'],s);assert.equal(auto(s),true,s)}
+ assert.deepEqual(see('제출 기한: 1월 19일'),['2027-01-19||제출|false']);
+ // 협조 부탁은 업무명이 아니고, 뒤에 할 일이 이어지면 지우지 않는다.
+ assert.deepEqual(see('1월 9일 14시부터 16시까지 소방 시설 점검이 있으니 협조 바랍니다.'),['2027-01-09|14:00|소방 시설 점검|true']);
+ assert.deepEqual(see('1월 12일 단수가 예정되어 있으니 참고 바랍니다.'),['2027-01-12||단수|true']);
+ assert.match(see('행사가 있으니 1월 11일까지 자료를 제출해 주세요.')[0],/자료 제출/);
+ // 번호, 보낸 시각, ‘다음 주 수요일’은 알아서 넣는다. 요일만 있거나 일요일에 쓴 ‘다음 주’는 묻는다.
+ for(const s of ['1. 1월 11일 부장회의 15시\n2. 1월 13일 전담교사 협의회 15시 30분','보낸 시각: 2026. 12. 21. 09:00\n1월 12일까지 실태조사 결과를 제출해 주세요.','보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','다음 주 수요일까지 평가 자료를 제출해 주세요.'])assert.equal(auto(s),true,s);
+ assert.equal(read('보낸 시각: 2026. 12. 18. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','auto')[0].date,'2026-12-23');
+ for(const s of ['수요일까지 자료 제출해 주세요.','보낸 시각: 2026. 12. 20. 09:00\n다음 주 수요일 14시 교직원 협의가 있습니다.','1. 1월 11일 부장회의 15시\n2. 2월 30일 전담교사 협의회'])assert.equal(auto(s),false,s);
+});
+test('확인에서 배우는 문장: 흔한 덧붙임만 배우고, 날짜·취소·미정·질문·열리지 않는다는 말은 배우지 않는다',()=>{
+ const {okTeach,noteUnsure,dimHour}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOLS=','const wd='),section('//PARSER-START','//PARSER-END'),
+  section('function noteUnsure(','// 해가 분명한 날짜'),'({okTeach,noteUnsure,dimHour})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ const day='2029년 9월 10일 14시 연수',learn=s=>Array.from(okTeach(s));
+ assert.deepEqual(learn(day+' (준비물 없음)'),['s:준비물없음']);
+ assert.deepEqual(learn(day+'\n주차 공간이 없으니 걸어와 주세요.'),['s:주차공간이없으니걸어와주세요']);
+ for(const s of ['(회의 없음)','(추후 확정)','(우천 시 강당)','(참석하지 않으셔도 됩니다)','(9월 11일은 없음)','(미정)','\n자리가 없나요?','\n회의는 하지 않습니다.','(취소될 수도 있음)','(회의는 따로 안 합니다)','(별도로 안 모입니다)','(강당 사용이 어렵습니다)','(강당 사용이 곤란합니다)','(이번 주는 모이지 않습니다)'])assert.deepEqual(learn(day+' '+s),[],s);
+ const okay=new Set(['s:준비물없음']),list=[{date:'2029-09-10'}];
+ assert.equal(noteUnsure(day+' (준비물 없음)',list,okay),'');
+ assert.match(noteUnsure(day+' (준비물 없음, 회의 취소)',list,okay),/취소/);
+ assert.match(noteUnsure(day+' (강사 없음)',list,okay),/없/);
+ assert.match(noteUnsure('2029년 9월 10일(화) 14시 연수 (준비물 없음)',list,okay),/요일/);
+ // 쌍점 뒤에 기한이 오는 목록, 시각 뒤의 장소, ‘내 주시고’
+ const names=t=>parseText(t,'t').filter(x=>!x.prep).map(x=>x.title);
+ assert.equal(names('1. 예방교육 실적: 1/8까지 생활부\n2. 만족도 조사: 1/12까지 방과후부').join(),['예방교육 실적 생활부','만족도 조사 방과후부'].join());
+ assert.equal(names('졸업식은 2월 5일 10시 강당입니다.').join(),['졸업식'].join());
+ assert.equal(names('사용 신청서는 1월 18일까지 체육부로 내 주시고, 이수증은 1월 22일까지 업로드 부탁드립니다.')[0],'사용 신청서 체육부로 내기');
+ // 적힌 학년도·해와 동떨어진 날짜는 묻고, 새 학년도 준비와 해를 넘긴 겨울은 그대로 둔다.
+ const on=(t,d)=>noteUnsure(t,[{date:d}]);
+ for(const [t,d] of [['2020학년도 겨울 독서교실 1월 8일(금)','2027-01-08'],['2020년 겨울 독서교실 1월 8일(금)','2027-01-08']])assert.match(on(t,d),/학년도나 해가/,t);
+ for(const [t,d] of [['2026학년도 졸업식 1월 8일(금)','2027-01-08'],['2027학년도 교육과정 협의 1월 8일(금)','2027-01-08'],['2026년 겨울 독서교실 1월 8일(금)','2027-01-08']])assert.equal(on(t,d),'',t);
+ assert.deepEqual(['1월 9일 7시 회식','1월 9일 7:00 회식','1월 9일 저녁 7시 회식','1월 9일 7시~9시 회식','1월 9일 2시 회식'].map(dimHour),[7,0,0,0,0]);
+});
+test('제목에 ‘아래와 같이’와 ‘해야 해’를 남기지 않고, 준비물은 일정의 비고에도 적는다',()=>{
+ const {parseText:read}=vm.runInNewContext([section('const WK=','const TODAY='),section('const md=d=>','const esc=s=>'),section('const HOLS=','const wd='),section('//PARSER-START','//PARSER-END'),'({parseText})'].join('\n'),{TODAY:new Date(2026,11,21),uid:()=>'fixture',S:{events:[]},allEvents:()=>[],byTime:()=>0});
+ assert.equal(read('교육과정 평가회를 아래와 같이 실시합니다.\n일시: 2027년 1월 14일(목) 14:00~16:00\n장소: 시청각실','auto')[0].title,'교육과정 평가회');
+ assert.equal(read('1월 12일까지 정산서 제출해야 해','auto')[0].title,'정산서 제출');
+ const list=read('1월 12일(화) 16:00 전교직원 회의가 있습니다.\n준비물: 다이어리','auto');
+ assert.match(list[0].etc,/준비물: 다이어리/);assert.deepEqual(Array.from(list.filter(c=>c.prep),c=>[c.title,c.on]),[['다이어리 챙기기',false]]);
+});
+
+test('제출물·기한 두 줄, 말끝 표시, 내 연가, 이름이 뒤에 오는 명단',()=>{
+ const got=t=>[...parseText(t,'auto')].filter(x=>!x.prep).map(x=>x.title+'|'+x.cal).join(' ; ');
+ assert.equal(got('○ 제출물: 특색활동 보고서\n○ 제출 기한: 2027. 1. 15.(금)\n○ 제출처: 교무실'),'특색활동 보고서 제출|me');
+ assert.equal(got('1월 14일까지 도서 목록 보내주세요~^^ 고맙습니다'),'도서 목록 보내기|me');
+ assert.equal(got('1월 14일 오후 4시에 티타임 있어요'),'티타임|school');
+ assert.equal(got('1월 21일 연가입니다'),'연가|me');
+ assert.equal(got('나래솔 선생님 1월 21일 연가입니다').split('|')[1],'school');
+ const names=t=>[...rosterRows(t,'school.example').rows].map(x=>x.name).join();
+ assert.equal(names('ga@school.example 김가람 (교감)\nna@school.example 이나래 (교사)'),'김가람,이나래');
+ assert.equal(names('김가람\nga@school.example\n이나래\nna@school.example'),'김가람,이나래');
+ assert.equal(names('ga@school.example 정보\n교무실\nna@school.example'),',');
+});
+
+test('담주·낼 같은 줄임말과 날씨에 달린 장소',()=>{
+ const one=t=>[...parseText(t,'auto')].filter(x=>!x.prep)[0];
+ assert.equal(one('담주 수욜 2시 도서실 협의회').date,one('다음 주 수요일 2시 도서실 협의회').date);
+ assert.equal(one('낼까지 명단 제출').date,one('내일까지 명단 제출').date);
+ assert.match(one('봉투에 담 주세요 1월 18일까지 설문지 제출').title,/담 주세요/);
+ assert.equal(one('1월 20일 14시 체육대회 (비 오면 강당에서 진행)').place,'');
+ assert.equal(one('1월 20일 14시 강당에서 체육대회, 비 오면 연기').place,'강당');
+});
+
+test('주간업무: 학교마다 다른 날짜 칸과 줄 이름을 읽고, 모르는 줄은 알린다',()=>{
+ const read=(head,body=['교육활동','공개수업','소방 훈련'],m=5)=>{const r=importWeekly([head,body],2026,m);return Array.from(r.out,e=>e.sec+' '+e.title+' '+e.date.slice(5)).join()};
+ const want='업무 공개수업 05-11,업무 소방 훈련 05-12';
+ for(const f of [n=>n+'일('+'일월화수목금토'[n-10]+')',n=>'5/'+n+'('+'일월화수목금토'[n-10]+')',n=>'5/'+n,n=>'5. '+n+'.('+'일월화수목금토'[n-10]+')',n=>'5월 '+n+'일('+'일월화수목금토'[n-10]+')',n=>'2026-05-'+n,n=>'26.5.'+n+'.',n=>n+'\n'+'일월화수목금토'[n-10]])
+  assert.equal(read(['구분',...[11,12,13,14,15].map(f)]),want,f(11));
+ for(const h of ['날짜','월일','구분/요일','날짜(요일)',''])assert.equal(read([h,'11(월)','12(화)','13(수)','14(목)','15(금)']),want,h);
+ // 날짜 옆의 휴일 이름은 버리지 않고 그날에 적는다.
+ assert.equal(read(['구분','11(월) 재량휴업일','12(화)','13(수)','14(목)','15(금)'],['교육활동','','소방 훈련']),'참고 재량휴업일 05-11,업무 소방 훈련 05-12');
+ // 줄 이름이 달라도 읽고, 모르는 이름은 넣지 않되 알린다.
+ for(const [h,sec] of [['주요업무','업무'],['학사행사','업무'],['안내사항','참고'],['연수','출장']])assert.equal(read(['구분','11(월)','12(화)','13(수)'],[h,'가 행사']),sec+' 가 행사 05-11',h);
+ const odd=importWeekly([['구분','11(월)','12(화)','13(수)'],['교육활동','가 행사'],['급식','비빔밥']],2026,5);
+ assert.equal(odd.out.length,1);assert.deepEqual(Array.from(odd.left),['급식']);
+ // 달이 적힌 표는 적힌 달만 읽는다. 해나 요일이 다르면 넣지 않는다.
+ const two=['구분','4/27(월)','4/28(화)','4/29(수)','4/30(목)','5/1(금)'],ev=['교육활동','가','나','다','라','마'];
+ assert.equal(read(two,ev,5),'업무 마 05-01');assert.equal(read(two,ev,4),'업무 가 04-27,업무 나 04-28,업무 다 04-29,업무 라 04-30');
+ assert.equal(read(['구분','27','28','29','30','5/1'],ev,5),'업무 마 05-01');
+ assert.throws(()=>read(two,ev,6),/연월이 달라요/);
+ assert.throws(()=>read(['구분','2025-05-11','2025-05-12']),/연월이 달라요/);
+ assert.throws(()=>read(['구분','5/11(화)','5/12(수)']),/연월이 달라요/);
+});
+
+test('빠른 입력: 정해지지 않은 일과 묻는 말은 바로 넣지 않고, 내 할 일 이름은 그대로 넣는다',()=>{
+ for(const s of ['1월 14일 3시 환경정비 미정','1월 15일 학교운영위원회 보류','1월 15일 도서관 행사 없음','1월 15일 연수(장소 추후 안내)','1월 15일 협의회 (미정)','1월 15일 운동회 우천 시 강당','내일 회의 있나요?','내일 3시 회의 맞을까요','1월 15일 회의는 추후 공지합니다'])
+  assert.match(mParse(s).error,/정해지지 않았거나 묻는 말/,s);
+ for(const s of ['내일 3시 참석 미정자 확인','내일까지 우천 시 대체 계획 작성','금요일까지 보류 안건 정리','내일 3시 회의','내일 추후 안내 사항 정리','1월 12일 화요일 2시 상담','내일 문서 없음 확인서 제출','내일 하나 요리 수업'])
+  assert.equal(mParse(s).error,'',s);
+ assert.equal(mParse('1월 12일 화요일 2시 상담').title,'상담');
+ assert.match(mParse('1월 12일 수요일 2시 상담').error,/날짜와 요일이 달라요/);
+});
+
+test('빠른 입력: 줄임말 날짜를 읽고, 메모가 붙은 미정·보류·없음도 막는다',()=>{
+ const got=s=>{const r=mParse(s);return [r.date,r.ttxt,r.title,r.error]};
+ assert.deepEqual(got('담주 수욜 2시 협의회'),['2026-12-30','14:00','협의회','']);
+ assert.deepEqual(got('낼 3시 연수'),['2026-12-22','15:00','연수','']);
+ assert.deepEqual(got('돈 낼 사람 1월 15일까지 신청'),['2027-01-15','','돈 낼 사람 신청','']);
+ for(const s of ['1월 14일 도서관 행사 없음 - 참고','1월 14일 도서관 행사 없음, 참고하세요','1월 14일 환경정비 미정 (장소 협의)','1월 14일 환경정비 미정 추후 연락','1월 14일 협의회 장소미정 / 교무실','1월 14일 협의회 보류되었습니다','1월 14일 연수 추후 안내 (장소)'])
+  assert.match(mParse(s).error,/정해지지 않았거나 묻는 말/,s);
+ for(const s of ['1월 15일 미정자 확인','1월 15일 우천 시 대체 계획 작성','내일 이상 없음 확인','내일 행사 없음 안내문 작성','내일 보류 건 정리','내일 보류·미정 안건 정리','내일 3시 김미정 선생님 상담','내일 3시 상담 김미정','내일 3시 회의(준비물 없음)'])
+  assert.equal(mParse(s).error,'',s);
+});
+
+test('주간업무: 교시·학년·반이 늘어선 표를 날짜 줄로 읽지 않는다',()=>{
+ for(const h of [['구분','1교시','2교시','3교시','4교시','5교시'],['구분','1학년','2학년','3학년','4학년','5학년'],['','1반','2반','3반'],['구분','1 교시','2 교시','3 교시'],['구분','1차시','2차시','3차시'],['구분','1/2학년','3/4학년','5/6학년'],['요일','1부','2부','3부']])
+  assert.throws(()=>importWeekly([h,['교육활동','가 행사','나 행사','다 행사']],2026,5),undefined,h.join());
+ const read=(h,m=5)=>Array.from(importWeekly([h,['교육활동','','나 행사']],2026,m).out,e=>e.sec+' '+e.title+' '+e.date.slice(5)).join();
+ for(const c of ['5/12(화) 재량휴업일','12일(화) 재량휴업일','12(화) 재량휴업일','12 재량휴업일','12재량휴업일'])assert.equal(read(['구분',c,'13(수)']),'참고 재량휴업일 05-12,업무 나 행사 05-13',c);
+ assert.equal(read(['구분','5월 5일(화, 어린이날)','6(수)']),'참고 어린이날 05-05,업무 나 행사 05-06');
+});
+
+// 낯선 모양의 주간업무 표(가상). 고른 구분대로 고쳐 쓴 뒤 평소와 같은 길로 읽는다.
+const weekRead=(rows,map,y,m)=>{const now=weekAs(rows,map,y,m),r=importWeekly(now,y,m);return {...r,loose:now.loose,lost:Array.from(now.lost||[]),list:Array.from(r.out,e=>[e.date.slice(5),e.sec,e.title,e.ttxt,e.place,e.owner].join('|'))}};
+const guess=(rows,shape)=>{const s=weekShape(rows,shape);return {shape:s.shape,roles:Object.fromEntries(s.items.map(x=>[x.key,x.guess]))}};
+test('주간업무: 모르는 이름의 줄은 고른 구분으로 읽고, 숫자만 다른 이름은 한 번만 고른다',()=>{
+ const rows=[['','월','화','수','목','금'],['1주','21','22','23','24','25'],['우리 학교 소식','가 행사','','나 행사','',''],['','','다 행사','','',''],['급식','비빔밥','국수','','',''],['2주','28','29','30','31','1'],['우리 학교 소식','','라 행사','','','']];
+ const map=guess(rows);assert.equal(map.shape,'h');assert.deepEqual(map.roles['우리학교소식'],'skip');
+ assert.equal(weekMapFits(rows,{shape:'h',roles:{}}),false);
+ map.roles['우리학교소식']='work';
+ assert.deepEqual(weekRead(rows,map,2026,12).list,['12-21|업무|가 행사|||','12-22|업무|다 행사|||','12-23|업무|나 행사|||','12-29|업무|라 행사|||']);
+ assert.equal(weekMapFits(rows,map),true);
+ assert.equal(weekMapFits([...rows,['새로운 줄','마 행사']],map),false,'새 줄이 생기면 다시 묻는다');
+ assert.throws(()=>weekRead(rows,map,2026,10),/연월이 달라요/);
+});
+test('주간업무: 이름 칸이 둘인 가로 표도 날짜가 시작하는 곳부터 읽는다',()=>{
+ const rows=[['12월','구분','21(월)','22(화)','23(수)'],['','수업','가 행사','',''],['','외부','','나 연수','']];
+ const map=guess(rows);map.roles['수업']='work';map.roles['외부']='trip';
+ assert.deepEqual(weekRead(rows,map,2026,12).list,['12-21|업무|가 행사|||','12-22|출장|나 연수|||']);
+});
+test('주간업무: 날짜가 세로로 내려가는 표를 읽는다(빈 날짜 칸, 요일 칸, 시각·장소·담당자 칸)',()=>{
+ const rows=[['12월 주간업무'],['날짜','요일','행사명','시간','장소','담당','출장'],['30','월','지난달 일'],['1','화','가 협의','14:00','회의실','가온별',''],['','','나 행사\n다 행사','10:00\n11:00','강당\n운동장','','라 연수'],['2','수','마 행사','','','',''],['3~4','','바 행사'],['7','월','사 행사']];
+ const map=guess(rows);assert.equal(map.shape,'v');
+ assert.deepEqual(Object.values(map.roles),['date','wday','work','time','place','owner','trip']);
+ const r=weekRead(rows,map,2026,12);
+ assert.deepEqual(r.list,['12-01|업무|가 협의|14:00|회의실|가온별','12-01|업무|나 행사|10:00|강당|','12-01|업무|다 행사|11:00|운동장|','12-01|출장|라 연수|||','12-02|업무|마 행사|||','12-07|업무|사 행사|||']);
+ assert.deepEqual(r.lost,['3~4'],'못 읽은 날짜는 앞 날짜에 붙이지 않고 알린다');assert.equal(r.loose,false);
+ assert.throws(()=>weekRead(rows,map,2026,11),/연월이 달라요/,'요일이 맞지 않는 달');
+});
+test('주간업무: 세로 표의 달은 적힌 대로, 없으면 고른 달로 읽고 알린다. 두 달이 반반이면 멈춘다',()=>{
+ const make=days=>[['일자','업무'],...days.map((d,i)=>[d,'행사'+'가나다라마바'[i]])],read=(days,y,m)=>weekRead(make(days),guess(make(days)),y,m);
+ assert.deepEqual(read(['12/30(수)','12/31(목)','1/4(월)'],2027,1).list,['01-04|업무|행사다|||']);
+ const plain=read(['29','30','1','2','3'],2026,12);assert.equal(plain.loose,true);assert.deepEqual(plain.list.map(t=>t.slice(0,5)),['12-01','12-02','12-03']);
+ assert.deepEqual(read(['3','2','1','30'],2026,12).list.map(t=>t.slice(0,5)),['12-01','12-02','12-03'],'최신 날짜가 위에 있는 표');
+ assert.throws(()=>read(['29','30','1','2'],2026,12),/어느 달/);
+ assert.throws(()=>read(['12/1','12/2','12/3'],2026,11),/연월이 달라요/);
+});
+
+test('공휴일: 음력 휴일과 대체공휴일을 셈하고 2027년은 정부가 발표한 날수(공휴일 24일, 일요일을 합쳐 72일)와 같다',()=>{
+ const year=vm.runInNewContext([section('const HOLS=','const holOf='),'holYear'].join('\n')),of=(y,k)=>year(y).get(y+'-'+k)||'';
+ const days=y=>[...year(y).keys()],sundays=y=>{let n=0;for(let t=Date.UTC(y,0,1);new Date(t).getUTCFullYear()===y;t+=864e5)n+=new Date(t).getUTCDay()===0;return n};
+ assert.equal(days(2027).length,24);assert.equal(sundays(2027)+days(2027).filter(k=>new Date(k).getUTCDay()).length,72);
+ assert.deepEqual(['02-06','02-07','02-08','02-09','05-03','05-13','07-19','08-16','09-15','10-04','10-11','12-27'].map(k=>of(2027,k)),['설날 연휴','설날','설날 연휴','대체공휴일','대체공휴일','부처님오신날','대체공휴일','대체공휴일','추석','대체공휴일','대체공휴일','대체공휴일']);
+ assert.deepEqual(['06-07','01-04','02-10'].map(k=>of(2027,k)),['','',''],'현충일과 신정은 대체하지 않는다');
+ assert.deepEqual([of(2026,'02-17'),of(2026,'09-28'),of(2026,'05-25'),of(2026,'07-17')],['설날','','대체공휴일','제헌절'],'추석 연휴가 토요일과 겹치면 대체하지 않는다');
+ assert.deepEqual([of(2025,'05-01'),of(2025,'07-17'),of(2025,'05-05'),of(2025,'05-06'),of(2025,'05-07')],['','','어린이날·부처님오신날','대체공휴일',''],'겹친 두 휴일은 하루만 대체한다');
+ assert.deepEqual([of(2028,'10-03'),of(2028,'10-05'),of(2028,'10-06')],['개천절·추석','대체공휴일','']);
+});
+
+// 아침 알림 제목과 주간업무 자동 공유가 함께 쓰는 기준
+const shareCheck=ui=>vm.runInNewContext([
+ section('const ROSTERSKIP=','function rosterRows('),
+ section('const TWOSURNAME=','function planStrangers('),
+ section('const nameKey=','\n'),
+ section('const MORNINGHIDE=','// 오늘 쉬는 날인지'),
+ section('function weekText(','let weekDiff='),
+ section('const WEEKMAX=','function weekWhere('),
+ '({morningTitle,oddNames,weekOdd,strangerName,weekThree,weekTake,weekLine})'
+].join('\n'),{S:{ui},staffNames:()=>['가온별'],myName:()=>ui.me||'',V:'나',WSEC:[['업무'],['출장']],wkTime:t=>(String(t).match(/\d\d:\d\d/)||[''])[0]});
+test('아침 알림 제목: 성으로 시작하는 학교 말은 이름으로 보지 않고, 명단에 없는 이름과 조심할 말은 가린다',()=>{
+ const {morningTitle,strangerName}=shareCheck({});
+ for(const t of ['교육과정 설문지 제출','신입생 예비소집','설문지를 걷어 제출','전입생은 서류 확인','장학사 방문 준비','기념품 구입','방과후 강사 계약','졸업생 명부 정리','학교운영 위원장 선출','이수증 제출','소화기 점검','가온별 설문지 제출'])assert.equal(morningTitle(t),t);
+ for(const t of ['박서연 서류 제출','김민준 학생 상담 일지','김민준 일지 제출','박서연 설문지 제출','설문지 제출(박서연)','박서연에게 설문지 전달','남궁가온 서류 제출','신입생 상담','설문지 비밀번호 안내','장학사 연락처 010-0000-0000','재학생 현황','학부모회 총회','기념품 구입 1234567'])assert.equal(morningTitle(t),'',t);
+ // 호칭과 조사가 겹쳐 붙거나 한 글자씩 띄어 써도 가린다(WD-067).
+ for(const t of ['김가상님께 전달','김가상님이 진행','김가상선생님께 전달','김가상께 전달','김가상강사님 방문','김 가상 선생님께 전달','김 가 상 강사 방문','남궁가온님께 전달','상 담 준비','학 생 명단','비밀 번호 변경','비 밀 번 호'])assert.equal(morningTitle(t),'',t);
+ for(const t of ['강의실 정리','방송실도 점검','기간제교사 근무 안내','강사님 간담회','이번 주 소방훈련','행사 전 화요일 회의','3 학년 부 협의','봄 꽃 심기','전 직원 회의','이 달 의 행사','보건교사 회의','위원장님 인사','가온별님께 전달'])assert.equal(morningTitle(t),t);
+ // 실제 이름일 수 있는 세 글자는 계속 이름으로 본다.
+ for(const w of ['지도안','조리원','추경안','박서연','김민준','설문정','신입현','김은실'])assert.equal(strangerName(w,new Set()),true,w);
+});
+test('이름이 아니라고 알려 준 말만 통과시키고, 조심할 말에는 듣지 않는다',()=>{
+ const row=(title,etc)=>({title,etc,src:'원문'}),ui={};let q=shareCheck(ui);
+ assert.deepEqual([...q.weekOdd(row('지도안 제출')).names],['지도안']);assert.match(q.weekOdd(row('지도안 제출')).why,/‘지도안’/);
+ assert.deepEqual([...q.weekOdd(row('지도안 제출','박서연 확인')).names],['지도안','박서연']);
+ // 조심할 말이 있으면 이름이 있어도 기억하는 단추를 내지 않는다.
+ const care=q.weekOdd(row('박서연 상담 협의'));assert.deepEqual([...care.names],[]);assert.match(care.why,/‘상담’/);
+ assert.match(q.weekOdd(row('행사 문의 010-0000-0000')).why,/연락처/);assert.doesNotMatch(q.weekOdd(row('행사 문의 010-0000-0000')).why,/0000/);
+ assert.equal(q.weekOdd(row('교육과정 설문지 제출')),null);assert.equal(q.weekOdd({title:'박서연 방문'}),null,'직접 넣은 줄은 묻지 않는다');
+ ui.notName=['지도안','상담','학생','김민준'];
+ assert.equal(q.morningTitle('지도안 제출'),'지도안 제출');assert.equal(q.weekOdd(row('지도안을 제출')),null);
+ assert.equal(q.morningTitle('지도안 제출 박서연'),'');assert.equal(q.morningTitle('김민준 학생 상담 일지'),'');assert.equal(q.morningTitle('상담 일지'),'');
+ // 공유 확인 창에서 알려 주기만 하고 아직 확인을 누르지 않은 말은 그 창에서만 쓴다.
+ ui.notName=[];assert.equal(q.weekOdd(row('지도안 제출'),undefined,['지도안']),null);assert.deepEqual([...q.weekOdd(row('지도안 제출')).names],['지도안']);
+ // 망가진 값이 들어 있어도 가리는 쪽으로 돈다.
+ for(const bad of [null,'지도안',{지도안:1}]){ui.notName=bad;assert.equal(q.morningTitle('지도안 제출'),'')}
+});
+test('주간업무 공유 확인: 제목뿐 아니라 모두에게 보이는 칸을 다 보고, 잘리는 글과 빈칸이 될 담당자도 알린다',()=>{
+ const {weekOdd}=shareCheck({}),row=o=>({title:'교직원 연수',src:'원문',...o});
+ for(const [o,where] of [[{place:'상담실'},'장소'],[{target:'상담 담당'},'대상'],[{etc:'문의 010-0000-0000'},'비고'],[{owner:'학생 도우미'},'담당자'],[{ttxt:'상담 뒤'},'시각']]){
+  const x=weekOdd(row(o));assert.deepEqual([...x.names],[]);assert.match(x.why,new RegExp('^'+where+'에 '),where);assert.doesNotMatch(x.why,/0000/)
+ }
+ assert.deepEqual([...weekOdd(row({owner:'박서연'})).names],['박서연']);
+ // 고친 줄은 바뀐 칸만 본다. 이미 확인한 칸 때문에 다시 묻지 않는다.
+ assert.equal(weekOdd(row({place:'상담실'}),['title']),null);assert.ok(weekOdd(row({place:'상담실'}),['place']));
+ // 긴 글은 직접 넣은 줄에서도 조용히 자르지 않는다.
+ const long=weekOdd({title:'연수',etc:'가'.repeat(301)});assert.match(long.why,/비고가 300자를 넘어요\(지금 301자\)/);assert.equal(weekOdd({title:'연수',etc:'가'.repeat(300)}),null);
+ // 내 이름을 모르면 담당자 ‘나’가 빈칸으로 보인다.
+ assert.equal(weekOdd({title:'연수',owner:'나'}).me,true);assert.equal(shareCheck({me:'가온별'}).weekOdd({title:'연수',owner:'나'}),null);
+});
+test('주간업무 두 PC: 서로 다른 칸을 고쳤으면 합치고, 같은 칸을 다르게 고쳤을 때만 묻는다',()=>{
+ const {weekThree,weekTake,weekLine}=shareCheck({}),base=weekLine({title:'협의회',date:'2027-03-02',time:'14:00',place:'도서실',sec:'업무'}),flat=x=>JSON.parse(JSON.stringify(x));
+ assert.deepEqual(flat(weekThree(base,{...base,title:'새 제목'},{...base,place:'강당'})),{take:['place'],both:[]});
+ assert.deepEqual(flat(weekThree(base,{...base,title:'가',place:'강당'},{...base,title:'나',time:'15:00'})),{take:['time'],both:['title']});
+ assert.deepEqual(flat(weekThree(base,{...base,title:'가'},{...base,title:'가'})),{take:[],both:[]},'똑같이 고친 칸은 묻지 않는다');
+ // 시각과 시각 글은 함께 움직인다.
+ assert.deepEqual(flat(weekThree(base,{...base,time_text:'14:00~15:00'},{...base,time:'15:00'})),{take:[],both:['time']});
+ const mine={id:'a',title:'새 제목',date:'2027-03-02',time:'14:00',place:'도서실',note:'내 주석',src:'원문'},put=weekTake(mine,{...base,place:'강당'},['place']);
+ assert.deepEqual([put.title,put.place,put.note,put.src],['새 제목','강당','내 주석','원문']);
 });

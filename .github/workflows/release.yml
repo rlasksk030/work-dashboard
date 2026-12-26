@@ -36,21 +36,31 @@ jobs:
           cache: npm
       - if: steps.ver.outputs.skip == 'false'
         run: npm ci
+      # 서버 규칙도 배포 전에 한 번 더 메모리 DB에서 돌려 본다(PR 검사와 같은 방법).
+      - name: 서버 권한 규칙 검사(메모리 DB)
+        if: steps.ver.outputs.skip == 'false'
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/pg"
+          (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
+          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
       - name: 배포 전 단위 검사와 교사 일정 점검
         if: steps.ver.outputs.skip == 'false'
         shell: bash
         run: |
           set -e
           node --test tests/*.test.cjs
-          npx --no-install electron tests/electron-calendar.cjs
-          npx --no-install electron tests/electron-imports.cjs
-          npx --no-install electron tests/electron-display.cjs
-          npx --no-install electron tests/electron-login.cjs
-          npx --no-install electron tests/electron-recovery.cjs
-          npx --no-install electron tests/electron-team.cjs
-          npx --no-install electron tests/electron-usability.cjs
-          npx --no-install electron tests/electron-learning.cjs
-          npx --no-install electron tests/electron-pdfread.cjs
+          node tests/run-screens.cjs main
+      # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 검사는 화면을 키운 뒤 돌린다.
+      - name: 나머지 화면 검사(PR 검사와 같은 목록)
+        if: steps.ver.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          # 표·명단·계정 캡처를 Windows 글꼴로 그려 읽는 검사도 여기 있다. 하나라도 실패하면 배포하지 않는다.
+          node tests/run-screens.cjs wide rest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 버전 태그 만들기 (Release는 태그가 있어야 만들 수 있어요)
         if: steps.ver.outputs.skip == 'false'
         shell: bash
@@ -61,6 +71,13 @@ jobs:
       - name: 설치 파일 만들기
         if: steps.ver.outputs.skip == 'false'
         run: npx electron-builder --win nsis --x64 --publish never
+      # 올리기 전에, 방금 만든 설치판에 글자 읽기 부품(인쇄·손글씨 모델, PDF 읽기)이 다 들어가 도는지 본다. 실패하면 올리지 않는다.
+      - name: 만든 설치판에서 글자 읽기 부품 확인
+        if: steps.ver.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       # electron-builder가 직접 올리면 Release가 두 개 생기는 일이 있어서(v0.1.1), 올리기는 한 번에 직접 합니다.
       - name: Release에 올리기
         if: steps.ver.outputs.skip == 'false'

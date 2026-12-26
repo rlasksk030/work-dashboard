@@ -1,6 +1,8 @@
 'use strict';
 // 외부 통신 없이 실제 preload 경계를 통과하는 시험 파일만 사용한다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'wd-files-'));
@@ -10,13 +12,14 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');
 fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const folderId='fixtureSchoolFolder',errors=[];
-let history,stored,offline,mode,received,parts,stopAtSecond,forgot,trashed;
+let history,stored,offline,mode,received,parts,stopAtSecond,forgot,trashed,down=false;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
- if(op==='status')return {enabled:true,connected:true,folderId,staff:[]};
+ // down: 인터넷이 잠깐 안 되어 연결을 확인하지 못했다(보관한 연결은 그대로).
+ if(op==='status')return down?{enabled:true,connected:false,waiting:true,folderId,staff:[]}:{enabled:true,connected:true,folderId,staff:[]};
  if(op==='folderFiles')return {files:[...stored.values()]};
  if(op==='forgetUpload'){forgot.push(x.key);return {}}
  if(op==='trashItem'){
@@ -85,6 +88,22 @@ async function check(width,local=false){
   })()`);
   await new Promise(resolve=>{w.webContents.once('did-finish-load',resolve);w.reload()});
  }
+ if(!local&&width===1366){
+  // 켤 때 인터넷이 잠깐 안 되어도 ‘연결 안 됨’으로 굳지 않는다. 다시 켜지 않아도 저절로 이어진다(전에는 다시 켜야 했다).
+  const reload=()=>new Promise(resolve=>{w.webContents.once('did-finish-load',resolve);w.reload()});
+  const note="document.querySelector('#sheetNote').textContent.includes('인터넷 연결을 확인하고 있어요')";
+  down=true;await reload();
+  await until(note);
+  assert.ok(await run("document.querySelector('#sheetConnect').hidden&&document.querySelector('#teamSheetNew').hidden"),'다시 연결하라고 하지 않는다');
+  await click('#pickFolderFiles');
+  assert.ok(await run("!document.querySelector('#sheetDialog').open&&document.querySelector('#mini-toast')?.textContent.includes('인터넷 연결을 확인하고 있어요')"),'연결 창을 띄우지 않고 기다린다고 알린다');
+  down=false;                       // 조금 지나 스스로 다시 확인한다
+  await until('!'+note+"&&!document.querySelector('#teamSheetNew').hidden");
+  down=true;await reload();await until(note);
+  down=false;await run("window.dispatchEvent(new Event('online'));true");   // 인터넷이 돌아온 순간에도 다시 확인한다
+  await until('!'+note+"&&!document.querySelector('#teamSheetNew').hidden");
+  console.log('PASS files 1366 인터넷이 잠깐 끊겨도 연결이 저절로 이어짐');
+ }
  if(width<701){
   await until(`document.querySelector('[data-mtab="all"]')?.offsetWidth>0`);
   await click('[data-mtab="all"]');await click('[data-mgo="req-ck"]');
@@ -122,10 +141,11 @@ async function check(width,local=false){
  const centers=await run(`(()=>{
   const n=document.getElementById('mini-toast'),b=n.getBoundingClientRect(),t=document.createRange();
   t.selectNodeContents(n);
-  return {align:getComputedStyle(n).textAlign,box:Math.abs(b.x+b.width/2-innerWidth/2),
+  return {align:getComputedStyle(n).textAlign,box:Math.abs(b.x+b.width/2-document.documentElement.clientWidth/2),
     lines:[...t.getClientRects()].map(r=>Math.abs(r.x+r.width/2-(b.x+b.width/2))),over:n.scrollWidth-n.clientWidth};
  })()`);
- assert.equal(centers.align,'center');assert.ok(centers.box<=1&&centers.over<=1);
+ // 알림은 세로 이동 막대를 뺀 자리의 가운데에 온다(Windows는 이동 막대가 자리를 차지한다).
+ assert.equal(centers.align,'center');assert.ok(centers.box<=1&&centers.over<=1,JSON.stringify(centers));
  assert.ok(centers.lines.length&&centers.lines.every(d=>d<=1),JSON.stringify(centers));
  console.log('CENTER',width,JSON.stringify(centers));
  await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");

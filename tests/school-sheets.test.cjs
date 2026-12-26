@@ -11,6 +11,42 @@ const cfg=policy(setup),user={school:cfg.school,clientId:cfg.clientId,email:emai
 const id='sampleFileId001',base={id,name:'표',tab:0,height:1000,width:26,rows:[['이름','합계'],['일','2'],['이','3']]};
 const table=rows=>({...base,rows});
 const privateOnly={scope:'private',people:[]}, all={scope:'all',people:emails.slice(1)};
+test('구글에서 줄이나 칸의 차례가 바뀐 사이에는 내 칸을 다른 사람의 줄에 쓰지 않는다',()=>{
+ const t=rows=>({rows,tab:0,name:'표',height:rows.length,width:rows[0].length});
+ const writes=(base,mine,remote)=>{const r=plan(t(base),t(mine),t(remote));return r.conflict?'보류':r.requests.map(q=>[q.updateCells.start.rowIndex,q.updateCells.start.columnIndex])};
+ const H=['담당','여부'];
+ // 가의 칸만 고쳤는데 그 사이 두 줄의 차례가 바뀌었다. 둘째 줄은 이제 나의 줄이다.
+ assert.equal(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['나',''],['가','']]),'보류');
+ // 줄을 끼워 넣어 아래로 밀렸을 때, 줄의 이름(첫 칸)이 달라졌을 때, 칸의 차례가 바뀌었을 때도 같다.
+ assert.equal(writes([H,['가',''],['나',''],['다','']],[H,['가',''],['나','완료'],['다','']],[H,['새',''],['가',''],['나','']]),'보류');
+ assert.equal(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['가2',''],['나','']]),'보류');
+ assert.equal(writes([['업무','가','나'],['점검','','']],[['업무','가','나'],['점검','완료','']],[['업무','나','가'],['점검','','']]),'보류');
+ // 차례는 그대로이고 다른 사람이 다른 칸을 고친 것은 전처럼 함께 살린다.
+ assert.deepEqual(writes([H,['가',''],['나','']],[H,['가','완료'],['나','']],[H,['가',''],['나','완료']]),[[1,1]]);
+ assert.deepEqual(writes([['업무','가','나'],['점검','','']],[['업무','가','나'],['점검','완료','']],[['업무','가','나'],['점검','','완료']]),[[1,1]]);
+ assert.deepEqual(writes([H,['가',''],['',''],['','']],[H,['가','완료'],['',''],['','']],[H,['가',''],['다',''],['','']]),[[1,1]]);
+ // 줄의 이름이 첫 칸이 아닌 표(응답 | 담당): 첫 칸을 고쳤어도 줄이 옮겨졌으면 보류한다.
+ const G=['응답','담당'];
+ assert.equal(writes([G,['','가'],['','나']],[G,['완료','가'],['','나']],[G,['','나'],['','가']]),'보류');
+ // 첫 칸이 모두 같은 표에서, 정렬하면서 비고까지 고쳐 줄이 글자 그대로 남지 않았을 때도 보류한다.
+ const K=['구분','담당','응답','비고'];
+ assert.equal(writes([K,['공통','가','',''],['공통','나','','']],[K,['공통','가','완료',''],['공통','나','','']],[K,['공통','나','','확인'],['공통','가','','대기']]),'보류');
+ // 칸의 차례가 바뀌었을 때도 같다(머리글이 첫 줄이 아닌 표).
+ assert.equal(writes([['','',''],['업무','가','나'],['점검','','']],[['','',''],['업무','가','나'],['점검','완료','']],[['','',''],['업무','나','가'],['점검','','']]),'보류');
+ // 같은 줄의 다른 칸을 다른 사람이 채우거나 고친 것은 줄이 옮겨진 것이 아니다.
+ assert.deepEqual(writes([K,['공통','가','','대기'],['공통','나','','']],[K,['공통','가','완료','대기'],['공통','나','','']],[K,['공통','가','','확인'],['공통','나','','확인']]),[[1,2]]);
+ // 담당 열만 정렬해 두 사람이 바뀌었거나 담당자를 다른 사람으로 바꿨으면(다른 칸은 그대로) 누구의 줄인지 알 수 없다. 동점이어도 쓰지 않는다.
+ const R=['응답','담당','상태'];
+ assert.equal(writes([R,['','가','예정'],['','나','준비']],[R,['완료','가','예정'],['','나','준비']],[R,['','나','예정'],['','가','준비']]),'보류');
+ assert.equal(writes([R,['','가','예정'],['','나','준비']],[R,['완료','가','예정'],['','나','준비']],[R,['','다','예정'],['','나','준비']]),'보류');
+ // 칸이 많은 표에서도 담당 칸이 달라졌으면 보류한다. 상태 칸만 달라진 것은 같은 줄이다.
+ const W=['응답','담당','상태','장소'];
+ assert.equal(writes([W,['','가','예정','강당'],['','나','준비','강당']],[W,['완료','가','예정','강당'],['','나','준비','강당']],[W,['','다','예정','강당'],['','나','준비','강당']]),'보류');
+ assert.deepEqual(writes([W,['','가','예정','강당'],['','나','준비','강당']],[W,['완료','가','예정','강당'],['','나','준비','강당']],[W,['','가','끝남','강당'],['','나','준비','강당']]),[[1,0]]);
+ // 줄의 이름이나 머리글 자체를 고치는 것은 막지 않는다.
+ assert.deepEqual(writes([H,['가',''],['나','']],[H,['가나',''],['나','']],[H,['가',''],['나','완료']]),[[1,0]]);
+});
+
 test('전체 공유는 승인 명단의 현재 구성원만, 일부 공유는 직접 고른 대상만 허용',()=>{
   assert.deepEqual(audience(cfg,user,all),emails.slice(1));
   assert.deepEqual(audience(cfg,user,privateOnly),[]);
@@ -102,7 +138,11 @@ function mock(options={}){
     tabs.push({properties:{sheetId,title:body.requests[0].addSheet.properties.title,sheetType:'GRID'}});
     return ok({replies:[{addSheet:{properties:{sheetId}}}]});
   }
-  if(path.endsWith('/values:batchGetByDataFilter'))return ok({valueRanges:[{valueRange:{range:"'내년(1월)'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  if(path.endsWith('/values:batchGetByDataFilter')){
+    // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
+    const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+  }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
   throw Error();
@@ -244,7 +284,7 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.ok(!fs.readFileSync(path.join(dir,'school-session.bin'),'utf8').includes('drive-link'));
  const kept=JSON.parse(fs.readFileSync(linkFile,'utf8'));
  assert.deepEqual([kept.account,kept.sub,kept.refresh,kept.folder],[manager,'sub-'+manager,'drive-link','sharedFolder10']);
- assert.equal(kept.owner,undefined);
+ assert.equal(kept.owner,undefined);assert.equal(kept.by,u.email,'승인한 관리자를 적어 둔다');
  // 프로그램을 다시 연 것처럼 새 창에서도 다시 묻지 않고 이어집니다.
  const again=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
  const before=flows.length;
@@ -263,6 +303,34 @@ test('학교 공용 AIEP 연결은 로그인과 따로 이 PC에 보관해 다�
  assert.equal((await run('status')).staff.includes(manager),false);
  u.role='teacher';assert.equal((await run('status')).error,'account');
  await assert.rejects(login.fileToken(u,true,signal,true));
+ // 권한을 넘긴 관리자(설정에는 관리자, 지금 역할은 교사)가 새로 연 연결은 교사 자리로 열린다. 공용 계정은 쓰지 않는다.
+ const asked=grants.length;
+ const demoted=schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const asTeacher=await demoted('status');
+ assert.equal(asTeacher.error,undefined);assert.equal(asTeacher.managerMode,false);assert.equal(asTeacher.connected,false);
+ assert.equal((await demoted('connect',{managerMode:true})).error,'confirm');
+ assert.equal(await login.fileToken(u,false,signal),null,'공용 계정 연결을 꺼내 쓰지 않는다');
+ await assert.rejects(login.fileToken(u,false,signal,true));
+ assert.equal(grants.length,asked,'보관한 공용 연결로 새로 받아 오지 않았다');
+ // 그 연결을 연 뒤에 역할이 다시 달라지면 이어 쓰지 않는다.
+ u.role='admin';assert.equal((await demoted('status')).error,'account');
+ // 다른 관리자가 승인해 둔 연결은 이어 쓰지 않지만 지우지도 않는다. 새 관리자는 직접 승인하고, 두 사람의 연결이 함께 남는다.
+ const mine=fs.readFileSync(linkFile,'utf8');
+ fs.writeFileSync(linkFile,JSON.stringify({...JSON.parse(mine),by:'former@school.example'}));
+ assert.equal(await login.fileToken(u,false,signal,true),null);assert.equal(JSON.parse(fs.readFileSync(linkFile,'utf8')).by,'former@school.example');
+ assert.deepEqual(await run('connect',{managerMode:true}),{connected:true});
+ const both=JSON.parse(fs.readFileSync(linkFile,'utf8'));
+ assert.deepEqual([both.by,both.others.map(x=>x.by)],[u.email,['former@school.example']]);
+ assert.equal((await login.fileToken(u,false,signal,true)).key,'fixture');
+ // 내 연결만 못 쓰게 되면 내 것만 지운다.
+ email=emails[1];await assert.rejects(login.fileToken(u,false,signal,true));email=manager;
+ const rest=JSON.parse(fs.readFileSync(linkFile,'utf8'));
+ assert.deepEqual([rest.by,rest.others],['former@school.example',undefined]);
+ // 승인한 사람이 적혀 있지 않은 예전 연결은 그대로 이어진다.
+ const {by,...legacy}=JSON.parse(mine);fs.writeFileSync(linkFile,JSON.stringify(legacy));
+ assert.equal((await login.fileToken(u,false,signal,true)).key,'fixture');
+ assert.equal(JSON.parse(fs.readFileSync(linkFile,'utf8')).by,u.email);
+ u.role='teacher';
  email=emails[0];const teacher=await login.signIn(false,signal);
  email=manager;
  await assert.rejects(login.fileToken(teacher,true,signal,true));
@@ -581,6 +649,11 @@ test('주간업무를 직접 요청한 관리자만 지정된 학년도와 월�
  const reads=calls.filter(c=>c.path.endsWith('/values:batchGetByDataFilter'));
  assert.equal(reads.length,1);
  assert.deepEqual(reads[0].body,{dataFilters:[{gridRange:{sheetId:7,startRowIndex:0,startColumnIndex:0,endColumnIndex:8}}],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ // ‘1월’ 탭이 함께 있어도 ‘내년(1월)’을 읽고, ‘1월’을 달라는 요청은 받지 않는다.
+ const both=assigned({file,tabs:[{properties:{sheetId:3,title:'1월',sheetType:'GRID'}},...tabs]});
+ await both.run('connect',{managerMode:true});
+ assert.deepEqual((await both.run('weekly',x)).rows,[['구분','4'],['교육활동','시작']]);
+ assert.ok((await both.run('weekly',{...x,tab:3})).error);
  for(const m of [assigned({file:{name:'2026학년도 예산'},tabs}),assigned({file,tabs:[{properties:{...tabs[0].properties,hidden:true}}]}),mock({file,tabs})]){
   await m.run('connect',{managerMode:true});
   assert.ok((await m.run('weekly',x)).error);
@@ -608,6 +681,53 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
  assert.equal((await m.run('weekly',x)).error,'permission');
  assert.ok(!m.calls.some(c=>c.path.includes('batchGetByDataFilter')));
  assert.deepEqual((await m.run('weekly',{...x,chosen:true})).rows,[['구분','4'],['교육활동','시작']]);
+ // 탭 이름이 ‘12월’ 하나가 아니어도(‘12월 1주’, ‘2026년 12월 주간업무’) 이름에 그 달이 들어 있으면 고른 탭을 읽는다.
+ {
+  const named=[['12월 1주',21],['12월 2주',22],['2026년 12월 주간업무',23],['2월',24],['2월 준비',25],['안내',26]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [21,22,23])assert.deepEqual((await w.run('weekly',{...dec,tab})).rows,[['구분','4'],['교육활동','시작']],'탭 '+tab);
+  // 그 달이 아닌 탭, 달 이름이 없는 탭은 읽지 않는다. ‘12월’은 ‘2월’로 보지 않는다.
+  for(const tab of [24,25,26])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  // ‘2월’ 탭이 따로 있으면 그것만 읽는다(‘2월 준비’, ‘12월 1주’는 아님).
+  const feb={...choose,chosen:true,month:2,year:2027};
+  assert.deepEqual((await w.run('weekly',{...feb,tab:24})).rows,[['구분','4'],['교육활동','시작']]);
+  for(const tab of [21,25])assert.equal((await w.run('weekly',{...feb,tab})).error,'tab','탭 '+tab);
+ }
+ // 탭 이름에 다른 해가 적혀 있으면 읽지 않는다. 달 이름이 든 탭이 아홉 개여도 아홉 번째까지 읽는다.
+ {
+  const named=[['2025년 12월 주간업무',31],['2026년 12월 주간업무',32],['2027년 12월 주간업무',33],...Array.from({length:9},(_,i)=>['12월 자료 '+(i+1),40+i])]
+   .map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [31,33])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  for(const tab of [32,40,48])assert.deepEqual((await w.run('weekly',{...dec,tab})).rows,[['구분','4'],['교육활동','시작']],'탭 '+tab);
+  assert.deepEqual((await w.run('weekly',{...dec,year:2025,tab:31})).rows,[['구분','4'],['교육활동','시작']]);
+ }
+ // 두 자리 학년도와, 해가 둘 적힌 이름은 그 달에 붙은 해로 가린다.
+ {
+  const named=[['25학년도 12월',51],['2025년 12월 (2026년 계획)',52],['2025년12월~2026년1월',53],['26학년도 12월',54]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  const dec={...choose,chosen:true,month:12,year:2026};
+  for(const tab of [51,52,53])assert.equal((await w.run('weekly',{...dec,tab})).error,'tab','탭 '+tab);
+  assert.deepEqual((await w.run('weekly',{...dec,tab:54})).rows,[['구분','4'],['교육활동','시작']]);
+  assert.deepEqual((await w.run('weekly',{...dec,month:1,tab:53})).rows,[['구분','4'],['교육활동','시작']]);
+ }
+ // 달에 붙은 해가 뒤에 적힌 학년도보다 먼저다(‘2025년 12월(2026학년도 준비)’는 2025년 12월이다).
+ {
+  const named=[['2025년 12월(2026학년도 준비)',61]].map(([title,sheetId])=>({properties:{sheetId,title,sheetType:'GRID'}}));
+  const w=mock({folder,manager,tabs:named,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),file:inFolder});
+  w.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await w.run('connect',{managerMode:true});
+  assert.equal((await w.run('weekly',{...choose,chosen:true,month:12,year:2026,tab:61})).error,'tab');
+  assert.deepEqual((await w.run('weekly',{...choose,chosen:true,month:12,year:2025,tab:61})).rows,[['구분','4'],['교육활동','시작']]);
+ }
  // 이름에 학년도가 적혀 있으면 그 학년도의 달만 읽는다.
  const dated=make({...inFolder,name:'2025학년도 주간 계획'});
  await dated.run('connect',{managerMode:true});
@@ -654,4 +774,81 @@ test('관리자가 설정에서 연결한 주간업무 시트는 원래 쓰던 �
  const teacher=mock({folder,manager,tabs,file:inFolder});
  assert.ok((await teacher.run('weeklyLink',choose)).error);
  assert.ok((await teacher.run('weeklyPick',choose)).error);
+});
+test('인터넷이 잠깐 안 되어 연결을 확인하지 못한 것과 연결이 해제된 것을 나눈다',async()=>{
+ // 앞의 것은 보관한 연결이 그대로다. 화면이 ‘연결 안 됨’으로 굳히지 않고 다시 확인하도록 waiting으로 알린다.
+ const {messages}=require('../app/school-login.cjs');
+ let mode;
+ const login={readConfig:()=>cfg,fileToken:async()=>{
+  if(mode==='network')throw Error(messages.network);
+  if(mode==='keys')throw Error(messages.keys);
+  if(mode==='grant')throw Error(messages.grant);
+  if(mode==='none')return null;
+  return {key:'test',until:Date.now()+60000};
+ }};
+ const run=schoolSheets({login,user,signal:new AbortController().signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')});
+ const state=async m=>{mode=m;const s=await run('status',{});return [s.connected,s.waiting]};
+ assert.deepEqual(await state('network'),[false,true]);
+ assert.deepEqual(await state('keys'),[false,true]);
+ // 연결을 확인하지 못한 채 파일을 쓰려 하면 ‘다시 연결’이 아니라 ‘잠시 뒤 다시’로 답한다.
+ mode='network';assert.equal((await run('list',{})).error,'network');
+ assert.deepEqual(await state('grant'),[false,false]);
+ mode='grant';assert.equal((await run('list',{})).error,'connect');
+ assert.deepEqual(await state('none'),[false,false]);
+ // 인터넷이 돌아오면 다시 물었을 때 바로 연결된다.
+ assert.deepEqual(await state('network'),[false,true]);
+ assert.deepEqual(await state('ok'),[true,false]);
+});
+test('구글이 잠깐 거절한 것(만료된 사용권, 요청 몰림, 학교 망 차단 화면)과 연결이 풀린 것을 나눈다',async()=>{
+ const folder='sharedFolder10',setting={...cfg,sharedFolder:folder};
+ const J=(b,status=200,type='application/json')=>new Response(typeof b==='string'?b:JSON.stringify(b),{status,headers:{'content-type':type}});
+ const good=url=>{const p=new URL(url).pathname;
+  if(p.endsWith('/permissions'))return J({permissions:[{type:'user',role:'owner',emailAddress:emails[0]}]});
+  return p.endsWith('/'+folder)?J({id:folder,mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}}):J({files:[]})};
+ const ask=async(bad,times=1)=>{
+  let sent=0,issued=0;
+  const run=schoolSheets({login:{readConfig:()=>setting,fileToken:async()=>({key:'k'+(++issued),until:Date.now()+1e6})},user,
+   signal:new AbortController().signal,active:()=>true,send:async url=>sent++<times?bad():good(url)});
+  return [(await run('folderFiles',{folder})).error,issued]
+ };
+ const denied=reason=>()=>J({error:{code:403,errors:[{reason}]}},403);
+ assert.deepEqual(await ask(()=>J({},401)),[undefined,2]);
+ assert.deepEqual(await ask(()=>J({},401),99),['connect',2]);
+ // 401을 단 HTML은 구글이 아니라 학교 망의 차단 화면이다.
+ assert.deepEqual(await ask(()=>J('<html>차단</html>',401,'text/html'),99),['network',2]);
+ assert.deepEqual(await ask(denied('userRateLimitExceeded')),['network',1]);
+ assert.deepEqual(await ask(()=>J('<html>차단</html>',403,'text/html')),['network',1]);
+ // 진짜 권한 문제는 전과 같다.
+ assert.deepEqual(await ask(denied('insufficientFilePermissions'),99),['pickFolder',1]);
+});
+test('학교 망이 구글 대신 엉뚱한 답을 주어도 보관한 드라이브 연결을 풀린 것으로 보지 않는다',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const {messages}=require('../app/school-login.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'drive-hold-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const configFile=path.join(dir,'school-login.json');fs.writeFileSync(configFile,JSON.stringify(setup));
+ let answer=null;
+ const login=createLogin({configFile,userData:dir,storage:{isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()},
+  openExternal:async url=>{const q=new URL(url).searchParams;await fetch(q.get('redirect_uri')+'?state='+q.get('state')+'&code=test')},
+  request:async()=>{if(answer)throw Error(messages[answer]);return {id_token:'test',access_token:'test',expires_in:3600,refresh_token:'fixture',scope:'openid email https://www.googleapis.com/auth/drive.file'}},
+  validate:async()=>({hd:cfg.domain,email:emails[0],email_verified:true,sub:'sub0',exp:Math.floor(Date.now()/1000)+3600})});
+ const signal=new AbortController().signal,u=await login.signIn(false,signal);
+ await login.fileToken(u,true,signal);
+ const status=()=>schoolSheets({login,user:u,signal,active:()=>true,send:()=>assert.fail('파일 요청 금지')})('status').then(r=>[r.connected,r.waiting]);
+ assert.deepEqual(await status(),[true,false]);
+ answer='exchange';assert.deepEqual(await status(),[false,true]);
+ answer='grant';assert.deepEqual(await status(),[false,false]);
+ answer=null;assert.deepEqual(await status(),[true,false]);
+});
+
+test('주간업무 탭 이름에 작은따옴표나 느낌표가 있어도 읽는다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const team={role:'admin',dispatch:async()=>({links:[]})};
+ for(const title of ["'26년 5월",'5월!',"5월 '행사'!"]){
+  const m=mock({folder,manager,namedTabs:true,tabs:[{properties:{sheetId:7,title,sheetType:'GRID'}}],user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),
+   file:{name:'2026학년도 주간업무계획',driveId:'teamDrive01',ownedByMe:false,parents:[folder]}});
+  m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+  await m.run('connect',{managerMode:true});
+  const got=await m.run('weekly',{...choose,tab:7,month:5,year:2026,chosen:true});
+  assert.equal(got.error,undefined,title);assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
+ }
 });

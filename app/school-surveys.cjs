@@ -1,7 +1,7 @@
 'use strict';
 // 설문 한 건은 승인 폴더의 전용 구글 시트 한 개다. 응답은 덧붙이고 사람별 마지막 선택만 센다.
 const {createHash}=require('node:crypto');
-const mime='application/vnd.google-apps.spreadsheet';
+const mime='application/vnd.google-apps.spreadsheet',formMime='application/vnd.google-apps.form';
 const fields='id,name,parents,mimeType,trashed,driveId,appProperties';
 const params={supportsAllDrives:true};
 const valid=id=>typeof id==='string'&&/^[\w-]{10,180}$/.test(id);
@@ -20,6 +20,8 @@ function definition(input){
   if(!url)fail('link');
   return {mode:'form',title,url};
  }
+ // 학교 폴더에 새로 만드는 구글폼. 질문은 만든 뒤 구글폼 화면에서 넣는다.
+ if(input.mode==='gform')return {mode:'gform',title};
  const a=input.choices;
  if(input.mode!=='choice'||!Array.isArray(a)||a.length<2||a.length>10||!a.every(v=>line(v,70)))fail('survey');
  const choices=a.map(x=>x.trim());
@@ -33,7 +35,7 @@ function schoolSurveys({api,check,checkDestination,teamAccess,within,base,sheets
   const guard=()=>{if(check().sharedFolder!==root)fail('folder')};
   const driveId=await checkDestination(root);
   const isSurvey=f=>valid(f?.id)&&(f.driveId||'')===driveId&&f.parents?.length===1&&f.parents[0]===root&&
-    !f.trashed&&f.mimeType===mime&&f.appProperties?.wdSchool===school&&f.appProperties.wdKind==='survey';
+    !f.trashed&&f.mimeType===(f.appProperties?.wdMode==='gform'?formMime:mime)&&f.appProperties?.wdSchool===school&&f.appProperties.wdKind==='survey';
   async function verify(id){
    if(!valid(id))fail('permission');
    const f=await api(base+'/'+id,{...params,fields});
@@ -59,9 +61,20 @@ function schoolSurveys({api,check,checkDestination,teamAccess,within,base,sheets
   if(op==='makeSurvey'){
    if(x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
    const d=definition(x);
-   const header=[d.mode,d.title,...(d.mode==='form'?[d.url]:d.choices)];
    const existing=await list(" and appProperties has { key='wdKey' and value='"+x.key+"' }");
    if(existing.length>1)fail('duplicate');
+   if(d.mode==='gform'){
+    // 이름은 응답하는 선생님에게도 보일 수 있어 ‘[설문]’을 붙이지 않는다. 넣을 내용이 없어 만들면 바로 쓸 수 있다.
+    let form=existing[0];
+    if(!form)try{form=await api(base,{...params,fields},'POST',{name:d.title,mimeType:formMime,parents:[root],
+     appProperties:{wdSchool:school,wdKind:'survey',wdMode:'gform',wdKey:x.key,wdReady:'1'}},undefined,guard)}
+    catch(e){fail(e?.code==='rejected'?'formMake':e?.code||'failed')}
+    if(form.mimeType!==formMime)fail('formMake');
+    const f=await verify(form.id);
+    if(f.appProperties.wdKey!==x.key||f.appProperties.wdMode!=='gform')fail('confirm');
+    return {item:brief(f)};
+   }
+   const header=[d.mode,d.title,...(d.mode==='form'?[d.url]:d.choices)];
    const appProperties={wdSchool:school,wdKind:'survey',wdMode:d.mode,wdKey:x.key,
      wdCheck:createHash('sha256').update(JSON.stringify(header)).digest('hex')};
    const file=existing[0]||await api(base,{...params,fields},'POST',{name:'[설문] '+d.title,
@@ -83,6 +96,10 @@ function schoolSurveys({api,check,checkDestination,teamAccess,within,base,sheets
   }
   const f=await verify(x.id);
   if(f.appProperties.wdReady!=='1')fail('unverified');
+  if(f.appProperties.wdMode==='gform'){
+   if(op!=='readSurvey')fail('changed');
+   return {survey:{mode:'gform',title:brief(f).name,id:f.id}};
+  }
   const voter=createHash('sha256').update(JSON.stringify([school,x.id,user.email])).digest('hex');
   async function read(){
    const {values=[]}=await api(cells(x.id)+'A1:L5001',{valueRenderOption:'FORMULA'});

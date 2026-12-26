@@ -134,7 +134,8 @@ module.exports = function setupUpdates(getMain, getScope) {
         type:'info',buttons:['지금 업데이트','나중에'],defaultId:0,cancelId:1,
         title:'업무 대시보드 업데이트',
         message:'새 버전 '+info.version+'이 나왔어요. 지금 업데이트할까요?',
-        detail:'지금 업데이트하면 자료를 백업한 뒤 앱을 다시 열어요. 나중에를 선택하면 먼저 내려받고 대시보드를 닫을 때 설치해요.'
+        // 로그인 화면에서는 어느 선생님의 자료인지 몰라 사본을 만들 수 없다. 만든 것처럼 안내하지 않는다.
+        detail:getScope()===null?'로그인하기 전이라 자료 사본은 새로 만들지 않아요. 이 PC에 저장된 자료는 그대로 두고 프로그램만 바꿔요. 사본까지 남기려면 나중에를 고르고 로그인한 뒤 대시보드를 닫아 주세요.':'지금 업데이트하면 자료를 백업한 뒤 앱을 다시 열어요. 나중에를 선택하면 먼저 내려받고 대시보드를 닫을 때 설치해요.'
       });
       if(w!==getMain()||w.isDestroyed()){emit({phase:'idle'});return}
       backupOnClose();

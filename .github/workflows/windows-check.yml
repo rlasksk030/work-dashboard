@@ -7,12 +7,13 @@ on:
       - 'app/**'
       - 'wizard/**'
       - 'electron-builder.wizard.cjs'
-      - 'supabase/migrations/*.sql'
       - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/release.yml'
       - 'electron-builder.json'
+      - 'supabase/**'
+      - 'tools/check-school-access.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
   windows:
     if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,21 +30,29 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # 서버 규칙(supabase/, 점검 SQL)은 메모리 DB에서 돌려 본다. 검사용 DB 꾸러미는 저장소 밖 임시 폴더에 받아 설치 목록을 건드리지 않는다.
+      - name: 서버 권한 규칙 검사(메모리 DB)
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/pg"
+          (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
+          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
+          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/cloud-database.cjs
       - name: 업데이트·권한·알림 검사
         shell: bash
         run: |
           set -e
           node --test tests/*.test.cjs
-          npx --no-install electron tests/electron-calendar.cjs
-          npx --no-install electron tests/electron-imports.cjs
-          npx --no-install electron tests/electron-display.cjs
-          npx --no-install electron tests/electron-login.cjs
-          npx --no-install electron tests/electron-recovery.cjs
-          npx --no-install electron tests/electron-carry.cjs
-          npx --no-install electron tests/electron-team.cjs
-          npx --no-install electron tests/electron-usability.cjs
-          npx --no-install electron tests/electron-learning.cjs
-          npx --no-install electron tests/electron-pdfread.cjs
+          node tests/run-screens.cjs main
+      # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
+      - name: 대시보드 안에 여는 구글 시트 화면 검사
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          # 1366 너비 창이 필요한 검사와 표·명단·계정 캡처 검사(electron-docshapes, electron-docread)를 함께 돌린다.
+          node tests/run-screens.cjs wide
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 공개 설치판의 시작과 자동 업데이트
         id: released
         shell: pwsh
@@ -54,10 +63,36 @@ jobs:
         id: build
         if: ${{ !cancelled() && steps.released.outcome != 'skipped' }}
         run: npx electron-builder --win nsis --x64 --publish never
+      # 배포 작업(release.yml)이 올리기 전에 돌리는 것과 같은 확인이다. 여기서 먼저 돌려 그 단계가 Windows에서 도는지 본다.
+      - name: 만든 설치판(풀린 폴더)에서 글자 읽기 부품 확인
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 새 설치판 시작과 윈도우 알림 호출
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/windows-check.ps1
+  # 위 작업과 나란히 돌리는 나머지 화면 검사
+  screens:
+    if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 나머지 화면 검사
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          node tests/run-screens.cjs rest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
   school-wizard:
     if: github.repository == 'rlasksk030/work-dashboard' && ((github.event_name == 'pull_request' && github.head_ref == 'feat/school-setup-wizard' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
@@ -74,7 +109,10 @@ jobs:
         shell: bash
         run: |
           set -e
-          node --test tests/school-setup.test.cjs tests/school-cloud.test.cjs tests/school-login.test.cjs
+          node --test tests/school-setup.test.cjs tests/school-cloud.test.cjs tests/school-login.test.cjs tests/wizard*.test.cjs
+          mkdir -p "$RUNNER_TEMP/wizard-pg"
+          (cd "$RUNNER_TEMP/wizard-pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
+          NODE_PATH="$RUNNER_TEMP/wizard-pg/node_modules" node tests/cloud-database.cjs
           npx --no-install electron tests/electron-setup.cjs
       - name: 독립 설치 마법사 만들기
         run: npx --no-install electron-builder --win portable --x64 --config electron-builder.wizard.cjs --publish never

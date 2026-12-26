@@ -2,6 +2,8 @@
 // 관리자 설정의 학교 기본 자료(업무배정표·비상연락망·학교 계정 안내)를 가상 파일로 확인합니다.
 // 보관은 실제 모듈(school-docs.cjs)에 메모리 저장소를 물려 씁니다. 네트워크는 모두 막습니다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','dash:read-pdf','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {docs}=require('../app/school-docs.cjs'),{access}=require('../app/school-locks.cjs');

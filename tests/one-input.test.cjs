@@ -1,0 +1,205 @@
+'use strict';
+// 한 번 넣으면 이어지기: 쓴 돈을 말로 적은 글과, 사람마다 맡은 일이 적힌 쪽지를 읽는 규칙. 모두 가상 자료입니다.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
+const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j)};
+const NAMES=['work|문화·체험 지원','work|학습 지원','work|독서교육','cls|학급운영비'];
+function load({names=NAMES,ui={},spends=[],rows=[],email='',today=new Date(2027,0,6)}={}){
+ return vm.runInNewContext([section('function spendWon(','function parseSpend('),section('function nameHits(','function whoIn('),section('// ONEINPUT-START','// ONEINPUT-END'),
+  '({spendSay,spendLike,noteRoles,myName,mailOf})'].join('\n'),
+  {TODAY:today,S:{ui,spends},spNames:()=>names,spKey:t=>String(t||'').replace(/\s/g,''),loginContext:{email},
+   pd:t=>new Date(t+'T00:00'),md:d=>(d.getMonth()+1)+'월 '+d.getDate()+'일',addD:(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x},
+   ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
+   findSheet:()=>rows.length?{rows}:undefined});
+}
+const flat=L=>Array.from(L,x=>[x.title,x.amt,x.date,x.biz.split('|')[1]||'',x.doubt.length?'확인':''].join('/'));
+test('쓴 돈을 말로 적으면 건명·금액·날짜·사업으로 나눈다',()=>{
+ const say=load().spendSay;
+ for(const [text,want] of [
+  ['학습 지원에서 색종이 12,000원 샀어','색종이/12000/2027-01-06/학습 지원/'],
+  ['어제 독서교육 예산으로 그림책 3만 5천원 썼어요','그림책/35000/2027-01-05/독서교육/'],
+  ['학급운영비로 간식 2만원 결제했어','간식/20000/2027-01-06/학급운영비/'],
+  ['학급비로 풍선 5천원 샀음','풍선/5000/2027-01-06/학급운영비/'],
+  ['1월 4일 체험 버스비 250,000원 지출했습니다','체험 버스비/250000/2027-01-04/문화·체험 지원/'],
+  ['35,000원으로 독서교육 책갈피 샀어','책갈피/35000/2027-01-06/독서교육/'],
+  ['12/28 학습 지원 풀 4,500원 샀어','풀/4500/2026-12-28/학습 지원/'],
+  ['월요일에 학습 지원 가위 8000원 샀어','가위/8000/2027-01-04/학습 지원/'],
+  // 사업을 알 수 없으면 비워 두고 묻는다.
+  ['문구점에서 색연필 9,900원 샀어','문구점 색연필/9900/2027-01-06//'],
+ ])assert.deepEqual(flat(say(text)),[want],text);
+ assert.deepEqual(flat(say('학습 지원 색종이 12,000원, 독서교육 책갈피 3만원 샀어')),['색종이/12000/2027-01-06/학습 지원/','책갈피/30000/2027-01-06/독서교육/']);
+});
+test('쓴 돈이 분명하지 않으면 알아서 넣지 않는다',()=>{
+ const say=load().spendSay;
+ for(const text of ['학습 지원 색종이 3,000원짜리 5개 샀어','학습 지원 색종이 12,000원 환불했어','학습 지원 색종이 12,000원 사야 해','지난주에 학습 지원 색종이 12,000원 샀어','1월 20일 학습 지원 색종이 12,000원 샀어','12,000원 썼어','2월 30일 학습 지원 색종이 12,000원 샀어'])
+  assert.ok(say(text).every(x=>x.doubt.length)&&say(text).length,text+' '+flat(say(text)));
+ const [x]=say('학습 지원 색종이 3,000원짜리 5개 샀어');assert.equal(x.amt,0);assert.deepEqual(Array.from(x.choices),[15000,3000]);
+ assert.equal(say('색종이 샀어').length,0);
+});
+test('한 번 고른 사업과 전에 넣은 내역으로 분류한다',()=>{
+ assert.equal(load({ui:{spWords:{'색연필':'work|학습 지원'}}}).spendSay('색연필 9,900원 샀어')[0].biz,'work|학습 지원');
+ assert.equal(load({spends:[{kind:'cls',biz:'학급운영비',title:'간식'}]}).spendSay('간식 9,900원 샀어')[0].biz,'cls|학급운영비');
+ assert.equal(load({ui:{spWords:{'색연필':'work|없앤 사업'}}}).spendSay('색연필 9,900원 샀어')[0].biz,'');
+ assert.equal(load({names:['work|교구']}).spendSay('색연필 9,900원 샀어')[0].biz,'work|교구');
+});
+test('쪽지 칸에서는 내가 쓴 돈만 예산으로 보낸다',()=>{
+ const {spendLike}=load();
+ for(const t of ['색종이 12,000원 샀어','어제 버스비 3만원 결제했어요'])assert.ok(spendLike(t),t);
+ for(const t of ['연수비 30,000원 1월 8일까지 제출해 주세요','체험비 12,000원 냈는지 확인 부탁드려요','색종이 샀어','참가비 5,000원 안내를 보냈습니다','얼마 썼어? 3만원?'])assert.ok(!spendLike(t),t);
+});
+test('사람마다 맡은 일이 적힌 쪽지를 나눈다',()=>{
+ const {noteRoles}=load(),N=['가온별','나래솔','다은결','나'];
+ const read=t=>Array.from(noteRoles(t,N),x=>x.who+':'+x.text);
+ assert.deepEqual(read('1월 8일까지 준비해 주세요. 가온별 선생님은 명단 정리, 나래솔 선생님은 음향 점검 부탁드립니다.'),['가온별:명단 정리','나래솔:음향 점검']);
+ assert.deepEqual(read('- 사회: 가온별\n- 음향·영상: 나래솔, 다은결 선생님'),['가온별:사회','나래솔:음향·영상','다은결:음향·영상']);
+ assert.deepEqual(read('가온별: 안내장 만들기\n나래솔: 좌석 배치'),['가온별:안내장 만들기','나래솔:좌석 배치']);
+ // 맡은 일이 아닌 말은 일로 만들지 않는다.
+ for(const t of ['가온별 선생님은 출장입니다.','보낸 사람: 가온별','가온별 선생님이 요청하신 자료입니다.','받는 사람: 가온별, 나래솔'])assert.deepEqual(read(t),[],t);
+});
+test('내 이름은 계정으로 찾고, 같은 이름이 둘이면 정하지 않는다',()=>{
+ const rows=[['이름','담당 업무','이메일'],['가온별','정보','a@school.example'],['나래솔','방송','b@school.example'],['다은결','교무',''],['다은결','연구','']];
+ assert.equal(load({rows,email:'A@school.example'}).myName(),'가온별');
+ assert.equal(load({rows,ui:{sheetFolders:{self:'다은결'}},email:'c@school.example'}).myName(),'');
+ assert.equal(load({rows,ui:{mates:{'라온빛':'d@school.example'}},email:'d@school.example'}).myName(),'라온빛');
+ assert.equal(load({rows,ui:{mates:{'다은결':'x@school.example'}}}).mailOf('다은결'),'');
+ assert.equal(load({rows}).mailOf('나 래솔'),'b@school.example');
+});
+test('사지 않은 것, 한 개 값, 걷는 돈은 알아서 예산에 넣지 않는다',()=>{
+ const {spendSay,spendLike}=load(),one=load({names:['work|현장학습']}).spendSay;
+ for(const t of ['학습 지원에서 색종이 12,000원 안 샀어','학습 지원에서 색종이 12,000원 못 샀어','학습 지원 색종이 12,000원 사지 않았어','학습 지원 색종이 12,000원 결제 안 했어']){
+  assert.ok(!spendLike(t),t);assert.ok(spendSay(t)[0].doubt.length,t)
+ }
+ for(const t of ['학습 지원 색종이 3,000원 5개 샀어','학습 지원 색종이 3,000원 x 5 샀어','학습 지원 3,000원 공책 5권 샀어']){
+  const [x]=spendSay(t);assert.equal(x.amt,0,t);assert.deepEqual(Array.from(x.choices),[15000,3000],t)
+ }
+ assert.equal(spendSay('학습 지원 색종이 3,000원에 5개 샀어')[0].amt,3000);
+ assert.equal(spendSay('학습 지원 3,000원짜리 공책 5권 샀어')[0].title,'공책 5권');
+ // 사업이 하나뿐이면 사업이 저절로 정해지므로, 걷거나 내 달라는 글은 여기서 막아야 한다.
+ for(const t of ['체험학습비 10,000원을 금요일까지 걷어 주세요','버스비 10,000원 수합','버스비 10,000원 28일까지'])assert.ok(one(t)[0].doubt.length,t);
+ for(const t of ['안내장 인쇄 12,000원 썼어','버스비 12,000원'])assert.equal(one(t)[0].doubt.length,0,t);
+});
+test('사업 이름의 한 낱말이 물건 이름 속에 든 것은 그 사업으로 보지 않는다',()=>{
+ const {spendSay}=load();
+ for(const t of ['학습지 15,000원 샀어','문화상품권 10,000원 샀어'])assert.equal(spendSay(t)[0].biz,'',t);
+ for(const t of ['체험 버스비 250,000원 썼어','문화비로 포스터 9,000원 샀어'])assert.equal(spendSay(t)[0].biz,'work|문화·체험 지원',t);
+ const two=load({names:['work|독서','work|교구']}).spendSay;
+ assert.deepEqual(flat(two('독서대 9,000원 샀어')),['독서대/9000/2027-01-06//']);
+ assert.deepEqual(flat(two('독서 예산으로 책갈피 9,000원 샀어')),['책갈피/9000/2027-01-06/독서/']);
+});
+test('며칠 전, 이번 달 며칠, 지난달 며칠에 쓴 돈을 오늘로 넣지 않는다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const [t,want] of [['3일에 학습 지원 책 30,000원 샀어','책/30000/2027-01-03/학습 지원/'],['3일 전에 학습 지원 책 30,000원 샀어','책/30000/2027-01-03/학습 지원/'],
+  ['지난달 28일에 학습 지원 책 30,000원 결제','책/30000/2026-12-28/학습 지원/'],['28일에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],['지난달 32일에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인']])
+  assert.deepEqual(flat(spendSay(t)),[want],t);
+ assert.ok(spendLike('지난달 28일에 책 30,000원 결제'));
+});
+test('두 글자 이름은 다른 사람 이름의 한 부분에서 찾지 않는다',()=>{
+ const {noteRoles}=load(),N=['김별','김별빛'],read=t=>Array.from(noteRoles(t,N),x=>x.who+':'+x.text);
+ assert.deepEqual(read('- 사회: 김별빛'),['김별빛:사회']);
+ assert.deepEqual(read('- 사회: 김별, 김별빛 선생님'),['김별빛:사회','김별:사회']);
+ assert.deepEqual(read('- 사회: 김별하'),[]);
+ const whoIn=vm.runInNewContext(section('function gradeOwner(','// 없는 날짜는')+';whoIn',{staff:()=>[...N,'가온별'].map(n=>({n,role:''}))});
+ for(const [t,want] of [['김별빛',['김별빛']],['김별',['김별']],['김별 선생님, 김별빛',['김별','김별빛']],['김별교사',['김별']],['김별하',[]],['가온별교사',['가온별']]])assert.deepEqual(Array.from(whoIn(t)),want,t);
+});
+test('업무분장표에 없는 두 글자·네 글자 이름도 알리고, 이름이 아닌 말은 알리지 않는다',()=>{
+ const f=vm.runInNewContext([section('const ROSTERSKIP=','function rosterRows('),"const nameKey=s=>String(s||'').replace(/\\s+/g,'');const staffNames=()=>['가온별'];",section('const NOTNAME2=','function planAuto('),'planStrangers'].join('\n'),{});
+ const rows=who=>[['역할','담당자','세부 내용'],...who.map(w=>['가',w,'나'])];
+ assert.deepEqual(Array.from(f(rows(['김철','남궁별빛','박가상','가온별']))),['김철','남궁별빛','박가상']);
+ assert.deepEqual(Array.from(f(rows(['독고별빛','사공나래','안전교육','현장체험','기초학력','서류제출','유관부서','인원','배부','전달','문서','오전','정리']))),['독고별빛','사공나래']);
+ assert.deepEqual(Array.from(f(rows(['전원','강사','공동, 위원','연구부장','전담교사','교무부','안내','정보','전 교직원','조장']))),[]);
+});
+test('‘안 쓰레기통’은 산 물건이고, 미결제·보류·살 계획은 쓴 돈이 아니다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const t of ['학습 지원에서 교실 안 쓰레기통 9,000원 샀어','학습 지원에서 교실 안 사물함 12,000원 샀어','학습 지원에서 교실 안 사용 매트 15,000원 샀어','학습 지원 안내장 인쇄 12,000원 썼어']){
+  assert.ok(spendLike(t),t);assert.deepEqual(Array.from(spendSay(t)[0].doubt),[],t)
+ }
+ for(const t of ['미결제','미지출','구매 보류','결제 대기','살 계획','사려고 해','안 사 왔어','못 쓰고 남겼어','결제 못 함','안 사용했어']){
+  const x='학습 지원에서 색종이 12,000원 '+t;assert.ok(!spendLike(x),x);assert.ok(spendSay(x)[0].doubt.length,x)
+ }
+});
+test('이틀 전·사흘 전은 그 날짜로, 어림한 때는 묻고, 사업 이름을 떼다 건명을 자르지 않는다',()=>{
+ const {spendSay}=load();
+ for(const [t,want] of [['이틀 전에 학습 지원 책 30,000원 샀어','책/30000/2027-01-04/학습 지원/'],['열흘 전 학습 지원 책 30,000원 샀어','책/30000/2026-12-27/학습 지원/'],
+  ['일주일 전에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],['2주 전에 학습 지원 책 30,000원 샀어','책/30000//학습 지원/확인'],
+  ['학습 지원비로 책 12,000원 샀어','책/12000/2027-01-06/학습 지원/'],['학습 지원 에어컨 필터 12,000원 샀어','에어컨 필터/12000/2027-01-06/학습 지원/']])
+  assert.deepEqual(flat(spendSay(t)),[want],t);
+ assert.deepEqual(Array.from(spendSay('학습 지원 3,000원 5봉지 샀어')[0].choices),[15000,3000]);
+ // 산 개수를 먼저 적은 값은 합친 값이다.
+ assert.equal(spendSay('학습 지원 공책 5권 3,000원 샀어')[0].amt,3000);
+ const two=load({names:['work|독서','work|교구']}).spendSay;
+ assert.deepEqual(flat(two('독서비로 책 12,000원 샀어')),['책/12000/2027-01-06/독서/']);
+ assert.deepEqual(flat(two('독서용 스탠드 12,000원 샀어')),['독서용 스탠드/12000/2027-01-06//']);
+});
+test('두 글자 이름 뒤의 조사를 알아보되, 세 글자 이름일 수 있으면 정하지 않는다',()=>{
+ const {noteRoles}=load(),N=['김별','김별빛','가온별','박나'];
+ assert.deepEqual(Array.from(noteRoles('- 배부: 김별과 가온별',N),x=>x.who).sort(),['가온별','김별']);
+ assert.deepEqual(Array.from(noteRoles('- 배부: 김별하와 가온별',N)),[]);
+ const whoIn=vm.runInNewContext(section('function gradeOwner(','// 없는 날짜는')+';whoIn',{staff:()=>N.map(n=>({n,role:''}))});
+ for(const [t,want] of [['김별과 가온별',['김별','가온별']],['김별은 자료 정리',['김별']],['김별이 담당',['김별']],['김별에게 전달',['김별']],['박나와 김별',['김별','박나']],['박나가 담당',['박나']],
+  // 조사 뒤에 숫자나 영문이 이어져도 그 사람의 일이다. 학년·반만 적힌 명단은 세 글자 이름일 수 있어 정하지 않는다.
+  ['박나는 1학년 인솔',['박나']],['김별은 A4 인쇄',['김별']],['김별은 10시까지 인쇄',['김별']],['박나는 1학년 2반',[]],['박나는 3-1 담임',[]],['박나는 1반',[]],
+  ['김별은',[]],['김별이',[]],['김별은 선생님',[]],['김별은 가온별',['가온별']],['김별가 담당',[]],['김별이나',[]]])assert.deepEqual(Array.from(whoIn(t)),want,t);
+});
+test('금액 뒤에 적은 날도 쓴 날로 읽고, 쓸 날이거나 어느 것의 날인지 모르면 묻는다',()=>{
+ const {spendSay}=load(),a='학습 지원 ';
+ for(const [t,...want] of [
+  ['색종이 12,000원 어제 샀어','색종이/12000/2027-01-05/학습 지원/'],['색종이 12,000원 1/4 결제했어','색종이/12000/2027-01-04/학습 지원/'],['색종이 12,000원 3일 전에 샀어','색종이/12000/2027-01-03/학습 지원/'],
+  ['색종이 12,000원(12/28)','색종이/12000/2026-12-28/학습 지원/'],['색종이 12,000원 월요일에 샀어','색종이/12000/2027-01-04/학습 지원/'],['색종이 12,000원 어제 법인카드로 결제했어','색종이/12000/2027-01-05/학습 지원/'],
+  ['색종이 12,000원 지난주에 샀어','색종이/12000//학습 지원/확인'],['꽃 35,000원 12월 30일 행사 때 쓸 것 샀어','꽃/35000//학습 지원/확인'],['색종이 12,000원 내일 쓸 거 샀어','색종이/12000/2027-01-06/학습 지원/'],
+  ['버스 350,000원 1일 대여료 결제했어','버스/350000/2027-01-06/학습 지원/'],
+  ['풀 3,000원 어제, 학습 지원 가위 5,000원 오늘 샀어','풀/3000/2027-01-05/학습 지원/','가위/5000/2027-01-06/학습 지원/'],
+  ['풀 3,000원, 학습 지원 가위 5,000원 어제 샀어','풀/3000/2027-01-05/학습 지원/','가위/5000/2027-01-05/학습 지원/'],
+  ['풀 3,000원, 어제 학습 지원 가위 5,000원 샀어','풀/3000//학습 지원/확인','가위/5000/2027-01-05/학습 지원/'],
+ ])assert.deepEqual(flat(spendSay(a+t)),want,t);
+ assert.deepEqual(flat(spendSay('1월 4일\n학습 지원 풀 3,000원 샀어\n학습 지원 자 2,000원 샀어')),['풀/3000/2027-01-04/학습 지원/','자/2000/2027-01-04/학습 지원/']);
+});
+test('견적·품의·주문만 적힌 돈은 묻고, 띄어 쓴 ‘결제 완료’와 이체·납부는 쓴 돈으로 본다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const w of ['견적 받음','견적 냈어','품의함','주문함','발주함','결제 전','결제가 안 됐어','결제했는지 확인','결제 완료 예정']){
+  const x='학습 지원 교구 50,000원 '+w;assert.ok(!spendLike(x),x);assert.ok(spendSay(x)[0].doubt.length,x)
+ }
+ for(const w of ['결제 완료','구매 완료','결제 했어','결제하였습니다','계좌이체했어','송금함','납부 완료','지불했어','카드로 긁었어','사용함','삼','씀','주문해서 샀어']){
+  const x='학습 지원 교구 50,000원 '+w;assert.ok(spendLike(x),x);assert.deepEqual(flat(spendSay(x)),['교구/50000/2027-01-06/학습 지원/'],x)
+ }
+ for(const x of ['학습 지원 견적서 인쇄 5,000원','학습 지원 견적서 인쇄 5,000원 샀어'])assert.deepEqual(flat(spendSay(x)),['견적서 인쇄/5000/2027-01-06/학습 지원/'],x);
+ assert.deepEqual(flat(spendSay('12,000원 학습 지원 색종이 계좌이체했어')),['색종이/12000/2027-01-06/학습 지원/']);
+});
+test('한 줄에 적은 여러 물건과 금액 뒤에 적은 사업이 다른 사업으로 들어가지 않는다',()=>{
+ const {spendSay}=load({spends:[{kind:'work',biz:'독서교육',title:'가위'}]});
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 1만 5천원, 가위 8천원 샀어')),['풀/15000/2027-01-06/학습 지원/','가위/8000/2027-01-06/학습 지원/']);
+ // ‘에서’가 없으면 둘째 물건의 사업은 짐작하지 않는다.
+ assert.deepEqual(flat(spendSay('학습 지원 풀 3,000원, 가위 5,000원 샀어')),['풀/3000/2027-01-06/학습 지원/','가위/5000/2027-01-06//']);
+ assert.deepEqual(flat(spendSay('가위 5,000원 어제 학습 지원에서 샀어')),['가위/5000/2027-01-05/학습 지원/']);
+ assert.deepEqual(flat(spendSay('가위 5,000원 샀어')),['가위/5000/2027-01-06/독서교육/']);
+});
+test('‘결제 완료’ 뒤에 메모나 날짜가 붙어도 쓴 돈으로 읽고, 건명에 그 말을 남기지 않는다',()=>{
+ const {spendSay,spendLike}=load();
+ for(const [w,day] of [['결제 완료 (법인카드)','06'],['결제 완료, 어제','05'],['결제 완료함 (영수증 보관)','06'],['송금 완료 · 카드','06'],['결제함(법인카드)','06']]){
+  const x='학습 지원 색종이 12,000원 '+w;assert.ok(spendLike(x),x);assert.deepEqual(flat(spendSay(x)),['색종이/12000/2027-01-'+day+'/학습 지원/'],x)
+ }
+ for(const w of ['결제 완료(예정)','결제 완료 (확인 필요)','결제 완료, 아직 아님','결제 완료 여부','납부 완료 (안 됨)'])assert.ok(!spendLike('학습 지원 색종이 12,000원 '+w),w);
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원 결제 완료, 가위 5,000원 결제 완료')),['풀/3000/2027-01-06/학습 지원/','가위/5000/2027-01-06/학습 지원/']);
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원 결제함 (법인카드), 가위 5,000원 결제함')),['풀/3000/2027-01-06/학습 지원/','가위/5000/2027-01-06/학습 지원/']);
+ // 물건 이름이 비슷한 말로 시작해도 지우지 않는다.
+ assert.deepEqual(flat(spendSay('학습 지원에서 풀 3,000원, 사용함지 5,000원 샀어'))[1].split('/')[0],'사용함지');
+});
+test('두 글자 이름은 ‘1-2반 담임’ 앞에서 정하지 않는다',()=>{
+ const nameHits=vm.runInNewContext(section('function nameHits(','function whoIn(')+';nameHits');
+ const read=t=>Array.from(nameHits(t,['박나']));
+ for(const t of ['박나는 1-2반 담임','박나는 1 - 2 반 담임','박나는 1-2반','박나는 3-1 담임'])assert.deepEqual(read(t),[],t);
+ for(const t of ['박나는 1-2반 인솔','박나는 1학년 인솔'])assert.deepEqual(read(t),['박나'],t);
+});
+test('고친 제목은 처음 제목의 연도·월을 덜어 낸 것까지 배우고, 새로 적은 숫자는 배우지 않는다',()=>{
+ const learn=(first,title)=>{const S={events:[]},x=vm.runInNewContext([section('const wasKey=','function useFix('),'({pastFix,wasKey})'].join('\n'),{S,dateModel:()=>({enabled:true}),roughTitle:()=>false});
+  S.events.push({id:'1',title,kind:'일정',was:{t:x.wasKey(first),k:'일정'}});return x.pastFix(first,'일정')?.title};
+ assert.equal(learn('2026학년도 학교폭력 설문 제출','학폭 실태조사'),'학폭 실태조사');
+ assert.equal(learn('3월 교직원 회의 참석','교직원 회의'),'교직원 회의');
+ assert.equal(learn('2026학년도 1차 학교폭력 설문','1차 학폭 조사'),'1차 학폭 조사');
+ for(const [a,b] of [['학교폭력 설문 제출','2차 학폭 조사'],['1차 학교폭력 설문','2차 학폭 조사'],['1차 학교폭력 설문','1차 1반 학폭 조사']])assert.equal(learn(a,b),undefined,b);
+});
+test('해를 적지 않아 반년 넘게 지난 날로 읽힌 지출은 한 번 묻고, 두 번째 물건은 앞 사업을 먼저 보여 준다',()=>{
+ const {spendSay}=load({today:new Date(2026,11,25)});
+ const [old]=spendSay('1/5 학습 지원 보드마카 8,800원 샀어');assert.equal(old.date,'2026-01-05');assert.match(old.doubt.join(),/2026년 1월 5일에 쓴 돈이 맞는지/);
+ for(const t of ['12/20 학습 지원 보드마카 8,800원 샀어','2026년 1월 5일 학습 지원 보드마카 8,800원 샀어'])assert.deepEqual(Array.from(spendSay(t)[0].doubt),[],t);
+ const two=spendSay('학습 지원 풀 3,000원, 가위 5,000원 샀어')[1];assert.equal(two.biz,'');assert.equal(two.near,'work|학습 지원');
+});

@@ -120,7 +120,9 @@ function authorize(cfg, claims) {
 
 const fileScope = 'https://www.googleapis.com/auth/drive.file';
 function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false, picker = null) {
-  if(picker&&(!files||typeof picker.id!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(picker.id)||
+  // 고를 파일이 하나면 글자, 학교 폴더에서 함께 보는 파일 여럿이면 목록입니다.
+  const want=picker?[].concat(picker.id):[],many=Array.isArray(picker?.id);
+  if(picker&&(!files||!want.length||want.length>5||want.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(id))||
      typeof picker.account!=='string'||!picker.account.endsWith('@'+cfg.domain)))fail('denied');
   const state = random(), rawNonce = random(), verifier = random();
   const nonce = cfg.server && !files ? createHash('sha256').update(rawNonce).digest('hex') : rawNonce;
@@ -148,9 +150,11 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
         return;
       }
       const code = url.searchParams.get('code'), error = url.searchParams.get('error');
-      const picked = url.searchParams.getAll('picked_file_ids');
+      const given = url.searchParams.getAll('picked_file_ids');
+      // 여럿일 때는 쉼표로 이어 옵니다. 보여 준 것 가운데서 하나 이상 골랐을 때만 받습니다.
+      const picked = many ? given.flatMap(x=>x.split(',')) : given;
       const ok = !error && code && url.searchParams.getAll('code').length === 1 &&
-        (!picker || (picked.length===1 && picked[0]===picker.id));
+        (!picker || (many ? picked.length>0 && picked.every(id=>want.includes(id)) : picked.length===1 && picked[0]===picker.id));
       const reason = error === 'access_denied' ? 'cancel' : googleError(error) || 'callback';
       res.writeHead(200, headers).end(picker?'업무 대시보드 창에서 파일 연결 결과를 확인해 주세요.':'업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
       stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
@@ -182,9 +186,9 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
         // 데스크톱 파일 선택은 로그인과 분리합니다. Google은 이 흐름에서 drive.file만 받습니다.
         query.delete('nonce');
         for(const [k,v] of Object.entries({scope:fileScope,access_type:'online',prompt:'consent',
-          trigger_onepick:'true',login_hint:picker.account,file_ids:picker.id,
+          trigger_onepick:'true',login_hint:picker.account,file_ids:want.join(','),
           // 학교 공유 폴더는 폴더 선택을 켜고 종류 제한을 두지 않습니다.
-          ...(picker.folder?{allow_folder_selection:'true'}:{mimetypes:'application/vnd.google-apps.spreadsheet'}),
+          ...(many?{allow_multiple:'true'}:picker.folder?{allow_folder_selection:'true'}:{mimetypes:'application/vnd.google-apps.spreadsheet'}),
           include_granted_scopes:'false'}))query.set(k,v);
       }
       try { await openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + query); }
@@ -240,6 +244,8 @@ async function refreshIdentity(tokens, signal) {
       signal:AbortSignal.any([signal, AbortSignal.timeout(15000)])
     });
   } catch { fail(signal.aborted ? 'cancel' : 'network'); }
+  // 학교 망의 차단 화면(HTML)은 구글의 답이 아니므로 잠깐 끊긴 것으로 본다. 저장된 로그인을 지우지 않는다.
+  if (/html/i.test(res.headers?.get?.('content-type') || '')) fail('network');
   if (!res.ok) fail(res.status >= 500 || res.status === 429 || res.status === 408 ? 'network' : res.status === 401 ? 'grant' : 'verify');
   const profile = await res.json();
   return { ...profile, exp:Math.floor(Date.now()/1000) + Math.min(tokens.expires_in,3600) };
@@ -273,6 +279,9 @@ function privateFile(file, storage) {
   };
 }
 
+// 학교 공용 계정을 쓰는 사람: 학교 설정에 관리자로 적혀 있으면서 지금 역할도 관리자인 사람.
+// 둘이 다르면(권한을 넘겼거나, 넘겨받고 아직 설정에 반영하지 않았으면) 교사로 다룹니다. 교사는 자기 계정만 씁니다.
+const leads=(cfg,user)=>cfg?.members?.get(user?.email)?.role==='admin'&&user.role==='admin'&&(!user.team||user.team.role==='admin');
 function createLogin({ configFile, userData, storage, openExternal, request=exchange, validate=verify, userInfo=refreshIdentity }) {
   const session = privateFile(path.join(userData,'school-session.bin'), storage);
   // 설치된 설정 파일이 없으면 프로그램 안에 보관한 학교 설정을 씁니다. 다시 켜거나 업데이트해도 남습니다.
@@ -295,13 +304,16 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     const cfg=policy(doc);
     if(user&&(cfg.school!==user.school||cfg.clientId!==user.clientId||!cfg.members.has(user.email)))fail('denied');
     const members=[...cfg.members],admins=members.filter(([,m])=>m.role==='admin');
+    // 관리자 권한을 넘겨받은 사람이 열면 관리자 칸에 그 사람 주소를 채워 둡니다. 저장해야 설정에 반영됩니다.
+    const handover=!!user&&user.role==='admin'&&admins.length===1&&admins[0][0]!==user.email;
+    const lead=handover?user.email:admins[0]?.[0];
     const keys=(v,allowed)=>Object.keys(v||{}).every(k=>allowed.includes(k));
     if(admins.length!==1||!keys(doc,['name','schoolId','domain','clientId','members','sheets','server','neis'])||
        !doc.members.every(m=>keys(m,['email','role']))||!keys(doc.sheets,['enabled','sharedFolderId','sharedDriveManager'])||
        !keys(doc.server,['schoolId','project','key'])||!keys(doc.neis,['office','code']))return {custom:true};
     return {
       sfName:typeof doc.name==='string'?doc.name:'',sfId:doc.schoolId,sfDomain:cfg.domain,sfClient:cfg.clientId,
-      sfAdmin:admins[0][0],sfStaff:[...members.filter(([,m])=>m.role==='teacher').map(([email])=>email),...cfg.masked].join('\n'),
+      sfAdmin:lead,sfStaff:[...members.map(([email])=>email).filter(email=>email!==lead),...cfg.masked].join('\n'),...(handover?{handover:true}:{}),
       sfSheets:cfg.sheets,sfFolder:cfg.sharedFolder||'',sfDriveManager:cfg.sharedDriveManager||'',
       sfUrl:cfg.server?'https://'+cfg.server.project+'.supabase.co':'',sfPublic:cfg.server?.key||'',
       sfSchool:cfg.server?.schoolId||'',sfOffice:cfg.neis?.office||'',sfCode:cfg.neis?.code||''
@@ -380,17 +392,28 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   // 학교 설정·공용 계정·공유 폴더가 달라지거나 구글이 연결을 더 받지 않을 때만 지웁니다.
   // 공용 계정을 쓸 수 있는 사람은 전과 같이 학교 관리자뿐이고, 교사 계정에는 쓰이지 않습니다.
   const managerLink=privateFile(path.join(userData,'school-drive-link.bin'),storage);
+  // 승인은 관리자마다 따로 보관합니다(맨 앞 하나와 others). 다른 관리자가 로그인하거나 연결해도 내 연결은 남고,
+  // 다른 관리자가 승인해 둔 연결을 대신 쓰지는 않습니다(by가 없는 예전 연결은 승인한 사람을 알 수 없어 그대로 이어 씁니다).
+  function managerAll(){
+    const saved=managerLink.read();
+    if(!saved)return [];
+    const {others,...one}=saved;
+    return [one,...(Array.isArray(others)?others:[])];
+  }
+  function managerKeep(list){
+    try{
+      if(!list.length)managerLink.clear();
+      else managerLink.write({...list[0],...(list.length>1?{others:list.slice(1,6)}:{})});
+    }catch{}
+  }
+  const othersOf=user=>{try{return managerAll().filter(x=>typeof x?.by==='string'&&x.by!==user.email)}catch{return []}};
   function managerSaved(cfg,user){
-    let saved;
-    try{saved=managerLink.read()}catch{return null}
-    if(!saved)return null;
-    if(saved.school!==cfg.school||saved.clientId!==cfg.clientId||
-       saved.account!==cfg.sharedDriveManager||saved.folder!==cfg.sharedFolder||
-       typeof saved.sub!=='string'||!saved.sub||typeof saved.refresh!=='string'||!saved.refresh){
-      try{managerLink.clear()}catch{}
-      return null;
-    }
-    return saved;
+    let all;
+    try{all=managerAll()}catch{return null}
+    const good=all.filter(x=>x&&x.school===cfg.school&&x.clientId===cfg.clientId&&x.account===cfg.sharedDriveManager&&
+      x.folder===cfg.sharedFolder&&typeof x.sub==='string'&&x.sub&&typeof x.refresh==='string'&&x.refresh);
+    if(good.length!==all.length)managerKeep(good);
+    return good.find(x=>x.by===user.email)||good.find(x=>typeof x.by!=='string')||null;
   }
   // 학교 공용 계정은 최초 관리자 본인이 직접 동의한 파일 작업에만 사용합니다.
   async function fileToken(user, interactive, signal, manager=false) {
@@ -398,7 +421,7 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     if (!cfg?.sheets || user.school!==cfg.school || user.clientId!==cfg.clientId ||
         saved?.id!==user.id || saved.clientId!==cfg.clientId || saved.school!==cfg.school) fail('denied');
     const member=cfg.members.get(user.email);
-    const managerOnly=!!cfg.sharedDriveManager && member?.role==='admin';
+    const managerOnly=!!cfg.sharedDriveManager && leads(cfg,user);
     if (!member || manager!==managerOnly || (manager && user.role!=='admin')) fail('denied');
     const kept=manager&&!interactive ? managerSaved(cfg,user) : null;
     if (!interactive && (manager ? !kept : !saved.files)) return null;
@@ -410,7 +433,9 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
         {grant_type:'refresh_token',refresh_token:kept ? kept.refresh : saved.files},signal);
     }catch(e){
       // 구글이 보관한 연결을 더 받지 않으면(해제·만료) 지우고 다시 연결하게 합니다.
-      if(kept&&explain(e)===messages.grant){try{managerLink.clear()}catch{}}
+      if(kept&&explain(e)===messages.grant)managerKeep(othersOf(user));
+      // 학교 망이 구글 대신 엉뚱한 답을 준 것은 연결이 풀린 것이 아니다(로그인을 되살릴 때와 같은 기준).
+      if(!interactive&&e?.message===messages.exchange)fail('network');
       throw e;
     }
     const claims=flow || tokens.id_token ? await validate(cfg,tokens.id_token,flow?.nonce)
@@ -430,14 +455,14 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
           claims.email?.toLowerCase()!==latest.sharedDriveManager || !Number.isFinite(claims.exp) ||
           claims.exp*1000<=Date.now()+60000 || (member.subject && member.subject!==user.subject) ||
           latest.members.get(user.email).subject!==member.subject){
-        if(kept){try{managerLink.clear()}catch{}}
+        if(kept)managerKeep(othersOf(user));
         fail('denied');
       }
       const refresh=tokens.refresh_token||kept?.refresh;
       // 보관하지 못해도 이번 연결은 그대로 씁니다. 다음에 다시 연결하면 됩니다.
       if(refresh){
-        try{managerLink.write({school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
-          folder:latest.sharedFolder,sub:claims.sub,refresh})}catch{}
+        managerKeep([{school:latest.school,clientId:latest.clientId,account:latest.sharedDriveManager,
+          folder:latest.sharedFolder,sub:claims.sub,refresh,by:user.email},...othersOf(user)]);
       }
       return {key:tokens.access_token,until:Math.min(claims.exp*1000,Date.now()+tokens.expires_in*1000)-60000};
     }
@@ -450,13 +475,15 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   }
   async function pickFile(user,signal,id,folder=false){
     // 폴더 연결은 설정 파일에 적힌 학교 공유 폴더 하나만, 공용 계정이 없는 학교에서도 씁니다.
-    const permitted=c=>(folder?id===c?.sharedFolder:!!c?.sharedDriveManager)&&['admin','teacher'].includes(user.role)&&
-      (folder&&!user.team||user.role===user.team?.role)&&c.members.get(user.email)?.role===user.role;
+    // 목록(id가 배열)은 학교 공유 폴더의 앱 전용 칸에 적힌 함께 보는 파일들입니다. 고른 뒤 그 폴더 안의 파일인지 다시 확인합니다.
+    const school=folder||Array.isArray(id);
+    const permitted=c=>(folder?id===c?.sharedFolder:school?!!c?.sharedFolder:!!c?.sharedDriveManager)&&['admin','teacher'].includes(user.role)&&
+      (school&&!user.team||user.role===user.team?.role)&&c.members.has(user.email);
     const cfg=readConfig(),saved=session.read();
     if(!cfg?.sheets||!cfg.members.has(user.email)||cfg.school!==user.school||cfg.clientId!==user.clientId||
        user.expires<=Date.now()||saved?.id!==user.id||saved.school!==cfg.school||saved.clientId!==cfg.clientId||
        !permitted(cfg))fail('denied');
-    const account=user.role==='admin'&&cfg.sharedDriveManager||user.email;
+    const account=leads(cfg,user)&&cfg.sharedDriveManager||user.email;
     const flow=await receiveCode(cfg,openExternal,signal,300000,true,{id,account,folder:folder===true});
     const tokens=await request(credentials(cfg),{grant_type:'authorization_code',code:flow.code,
       redirect_uri:flow.redirect,code_verifier:flow.verifier},signal);
@@ -492,15 +519,19 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
     const saved=session.read();
     if(saved?.verified){delete saved.verified;session.write(saved)}
   }
-  function offline(){
+  // 인터넷이 안 될 때 저장된 일정을 읽기만 하는 화면. 켜 둔 화면과 같은 기간(마지막 확인 뒤 30일)까지 연다.
+  // 구글이나 학교 명단이 거절하면 forget()으로 확인 기록이 지워져 바로 막힌다.
+  function offline(grace=30*24*3600000){
     const cfg=readConfig(),saved=session.read(),last=saved?.verified;
     if(!cfg||!last||!saved.refresh||!saved.id||!cfg.members.has(last.email)||
        saved.school!==cfg.school||saved.clientId!==cfg.clientId||last.scope!==context(cfg,last.email)||
        !Number.isFinite(last.at)||!Number.isFinite(last.until)||last.at>Date.now())return null;
-    const expires=Math.min(last.until,last.at+3600000);
+    const expires=last.at+grace;
     if(Date.now()>=expires)return null;
     return {mode:'offline',partition:'persist:school-'+saved.id+'-'+cfg.members.get(last.email).role,expires};
   }
-  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, offline, logout: session.clear };
+  // 학교 설정의 관리자가 바뀌면 앞 관리자가 승인해 둔 공용 계정 연결을 지웁니다. 새 관리자가 직접 승인해야 합니다.
+  const forgetManager=()=>{try{managerLink.clear()}catch{}};
+  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, forgetManager, offline, logout: session.clear };
 }
-module.exports = { createLogin, privateFile, explain, temporary, policy, authorize, verify, receiveCode };
+module.exports = { createLogin, privateFile, explain, temporary, messages, policy, authorize, verify, receiveCode, leads };

@@ -2,6 +2,8 @@
 // ./node_modules/.bin/electron tests/electron-login.cjs
 // 일회용 프로필과 합성 로그인만 사용합니다. 배포 파일에는 포함되지 않습니다.
 const {app, BrowserWindow} = require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')([]);
 const path = require('node:path');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
@@ -12,7 +14,9 @@ app.on('session-created', session=>session.webRequest.onBeforeRequest(
   {urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
 const file=path.join(profile,'school-login.json');
 const members=['teacher','teacher','admin'].map((role,i)=>({email:'demo'+i+'@school.example',role}));
-fs.writeFileSync(file,JSON.stringify({schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',members}));
+// 학교 공용 계정이 지정된 학교(관리자 인계 뒤에도 시트가 막히지 않는지 본다). 인터넷 요청은 모두 막혀 있어 실제 구글에는 가지 않는다.
+fs.writeFileSync(file,JSON.stringify({schoolId:'test',domain:'school.example',clientId:'test.apps.googleusercontent.com',members,
+  sheets:{enabled:true,sharedFolderId:'fixtureFolder0001',sharedDriveManager:'drive@school.example'}}));
 const mod=require('../app/school-login.cjs');
 const create=mod.createLogin;
 const fileStore=mod.privateFile;
@@ -86,12 +90,47 @@ async function test() {
   await run(a,'localStorage.setItem("test-marker","first")');
   await run(a,`document.getElementById('memoin').value='합성 업무 메모';document.getElementById('memof').requestSubmit();`);
   assert.ok(await run(a,'localStorage.getItem("work-dash-v2").includes("합성 업무 메모")'));
+  // 창 안 구글 화면의 로그인(계정별 저장 공간의 쿠키)은 로그아웃해도 남는다. ‘이 PC의 내 업무 자료 지우기’로 나갈 때만 지운다.
+  const {session}=require('electron');
+  const spaceOf=(w,i)=>{
+    const hash=x=>require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('base64url');
+    const id=hash([hash(['test','school.example']),'demo'+i]);
+    assert.equal(w.webContents.session,session.fromPartition('persist:school-'+id+'-'+members[i].role),'계정 저장 공간 이름');
+    return session.fromPartition('persist:school-sheets-'+id+'-'+members[i].role);
+  };
+  const mark=space=>space.cookies.set({url:'https://docs.google.com',name:'wd_keep',value:'1',secure:true,expirationDate:Math.floor(Date.now()/1000)+86400});
+  const marked=async space=>(await space.cookies.get({name:'wd_keep'})).length;
+  const spaceA=spaceOf(a,0);
+  await mark(spaceA);assert.equal(await marked(spaceA),1);
+  // 저장해 둔 통합 로그인 아이디(계정별 파일)도 로그아웃으로는 남고, 자료를 지우며 나갈 때만 지운다.
+  const keptFile=i=>{
+    const hash=x=>require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('base64url');
+    const name='persist:school-sheets-'+hash([hash(['test','school.example']),'demo'+i])+'-'+members[i].role;
+    return path.join(profile,'sso-login-'+require('node:crypto').createHash('sha256').update(name).digest('hex').slice(0,24)+'.bin');
+  };
+  // 통합 로그인 화면이 아닐 때는 저장을 받지 않는다(본체 연결 확인). 지우기는 화면이 닫혀 있어도 된다.
+  assert.ok((await run(a,'window.dashApp.embed("loginSave",{user:"teacher01",secret:"fixture-pass",go:true})')).error);
+  assert.equal(fs.existsSync(keptFile(0)),false);
+  fs.writeFileSync(keptFile(0),'fixture');
   await go(a,'more');
   await click(a,'logout');
   index=1;
   const b=await start(await view('gate',a));
   assert.equal(await run(b,'localStorage.getItem("test-marker")'),null);
-  await go(b,'more');await click(b,'logout');
+  await wait(300);
+  assert.equal(await marked(spaceA),1,'로그아웃해도 창 안 구글 로그인은 남는다');
+  assert.equal(fs.existsSync(keptFile(0)),true,'로그아웃해도 저장한 통합 로그인 아이디는 남는다');
+  // 다른 계정의 저장 공간은 따로다. 그 계정이 자료를 지우며 나가면 그 계정의 구글 로그인만 지운다.
+  const spaceB=spaceOf(b,1);
+  assert.notEqual(spaceB,spaceA);assert.equal(await marked(spaceB),0);
+  await mark(spaceB);
+  fs.writeFileSync(keptFile(1),'fixture');
+  await go(b,'more');
+  // 창이 곧 닫히므로 답을 기다리지 않는다.
+  await run(b,'window.dashApp.logout(true);true');
+  await waitFor(async()=>await marked(spaceB)===0,'자료를 지우며 나가면 그 계정의 구글 로그인도 지움');
+  assert.equal(await marked(spaceA),1);
+  assert.deepEqual([fs.existsSync(keptFile(1)),fs.existsSync(keptFile(0))],[false,true],'자료를 지우며 나간 계정의 것만 지운다');
   index=2;
   const admin=await start(await view('gate',b));
   assert.ok(await run(admin,`!document.querySelector('#side a[href="#set-accounts"]')`));
@@ -161,6 +200,9 @@ async function test() {
   assert.equal(await run(admin,'localStorage.getItem("test-marker")'),'original-admin');
   assert.ok(await run(admin,'window.dashApp.roles("list").then(x=>!!x.error)'));
   assert.ok(await run(admin,'window.dashApp.lock("save",{name:"test",kind:"기타",value:"demo"}).then(x=>!!x.error)'));
+  // 권한을 넘긴 사람은 그 자리에서 교사로 시트를 계속 쓴다(계정 오류가 나지 않고, 공용 계정 관리 자리는 아니다).
+  const handed=await run(admin,'window.dashApp.sheets("status")');
+  assert.equal(handed.error,undefined,JSON.stringify(handed));assert.equal(handed.managerMode,false);assert.equal(handed.schoolOnly,true);
   await go(admin,'more');await click(admin,'logout');
   index=0;
   const a2=await start(await view('gate',admin));
@@ -191,6 +233,39 @@ async function test() {
   assert.equal(await run(former,'window.dashApp.account.role'),'teacher');
   assert.equal(await run(former,'localStorage.getItem("test-marker")'),'original-admin');
   assert.equal(calls,7);
-  console.log('PASS Electron · 학교 로그인 7회 · 교사 업무 · 권한 주기와 회수 · 인계 2회 · 계정별 자료 유지 · 잠금 기록');
+  // 다시 로그인한 뒤에도 넘겨준 사람(설정에는 아직 관리자)은 교사로 시트를 쓴다.
+  const stale=await run(former,'window.dashApp.sheets("status")');
+  assert.equal(stale.error,undefined,JSON.stringify(stale));assert.equal(stale.managerMode,false);
+  assert.equal((await run(former,'window.dashApp.setup("fields")')).error,'denied');
+  await go(former,'more');await click(former,'logout');
+  // 넘겨받은 사람: 설정에 반영하기 전에는 공용 계정 관리 자리가 아니고, 설정 화면이 관리자 칸을 그 사람 주소로 채워 알려 준다.
+  index=0;
+  const heir=await start(await view('gate',former));
+  assert.equal(await run(heir,'window.dashApp.account.role'),'admin');
+  assert.equal((await run(heir,'window.dashApp.sheets("status")')).managerMode,false);
+  await go(heir,'set-accounts');
+  await waitFor(()=>run(heir,'document.getElementById("sfAdmin").value==="demo0@school.example"'),'넘겨받은 관리자 주소 채움');
+  assert.ok(await run(heir,'document.getElementById("sfKeep").textContent.includes("넘겨받았어요")'));
+  assert.ok(await run(heir,'document.getElementById("sfStaff").value.split("\\n").includes("demo2@school.example")'));
+  // 남을 관리자로 적은 설정은 받지 않는다.
+  const stored=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal((await run(heir,'window.dashApp.setup("apply",'+JSON.stringify(stored)+')')).error,'admin');
+  // ‘이 PC에 저장’을 누르면 설정의 관리자가 바뀌고 로그인부터 다시 연다. 그 뒤에는 공용 계정 관리 자리가 된다(연결은 새로 승인해야 한다).
+  fs.writeFileSync(path.join(profile,'school-drive-link.bin'),JSON.stringify({school:'test',clientId:'test.apps.googleusercontent.com',account:'drive@school.example',folder:'fixtureFolder0001',sub:'drive-sub',refresh:'old-link'}));
+  // 이 검사의 설정에는 학교 이름이 없다(저장하려면 있어야 한다).
+  await run(heir,`window.confirm=()=>true;const n=document.getElementById('sfName');n.value='예시초등학교';n.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  await click(heir,'sfApply');
+  await waitFor(()=>JSON.parse(fs.readFileSync(file,'utf8')).members.find(m=>m.role==='admin').email==='demo0@school.example','설정의 관리자 바뀜');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).members.find(m=>m.email==='demo2@school.example').role,'teacher');
+  assert.equal(fs.existsSync(path.join(profile,'school-drive-link.bin')),false,'앞 관리자가 승인해 둔 연결은 지운다');
+  // 로그인 화면이 다시 열리고, 보관된 로그인으로 곧바로 이어진다.
+  const lead=await waitFor(async()=>{
+    const w=BrowserWindow.getAllWindows().find(x=>x!==heir&&!x.isDestroyed());
+    if(w&&!w.webContents.isLoading()&&await run(w,'window.dashApp?.account?.mode').catch(()=>'')==='school')return w;
+  },'설정 저장 뒤 다시 로그인');
+  assert.equal(await run(lead,'window.dashApp.account.role'),'admin');
+  const led=await run(lead,'window.dashApp.sheets("status")');
+  assert.equal(led.error,undefined,JSON.stringify(led));assert.equal(led.managerMode,true);assert.equal(led.connected,false);
+  console.log('PASS Electron · 학교 로그인 · 교사 업무 · 권한 주기와 회수 · 인계 2회 · 계정별 자료 유지 · 잠금 기록 · 인계 뒤 시트와 설정');
 }
 app.whenReady().then(test).then(()=>app.exit(0),e=>{console.error(e.stack);app.exit(1)});

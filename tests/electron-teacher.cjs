@@ -1,6 +1,8 @@
 'use strict';
 // 가상 교사의 첫 로그인부터 로그아웃까지. 학교 서버와 구글에 요청하지 않습니다.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 도우미를 쓰는 검사들이 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-teacher-'));
@@ -13,7 +15,7 @@ const people=[{id:actor,email,role},{id:other,email:'lead@school.example',role:'
 const id='fixtureOriginal01',common='fixtureTeamBook01';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let data,seen,logout;
-ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email}});
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email,place:'aaaa1111'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:roles',()=>({members:people}));

@@ -1,9 +1,11 @@
 'use strict';
 // 합성 자료만 사용하는 격리된 학교 계정 시험. 외부 연결 차단.
 const {app,BrowserWindow,ipcMain}=require('electron');
+// 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
+require('./ipc-guard.cjs')(['dash:carry','dash:read-budget','school:docs','school:setup','sheet:embed']);
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const {crc32,deflateRawSync}=require('node:zlib');
-const {readCapture}=require('../app/read-capture.cjs');
+const {readCapture,readNote}=require('../app/read-capture.cjs');
 const p=fs.mkdtempSync(path.join(os.tmpdir(),'wd-start-'));
 app.setPath('userData',p);app.setPath('sessionData',p);
 const out=process.env.WD_SHOTS||path.join(p,'shots');fs.mkdirSync(out,{recursive:true});
@@ -25,6 +27,7 @@ ipcMain.handle('school:roles',()=>({members:[{email:'staff@school.example',role}
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',(_,op)=>{assert.equal(op,'status');return {enabled:false}});
 ipcMain.handle('dash:read-capture',(_,pixels,w,h)=>readCapture(pixels,w,h));
+ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const note=await readNote(pixels,w,h);return {text:note.text,hand:note.hand===true}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // HWPX 압축과 표 구조를 통과시키기 위한 합성 본문
 function documentBytes(){
@@ -138,7 +141,8 @@ async function test(width){
    const t=c.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,760,300);t.fillStyle='#111';t.font='30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
    ['건명 : 도서 구입','사업명 : 독서교육','품의금액 : 125,000원','날짜 : 2027. 04. 08.'].forEach((s,i)=>t.fillText(s,32,56+i*60));
    const dt=new DataTransfer();dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'품의.png',{type:'image/png'}));
-   const f=document.getElementById('spman');f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+   // 방금 예산 시트를 고른 뒤처럼 목록(select)에 초점이 있어도 붙여넣은 캡처를 받는다.
+   const f=document.getElementById('bsel');f.focus();f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
    return c.toDataURL().split(',')[1];
  })()`);
  fs.writeFileSync(path.join(out,width+'-fixture.png'),Buffer.from(image,'base64'));
@@ -149,6 +153,40 @@ async function test(width){
  assert.equal(result[1].replace(/\s/g,''),'도서구입');assert.equal(result[2],'work|독서교육');assert.equal(result[3],'125,000');assert.equal(result[4],'2027-04-08');
  await snip();assert.ok(await js("document.querySelector('#mini-toast').textContent.includes('Shift + S')"));
  await click('#spgo');assert.equal((await state()).spends[0].amt,125000);
+ // 쪽지 칸이 없는 화면에서 붙여넣은 쪽지 글은 쪽지 칸이 있는 화면으로 가져가 읽는다. 날짜가 없는 글이라 저절로 등록되지는 않는다.
+ const had=(await state()).events.length;
+ await js(`(()=>{document.activeElement?.blur?.();const dt=new DataTransfer();dt.setData('text/plain','다음 주 2차 워크숍 자료를 미리 준비해 주세요.');document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
+ await until("location.hash==='#sched-cal'&&document.getElementById('drop').value.includes('2차 워크숍')");
+ assert.equal((await state()).events.length,had);
+ await js("document.getElementById('clear').click();true");
+ // 숫자 없이 한글로 적은 날짜도 쪽지로 본다. 번호만 든 글은 쪽지가 아니라서 화면을 옮기지 않는다.
+ const pasteText=t=>js(`(()=>{document.activeElement?.blur?.();const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(t)});document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()`);
+ const pasted="JSON.parse(localStorage.getItem(localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2')).events.some(e=>/붙여넣기 확인/.test(e.title))";
+ // 등록된 것은 화면의 ‘등록 취소’로 되돌린다.
+ const tidy=async()=>{if(await js("!!document.getElementById('undoNote')")){await js('window.confirm=()=>true;true');await click('#undoNote');await wait(250)}await js("document.getElementById('clear')?.click();true");await wait(100);assert.equal(await js(pasted),false,'붙여넣기 확인용 일정이 남음')};
+ await go('data-budget');await pasteText('작업 번호 12345678 확인');await wait(400);
+ assert.notEqual(await js('location.hash'),'#sched-cal');
+ await pasteText('다음 주 수요일 오후 두 시 붙여넣기 확인 회의');
+ await until("location.hash==='#sched-cal'&&(document.getElementById('drop').value.includes('붙여넣기 확인')||document.getElementById('cands').textContent.includes('붙여넣기 확인')||"+pasted+")");
+ await wait(300);
+ // 읽기 시작 알림이 등록 결과 알림을 덮지 않는다.
+ // 일요일에는 ‘다음 주’가 어느 주인지 갈려 묻는다.
+ assert.equal(await js(pasted),new Date().getDay()!==0,'날짜가 하나로 정해지는 ‘다음 주 수요일’은 알아서 넣음');
+ if(await js(pasted))assert.ok(!(await js("document.getElementById('mini-toast')?.textContent||''")).includes('쪽지 칸에서 읽어요'));
+ await tidy();
+ // 폰 보기의 오늘 화면에서 글 칸 밖에 붙여넣어도 ‘쪽지·캡처 붙여넣기’를 누른 것처럼 쪽지 칸이 열리고 읽힌다.
+ if(width<701&&await js("!!document.querySelector('#mapp [data-mtab=today]')")){
+  await js("(document.querySelector('[data-mhome]')||document.getElementById('mback'))?.click();true");await wait(250);
+  await js("document.querySelector('#mapp [data-mtab=today]')?.click();true");await wait(300);
+  if(await js("[...document.querySelectorAll('#mapp [data-mpaste]')].some(n=>n.offsetWidth>0)&&!document.getElementById('drop').offsetWidth")){
+   // ‘보류’ 안내라 알아서 등록되지 않고 확인 칸에 멈춘다.
+   await pasteText('2029년 6월 18일 14시 붙여넣기 확인 기획 회의 보류');
+   await until("document.getElementById('drop').offsetWidth>0&&(document.getElementById('drop').value.includes('붙여넣기 확인')||document.getElementById('cands').textContent.includes('붙여넣기 확인')||"+pasted+")");
+   console.log('PHONE PASTE',width);
+   assert.equal(await js(pasted),false);assert.ok(await js("document.getElementById('cands').textContent.includes('붙여넣기 확인')"));
+   await tidy();
+  }else console.log('PHONE PASTE SKIP',width);
+ }
  await load();assert.equal((await state()).events.length,5);
  await go('sched-cal');
  assert.ok(await js("document.getElementById('drop').offsetWidth>0"));

@@ -125,6 +125,18 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  const updated=(await state()).events.at(-1);
  assert.deepEqual([updated.id,updated.place],[id,'강당']);
  assert.equal(await js('confirms.length'),2);
+ // 같은 일정의 끝 시각만 달라져 오면 같은 것으로 넘기지 않고, 바꿀지 물은 뒤 바꾼다.
+ await drop('2027. 4. 14. 14:00~15:00 업무 점검');
+ const ended=(await state()).events.at(-1);assert.equal(ended.ttxt,'14:00~15:00');
+ await drop('2027. 4. 14. 14:00~16:00 업무 점검');
+ if((await state()).events.find(e=>e.id===ended.id).ttxt!=='14:00~16:00')await click('#reg');
+ assert.equal((await state()).events.find(e=>e.id===ended.id).ttxt,'14:00~16:00');
+ assert.match(await js('confirms.at(-1)'),/끝 시각을 바꿀까요\? 15:00 → 16:00/);
+ assert.equal(await js('confirms.length'),3);
+ // 똑같이 다시 오면 묻지 않고 같은 일정으로 넘긴다.
+ const same=(await state()).events.length;
+ await drop('2027. 4. 14. 14:00~16:00 업무 점검');
+ assert.deepEqual([await js('confirms.length'),(await state()).events.length],[3,same]);
  // 새 날짜만 적힌 변경 안내는 기존 일정을 옮기고, 조각이 남은 제목은 자동 등록하지 않는다.
  await drop('2027. 4. 13. 10:00 시설 점검');
  const check=(await state()).events.at(-1),before=(await state()).events.length;
@@ -145,6 +157,24 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  await drop('모의 안전 연수가 취소되었습니다. 2027. 4. 20. 예정이던 연수입니다.');
  assert.equal((await state()).events.length,noticeCount);
  assert.deepEqual([(await fields())[0].on,(await fields())[0].title],[false,'모의 안전 연수']);
+ // 조금이라도 애매하면 알아서 넣지 않고 까닭을 적어 확인을 받는다. 분명한 것은 지금처럼 바로 넣는다.
+ {
+  const before=(await state()).events.length;
+  for(const [text,why] of [['2029. 9. 10. 14:00 교직원 연수 휴강',/휴강/],['2029. 9. 13. 14:00 교육과정 연수 일정 폐지',/폐지/],['2029. 9. 18. 14:00 교직원 회의 개최 불투명',/불투명/],
+   ['2029. 9. 11. 8시 시설 점검',/오전인지 오후인지/],['2029. 6. 18. 14:00~15:00(화) 연수',/요일/],['2029. 6. 18. 14시（화） 교직원 연수',/요일/],
+   ['2029. 9. 12. 14:00 회의는 안 한다',/안/],['2029. 9. 14. 14:00 협의회 (준비물 없음)',/없/]]){
+   await drop(text);
+   assert.equal((await state()).events.length,before,text);
+   assert.match(await js('document.getElementById("unsureNote")?.textContent||""'),why,text);
+   assert.match(await js('document.getElementById("unsureNote")?.textContent||""'),/알아서 넣지 않았어요/,text);
+  }
+  await drop('2029. 9. 10. 밤 8시 시설 점검');
+  const night=(await state()).events.at(-1);
+  assert.deepEqual([(await state()).events.length,night.date,night.time,night.title],[before+1,'2029-09-10','20:00','시설 점검']);
+  await drop('2029. 9. 17. 14:00~15:00(월) 교직원 연수');
+  assert.equal((await state()).events.length,before+2);
+  assert.equal((await state()).events.at(-1).date,'2029-09-17');
+ }
  await click('#auto');await drop('2027. 4. 13. 14:00 검토 회의');
  await value('#drop','2027. 4. 15. 15:00 검토 회의');await wait(350);await click('#reg');
  assert.equal((await state()).events.at(-1).date,'2027-04-15');

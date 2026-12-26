@@ -1,7 +1,7 @@
 'use strict';
 // 품의 화면과 예산 명세서 캡처에서 내용 뽑기. 가상 자료만 씁니다(예시초등학교, (주)예시상사).
 const test=require('node:test'),assert=require('node:assert/strict');
-const {budgetFromTable,amountOf,hangulNumber}=require('../app/budget-capture.cjs');
+const {budgetFromTable,amountOf,hangulNumber,readBudget}=require('../app/budget-capture.cjs');
 const {flatten,derule,rows,text}=require('../app/capture-table.cjs');
 // 줄(y)과 칸(x)을 주면 읽기 엔진이 돌려주는 것과 같은 모양의 칸을 만든다.
 const cell=(x,t,y)=>({x,x2:x+t.length*22,y,h:24,t});
@@ -12,6 +12,10 @@ test('금액 칸은 자릿수 묶음이 맞을 때만 금액으로 본다',()=>{
   assert.equal(amountOf('1,000.000'),1000000);
   assert.equal(amountOf('7200['),7200);
   assert.equal(amountOf('1864,600'),1864600);
+  // 감액·반납처럼 빼는 금액은 부호를 떼고 쓸 돈으로 넣지 않는다(읽지 못한 칸으로 둔다)
+  for(const minus of ['-120,000','－120,000','△50,000','▲50,000','(30,000)','120,000△','120,000▲'])assert.equal(amountOf(minus),null,minus);
+  // 칸 테두리가 글자로 읽힌 것은 전처럼 받는다
+  assert.equal(amountOf('|120,000'),120000);assert.equal(amountOf('120,000)'),120000);
   assert.equal(amountOf('318 ,4590'),null);
   assert.equal(amountOf('135,40('),null);
   assert.equal(amountOf('실험 3종 세트'),null);
@@ -80,7 +84,7 @@ test('품의 화면: 회계연도와 맞지 않는 연도는 그대로 넣지 �
   assert.equal(proposal({date:'읽지못함'}).fields.date,'');
 });
 const statement=(change={})=>{
-  const o={first:'35,400',firstEng:'135,400',paid:'135 ,4000',people:1,...change};
+  const o={first:'35,400',firstEng:'135,400',paid:'135 ,4000',people:1,sum:'135,400',...change};
   const kor=[
     row(40,[700,'예산세부항목 명세서']),
     row(120,[120,'정책 사업'],[500,'단위사업'],[900,'세부사업']),
@@ -89,14 +93,14 @@ const statement=(change={})=>{
     row(240,[40,'기본적 교육활동'],[380,'교과 활동'],[720,'과학교육지원']),
     row(280,[1200,o.first],[1450,'135,400']),
     row(320,[40,'학교운영비'],[380,'교육운영비'],[720,'교육운영비']),
-    row(380,[500,'합 계'],[1200,o.first],[1450,'135,400']),
+    row(380,[500,'합 계'],[1200,o.first],[1450,o.sum]),
     row(460,[700,'기 타명세서']),
     row(520,[90,'추령민 구분'],[330,'추령민명'],[660,'내용'],[950,'지급액'],[1200,'비고'],[1450,'확민']),
     row(580,[60,'통합거래처'],[290,'(주)예시상사'],[600,'실험 재료'],[900,o.paid]),
     ...(o.people>1?[row(620,[60,'통합거래처'],[290,'예시문구'],[600,'색도화지'],[900,'20,000'])]:[]),
     row(660,[400,'합 계'],[900,'135,400']),
   ];
-  const eng=[row(280,[1200,o.firstEng],[1450,'135,400']),row(380,[1200,o.firstEng],[1450,'135,400']),row(580,[900,'135,400']),row(660,[900,'135,400'])];
+  const eng=[row(280,[1200,o.firstEng],[1450,'135,400']),row(380,[1200,o.firstEng],[1450,o.sum]),row(580,[900,'135,400']),row(660,[900,'135,400'])];
   return budgetFromTable({rows:kor,digits:eng}).fields;
 };
 test('예산 명세서: 세부사업, 내용, 수령인, 지출결의금액을 뽑고 틀리게 읽힌 숫자는 버린다',()=>{
@@ -119,6 +123,23 @@ test('예산 명세서: 머리칸이 틀리게 읽혀도 사업 이름으로 삼
     row(380,[500,'합 계'],[1200,'135,400'],[1450,'135,400']),
   ];
   const f=budgetFromTable({rows:kor,digits:[]}).fields;
+  assert.equal(f.bizTxt,'과학교육지원');assert.equal(f.amt,135400);
+  assert.match(f.help,/과목 학교운영비/);
+});
+test('예산 명세서: 머리칸 글자가 숫자로 읽혀도 사업 이름을 놓치지 않는다',()=>{
+  const kor=[
+    row(40,[700,'예산세부항목 명세서']),
+    row(120,[120,'성색사님'],[500,'닌위사 님'],[900,'세무사님']),
+    row(150,[1200,'원인행위금액'],[1450,'지출결의금액']),
+    row(180,[150,'목'],[520,'세목'],[880,'원가통계비목'],[1200,'2'],[1450,'바가']),
+    row(240,[40,'기본적교육활동'],[380,'교과 활동'],[720,'과학교육지원']),
+    row(280,[1200,'135,400'],[1450,'135,400']),
+    row(320,[40,'학교운영비'],[380,'교육운영비'],[720,'교육운영비']),
+    row(380,[500,'합 계'],[1200,'135,400'],[1450,'135,400']),
+  ];
+  // 숫자용 읽기가 왼쪽 머리칸 ‘목’을 5로 읽은 경우
+  const eng=[row(180,[150,'5']),row(280,[1200,'135,400'],[1450,'135,400']),row(380,[1200,'135,400'],[1450,'135,400'])];
+  const f=budgetFromTable({rows:kor,digits:eng}).fields;
   assert.equal(f.bizTxt,'과학교육지원');assert.equal(f.amt,135400);
   assert.match(f.help,/과목 학교운영비/);
 });
@@ -185,5 +206,88 @@ test('한 칸을 읽은 글에서 선의 끄트머리와 빈 읽기는 덜어 �
   assert.equal(cellText([word(1,10,10,'_'),word(1,40,10,'김가람')].join('\n')).t,'김가람');
   assert.equal(cellText([word(1,10,10,'교육과정,학사일정,'),word(2,10,50,'교직원회의')].join('\n')).t,'교육과정, 학사일정, 교직원회의');
   assert.equal(cellText(word(1,10,10,'ㅣ')).t,'');
+  // 한 낱말을 글자마다 띄어 읽은 칸(‘과 학 실’)은 붙인다. 낱말 사이의 띄어쓰기는 그대로 둔다.
+  assert.equal(cellText([word(1,10,10,'과'),word(1,45,10,'학'),word(1,80,10,'실')].join('\n')).t,'과학실');
+  assert.equal(cellText([word(1,10,10,'교육'),word(1,65,10,'과정')].join('\n')).t,'교육 과정');
+  assert.equal(cellText([word(1,10,10,'과'),word(1,45,10,'학'),word(1,80,10,'실험실')].join('\n')).t,'과 학 실험실');
   assert.equal(cellText(word(1,10,10,'books-0412',88)).c,88);
+});
+
+test('빈칸으로 갈린 숫자는 천 단위 묶음일 때만 한 금액으로 본다',()=>{
+  const {amountOf}=require('../app/budget-capture.cjs');
+  assert.equal(amountOf('1 2'),null);
+  assert.equal(amountOf('1 2 3'),null);
+  assert.equal(amountOf('12 000'),12000);
+  assert.equal(amountOf('1 864,600'),1864600);
+  assert.equal(amountOf('135, 400'),135400);
+});
+test('예산 명세서: 금액 칸이 사업 줄과 한 줄로 묶여 읽혀도 사업·과목 이름을 놓치지 않는다',()=>{
+  // Windows 글꼴로 그린 명세서가 이렇게 읽혔다(가상 값). 두 줄에 걸친 금액 칸이 사업 줄에 붙고, 금액도 틀리게 읽혔다.
+  const kor=[
+    row(34,[582,'예산세부항목명세서']),
+    row(132,[128,'정책사업'],[454,'단위사업'],[746,'세부사업']),
+    row(164,[1032,'원인행위금액'],[1348,'지출결의금액']),
+    row(196,[176,'목'],[484,'세목'],[715,'원가통계비목']),
+    [cell(22,'기본적 교육활동',260),cell(397,'교과활동',260),cell(668,'과학교육운영',260),cell(1156,'16400',294),cell(1473,']35400',294)],
+    [cell(20,'학교운영비',324),cell(397,'교육운영비',324),cell(669,'교육운영비',324),cell(1206,'!',314),cell(1523,'!',314)],
+    row(388,[448,'합계'],[1156,'135,400'],[1473,'135,400']),
+    row(464,[660,'기타명세서']),
+    row(566,[91,'수령인구분'],[460,'수령인명'],[828,'내용'],[1088,'지급액'],[1316,'비고 __ 확인']),
+    row(630,[20,'통합거래처'],[356,'(주)예시상사'],[726,'실험 재료'],[1133,'135,400']),
+    row(694,[468,'합계'],[1133,'135,400']),
+  ];
+  const f=budgetFromTable({rows:kor,digits:[]}).fields;
+  assert.equal(f.kind,'명세서');assert.equal(f.bizTxt,'과학교육운영');
+  assert.deepEqual(f.bizNames.slice(0,3),['과학교육운영','교과활동','기본적 교육활동']);
+  assert.match(f.help,/과목 학교운영비 › 교육운영비 › 교육운영비/);
+  assert.equal(f.title,'실험 재료');assert.equal(f.amt,135400);
+});
+test('예산 명세서: 합계가 금액과 다르게 적혀 있으면 금액을 정하지 않고 고르게 한다',()=>{
+  // 두 인식기가 모두 합계를 185,400으로 읽었다. 틀리게 읽힌 숫자가 아니라 표에 그렇게 적힌 것이다.
+  const f=statement({sum:'185,400'});
+  // 많이 읽힌 쪽으로 정하지 않는다. 금액을 비워 두고 두 값을 후보로 보여 준다.
+  assert.equal(f.amt,0);assert.deepEqual(f.choices.slice(0,2),[135400,185400]);
+  assert.match(f.help,/합계와 금액이 서로 다르게/);assert.match(f.help,/135,400원 \/ 185,400원/);
+  // 한 인식기만 한 번 틀리게 읽은 숫자(35,400)는 전처럼 알리지 않는다.
+  assert.doesNotMatch(statement().help,/다르게 적혀/);assert.equal(statement().amt,135400);
+  // 금액과 크기가 딴판인 수가 합계 자리에서 두 번 읽혀도(수량 ‘2’) 금액을 비우지 않는다.
+  // 합계가 금액과 크기가 많이 달라도(열 배 넘게) 금액 꼴이면 알린다.
+  const far=statement({sum:'1,800,000'});
+  assert.equal(far.amt,0);assert.match(far.help,/합계와 금액이 서로 다르게/);
+  const stray=statement({sum:'2'});
+  assert.equal(stray.amt,135400);assert.doesNotMatch(stray.help,/다르게 적혀/);
+});
+test('빼는 금액: 통화 기호가 낀 괄호와 뒤에 붙은 부호도 금액으로 받지 않는다',()=>{
+  const {amountOf}=require('../app/budget-capture.cjs');
+  for(const t of ['(₩120,000)','120,000-','₩-120,000','△ 120,000'])assert.equal(amountOf(t),null,t);
+  for(const [t,v] of [['₩120,000',120000],['120,000',120000]])assert.equal(amountOf(t),v,t);
+});
+
+// 긴 사업 이름이 칸 안에서 두 줄로 꺾인 명세서(가상). 빠른 읽기에서는 줄이 어긋나고, 칸마다 읽으면 온전하다.
+const foldedRows=[
+  row(26,[582,'예산세부항목명세서']),
+  row(120,[117,'정책사업'],[412,'단위사업'],[751,'세부사업']),
+  row(152,[1084,'원인행위금액'],[1373,'지출결의금액']),
+  row(182,[158,'목'],[438,'세목'],[724,'원가통계비목']),
+  row(238,[608,'기초학력 향상지원']),
+  row(262,[20,'기본적교육활동'],[360,'교과 환동'],[608,'ㅁ'],[821,'우']),
+  row(295,[138,'2000'],[610,'맞춤형교육활동운영'],[1187,'135,400'],[1476,'135,400']),
+  row(342,[19,'학교운영비'],[360,'교육운영비'],[608,'교육운영비']),
+  row(404,[480,'합계'],[1187,'135,400'],[1476,'135,400']),
+];
+test('예산 명세서: 두 줄로 꺾인 사업 이름은 칸마다 다시 읽고, 못 읽으면 과목 이름을 사업으로 넣지 않는다',async()=>{
+  const grid=[['예 산세 부항목명세서'],['원 인 행 위 금액','','','','',''],['기본적 교 육 활동','교과 환 동','기초학력 향상 지원 맞춤형 교 육 활동 운영','','135,400','135,400'],
+    ['학교운영비','교육운영비','교육운영비','','135,400','135,400'],['합계','','','','135,400','135,400']];
+  let again=0;const read=g=>readBudget(null,1,1,{readTable:async()=>({rows:foldedRows,digits:foldedRows}),readGrid:async()=>{again++;return g}});
+  const f=(await read(grid)).fields;
+  assert.equal(again,1);assert.equal(f.bizTxt,'기초학력 향상 지원 맞춤형 교육 활동 운영');
+  assert.deepEqual(f.bizNames.slice(0,3),['기초학력 향상 지원 맞춤형 교육 활동 운영','교과 활동','기본적 교육 활동']);
+  assert.match(f.help,/^예산세부항목 명세서 · 사업 기본적 교육 활동 › 교과 활동 › 기초학력/);assert.equal(f.amt,135400);assert.equal('folded' in f,false);
+  const miss=(await read(null)).fields;
+  assert.equal(miss.bizTxt,'');assert.deepEqual(miss.bizNames,[]);assert.match(miss.help,/과목 학교운영비/);
+});
+test('예산 명세서: 한 줄짜리 사업 이름은 다시 읽지 않는다',async()=>{
+  const rows=foldedRows.filter((_,i)=>![4,6].includes(i)).map(r=>r.some(c=>c.t==='ㅁ')?row(262,[20,'기본적교육활동'],[360,'교과 활동'],[608,'과학교육운영']):r);
+  const f=(await readBudget(null,1,1,{readTable:async()=>({rows,digits:rows}),readGrid:async()=>{throw Error('다시 읽으면 안 된다')}})).fields;
+  assert.equal(f.bizTxt,'과학교육운영');
 });
