@@ -4,7 +4,7 @@
 // 사용: node tests/run-screens.cjs main wide rest
 const {spawnSync}=require('node:child_process'),path=require('node:path');
 const groups={
- main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','ssopopup','ssofill','drivehold','oneinput','inside','safe','batch','morning','print','week'],
+ main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','ssopopup','ssofill','drivehold','oneinput','assign','inside','safe','batch','morning','print','week'],
  // 1366 너비 창이 필요하거나 Windows 글꼴로 캡처를 읽는 검사. 검사용 PC의 화면(1024×768)을 키운 뒤 돌린다.
  wide:['embed','sheets','original','docshapes','docread'],
  rest:['daily','docs','google-errors','keep','staff','today','tree','windows','workday','workflow']
