@@ -5357,8 +5357,9 @@ function weekMeet(){
   if(cur!==e)swap(e,cur);
   at[id]={t:w.t,r:x.revision,v:n};delete ask[id];
   if(text(send)===n)continue;
-  const odd=weekOdd(cur,weekFresh(yes[id],send,weekKeys(next,send)));
-  if(odd)hold.set(id,odd);else puts.push({id:w.t,revision:x.revision,...send});
+  // 확인 창에서 일부 칸만 확인받은 줄(yes)은 어디서 온 줄이든 나머지 칸을 살핀다.
+  const keys=weekKeys(next,send),odd=weekOdd(cur,weekFresh(yes[id],send,keys),[],weekGuard(cur)||!!yes[id]);
+  if(odd)hold.set(id,{...odd,keys});else puts.push({id:w.t,revision:x.revision,...send});
  }
  // 다른 PC에서 넣은 내 줄은 이 PC에서도 고칠 수 있게 잇는다. 이 PC에 있던 줄과는 모든 칸이 같을 때만 한 줄로 본다.
  // 제목만 같은 줄이나 ‘이 PC에만’ 두기로 한 줄을 이으면, 보내지 않기로 한 내용이 모두에게 보인다.
@@ -5465,9 +5466,9 @@ const weekSubject=t=>t+((t.charCodeAt(t.length-1)-0xAC00)%28?'이':'가');
 const weekFound=e=>!!(e.src||e.plan||e.from==='계획서');
 // 조심할 말을 살필 줄. 학교 달력에서 받은 내 줄(tw)은 다른 PC에서 어떻게 넣었는지 알 수 없으므로 고친 칸을 똑같이 살핀다.
 const weekGuard=e=>weekFound(e)||/^tw/.test(e.id);
-function weekOdd(e,keys=Object.keys(WEEKNAME),told=[]){
+function weekOdd(e,keys=Object.keys(WEEKNAME),told=[],guard=weekGuard(e)){
  const cells=keys.filter(k=>WEEKMAX[k]).map(k=>[k,weekRaw(e,k)]).filter(x=>x[1]),where=k=>k==='title'?'':WEEKNAME[k]+'에 ';
- if(weekGuard(e)){
+ if(guard){
   for(const [k,t] of cells){
    const hide=hideWord(t);
    if(hide)return {names:[],why:where(k)+(/[가-힣]/.test(hide)?'‘'+hide+'’ 같은 말이 있어 보내지 않았어요.':'연락처나 번호로 보이는 글이 있어 보내지 않았어요.')}
@@ -5515,7 +5516,7 @@ function weekLeftOpen(){
  if(!weekReady())return;
  const left=weekLeft(),gone=[...S.ui.weekGone||[]],find=id=>S.events.find(e=>String(e.id)===id);
  const held=[...weekHold].map(([id,o])=>({id,o,e:find(id)})).filter(x=>x.e),differ=[...weekDiff].map(([id,d])=>({id,d,e:find(id)})).filter(x=>x.e),asked=Object.keys(S.ui.weekAsk||{}).map(id=>({id,e:find(id)})).filter(x=>x.e);
- const more=e=>[e.place&&'장소 '+e.place,e.target&&'대상 '+e.target,e.etc&&'비고 '+e.etc].filter(Boolean).join(' · ');
+ const more=e=>[e.sec&&e.sec!=='업무'&&'구분 '+(WSEC.find(x=>x[0]===e.sec)?.[1]||e.sec),e.kind==='마감'&&'마감',e.place&&'장소 '+e.place,e.target&&'대상 '+e.target,e.etc&&'비고 '+e.etc].filter(Boolean).join(' · ');
  const row=(id,on,e,why)=>'<label class="weekLeft"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><span>'+esc([md(pd(e.date)),e.ttxt||e.time,e.title,e.owner].filter(Boolean).join(' · '))+(more(e)?'<small class="weekMore">'+esc(more(e))+'</small>':'')+(why?'<small>'+why+'</small>':'')+'</span></label>';
  // 같은 날 같은 제목으로 이미 학교 달력에 있는 내 일정. 내용이 다르므로 저절로 잇지 않고 보여 준다.
  const mine=teamData.events.filter(x=>x.author_id===teamData.actor),twin=e=>mine.find(x=>x.event_date===e.date&&x.title===weekText(e.title,150));
@@ -5529,13 +5530,21 @@ function weekLeftOpen(){
  }).join('');
  // 두 PC에서 다르게 고친 칸만 나란히 보여 준다.
  const cell=(l,keys)=>keys.map(k=>WEEKNAME[k]+' '+(k==='time'?l.time_text||l.time||'없음':k==='deadline'?(l.deadline?'있음':'없음'):k==='section'?WSEC.find(x=>x[0]===l.section)?.[1]:l[k]||'없음')).join(' · ');
- const pick=({e,d},i)=>'<fieldset class="weekDiff"><legend>'+esc(md(pd(e.date))+' · '+e.title)+'</legend>'+[['here','이 PC',weekLine(e)],['school','학교 달력',d.next]].map(([v,t,l])=>'<label class="weekLeft"><input type="radio" name="wd'+i+'" value="'+v+'"><span>'+t+'<small>'+esc(cell(l,d.keys))+'</small></span></label>').join('')+'</fieldset>';
+ // 고르면 함께 보내지는 이 PC의 다른 칸. 창에 보이지 않은 내용이 나가지 않게 모두 보여 준다(WD-069).
+ const extra=(e,d)=>weekKeys(d.next,weekLine(e)).filter(k=>!d.keys.includes(k)&&!d.take.includes(k));
+ const also=({e,d})=>{
+  const l=weekLine(e),rest=extra(e,d),odd=rest.filter(k=>weekOdd(e,[k],[],true)),ok=rest.filter(k=>!odd.includes(k));
+  return [ok.length&&'이 PC에서 함께 고친 '+cell(l,ok)+' 내용도 모두에게 보여요.',odd.length&&'이 PC에서 함께 고친 '+cell(l,odd)+' 내용은 바로 보내지 않고 한 번 더 물어봐요.'].filter(Boolean).map(t=>'<p class="small weekAlso">'+esc(t)+'</p>').join('')
+ };
+ const pick=({e,d},i)=>'<fieldset class="weekDiff"><legend>'+esc(md(pd(e.date))+' · '+e.title)+'</legend>'+[['here','이 PC',weekLine(e)],['school','학교 달력',d.next]].map(([v,t,l])=>'<label class="weekLeft"><input type="radio" name="wd'+i+'" value="'+v+'"><span>'+t+'<small>'+esc(cell(l,d.keys))+'</small></span></label>').join('')+also({e,d})+'</fieldset>';
+ // 줄에 적히지 않는 칸(구분, 마감 표시)을 고쳤으면 그것도 알린다.
+ const heldAlso=({e,o})=>{const k=(o.keys||[]).filter(k=>['section','deadline'].includes(k));return k.length?'<br>'+esc('함께 고친 칸: '+cell(weekLine(e),k)):''};
  const needName=[...left.map(e=>weekOdd(e)),...held.map(x=>x.o)].some(o=>o?.me),notes=left.some(weekFound);
  sForm(left.length?'주간업무 모두에게 보이기':'학교 주간업무 확인','<div id="weekLeftList">'+(left.length||gone.length||held.length?'<p class="small">고른 일정은 승인된 학교 선생님 모두의 달력에 보여요. 학생 개인정보가 있는 줄은 고르지 마세요.</p>':'')+
   (needName?'<label class="weekMine">내 이름<input id="weekMyName" list="stafflist" autocomplete="off" maxlength="20"><small>한 번만 적으면 돼요. 담당자 ‘나’ 대신 이 이름이 보여요.</small></label>':'')+
   (left.length?'<h4>이 PC에만 있는 일정</h4>'+'<div id="weekLeftRows">'+leftRows()+'</div><p class="small">고르지 않은 일정과 지난 일정은 이 PC에 그대로 있어요.</p>':'')+
   (notes?'<label class="weekLeft"><input type="checkbox" id="weekAutoPick"'+(S.ui.weekAuto===2?'':' checked')+'><span>쪽지·계획서에서 찾은 학교 일정은 다음부터 묻지 않고 모두에게 보이기<small>학생·상담 같은 말이나 모르는 이름이 있으면 그때도 물어봐요.</small></span></label>':'')+
-  (held.length?'<h4>고친 내용을 보내지 않은 일정</h4>'+held.map((x,i)=>row('wh'+i,!!x.o.me,x.e,esc(x.o.why))).join('')+'<p class="small">고르지 않으면 학교 달력에는 고치기 전 내용이 보여요.</p>':'')+
+  (held.length?'<h4>고친 내용을 보내지 않은 일정</h4>'+held.map((x,i)=>row('wh'+i,!!x.o.me,x.e,esc(x.o.why)+heldAlso(x))).join('')+'<p class="small">고르지 않으면 학교 달력에는 고치기 전 내용이 보여요.</p>':'')+
   (differ.length?'<h4>두 PC에서 다르게 고친 일정</h4><p class="small">남길 내용을 골라 주세요. 고르지 않으면 둘 다 그대로 두어요.</p>'+differ.map(pick).join(''):'')+
   (asked.length?'<h4>지운 뒤 다른 PC에서 고친 일정</h4>'+asked.map((x,i)=>row('wa'+i,false,x.e,'고르면 모두의 달력에서 지워요.')).join('')+'<p class="small">고르지 않으면 고친 내용 그대로 남아요.</p>':'')+
   (gone.length?'<h4>학교 달력에서 지워진 내 일정</h4>'+gone.map((x,i)=>row('wg'+i,false,x.e,'고르면 다시 넣어요.')).join('')+'<p class="small">고르지 않은 지워진 일정은 이 목록에서 사라져요.</p>':'')+
@@ -5552,9 +5561,9 @@ function weekLeftOpen(){
     if(!e||!same(e,x.e)||!same(now,x.d)||!at[x.id])throw moved;
     const put=weekTake(e,x.d.next,v==='here'?x.d.take:[...x.d.take,...x.d.keys]);
     events=events.map(o=>o===e?put:o);at[x.id]={t:at[x.id].t,r:x.d.rev,v:JSON.stringify(x.d.next)};
-    // 이 창에서 보여 준 칸만 확인받은 것으로 적는다. 함께 고친 다른 칸에 살필 말이 있으면 보내지 않고 따로 묻는다.
+    // 고른 칸만 확인받은 것으로 적는다. 함께 고친 다른 칸에 살필 말이 있으면 어디서 온 줄이든 보내지 않고 따로 묻는다.
     const line=weekLine(put);yes[x.id]=JSON.stringify({...(yes[x.id]?JSON.parse(yes[x.id]):{}),...weekSeen(line,x.d.keys)});
-    if(weekOdd(put,weekFresh(yes[x.id],line,weekKeys(x.d.next,line))))wait++;else n++
+    if(weekOdd(put,weekFresh(yes[x.id],line,weekKeys(x.d.next,line)),[],true))wait++;else n++
    });
    held.forEach((x,i)=>{if(on('wh'+i)){yes[x.id]=JSON.stringify(weekLine(x.e));n++}});
    const away=new Set(asked.filter((x,i)=>on('wa'+i)).map(x=>x.id));events=events.filter(e=>!away.has(String(e.id)));for(const x of asked)delete ask[x.id];
@@ -5788,9 +5797,8 @@ $('sfFindList').onclick=e=>{
 // 읽자마자 적지 않고 rosterPairs에 두었다가, 설정을 저장할 때 그때의 명단에 있는 주소로만 확정한다. 칸에서 주소를 고치면 짝도 따라가고, 초기화하면 버린다.
 let rosterPairs=[],rosterWas=[];
 const rosterNow=()=>$('sfStaff').value.split(/\s+/).filter(Boolean).map(a=>a.toLowerCase());
-// 점이 빠졌거나 1과 l, 0과 O를 잘못 읽은 것만 고쳤으면 같은 주소로 본다. 그 밖에 바뀐 주소는 다른 사람의 것일 수 있어, 같은 선생님인지 표시해야 이름을 잇는다.
-const mailShape=a=>a.split('@')[0].replace(/[._-]/g,'').replace(/[l|i]/g,'1').replace(/o/g,'0')+'@'+a.split('@')[1];
-const mailSure=r=>r.email===r.read||mailShape(r.email)===mailShape(r.read)||r.ok===r.email;
+// 읽은 주소와 한 글자라도 다르면 다른 사람의 것일 수 있다. 점이나 닮은 글자(1과 l)만 달라도 마찬가지다. 같은 선생님이라고 표시해야 이름을 잇는다.
+const mailSure=r=>r.email===r.read||r.ok===r.email;
 function followRoster(){
  const now=rosterNow();
  // 줄 수가 같으면 같은 자리의 줄을 고친 것으로 본다. 한 줄이든 여러 줄이든 기준은 같다. 순서만 바꾼 줄은 옮긴 것이므로 따라가지 않는다.
@@ -5801,7 +5809,7 @@ function followRoster(){
  rosterWas=now;drawRoster()
 }
 function drawRoster(){
- const list=$('sfRosterList'),have=new Set(rosterNow()),rows=rosterPairs.filter(r=>r.shown&&have.has(r.email));
+ const list=$('sfRosterList'),have=new Set(rosterNow()),rows=rosterPairs.filter(r=>(r.shown||r.name&&r.email!==r.read)&&have.has(r.email));
  list.hidden=!rows.length;list.innerHTML=rows.map(r=>r.name&&(r.ok===r.email||!mailSure(r))?
   '<li><label><input type="checkbox" data-rosterok="'+esc(r.email)+'"'+(r.ok===r.email?' checked':'')+'> '+esc(r.name+' · '+r.email+' · 바꾼 주소예요. 같은 선생님이면 표시해 주세요.')+'</label></li>':
   '<li>'+esc((r.name?r.name+' · ':'')+r.email+(r.masked&&r.email.includes('*')?' · 가려진 주소(나중에 고치기)':'')+(r.email!==r.read?'':r.joined?' · 이어 만든 주소(확인)':r.nodot?' · 점이 빠졌을 수 있는 주소(확인)':''))+'</li>').join('')
@@ -5810,8 +5818,11 @@ $('sfRosterList').addEventListener('change',e=>{const r=rosterPairs.find(x=>x.em
 // 저장한 명단으로 이름과 주소의 짝을 확정한다. 명단에서 빠졌거나 바로잡은 옛 주소의 짝은 지운다.
 function keepMates(cfg){
  const have=new Set(cfg.members.map(m=>m.email.toLowerCase())),rows=rosterPairs.filter(r=>have.has(r.email));
- const good=rows.filter(r=>r.name&&!r.masked&&!(r.joined&&r.email===r.read)&&mailSure(r)&&rows.filter(x=>x.name===r.name).length===1);
+ const twin=r=>rows.filter(x=>x.name===r.name).length>1,named=rows.filter(r=>r.name);
+ const good=named.filter(r=>mailSure(r)&&!r.email.includes('*')&&(r.email!==r.read||!r.masked&&!r.joined)&&!twin(r));
  const old=S.ui.mates,mates=Object.fromEntries(Object.entries(old||{}).filter(([,m])=>have.has(m)||!m.endsWith('@'+cfg.domain)));
+ // 표시를 빼고 저장하면 전에 이은 짝도 뺀다. 화면의 표시와 저장한 짝이 늘 같아야 한다. 이름이 같은 두 사람도 어느 쪽인지 모르므로 잇지 않는다.
+ for(const r of named)if((!mailSure(r)||twin(r))&&mates[nameKey(r.name)]===r.email)delete mates[nameKey(r.name)];
  for(const r of good)mates[nameKey(r.name)]=r.email;
  if(JSON.stringify(old||{})===JSON.stringify(mates))return;
  S.ui.mates=mates;if(!save())S.ui.mates=old
