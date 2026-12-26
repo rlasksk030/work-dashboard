@@ -155,6 +155,17 @@ async function pair(width){
   await ana.click('[data-weekleft]');await ana.click('[name="wd0"][value="school"]');await ana.click('#sheetAccept');await ana.until(()=>row(t).target==='안전 연수');assert.deepEqual([row(t).place,row(t).section],['과학실','출장']);
   await ana.until('document.querySelector("#wkshare").hidden');await wait(300)
  }
+ // 17-2. 창을 취소한 뒤 다른 PC가 같은 장소로 고쳐 겨루던 칸이 없어져도, 묻겠다고 한 칸은 다시 켠 뒤에도 보내지 않는다(WD-070).
+ for(const [n,back] of [['회의실 b',false],['과학실',true]]){
+  // back: 다른 PC가 고치기 전 장소로 되돌린 때
+  const t='직접 적은 연수';await both('hand',t,{place:'회의실 b',target:'상담 준비'},{place:'도서실 b'});await ana.click('#sheetCancel');await wait(300);
+  if(back)await ana.load();
+  far(db,row(t),{place:n});await fresh();await share('고친 내용을 보내지 않은 일정 1건');await wait(500);assert.deepEqual([row(t).place,row(t).target],[n,'안전 연수']);
+  await ana.load();await share('고친 내용을 보내지 않은 일정 1건');await wait(400);assert.equal(row(t).target,'안전 연수');
+  await ana.click('[data-weekleft]');assert.match(await ana.js('document.querySelector("#weekLeftList").textContent'),/대상에 ‘상담’ 같은 말/);await ana.click('#sheetCancel');await wait(300);assert.equal(row(t).target,'안전 연수');
+  if(back){await ana.click('[data-weekleft]');await ana.click('#wh0');await ana.click('#sheetAccept');await ana.until(()=>row(t).target==='상담 준비')}
+  await pick(t,{target:'안전 연수',place:'과학실'});await ana.until(()=>row(t).target==='안전 연수'&&row(t).place==='과학실');await ana.until('document.querySelector("#wkshare").hidden');await wait(300)
+ }
  // 확인이 끝난 줄을 다시 직접 고치면 전처럼 바로 보낸다.
  await pick('직접 적은 연수',{place:'시청각실'});await ana.until(()=>row('직접 적은 연수').place==='시청각실');
  // 18. 다른 PC(새 프로필)에서 받은 내 줄을 고칠 때도 똑같이 묻는다. 조심할 말이 없으면 묻지 않는다(WD-068).
