@@ -1076,6 +1076,9 @@ test('아침 알림 제목: 성으로 시작하는 학교 말은 이름으로 �
  const {morningTitle,strangerName}=shareCheck({});
  for(const t of ['교육과정 설문지 제출','신입생 예비소집','설문지를 걷어 제출','전입생은 서류 확인','장학사 방문 준비','기념품 구입','방과후 강사 계약','졸업생 명부 정리','학교운영 위원장 선출','이수증 제출','소화기 점검','가온별 설문지 제출'])assert.equal(morningTitle(t),t);
  for(const t of ['박서연 서류 제출','김민준 학생 상담 일지','김민준 일지 제출','박서연 설문지 제출','설문지 제출(박서연)','박서연에게 설문지 전달','남궁가온 서류 제출','신입생 상담','설문지 비밀번호 안내','장학사 연락처 010-0000-0000','재학생 현황','학부모회 총회','기념품 구입 1234567'])assert.equal(morningTitle(t),'',t);
+ // 호칭과 조사가 겹쳐 붙거나 한 글자씩 띄어 써도 가린다(WD-067).
+ for(const t of ['김가상님께 전달','김가상님이 진행','김가상선생님께 전달','김가상께 전달','김가상강사님 방문','김 가상 선생님께 전달','김 가 상 강사 방문','남궁가온님께 전달','상 담 준비','학 생 명단','비밀 번호 변경','비 밀 번 호'])assert.equal(morningTitle(t),'',t);
+ for(const t of ['강의실 정리','방송실도 점검','기간제교사 근무 안내','강사님 간담회','이번 주 소방훈련','행사 전 화요일 회의','3 학년 부 협의','봄 꽃 심기','전 직원 회의','이 달 의 행사','보건교사 회의','위원장님 인사','가온별님께 전달'])assert.equal(morningTitle(t),t);
  // 실제 이름일 수 있는 세 글자는 계속 이름으로 본다.
  for(const w of ['지도안','조리원','추경안','박서연','김민준','설문정','신입현','김은실'])assert.equal(strangerName(w,new Set()),true,w);
 });
@@ -1090,6 +1093,8 @@ test('이름이 아니라고 알려 준 말만 통과시키고, 조심할 말에
  ui.notName=['지도안','상담','학생','김민준'];
  assert.equal(q.morningTitle('지도안 제출'),'지도안 제출');assert.equal(q.weekOdd(row('지도안을 제출')),null);
  assert.equal(q.morningTitle('지도안 제출 박서연'),'');assert.equal(q.morningTitle('김민준 학생 상담 일지'),'');assert.equal(q.morningTitle('상담 일지'),'');
+ // 공유 확인 창에서 알려 주기만 하고 아직 확인을 누르지 않은 말은 그 창에서만 쓴다.
+ ui.notName=[];assert.equal(q.weekOdd(row('지도안 제출'),undefined,['지도안']),null);assert.deepEqual([...q.weekOdd(row('지도안 제출')).names],['지도안']);
  // 망가진 값이 들어 있어도 가리는 쪽으로 돈다.
  for(const bad of [null,'지도안',{지도안:1}]){ui.notName=bad;assert.equal(q.morningTitle('지도안 제출'),'')}
 });

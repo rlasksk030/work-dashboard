@@ -65,7 +65,15 @@ exercise('learning',async({js,load,until,width,click,value,goto,shot,wait})=>{
  await click('#learnDates');await goto('sched-cal');await note(fresh);
  assert.equal(await chosen(),at(16));
  await click('#learnDates');await js('window.confirm=()=>false;true');await click('#clearDatesModel');assert.equal(await count(),3);
- await js('window.confirm=()=>true;true');await click('#clearDatesModel');assert.equal(await count(),0);
+ // 두 곳에 나누어 적힌 것 중 하나라도 지우지 못하면 모두 그대로 둔다(WD-067).
+ await js('window.confirm=()=>true;(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2"));saveLists({ui:{...s.ui,notName:["가상말"]}})})();window.write=Storage.prototype.setItem;true');
+ for(const key of ['work-dash-v2','work-dash-v2-date-model-v1']){
+  await js('Storage.prototype.setItem=function(k,v){if(k==='+JSON.stringify(key)+')throw new DOMException("full","QuotaExceededError");return window.write.call(this,k,v)};true');
+  await click('#clearDatesModel');await js('Storage.prototype.setItem=window.write;true');
+  assert.equal(await count(),3,key);assert.deepEqual(await js('JSON.parse(localStorage.getItem("work-dash-v2")).ui.notName'),['가상말'],key);
+  assert.match(await js('document.querySelector("#learnState").textContent'),/그대로 두었어요/,key);
+ }
+ await click('#clearDatesModel');assert.equal(await count(),0);assert.deepEqual(await js('JSON.parse(localStorage.getItem("work-dash-v2")).ui.notName'),[]);
  await note(fresh);assert.equal(await chosen(),at(16));
  console.log('PASS',width,'저장 실패·취소 제외, 반복 수정, 재시작 후 새 쪽지와 계획서, 직접 쓴 날짜 우선, 끄기와 초기화');
  await goto('data-plan');

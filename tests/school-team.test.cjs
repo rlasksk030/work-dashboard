@@ -224,6 +224,7 @@ test('아침 알림: 건수와 고른 제목만 받고, 조심할 말이 든 제
  assert.equal(send({count:3,titles:['계획서 제출','목록표 확인']}),true);
  send({count:2,titles:['학생 상담 기록','010-1234-5678']});send({count:1,titles:['줄\n바꿈']});
  assert.deepEqual(shown,['오늘 마감 3건 | 계획서 제출, 목록표 확인 외 1건','오늘 마감 2건 | 자세한 내용은 대시보드에서 확인해 주세요.','오늘 마감 1건 | 줄 바꿈']);
+ send({count:2,titles:['상 담 준비','비밀 번호 변경']});assert.equal(shown.at(-1),'오늘 마감 2건 | 자세한 내용은 대시보드에서 확인해 주세요.','띄어 쓴 말도 뺀다');
  for(const bad of [undefined,{count:0},{count:1.5},{count:1,titles:['가','나']},{count:5,titles:['가','나','다']},{count:1,titles:[{}]}])assert.equal(send(bad),false);
 });
 

@@ -154,6 +154,8 @@ async function exercise(width){
   if(!phone)assert.equal(await js('document.getElementById("drop").value+document.getElementById("memoin").value'),'입력 중초안');
   await load();
   assert.deepEqual(await order(),changed);
+  // 메뉴를 연 사이 홈이 다시 그려져도 고른 대로 옮긴다.
+  for(let i=0;i<2;i++){await plan('[data-hgrip="'+from+'"]');await js('renderHome();true');await click('.block-menu button[data-target="'+to+'"]');await wait(100);assert.deepEqual(await order(),i?changed:orig)}
   assert.equal((await state()).planMode,'month');
   await shot(mode+'-changed');
   await swap(from,to);

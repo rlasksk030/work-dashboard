@@ -105,9 +105,13 @@ exercise('repair',async({width,js,c,load,wait,until,value,click,goto,shot,data,s
  const unknown=()=>js('document.querySelector("#bmsg").textContent.includes("어느 학교에서 만든 백업인지 적혀 있지 않아요")');
  assert.equal(await preview(fixture),true);assert.equal(await unknown(),true,'학교 표시가 없는 백업');
  assert.equal(await preview(mine),true);assert.equal(await unknown(),false,'학교 표시가 있는 백업');
- assert.equal(await preview({...mine,backupAt:'bbbb2222'}),true);
+ // 공유하기로 정한 말과 설정은 그 선생님의 결정이라, 다른 계정·학교의 백업에서는 가져오지 않는다(WD-067). 같은 계정이면 그대로 온다.
+ const ruled={...mine,ui:{...mine.ui,notName:['가상말'],weekAuto:1}},rules=()=>js('document.querySelector("#bmsg").textContent.includes("가져오지 않아요")');
+ assert.equal(await preview(ruled),true);assert.equal(await rules(),false);await click('#brok');assert.deepEqual([(await state()).ui.notName,(await state()).ui.weekAuto],[['가상말'],1]);
+ assert.equal(await preview({...ruled,backupOf:'other1'}),true);assert.equal(await rules(),true);await click('#brok');assert.deepEqual([(await state()).ui.notName?.length||0,(await state()).ui.weekAuto||0],[0,0]);
+ assert.equal(await preview({...ruled,backupAt:'bbbb2222'}),true);assert.equal(await rules(),true);
  await click('#brok');
- const swapped=await state();assert.equal(Object.hasOwn(swapped,'backupAt'),false,'학교 표시는 자료에 남기지 않는다');
+ const swapped=await state();assert.ok(!swapped.ui.notName?.length&&!swapped.ui.weekAuto);assert.equal(Object.hasOwn(swapped,'backupAt'),false,'학교 표시는 자료에 남기지 않는다');
  assert.equal(swapped.events[0].id,mine.events[0].id);assert.equal(Object.hasOwn(swapped,'backupOf'),false,'표시는 자료에 남기지 않는다');
  // 내용이 하나도 없는 백업은 바꾸기 전에 따로 알리고, 잘못 바꿨으면 바로 되돌릴 수 있다.
  assert.equal(await preview({...mine,events:[],checklists:[],sheets:[],memos:[]}),true);

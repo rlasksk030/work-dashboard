@@ -210,10 +210,25 @@ async function run(width){
  assert.deepEqual(at(L,'지도안 제출'),[false,'‘지도안’ 때문에 보내지 않았어요. 업무분장표에 없는 사람 이름으로 보여요.','지도안: 이름이 아니에요']);
  assert.equal(at(L,'박서연 지도안 확인')[2],'박서연: 이름이 아니에요|지도안: 이름이 아니에요');
  assert.deepEqual(at(L,'김민준 상담 일지'),[false,'‘상담’ 같은 말이 있어 보내지 않았어요.',''],'조심할 말에는 단추가 없다');
+ assert.equal(await ana.js('(()=>{const b=document.querySelector("#sheetAccept").getBoundingClientRect(),d=document.querySelector("#sheetDialog").getBoundingClientRect();return b.bottom<=d.bottom&&b.bottom<=innerHeight})()'),true,'확인 단추가 창 안에 보인다');
  await ana.shot('names','#sheetDialog');await ana.click('[data-notname="지도안"]');L=await list();
  assert.deepEqual(at(L,'지도안 제출'),[true,'','되돌리기']);assert.equal(at(L,'박서연 지도안 확인')[0],false,'다른 이름이 남아 있으면 고르지 않는다');
- assert.deepEqual((await ana.state()).ui.notName,['지도안']);await ana.shot('told','#sheetDialog');
- await ana.click('[data-isname="지도안"]');L=await list();assert.equal(at(L,'지도안 제출')[0],false);assert.deepEqual((await ana.state()).ui.notName,[]);
+ assert.ok(!(await ana.state()).ui.notName?.length,'확인을 누르기 전에는 기억하지 않는다');await ana.shot('told','#sheetDialog');
+ await ana.click('[data-isname="지도안"]');L=await list();assert.equal(at(L,'지도안 제출')[0],false);
+ // 창을 닫으면 알려 준 말도 버린다. 다시 열면 또 묻고, 새 쪽지도 저절로 보내지 않는다(WD-067).
+ await ana.click('[data-notname="지도안"]');await ana.click('#sheetCancel');assert.ok(!(await ana.state()).ui.notName?.length);
+ await ana.edit(s=>s.events.push(ev('p7','지도안 모임',{src:'원문'})));await ana.until('/이 PC에만 있는 일정 4건/.test(document.querySelector("#wkshare").textContent)');await wait(400);assert.ok(!row('지도안 모임'));
+ await ana.click('[data-weekleft]');L=await list();assert.equal(at(L,'지도안 제출')[2],'지도안: 이름이 아니에요');
+ // 직접 고른 줄은 되돌려도 그대로, 직접 뺀 줄은 알려 준 뒤에도 그대로 둔다.
+ const nth=t=>ana.js('[...document.querySelectorAll("#weekLeftRows .weekLeft")].findIndex(l=>l.textContent.includes('+JSON.stringify(t)+'))'),tick=async t=>ana.click('#wl'+await nth(t));
+ await tick('지도안 제출');await ana.click('[data-notname="지도안"]');L=await list();assert.deepEqual([at(L,'지도안 제출')[0],at(L,'지도안 모임')[0]],[true,true]);
+ await ana.click('[data-isname="지도안"]');L=await list();assert.deepEqual([at(L,'지도안 제출')[0],at(L,'지도안 모임')[0]],[true,false],'직접 고른 줄은 그대로');
+ await tick('지도안 모임');await tick('지도안 모임');await tick('지도안 제출');await ana.click('[data-notname="지도안"]');L=await list();assert.deepEqual([at(L,'지도안 제출')[0],at(L,'지도안 모임')[0]],[false,false],'직접 뺀 줄은 다시 고르지 않는다');
+ await ana.click('[data-isname="지도안"]');
+ // 누른 줄에서 알려 주고 그 줄에 초점이 남는다.
+ const far2=await nth('지도안 모임');await ana.js('[...document.querySelectorAll("[data-notname=\\"지도안\\"]")].find(b=>+b.dataset.at==='+far2+').click();true');
+ assert.deepEqual(await ana.js('[document.activeElement.dataset.isname,+document.activeElement.dataset.at]'),['지도안',far2]);
+ await ana.click('#sheetCancel');await ana.edit(s=>{s.events=s.events.filter(e=>e.id!=='p7')});await ana.until('/이 PC에만 있는 일정 3건/.test(document.querySelector("#wkshare").textContent)');await ana.click('[data-weekleft]');
  await ana.click('[data-notname="지도안"]');await wait(300);assert.ok(!row('지도안 제출'),'확인을 누르기 전에는 보내지 않는다');
  await ana.click('#sheetAccept');await ana.until(()=>!!row('지도안 제출'));await ana.until('document.querySelector("#wkshare").hidden');
  assert.ok(!row('박서연 지도안 확인')&&!row('김민준 상담 일지'));

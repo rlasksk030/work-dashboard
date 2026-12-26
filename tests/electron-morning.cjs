@@ -4,10 +4,10 @@ const assert=require('node:assert/strict');
 const {ipcMain}=require('electron');
 const {exercise}=require('./electron-teacher.cjs');
 const {morningNotifier}=require('../app/school-extras.cjs');
-const calls=[],shown=[],counts=[];let neis=[],server=true,cut=false,slow=0;
+const calls=[],shown=[],counts=[];let neis=[],server=true,cut=false,slow=0,down=false;
 ipcMain.removeAllListeners('school:state');
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role:'teacher',team:server,email:'staff@school.example',place:'aaaa1111',windows:true}});
-ipcMain.removeHandler('school:neis');ipcMain.handle('school:neis',async()=>{if(slow)await new Promise(r=>setTimeout(r,slow));return {enabled:true,year:2027,items:neis,at:Date.now()}});
+ipcMain.removeHandler('school:neis');ipcMain.handle('school:neis',async()=>{if(slow)await new Promise(r=>setTimeout(r,slow));if(down)return {enabled:true,notice:'나이스 연결을 확인해 주세요.'};return {enabled:true,year:2027,items:neis,at:Date.now()}});
 const teamStub=ipcMain._invokeHandlers.get('school:team');ipcMain.removeHandler('school:team');
 ipcMain.handle('school:team',(e,...a)=>!server?{error:'disabled'}:cut?{error:'retry'}:teamStub(e,...a));
 ipcMain.removeHandler('school:notify');ipcMain.handle('school:notify',(_,n)=>{counts.push(n);return true});
@@ -69,7 +69,12 @@ exercise('morning',async({js,c,load,wait,until,click,shot,width})=>{
   server=false;await seed([due(MON)],on);await open(MON+'T09:00:00',2500);assert.equal(await js('document.querySelector("#teamRefresh").hidden&&!!window.dashApp.team'),true);assert.equal(calls.length,1,'혼자 쓰는 PC는 바로 울린다');
   // 그래도 임시공휴일 확인은 끝난 뒤에 울린다.
   neis=[{date:'2027-04-14',title:'임시공휴일'}];slow=2500;await seed([due('2027-04-14')],on);await open('2027-04-14T09:00:00',4000);assert.equal(calls.length,0,'임시공휴일 확인을 기다린다');
-  neis=[];slow=0;server=true;
+  slow=0;server=true;
+  // 휴일을 확인하지 못했으면 바로 울리지 않고 다시 물어본다(WD-067). 1분이 지나도 안 되면 달력의 공휴일만 보고 울린다.
+  down=true;await seed([due('2027-04-14')],on);await open('2027-04-14T09:00:00',2000);assert.equal(calls.length,0,'조회 실패를 확인한 것으로 보지 않는다');
+  down=false;await wait(8000);assert.equal(calls.length,0,'다시 물어 임시공휴일을 알았다');assert.match(await js('document.querySelector("#neisHint").textContent'),/1건/);
+  down=true;await open('2027-04-14T09:00:00',2000);assert.equal(calls.length,0);await js('(()=>{const n=Date.now;Date.now=()=>n()+61000;return true})()');await wait(8000);assert.equal(calls.length,1,'끝내 안 되면 울린다');
+  down=false;neis=[];
   // 건수 알림도 켜 둔 사람: 아침 알림 전에는 오늘 마감을 빼고, 알린 뒤에도 다시 울리지 않는다.
   await seed([due(MON),due(TUE,'내일 할 일')],{...on,desktop:true});
   await open(MON+'T08:10:00');assert.deepEqual([calls.length,counts],[0,[1]],'내일 마감 한 건만');
