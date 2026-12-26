@@ -103,6 +103,15 @@ app.whenReady().then(async()=>{
  await seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows[1][5]="c@school.example";localStorage[key]=JSON.stringify(s)})');assert.equal(await js('myName()'),'');
  // 두 줄이 모두 다른 계정이면 이름만 보고 내 일정으로 보내지 않는다.
  await self('c@school.example',{},[line('가온별','b2@school.example')]);assert.equal(await js('weekWho("나",true)'),'');
+ // 이름이 같은 줄이 나중에 생겼다가 한 줄만 남아도 다시 확인받는다. 모두 내 업무라고 확인했던 줄이면 하나를 지워도 묻지 않는다(WD-079).
+ const put=mails=>js('(()=>{const s=JSON.parse(localStorage['+JSON.stringify(key)+']).sheets.map(x=>/업무분장/.test(x.name)?{...x,rows:[x.rows[0],...'+JSON.stringify(mails.map(m=>line('가온별',m)))+']}:x);return saveLists({sheets:s})})()'),me=()=>js('myName()');
+ for(const ui of [{},{sheetFolders:null,mates:{'가온별':'a@school.example'},mateBase:{'가온별':''}}]){
+  await self('',ui);assert.equal(await me(),'가온별');await put(['','']);assert.equal(await me(),'');await put(['']);assert.equal(await me(),'');await seed('(()=>{})');assert.equal(await me(),'');assert.equal(await js('selfAsk()'),'가온별');
+  await answer(true);assert.equal(await js('setMyName("가온별")'),'');assert.equal((await js('asks')).length,1);assert.equal(await me(),'가온별');
+  await put(['','']);await answer(true);assert.equal(await js('setMyName("가온별")'),'');assert.equal(await me(),'가온별');await put(['']);assert.equal(await me(),'가온별');await seed('(()=>{})');assert.equal(await me(),'가온별')
+ }
+ // 모두 확인한 뒤에 또 다른 줄이 생겼으면 그 확인은 맞지 않는다.
+ await self('',{},[line('가온별','')]);await answer(true);await js('setMyName("가온별")');await put(['','','']);await put(['']);assert.equal(await me(),'');await put(['a@school.example']);assert.equal(await me(),'가온별');
  await seed('(key=>{localStorage[key]='+JSON.stringify(JSON.stringify(initial))+'})');
  log('내 이름이 표와 어긋나면 그 자리에서 한 번 확인하고 이어 가기');
  const ownBefore=(await state()).events.length;

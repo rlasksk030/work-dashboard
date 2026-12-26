@@ -175,6 +175,9 @@ app.whenReady().then(async()=>{
  // 표가 분명히 말하는 이름은, 표에 없는 다른 이름을 옮겨도 막지 않는다.
  await start([row('가온별',A),row('다은결',B)],{},[['다은샘','좌석 준비']]);await box();await choose('다은샘',B,true);await open();await type(2,5,C);await type(2,5,B);await reopen();
  await only(['다은결']);await box();assert.deepEqual(await go(),[['방송 준비',due,B]]);
+ // 고른 계정도 이름이 같은 줄이 둘이었다가 하나만 남으면 누구의 것인지 다시 확인받는다(WD-079).
+ await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await dutyPut([row('가온별',A),row('다은결',''),row('다은결','')]);await dutyPut([row('가온별',A),row('다은결','')]);await reopen();
+ assert.match(await box(),/전에 고른 b@school\.example이 .*이름이 같은 선생님이 또 있었어요/);assert.deepEqual(await go(),[]);await choose('다은결',B,true);await reopen();await box();assert.deepEqual((await go()).map(x=>x[2]),[B]);
  log('먼저 이은 이름과 상관없이 같은 분의 계정이 갈리면 다시 확인받기');
  // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);

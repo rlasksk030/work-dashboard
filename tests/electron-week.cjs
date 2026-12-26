@@ -342,7 +342,7 @@ async function mine(width){
  const db=createServer({week:true}),ana=await open(db,'ana','teacher',width,'mine'),row=t=>db.events.find(e=>e.title===t),day=(await ana.js('[...document.querySelector("#wkfd").options].map(o=>o.value)'))[2];
  // 업무별로 두 줄이면 묻지 않고 보낸다.
  for(const [i,rows] of [[r('가온별',ME),r('가온별',ME)],[r('가온별',''),r('가온별','')]].entries()){await ana.edit(set(rows,{}));await ana.add(day,{title:'두 줄 '+i,owner:'나'});await ana.until(()=>row('두 줄 '+i)?.owner==='가온별','두 줄 '+i)}
- await ana.edit(set([r('가온별','gaon@office.example')],{}));await ana.add(day,{title:'기관 메일',owner:'나'});await wait(400);assert.ok(!row('기관 메일'));
+ await ana.edit(set([r('가온별','gaon@office.example')],{}));await ana.add(day,{title:'기관 메일',owner:'나'});await ana.until('/이 PC에만 있는 일정/.test(document.querySelector("[data-weekleft]")?.innerText||"")','확인할 일정 안내');assert.ok(!row('기관 메일'));
  await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#weekMyName").value'),'가온별');
  await ana.js('window.answer=false;window.asked=[];true');await ana.click('#sheetAccept');await wait(300);
  assert.match(await ana.js('document.querySelector("#sheetError").innerText'),/내 이름을 확인하지 않아 그대로 두었어요/);assert.match((await ana.js('asked'))[0],/gaon@office\.example/);assert.ok(!row('기관 메일'));
@@ -352,6 +352,26 @@ async function mine(width){
  assert.match(await ana.js('document.querySelector("#sheetError").innerText'),/저장하지 못했어요/);assert.equal(await ana.js('myName()'),'');
  await ana.js('Storage.prototype.setItem=window.__set;true');await ana.click('#sheetAccept');await ana.until(()=>row('기관 메일')?.owner==='가온별','본인 확인 뒤');
  await ana.add(day,{title:'다음 일정',owner:'나'});await ana.until(()=>row('다음 일정')?.owner==='가온별','다음부터 묻지 않음');
+ // 이름이 같은 선생님이 있다고 답한 뒤 한 줄만 남아도, 표가 분명히 말하거나 다시 확인받기 전에는 내 일로 담지 않는다(WD-079). 실제 줄 지우기 단추로 지운다.
+ let turn=0;
+ const twin=async(mails,del)=>{
+  const title='이름 확인용 '+(++turn);
+  await ana.edit(s=>{const x=s.sheets.find(x=>/업무분장/.test(x.name));x.rows=[head,...mails.map((m,i)=>['가온별','교사','',i?'도서':'체육','',m])];Object.assign(x,{own:true,id:'wd79'});delete x.gsId;delete x.team;for(const k of ['mates','mateBase','mateSame','mailOwn','sheetFolders'])delete s.ui[k]});
+  await ana.add(day,{title,owner:'나'});await ana.until('/이 PC에만 있는 일정/.test(document.querySelector("[data-weekleft]")?.innerText||"")','확인할 일정 안내');await ana.click('[data-weekleft]');await ana.value('#weekMyName','가온별');
+  await ana.js('window.answer=false;window.asked=[];true');await ana.click('#sheetAccept');await ana.until(()=>row(title)?.owner==='가온별','적은 이름은 붙인다');
+  assert.match((await ana.js('asked'))[0],/여러 줄/);
+  await ana.js("location.hash='data-sheet';true");await wait(300);await ana.js('switchFile("wd79");true');await wait(250);
+  for(let i=0;i<2;i++)await ana.click('#ownbox [data-owndr="'+del+'"]');await wait(300);
+  assert.equal((await ana.state()).sheets.find(x=>x.id==='wd79').rows.length,2);const now=await ana.js('myName()');await ana.load();assert.equal(await ana.js('myName()'),now);return now
+ };
+ assert.equal(await twin([ME,''],1),'');
+ const note=()=>ana.js('location.hash="sched-cal";document.getElementById("drop").value="";document.activeElement?.blur();(()=>{const x=new DataTransfer();x.setData("text/plain","가온별 선생님은 내일까지 도서 목록을 보내 주세요.");document.body.dispatchEvent(new ClipboardEvent("paste",{clipboardData:x,bubbles:true,cancelable:true}))})();true'),mineNow=async()=>(await ana.state()).events.filter(e=>/도서 목록/.test(e.title)).length;
+ await note();await ana.until('!!document.querySelector("#noteMe [data-iam]")','본인 확인 칸');await wait(300);assert.equal(await mineNow(),0);
+ // 확인을 기다리는 동안에도 보내는 주간업무에는 적어 둔 이름이 붙는다.
+ assert.equal(await ana.js('weekWho("나",true)'),'가온별');
+ await ana.js('window.answer=false;window.asked=[];true');await ana.click('#noteMe [data-iam]');await wait(200);assert.match((await ana.js('asked'))[0],/이름이 같은 가온별 선생님이 또 있었어요/);assert.equal(await ana.js('myName()'),'');assert.equal(await mineNow(),0);
+ await ana.js('window.answer=true;true');await ana.click('#noteMe [data-iam]');await ana.until(async()=>await mineNow()===1,'확인한 뒤 자동 등록');await ana.load();assert.equal(await ana.js('myName()'),'가온별');
+ assert.equal(await twin(['',''],1),'');assert.equal(await twin([ME,'b2@school.example'],1),'');assert.equal(await twin([ME,''],2),'가온별','내 계정이 적힌 줄만 남으면 묻지 않는다');
  console.log('PASS',width,'내 이름 확인')
 }
 app.whenReady().then(async()=>{
