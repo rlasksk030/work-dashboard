@@ -327,6 +327,29 @@ async function check(width){
   await settle();assert.deepEqual(await mates(),{'김가상':'work01@school.example','이가상':'work02@school.example'});
   await mark('이가상','work01@school.example');await settle();assert.deepEqual(await mates(),{'이가상':'work01@school.example'});assert.equal(await mail('김가상'),'');assert.deepEqual(await ask(),[])
  }
+ // 업무분장표에 다른 선생님 주소로 적혀 있으면, 그 짝을 따로 저장해 두었더라도 넘겨받지 못한다(WD-071).
+ const sheetWas=await js('Object.values(localStorage).map(v=>{try{return JSON.parse(v)}catch{}}).filter(s=>Array.isArray(s?.events)&&s.ui).sort((a,b)=>b.events.length-a.events.length)[0].sheets'),putSheet=x=>js('saveLists({sheets:'+JSON.stringify(x)+'});true');
+ for(const saved of [false,true]){
+  await setMates({});await putSheet([{id:'duty',name:'업무분장표',own:true,rows:[['이름','담당 업무','학교 이메일'],['김가상','연수','work01@school.example'],['이가상','행사','work02@school.example']]}]);
+  await type('');if(saved){await paste(two);await settle()}else await type('work01@school.example\nwork02@school.example');
+  await paste('이가상\twork01@school.example');assert.match(await rows(),/이가상 · work01@school.example · 업무분장표에는 김가상 선생님 주소로 적혀 있어요/);assert.deepEqual(await ask(),[]);
+  await settle();assert.deepEqual([await mail('김가상'),await mail('이가상')],['work01@school.example','work02@school.example'])
+ }
+ // 업무분장표를 바로잡으면 물어보고 넘겨받는다.
+ await putSheet([{id:'duty',name:'업무분장표',own:true,rows:[['이름','담당 업무','학교 이메일'],['김가상','연수','work05@school.example'],['이가상','행사','']]}]);await paste('이가상\twork01@school.example');
+ await mark('이가상','work01@school.example');await settle();assert.deepEqual([await mail('김가상'),await mail('이가상')],['work05@school.example','work01@school.example']);await putSheet(sheetWas);
+ // 같은 주소를 다른 이름 두 줄에 적어 한꺼번에 붙이면 두 이름을 모두 보여 주고, 고르기 전에는 누구에게도 잇지 않는다(WD-071).
+ for(const who of ['김가상','이가상']){
+  await setMates({});await type('');await paste('김가상\twork01@school.example\n이가상\twork01@school.example\n이가상\twork01@school.example\n박가상\twork02@school.example');
+  assert.match(await js('document.getElementById("sfRosterNote").textContent'),/2명의 주소.*서로 다른 이름에 적혀 있어요\(김가상·이가상 · work01@school.example\)/);assert.equal(await js('document.getElementById("sfStaff").value'),'work01@school.example\nwork02@school.example');
+  assert.deepEqual(await ask(),[['work01@school.example',false],['work01@school.example',false]]);if(who==='김가상')await shot('twins','#schoolSetup');
+  await settle();assert.deepEqual(await mates(),{'박가상':'work02@school.example'});
+  await mark(who,'work01@school.example');await settle();assert.deepEqual(await mates(),{'박가상':'work02@school.example',[who]:'work01@school.example'});assert.deepEqual(await ask(),[])
+ }
+ // 같은 이름과 같은 주소가 엇갈려 겹쳐도 한 줄도 말없이 빠지지 않고, 어느 쪽에도 잇지 않는다.
+ await setMates({});await type('');await paste('박가상\twork02@school.example\n김가상\twork01@school.example\n김가상\twork02@school.example');
+ for(const one of ['박가상 · work02','김가상 · work01','김가상 · work02'])assert.ok((await rows()).includes(one),one);
+ await settle();assert.deepEqual(await mates(),{});
  // 이은 주소가 명단에 남아 있는데 같은 이름을 다른 주소로 읽어도 묻는다.
  await setMates({});await type('');await paste(two);await settle();await paste('김가상\twork05@school.example');assert.match(await rows(),/김가상 · work05@school.example · 지금은 work01@school.example로 이어져 있어요/);
  await settle();assert.equal(await mail('김가상'),'work01@school.example');await mark('김가상','work05@school.example');await settle();assert.equal(await mail('김가상'),'work05@school.example');
