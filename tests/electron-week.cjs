@@ -140,6 +140,29 @@ async function run(width){
  await ana.until('/이 PC에만 있는 일정 1건/.test(document.querySelector("#wkshare").textContent)');
  await ana.click('[data-weekleft]');assert.equal(await ana.js('document.querySelector("#wl0").checked'),false);await ana.click('#sheetAccept');
  await ana.until('document.querySelector("#wkshare").hidden');assert.ok(!row('학생 상담 협의'));
+ // 9-1. 성으로 시작하는 학교 말은 묻지 않고 보낸다. 이름으로 보인 말은 짚어 주고, 이름이 아니라고 알려 주면 다음부터 묻지 않는다.
+ await ana.edit(s=>s.events.push(ev('p1','교육과정 설문지 제출',{src:'원문'}),ev('p2','지도안 제출',{src:'원문'}),ev('p3','박서연 지도안 확인',{src:'원문'}),ev('p4','김민준 상담 일지',{src:'원문'})));
+ await ana.until(()=>!!row('교육과정 설문지 제출'));await ana.until('/이 PC에만 있는 일정 3건/.test(document.querySelector("#wkshare").textContent)');
+ await ana.click('[data-weekleft]');
+ const list=()=>ana.js('[...document.querySelectorAll("#weekLeftRows .weekLeft")].map(l=>{const n=l.nextElementSibling;return [l.querySelector("span").firstChild.textContent.split(" · ").pop(),l.querySelector("input").checked,l.querySelector("small")?.textContent||"",n?.className==="weekName"?[...n.querySelectorAll("button")].map(b=>b.textContent).join("|"):""]})');
+ const at=(l,t)=>l.find(x=>x[0]===t)?.slice(1);let L=await list();
+ assert.deepEqual(at(L,'지도안 제출'),[false,'‘지도안’ 때문에 보내지 않았어요. 업무분장표에 없는 사람 이름으로 보여요.','지도안: 이름이 아니에요']);
+ assert.equal(at(L,'박서연 지도안 확인')[2],'박서연: 이름이 아니에요|지도안: 이름이 아니에요');
+ assert.deepEqual(at(L,'김민준 상담 일지'),[false,'‘상담’ 같은 말이 있어 보내지 않았어요.',''],'조심할 말에는 단추가 없다');
+ await ana.shot('names','#sheetDialog');await ana.click('[data-notname="지도안"]');L=await list();
+ assert.deepEqual(at(L,'지도안 제출'),[true,'','되돌리기']);assert.equal(at(L,'박서연 지도안 확인')[0],false,'다른 이름이 남아 있으면 고르지 않는다');
+ assert.deepEqual((await ana.state()).ui.notName,['지도안']);await ana.shot('told','#sheetDialog');
+ await ana.click('[data-isname="지도안"]');L=await list();assert.equal(at(L,'지도안 제출')[0],false);assert.deepEqual((await ana.state()).ui.notName,[]);
+ await ana.click('[data-notname="지도안"]');await wait(300);assert.ok(!row('지도안 제출'),'확인을 누르기 전에는 보내지 않는다');
+ await ana.click('#sheetAccept');await ana.until(()=>!!row('지도안 제출'));await ana.until('document.querySelector("#wkshare").hidden');
+ assert.ok(!row('박서연 지도안 확인')&&!row('김민준 상담 일지'));
+ await ana.edit(s=>s.events.push(ev('p5','지도안을 다시 제출',{src:'원문'})));await ana.until(()=>!!row('지도안을 다시 제출'));
+ // 이름이 든 줄을 골라 보내도 그 이름은 기억하지 않는다.
+ await ana.edit(s=>s.events.push(ev('p6','박서연 강사 방문',{src:'원문'})));await ana.until('!document.querySelector("#wkshare").hidden');
+ await ana.click('[data-weekleft]');await ana.click('#wl0');await ana.click('#sheetAccept');await ana.until(()=>!!row('박서연 강사 방문'));
+ assert.deepEqual((await ana.state()).ui.notName,['지도안']);
+ // 배운 내용 초기화를 누르면 함께 잊는다.
+ await ana.js('answer=true;showDateModel();document.querySelector("#clearDatesModel").click();true');assert.deepEqual((await ana.state()).ui.notName,[]);
  // 10. 한꺼번에 많이 지우면 묻고, 취소하면 학교 달력에는 남는다.
  await ana.edit(s=>{for(let i=0;i<12;i++)s.events.push(ev('m'+i,'묶음 '+i))});await ana.until(()=>db.events.filter(e=>/^묶음/.test(e.title)).length===12);
  const drop=async(pc,test)=>{const left=(await pc.state()).events.filter(e=>!test(e));await pc.js('saveLists({events:'+JSON.stringify(left)+'});renderTop();true')};

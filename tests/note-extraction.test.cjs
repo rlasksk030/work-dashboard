@@ -1057,3 +1057,34 @@ test('공휴일: 음력 휴일과 대체공휴일을 셈하고 2027년은 정부
  assert.deepEqual([of(2025,'05-01'),of(2025,'07-17'),of(2025,'05-05'),of(2025,'05-06'),of(2025,'05-07')],['','','어린이날·부처님오신날','대체공휴일',''],'겹친 두 휴일은 하루만 대체한다');
  assert.deepEqual([of(2028,'10-03'),of(2028,'10-05'),of(2028,'10-06')],['개천절·추석','대체공휴일','']);
 });
+
+// 아침 알림 제목과 주간업무 자동 공유가 함께 쓰는 기준
+const shareCheck=ui=>vm.runInNewContext([
+ section('const ROSTERSKIP=','function rosterRows('),
+ section('const TWOSURNAME=','function planStrangers('),
+ section('const nameKey=','\n'),
+ section('const MORNINGHIDE=','// 오늘 쉬는 날인지'),
+ section('function weekOdd(','function weekLeftOpen('),
+ '({morningTitle,oddNames,weekOdd,strangerName})'
+].join('\n'),{S:{ui},staffNames:()=>['가온별']});
+test('아침 알림 제목: 성으로 시작하는 학교 말은 이름으로 보지 않고, 명단에 없는 이름과 조심할 말은 가린다',()=>{
+ const {morningTitle,strangerName}=shareCheck({});
+ for(const t of ['교육과정 설문지 제출','신입생 예비소집','설문지를 걷어 제출','전입생은 서류 확인','장학사 방문 준비','기념품 구입','방과후 강사 계약','졸업생 명부 정리','학교운영 위원장 선출','이수증 제출','소화기 점검','가온별 설문지 제출'])assert.equal(morningTitle(t),t);
+ for(const t of ['박서연 서류 제출','김민준 학생 상담 일지','김민준 일지 제출','박서연 설문지 제출','설문지 제출(박서연)','박서연에게 설문지 전달','남궁가온 서류 제출','신입생 상담','설문지 비밀번호 안내','장학사 연락처 010-0000-0000','재학생 현황','학부모회 총회','기념품 구입 1234567'])assert.equal(morningTitle(t),'',t);
+ // 실제 이름일 수 있는 세 글자는 계속 이름으로 본다.
+ for(const w of ['지도안','조리원','추경안','박서연','김민준','설문정','신입현','김은실'])assert.equal(strangerName(w,new Set()),true,w);
+});
+test('이름이 아니라고 알려 준 말만 통과시키고, 조심할 말에는 듣지 않는다',()=>{
+ const row=(title,etc)=>({title,etc,src:'원문'}),ui={};let q=shareCheck(ui);
+ assert.deepEqual([...q.weekOdd(row('지도안 제출')).names],['지도안']);assert.match(q.weekOdd(row('지도안 제출')).why,/‘지도안’/);
+ assert.deepEqual([...q.weekOdd(row('지도안 제출','박서연 확인')).names],['지도안','박서연']);
+ // 조심할 말이 있으면 이름이 있어도 기억하는 단추를 내지 않는다.
+ const care=q.weekOdd(row('박서연 상담 협의'));assert.deepEqual([...care.names],[]);assert.match(care.why,/‘상담’/);
+ assert.match(q.weekOdd(row('행사 문의 010-0000-0000')).why,/연락처/);assert.doesNotMatch(q.weekOdd(row('행사 문의 010-0000-0000')).why,/0000/);
+ assert.equal(q.weekOdd(row('교육과정 설문지 제출')),null);assert.equal(q.weekOdd({title:'박서연 방문'}),null,'직접 넣은 줄은 묻지 않는다');
+ ui.notName=['지도안','상담','학생','김민준'];
+ assert.equal(q.morningTitle('지도안 제출'),'지도안 제출');assert.equal(q.weekOdd(row('지도안을 제출')),null);
+ assert.equal(q.morningTitle('지도안 제출 박서연'),'');assert.equal(q.morningTitle('김민준 학생 상담 일지'),'');assert.equal(q.morningTitle('상담 일지'),'');
+ // 망가진 값이 들어 있어도 가리는 쪽으로 돈다.
+ for(const bad of [null,'지도안',{지도안:1}]){ui.notName=bad;assert.equal(q.morningTitle('지도안 제출'),'')}
+});

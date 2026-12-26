@@ -4,10 +4,12 @@ const assert=require('node:assert/strict');
 const {ipcMain}=require('electron');
 const {exercise}=require('./electron-teacher.cjs');
 const {morningNotifier}=require('../app/school-extras.cjs');
-const calls=[],shown=[],counts=[];let neis=[];
+const calls=[],shown=[],counts=[];let neis=[],server=true,cut=false,slow=0;
 ipcMain.removeAllListeners('school:state');
-ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role:'teacher',team:true,email:'staff@school.example',place:'aaaa1111',windows:true}});
-ipcMain.removeHandler('school:neis');ipcMain.handle('school:neis',()=>({enabled:true,year:2027,items:neis,at:Date.now()}));
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role:'teacher',team:server,email:'staff@school.example',place:'aaaa1111',windows:true}});
+ipcMain.removeHandler('school:neis');ipcMain.handle('school:neis',async()=>{if(slow)await new Promise(r=>setTimeout(r,slow));return {enabled:true,year:2027,items:neis,at:Date.now()}});
+const teamStub=ipcMain._invokeHandlers.get('school:team');ipcMain.removeHandler('school:team');
+ipcMain.handle('school:team',(e,...a)=>!server?{error:'disabled'}:cut?{error:'retry'}:teamStub(e,...a));
 ipcMain.removeHandler('school:notify');ipcMain.handle('school:notify',(_,n)=>{counts.push(n);return true});
 const main=morningNotifier({show:o=>{shown.push(o);return true}});
 ipcMain.handle('school:morning',(_,x)=>{calls.push(x);return main(x)});
@@ -59,6 +61,15 @@ exercise('morning',async({js,c,load,wait,until,click,shot,width})=>{
   await seed([due(MON,'학생 상담 기록 제출'),due(MON,'박서연 결과 보고'),due(MON,'공용 비밀번호 바꾸기'),due(MON,'가온별 선생님께 답장')],on);
   await open(MON+'T09:00:00');assert.deepEqual(calls,[{count:4,titles:['가온별 선생님께 답장']}]);assert.equal(shown[0].body,'가온별 선생님께 답장 외 3건');
   await seed([due(MON,'학생 상담 기록 제출')],on);await open(MON+'T09:00:00');assert.deepEqual([calls[0].titles,shown[0].body],[[],'자세한 내용은 대시보드에서 확인해 주세요.']);
+  // 성으로 시작하는 학교 말은 이름이 아니다.
+  await seed([due(MON,'교육과정 설문지 제출'),due(MON,'신입생 예비소집')],on);await open(MON+'T09:00:00');assert.deepEqual(calls,[{count:2,titles:['교육과정 설문지 제출','신입생 예비소집']}]);
+  await seed([due(MON,'박서연 서류 제출'),due(MON,'김민준 학생 상담 일지')],on);await open(MON+'T09:00:00');assert.deepEqual(calls,[{count:2,titles:[]}]);
+  // 학교 서버를 쓰는 PC는 학교 자료를 받을 때까지 기다린다. 쓰지 않는 PC는 기다리지 않는다.
+  cut=true;await seed([due(MON)],on);await open(MON+'T09:00:00',3000);assert.equal(await js('document.querySelector("#teamRefresh").hidden'),false);assert.equal(calls.length,0,'학교 자료를 기다린다');cut=false;
+  server=false;await seed([due(MON)],on);await open(MON+'T09:00:00',2500);assert.equal(await js('document.querySelector("#teamRefresh").hidden&&!!window.dashApp.team'),true);assert.equal(calls.length,1,'혼자 쓰는 PC는 바로 울린다');
+  // 그래도 임시공휴일 확인은 끝난 뒤에 울린다.
+  neis=[{date:'2027-04-14',title:'임시공휴일'}];slow=2500;await seed([due('2027-04-14')],on);await open('2027-04-14T09:00:00',4000);assert.equal(calls.length,0,'임시공휴일 확인을 기다린다');
+  neis=[];slow=0;server=true;
   // 건수 알림도 켜 둔 사람: 아침 알림 전에는 오늘 마감을 빼고, 알린 뒤에도 다시 울리지 않는다.
   await seed([due(MON),due(TUE,'내일 할 일')],{...on,desktop:true});
   await open(MON+'T08:10:00');assert.deepEqual([calls.length,counts],[0,[1]],'내일 마감 한 건만');
