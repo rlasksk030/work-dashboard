@@ -5311,7 +5311,12 @@ function weekText(v,max){
 }
 // 이 PC에서는 내 이름을 ‘나’로 적는다. 보낼 때는 이름으로, 받을 때는 다시 ‘나’로 바꾼다.
 // 내 이름을 아직 모르면(weekMe가 비면) 보낼 담당자 칸이 비므로, 보내기 전에 확인받는다(weekOdd).
-const weekMe=()=>myName(),weekSplit=owner=>String(owner||'').split(/([,，、·/;\s]+)/);
+// 이름이 같은 줄이 여럿이어도 보내는 일정에는 내가 직접 적은 이름을 붙인다. 받은 일을 ‘나’로 바꾸는 것은 확인이 끝난 뒤에만 한다(WD-078).
+const weekMe=()=>{
+ const me=myName(),self=nameKey(S.ui.sheetFolders?.self);if(me||!self)return me;
+ const mail=String(loginContext.email||'').toLowerCase(),rows=dutyMails().filter(x=>x.n===self);
+ return rows.length>1&&(!mail||rows.some(x=>!x.mail||x.mail===mail))?self:''
+},weekSplit=owner=>String(owner||'').split(/([,，、·/;\s]+)/);
 function weekWho(owner,send){
  const list=weekSplit(owner);
  if(!owner||send&&!list.includes(V))return String(owner||'').trim();
@@ -5587,7 +5592,7 @@ function weekLeftOpen(){
  const heldAlso=({e,o})=>{const k=(o.keys||[]).filter(k=>['section','deadline'].includes(k));return k.length?'<br>'+esc('함께 고친 칸: '+cell(weekLine(e),k)):''};
  const needName=[...left.map(e=>weekOdd(e)),...held.map(x=>x.o)].some(o=>o?.me),notes=left.some(weekFound);
  sForm(left.length?'주간업무 모두에게 보이기':'학교 주간업무 확인','<div id="weekLeftList">'+(left.length||gone.length||held.length?'<p class="small">고른 일정은 승인된 학교 선생님 모두의 달력에 보여요. 학생 개인정보가 있는 줄은 고르지 마세요.</p>':'')+
-  (needName?'<label class="weekMine">내 이름<input id="weekMyName" list="stafflist" autocomplete="off" maxlength="20"><small>한 번만 적으면 돼요. 담당자 ‘나’ 대신 이 이름이 보여요.</small></label>':'')+
+  (needName?'<label class="weekMine">내 이름<input id="weekMyName" list="stafflist" autocomplete="off" maxlength="20" value="'+esc(selfAsk())+'"><small>한 번만 적으면 돼요. 담당자 ‘나’ 대신 이 이름이 보여요.</small></label>':'')+
   (left.length?'<h4>이 PC에만 있는 일정</h4>'+'<div id="weekLeftRows">'+leftRows()+'</div><p class="small">고르지 않은 일정과 지난 일정은 이 PC에 그대로 있어요.</p>':'')+
   (notes?'<label class="weekLeft"><input type="checkbox" id="weekAutoPick"'+(S.ui.weekAuto===2?'':' checked')+'><span>쪽지·계획서에서 찾은 학교 일정은 다음부터 묻지 않고 모두에게 보이기<small>학생·상담 같은 말이나 모르는 이름이 있으면 그때도 물어봐요.</small></span></label>':'')+
   (held.length?'<h4>고친 내용을 보내지 않은 일정</h4>'+held.map((x,i)=>row('wh'+i,!!x.o.me,x.e,esc(x.o.why)+heldAlso(x))).join('')+'<p class="small">고르지 않으면 학교 달력에는 고치기 전 내용이 보여요.</p>':'')+
@@ -5598,7 +5603,7 @@ function weekLeftOpen(){
    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),on=id=>$(id).checked,moved=Error('그사이 내용이 바뀌었어요. 창을 닫고 다시 확인해 주세요.');
    if(asked.some((x,i)=>on('wa'+i)&&!same(find(x.id),x.e))||held.some((x,i)=>on('wh'+i)&&!same(find(x.id),x.e)))throw moved;
    const name=$('weekMyName')?.value.trim();
-   if(name){if(!/^[가-힣A-Za-z][가-힣A-Za-z ]{1,19}$/.test(name))throw Error('이름은 두 글자 이상 글자로만 적어 주세요.');if(!setMyName(nameKey(name)))throw Error('저장하지 못했어요. 그대로 두었어요.')}
+   if(name){if(!/^[가-힣A-Za-z][가-힣A-Za-z ]{1,19}$/.test(name))throw Error('이름은 두 글자 이상 글자로만 적어 주세요.');const why=setMyName(nameKey(name),true);if(why)throw Error(why)}
    const pc={...S.ui.weekPc},back=gone.filter((x,i)=>$('wg'+i).checked).map(x=>S.events.some(e=>e.id===x.e.id)?{...x.e,id:uid()}:x.e);
    const at={...S.ui.weekSent?.at},ask={...S.ui.weekAsk},yes={...S.ui.weekYes};let events=S.events,n=back.length,wait=0;
    differ.forEach((x,i)=>{
@@ -12745,7 +12750,8 @@ $('planconf').addEventListener('click',e=>{if(e.target.id==='planAllDays'){
  const n=keepBatch({pairs:planPairs,unlearn,plan:pid,planNew:!prior,ck:ck?.id,ckNew:!oldCk,rows:[
   ...planPairs.map(([,e])=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,e.owner||CALN[e.cal]].filter(Boolean).join(' · ')})),
   ...items.map(i=>({type:'item',id:i.id,name:i.text,sub:i.who+'의 할 일'+(i.due?' · '+md(pd(i.due))+'까지':''),of:itemOf.get(i.id)||''}))]});
- $('plansend').innerHTML=(n?'<p>'+batchButton()+'</p>':'')+weekSay(planPairs.map(x=>x[1]))+(ck?assignHTML(ck):'');weekSayDraw();
+ const ask=selfAsk(),mineAsk=ask&&[...planPairs.map(x=>x[1].owner||''),...items.map(x=>x.who)].some(o=>o.split(', ').some(x=>nameKey(x)===ask));
+ $('plansend').innerHTML=(mineAsk?selfBox(ask):'')+(n?'<p>'+batchButton()+'</p>':'')+weekSay(planPairs.map(x=>x[1]))+(ck?assignHTML(ck):'');weekSayDraw();
  if(n)actionToast('일정 '+added+'개와 할 일 '+items.length+'개를 넣었어요.',batchLabel(n),'view-batch',openBatch,10000);
  if(upload&&D.source)requestFiles([D.source],{events:eids})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pldel]');if(!b)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='한 번 더 누르면 지워요 (뽑은 일정은 남아요)';return}if(!saveLists({plans:S.plans.filter(p=>p.id!==b.dataset.pldel)}))return;drawPlans();toastMsg('계획서를 지웠어요. 뽑은 일정은 달력에 그대로 있어요.')});
@@ -12769,6 +12775,8 @@ const mailCol=head=>(head||[]).findIndex(h=>/^(?:학교|교직원|AIEP|학교AIE
 function dutyMails(){
  const rows=findSheet(/업무\s*분장/)?.rows||[],col=mailCol(rows[0]);
  return rows.slice(1).filter(r=>nameKey(r[0])).map(r=>({n:nameKey(r[0]),mail:col>0?String(r[col]||'').trim().toLowerCase():''}))
+  // 업무마다 한 줄씩 적어 이름과 이메일이 모두 같은 줄은 한 사람이다. 이메일이 비었거나 다르면 이름이 같은 다른 사람일 수 있다(WD-078).
+  .filter((x,i,all)=>!x.mail||all.findIndex(y=>y.n===x.n&&y.mail===x.mail)===i)
 }
 // 업무분장표에 적힌 이메일. 같은 이름이 둘 이상이면 누구인지 정하지 않는다.
 const dutyMailOf=(n,list=dutyMails())=>{const h=list.filter(x=>x.n===n);return h.length===1?h[0].mail:''};
@@ -12783,17 +12791,24 @@ function mateMap(duty=dutyMails()){
 }
 // S.ui.mateSame[이름]={m:주소,with:[이름들]}: 이 이름과 with의 이름들이 같은 선생님이고 계정이 m이라고 확인받은 것.
 // 누구와 같은지까지 맞아야 쓴다. 0.1.86에서 주소만 적어 둔 기록은 누구와 같은지 몰라 다시 확인받는다(WD-072).
-const sameMate=(a,b,m)=>{const T=S.ui.mateSame||{},one=(x,y)=>T[x]?.m===m&&!!T[x].with?.includes(y);return one(a,b)||one(b,a)};
+// 기록은 나중에 고른 이름에만 남으므로 양쪽에서 찾는다. 한쪽만 보면 먼저 고른 이름이 옛 계정으로 보내진다(WD-078).
+function mateKin(k,m){
+ const T=S.ui.mateSame||{};
+ return [...new Set([...(T[k]?.m===m&&T[k].with||[]),...Object.keys(T).filter(n=>n!==k&&T[n]?.m===m&&T[n].with?.includes(k))])]
+}
+const sameMate=(a,b,m)=>mateKin(a,m).includes(b);
 // 같은 계정으로 이어진 다른 이름. 둘 중 하나는 틀린 것이므로 어느 쪽에도 보내지 않는다(WD-071).
 function mateClash(name,tie=mateMap()){
  const k=nameKey(name),m=tie.get(k);
  return m?[...tie].filter(([n,x])=>n!==k&&x===m&&!sameMate(k,n,m)).map(([n])=>n):[]
 }
 // 같은 선생님이라고 확인받은 상대의 계정이 바뀌었거나 상대가 없어진 이름. 확인은 그때의 상대에게만 맞다.
-function mateStale(name,tie=mateMap()){
- const k=nameKey(name),m=tie.get(k),r=S.ui.mateSame?.[k];
- return !!m&&(r===m||r?.m===m&&!r.with?.every(n=>tie.get(n)===m))
+// 업무분장표가 이 이름의 계정을 분명히 말하면, 표에 없는 다른 이름을 딴 계정으로 옮겼다고 이 이름까지 막지 않는다.
+function mateStale(name,tie=mateMap(),duty=dutyMails()){
+ const k=nameKey(name),m=tie.get(k),r=S.ui.mateSame?.[k];if(!m)return false;
+ return r===m||r?.m===m&&!Array.isArray(r.with)||mateMoved(k,m,duty,tie).length>0
 }
+const mateMoved=(k,m,duty,tie)=>{const sure=dutyMailOf(k,duty)===m;return mateKin(k,m).filter(n=>tie.get(n)!==m&&!(sure&&!duty.some(x=>x.n===n&&x.mail)))};
 // 이 주소의 주인으로 알던 이름들. 지금 이름이 그 가운데 있거나 같은 분으로 확인받았으면 null.
 const mailOld=(k,m)=>{const o=S.ui.mailOwn?.[m];return o&&!o.includes(k)&&!o.some(x=>sameMate(k,x,m))?o:null};
 // 같은 분으로 확인한 이름끼리도 확인 대기를 함께 적용한다. 이 함수에서는 다른 이름을 따라가지 않는다.
@@ -12802,35 +12817,49 @@ function matePending(k,m,duty){
  const t=dutyMailOf(k,duty),b=S.ui.mateBase?.[k];
  return t!==m&&(b===null||!!t&&(b===undefined||b==='-'+t))
 }
+const pendingWhy=(n,m,duty)=>{const t=dutyMailOf(n,duty);return t?'업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요.':'전에 고른 '+m+'이 업무분장표에 적혀 있던 이메일과 달랐어요.'};
 // 보내기와 본인 판정에서 계정을 다시 골라야 하는 까닭. 없으면 ''.
 function mateHold(name,duty=dutyMails(),tie=mateMap(duty)){
  const k=nameKey(name),m=tie.get(k);if(!m)return '';
  const other=mateClash(k,tie);if(other.length)return other.join('·')+' 선생님과 같은 계정('+m+')으로 이어져 있어 보내지 않아요. 맞는 계정을 골라 주세요.';
- if(mateStale(k,tie)){const w=(S.ui.mateSame[k].with||[]).join('·');return m+(w?'은 '+w+' 선생님과 같은 분으로 확인한 계정인데, 그 선생님의 계정이 바뀌었어요.':'은 전에 다른 이름과 같은 분으로 확인한 계정이에요.')+' 맞는 계정을 다시 골라 주세요.'}
+ if(mateStale(k,tie,duty)){const w=mateMoved(k,m,duty,tie).join('·');return m+(w?'은 '+w+' 선생님과 같은 분으로 확인한 계정인데, 그 선생님의 계정이 바뀌었어요.':'은 전에 다른 이름과 같은 분으로 확인한 계정이에요.')+' 맞는 계정을 다시 골라 주세요.'}
  // 표와 고른 계정이 달랐으면, 그 뒤에 표의 이메일을 지웠어도 직접 고르기 전에는 보내지 않는다.
  if(matePending(k,m,duty)){
-  const t=dutyMailOf(k,duty);
-  return (t?'업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요.':'전에 고른 '+m+'이 업무분장표에 적혀 있던 이메일과 달랐어요.')+' 맞는 계정을 다시 골라 주세요.'
+  return pendingWhy(k,m,duty)+' 맞는 계정을 다시 골라 주세요.'
  }
  for(const [n,address] of tie){
   if(n!==k&&address===m&&sameMate(k,n,m)&&matePending(n,m,duty))
-   return n+' 선생님과 같은 분으로 확인한 이름이에요. '+n+' 선생님의 받는 계정을 먼저 확인해 주세요.'
+   return n+' 선생님과 같은 분으로 확인한 이름이에요. '+pendingWhy(n,m,duty)+' 맞는 계정을 다시 골라 주세요.'
  }
  const was=mailOld(k,m);
  return was?m+(was.length?'은 전에 '+was.join('·')+' 선생님의 주소였어요.':'은 이름 없이 적혀 있던 주소예요.')+' 맞는 계정을 다시 골라 주세요.':''
 }
 // 내 이름을 직접 적었더라도 담당자가 바뀌거나 계정 확인이 남았으면 자동으로 '나'로 바꾸지 않는다.
+// 표에 이 이름과 지금 로그인한 계정이 함께 적혀 있으면 본인이 분명하다. 다른 줄이 같은 이메일을 써도 막지 않는다(WD-078).
+// 이름이 같은 줄이 여럿이면 S.ui.sheetFolders.selfRows(모두 내 업무라고 확인받은 그때의 이메일들)와 지금 표가 같을 때만 본인으로 본다.
+const selfSeen=(rows,mail)=>mail+'|'+rows.map(x=>x.mail).sort().join();
 function selfHold(k,duty,tie,mail){
- if(duty.filter(x=>x.n===k).length>1)return '업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.';
- return mateHold(k,duty,tie)||(mail&&tie.has(k)&&tie.get(k)!==mail?'다른 계정으로 연결된 이름이에요. 업무분장표에서 이메일을 확인해 주세요.':'')
+ const rows=duty.filter(x=>x.n===k);
+ if(rows.length>1)return S.ui.sheetFolders?.selfRows===selfSeen(rows,mail)?'':'업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.';
+ if(mail&&tie.get(k)===mail&&rows[0]?.mail===mail)return '';
+ return mateHold(k,duty,tie)||(mail&&tie.has(k)&&tie.get(k)!==mail?(rows[0]?.mail===tie.get(k)?'업무분장표에는 '+k+' 선생님이 '+tie.get(k)+'로 적혀 있어요.':'전에 '+k+' 선생님의 계정으로 '+tie.get(k)+'을 골랐어요.'):'')
 }
 function myName(){
  const duty=dutyMails(),tie=mateMap(duty),self=nameKey(S.ui.sheetFolders?.self);
  const mail=String(loginContext.email||'').toLowerCase();
  if(self)return selfHold(self,duty,tie,mail)?'':self;
  if(!mail)return '';
- const mine=[...tie.keys()].filter(n=>tie.get(n)===mail&&(S.ui.mateSame?.[n]?.m??S.ui.mateSame?.[n])!==mail&&!mateHold(n,duty,tie));
- return mine.length===1?mine[0]:''
+ const free=[...tie.keys()].filter(n=>tie.get(n)===mail&&!mateHold(n,duty,tie)),mine=free.filter(n=>mateKin(n,mail).every(x=>free.includes(x)));
+ if(mine.length<2)return mine[0]||'';
+ // 모두 같은 분으로 확인한 이름이다. 업무분장표에 적힌 이름을 내 이름으로 쓴다.
+ const listed=mine.filter(n=>duty.some(x=>x.n===n)),lead=(listed.length?listed:mine).filter(n=>listed.length===1||!S.ui.mateSame?.[n]);
+ return lead.length===1?lead[0]:''
+}
+// 내 이름으로 보이지만 아직 확인이 끝나지 않은 이름. 그 자리에서 한 번 묻는다.
+function selfAsk(){
+ if(myName())return '';
+ const self=nameKey(S.ui.sheetFolders?.self),mail=String(loginContext.email||'').toLowerCase();if(self||!mail)return self;
+ const list=Object.keys(S.ui.mates||{}).filter(n=>S.ui.mates[n]===mail);return list.length===1?list[0]:''
 }
 // 쪽지에서 ‘가온별 선생님은 명단 정리’, ‘음향: 나래솔’처럼 사람마다 적힌 일을 뽑는다.
 function noteRoles(text,names){
@@ -13047,17 +13076,72 @@ function noteRoleFit(list,text){
  return list
 }
 function drawNoteMe(){
- if(!noteDuty.length||myName())return;
+ if(myName())return;
+ const ask=selfAsk();
+ if(ask&&(noteDuty.some(x=>nameKey(x.who)===ask)||nameHits(lastText,[ask]).length)){$('cands').insertAdjacentHTML('afterbegin',selfBox(ask,'noteMe'));return}
+ if(!noteDuty.length)return;
  const names=[...new Set(noteDuty.map(x=>x.who))];
  $('cands').insertAdjacentHTML('afterbegin','<div class="capbox" id="noteMe"><b class="small">이 가운데 내 이름을 한 번만 골라 주세요. 다음부터는 묻지 않아요.</b><div class="row">'+names.map(n=>'<button type="button" class="sm" data-iam="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div></div>')
 }
-function setMyName(n){
- const duty=dutyMails(),why=selfHold(nameKey(n),duty,mateMap(duty),String(loginContext.email||'').toLowerCase());
- if(why){toastMsg(why);return false}
- const old=S.ui.sheetFolders;S.ui.sheetFolders={...(old||{}),self:n};
- if(!save()){S.ui.sheetFolders=old;return false}return true
+// 이름 하나의 계정을 정한다. ask(이미 이어진 이름들, 전에 이어졌던 이름들, 확인을 기다리는 이름들)가 거절하면 아무것도 바꾸지 않는다.
+function mateTake(k,mail,ask){
+ const duty=dutyMails(),tie=mateMap(duty),same={...(S.ui.mateSame||{})},owner=new Set(duty.map(x=>x.n)),ownWas=S.ui.mailOwn?.[mail]||[];
+ // 확인받은 상대가 바뀐 별명은 이 계정의 주인이 아니다. 그 연결을 풀고, 보낼 때 다시 고르게 한다.
+ const all=[...tie].filter(([n,m])=>n!==k&&m===mail).map(([n])=>n),loose=all.filter(n=>!owner.has(n)&&mateStale(n,tie,duty)),held=all.filter(n=>!loose.includes(n));
+ const wait=held.filter(n=>matePending(n,mail,duty));
+ if(!ask(held,ownWas.filter(n=>n!==k&&!held.includes(n)),wait))return false;
+ const was=same[k];delete same[k];
+ // 이 이름만 다른 계정으로 옮기면, 같은 분이던 이름에 기록을 넘겨 그 이름도 다시 확인받게 한다.
+ if(was?.m&&was.m!==mail)for(const n of was.with||[])if(tie.get(n)===was.m)same[n]={m:was.m,with:[...new Set([...(same[n]?.m===was.m&&same[n].with||[]),k])]};
+ // 지금 이 계정에 없는 이름과의 옛 확인은 버린다. 남겨 두면 계정을 다시 골라도 계속 막힌다.
+ for(const [n,x] of Object.entries(same))if(x?.m===mail&&x.with?.includes(k)&&!held.includes(n)){const w=x.with.filter(y=>y!==k);if(w.length)same[n]={...x,with:w};else delete same[n]}
+ if(held.length)same[k]={m:mail,with:held};
+ const next={...(S.ui.mates||{}),[k]:mail},base={...(S.ui.mateBase||{}),[k]:dutyMailOf(k,duty)};
+ for(const n of wait)base[n]=dutyMailOf(n,duty);
+ for(const n of loose){delete next[n];delete base[n];delete same[n]}
+ matePut({mates:next,mateBase:base,mateSame:same,mailOwn:mailOwner(mail,[k,...held],k)});
+ return true
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-iam]');if(b&&setMyName(b.dataset.iam))afterInput()});
+const mateNames=L=>L.join('·')+' 선생님';
+// 내 이름을 정한다. 표나 전에 고른 계정과 어긋나면 그 까닭을 보여 주고 본인인지 한 번 묻는다. 정했으면 '', 아니면 까닭을 돌려준다.
+// send: 주간업무에 붙일 이름. 이름이 같은 줄이 여럿이라 본인을 정하지 못해도 보내는 이름으로는 쓸 수 있다.
+function setMyName(n,send){
+ const k=nameKey(n),mail=String(loginContext.email||'').toLowerCase(),duty=dutyMails(),rows=duty.filter(x=>x.n===k),old=S.ui.sheetFolders,wasAll=mateKeep(),wasCk=S.checklists,wasEv=S.events;
+ const back=()=>{S.ui.sheetFolders=old;matePut(wasAll);S.checklists=wasCk;S.events=wasEv},next={...(old||{}),self:n};delete next.selfRows;S.ui.sheetFolders=next;
+ if(rows.length>1){
+  if(confirm('업무분장표에 '+n+' 선생님이 여러 줄 있어요.\n모두 내 업무이면 확인을 눌러 주세요.\n이름이 같은 다른 선생님이 있으면 취소해 주세요.'))next.selfRows=selfSeen(rows,mail);
+  else if(!send||weekMe()!==k){back();return '업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.'}
+ }else{
+  const why=selfHold(k,duty,mateMap(duty),mail);
+  if(why){
+   if(!mail){back();return why}
+   const ok=mateTake(k,mail,held=>confirm(why.replace(/ (?:보내지 않아요\. )?맞는 계정을 (?:다시 )?골라 주세요\.$/,'')+'\n\n지금 로그인한 계정('+mail+')이 '+n+' 선생님 본인이면 확인을 눌러 주세요. '+n+' 이름으로 적힌 일을 내 업무에 담아요.'+(held.length?'\n'+mateNames(held)+'도 이 계정으로 이어져 있어요. 확인을 누르면 같은 분으로 기억해요.':'')+'\n본인이 아니면 취소해 주세요.'));
+   if(!ok){back();return '내 이름을 확인하지 않아 그대로 두었어요. 본인이면 다시 누르고 확인을 골라 주세요.'}
+  }
+ }
+ // 확인 전에 이름으로 남겨 둔 내 일을 ‘나’로 옮긴다. 이미 보낸 일은 그대로 둔다.
+ if(myName()===k){
+  const mine=c=>assignLeft(c).filter(i=>nameKey(i.who)===k);
+  S.checklists=S.checklists.map(c=>{const m=mine(c);return m.length?{...c,items:c.items.map(i=>m.includes(i)?{...i,who:V}:i)}:c});
+  S.events=S.events.map(e=>{if(e.cal!=='school'||!e.owner)return e;const o=weekWho(e.owner);return o===e.owner?e:{...e,owner:o}})
+ }
+ if(!save()){back();return '저장하지 못했어요. 그대로 두었어요.'}
+ mateTurn++;return ''
+}
+const selfBox=(n,id)=>'<div class="capbox"'+(id?' id="'+id+'"':'')+' data-selfask><b class="small">‘'+esc(n)+'’ 이름으로 적힌 일이 내 일인지 한 번만 확인해 주세요. 다음부터는 묻지 않아요.</b><div class="row"><button type="button" class="sm" data-iam="'+esc(n)+'">내 이름이에요</button></div></div>';
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-iam]');if(!b)return;
+ const why=setMyName(b.dataset.iam);if(why){toastMsg(why);return}
+ const me=myName();
+ if(planDraft&&me){
+  const own=n=>nameKey(n)===me?V:n;
+  for(const x of planDraft.items)x.who=own(x.who);for(const x of planDraft.events)if(x.owner)x.owner=[...new Set(x.owner.split(', ').map(own))].join(', ');drawPlanConf()
+ }
+ document.querySelectorAll('[data-selfask]').forEach(x=>x.remove());
+ for(const x of document.querySelectorAll('[data-assign]'))drawAssign(x.dataset.assign);
+ renderTop();drawChecklists();drawTodo();
+ if($('drop').value.trim())afterInput()
+});
 
 /* 다른 선생님이 맡은 일을 그 선생님의 대시보드로 보낸다. 보내는 것은 할 일 제목과 기한뿐이고, 보내기 전에 한 번 보여 준다. */
 const noteChecks=new Map();
@@ -13076,7 +13160,9 @@ function assignHTML(c){
  if(!teamData)return '<div class="capbox" data-assign="'+esc(c.id)+'"><span class="small">학교 서버에 연결되면 다른 선생님의 할 일을 보낼 수 있어요.</span></div>';
  const names=[...new Set(L.map(i=>i.who))],ready=names.filter(personOf),me=myName();
  const taken=new Set(names.map(n=>personOf(n)?.id).filter(Boolean));
- const pick=n=>'<select data-mate="'+esc(n)+'" aria-label="'+esc(n)+' 선생님의 학교 계정"><option value="">학교 계정 고르기</option>'+teamData.people.filter(p=>!taken.has(p.id)).map(p=>'<option value="'+esc(p.email)+'">'+esc(p.email)+(p.id===teamData.actor?' (나)':'')+'</option>').join('')+'</select>';
+ // 같은 분으로 확인한 이름이 받는 계정은 함께 고를 수 있게 한다.
+ const kin=(n,id)=>names.some(x=>x!==n&&personOf(x)?.id===id&&Object.entries(S.ui.mateSame||{}).some(([a,r])=>a===nameKey(x)&&r?.with?.includes(nameKey(n))||a===nameKey(n)&&r?.with?.includes(nameKey(x))));
+ const pick=n=>'<select data-mate="'+esc(n)+'" aria-label="'+esc(n)+' 선생님의 학교 계정"><option value="">학교 계정 고르기</option>'+teamData.people.filter(p=>!taken.has(p.id)||kin(n,p.id)).map(p=>'<option value="'+esc(p.email)+'">'+esc(p.email)+(p.id===teamData.actor?' (나)':'')+'</option>').join('')+'</select>';
  const clash=n=>{const o=mateHold(n);return o?' <span data-clash>'+esc(o)+'</span>':''};
  const count=new Set(ready.map(n=>personOf(n).id)).size;
  const noDue=L.some(i=>!(i.due||c.due));
@@ -13088,19 +13174,12 @@ function assignHTML(c){
 const drawAssign=id=>{const c=assignBook(id);document.querySelectorAll('[data-assign="'+CSS.escape(id)+'"]').forEach(b=>{b.outerHTML=c?assignHTML(c):''})};
 document.addEventListener('change',e=>{
  const s=e.target.closest('[data-mate]');if(!s||!s.value)return;
- const id=s.closest('[data-assign]').dataset.assign,k=nameKey(s.dataset.mate),mail=s.value.toLowerCase(),wasAll=mateKeep(),ownWas=S.ui.mailOwn?.[mail]||[];
+ const id=s.closest('[data-assign]').dataset.assign,k=nameKey(s.dataset.mate),mail=s.value.toLowerCase(),wasAll=mateKeep();
  if(dutyMails().filter(x=>x.n===k).length>1){toastMsg('업무분장표에 같은 이름이 둘이에요. 이름을 구분해 적은 뒤 보내 주세요.');s.value='';return}
  // 다른 이름으로 이어진 계정이면 같은 선생님인지 확인받는다. 그대로 이으면 두 사람의 일이 한 계정으로 간다.
- const same={...(S.ui.mateSame||{})},owner=new Set(dutyMails().map(x=>x.n)),all=[...mateMap()].filter(([n,m])=>n!==k&&m===mail).map(([n])=>n);
- // 확인받은 상대가 바뀐 별명은 이 계정의 주인이 아니다. 그 연결을 풀고, 보낼 때 다시 고르게 한다.
- const loose=all.filter(n=>!owner.has(n)&&mateStale(n)),held=all.filter(n=>!loose.includes(n));delete same[k];
- if(held.length){
-  const gone=ownWas.filter(n=>n!==k&&!held.includes(n));
-  if(!confirm('이 계정은 '+held.join('·')+' 선생님에게 이어져 있어요.'+(gone.length?' 전에는 '+gone.join('·')+' 선생님의 주소였어요.':'')+'\n'+s.dataset.mate+' 선생님이 같은 분을 다르게 적은 이름이면 확인을 눌러 주세요.\n다른 분이면 취소하고 업무분장표나 교직원 명단의 주소를 먼저 바로잡아 주세요.')){s.value='';return}
-  same[k]={m:mail,with:held}
- }
- const next={...(S.ui.mates||{}),[k]:mail},base={...(S.ui.mateBase||{}),[k]:dutyMailOf(k)};for(const n of loose){delete next[n];delete base[n];delete same[n]}
- matePut({mates:next,mateBase:base,mateSame:same,mailOwn:mailOwner(mail,[k,...held],k)});
+ // 그 이름이 표와 달라 확인을 기다리고 있으면 까닭을 함께 보여 주고, 여기서 확인하면 두 이름을 모두 끝낸다(WD-078).
+ const ok=mateTake(k,mail,(held,gone,wait)=>!held.length||confirm('이 계정은 '+held.join('·')+' 선생님에게 이어져 있어요.'+(gone.length?' 전에는 '+gone.join('·')+' 선생님의 주소였어요.':'')+wait.map(n=>'\n'+n+' 선생님: '+pendingWhy(n,mail,dutyMails())).join('')+'\n'+s.dataset.mate+' 선생님이 같은 분을 다르게 적은 이름이면 확인을 눌러 주세요.'+(wait.length?' 앞으로 두 이름의 일을 모두 '+mail+'로 보내요.':'')+'\n다른 분이면 취소하고 업무분장표나 교직원 명단의 주소를 먼저 바로잡아 주세요.'));
+ if(!ok){s.value='';return}
  // 내 계정을 고른 이름은 나다. 그 일은 보내지 않고 내 할 일로 옮긴다.
  const c=assignBook(id),was=c.items;
  if(mail===String(loginContext.email||'').toLowerCase())c.items=c.items.map(i=>nameKey(i.who)===k?{...i,who:V}:i);

@@ -40,6 +40,8 @@ app.whenReady().then(async()=>{
  const until=async(q,why)=>{for(let i=0;i<80;i++){if(await js(q))return;await wait(50)}throw Error('대기 실패 '+(why||q)+' '+errors)};
  const text=q=>js('document.querySelector('+JSON.stringify(q)+')?.innerText||""'),click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
  await w.loadFile(path.join(__dirname,'../app/index.html'));
+ // 숨긴 창에는 초점이 없어 칸을 떠나도 focusout이 오지 않는다. 실제 사용처럼 초점이 있는 창으로 본다.
+ w.webContents.debugger.attach();await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  await until('!!document.getElementById("introOK")');await js("document.getElementById('introOK').click();window.confirm=()=>true;true");
  await click('#auto');await click('#auto');
  const key=await js('Object.keys(localStorage).sort((a,b)=>localStorage[b].length-localStorage[a].length)[0]');
@@ -135,7 +137,7 @@ app.whenReady().then(async()=>{
  await box();assert.match(await choose('다은샘',B,true),/다은결 선생님/);
  assert.match(await again(),/받는 계정 b@school.example/);
  await open();await type(2,5,'');await reopen();await open();await type(2,5,C);await reopen();
- assert.match(await box(),/다은결 선생님의 받는 계정을 먼저 확인/);assert.equal(await off(),true);assert.deepEqual(await go(),[]);
+ assert.match(await box(),/다은결 선생님과 같은 분으로 확인한 이름이에요\. 업무분장표에는 c@school\.example로/);assert.equal(await off(),true);assert.deepEqual(await go(),[]);
  await seed(function(key){
   const s=JSON.parse(localStorage[key]);s.checklists[0].items.push({id:'c1',who:'다은결',text:'방송 준비',done:false});localStorage[key]=JSON.stringify(s)
  }.toString());
@@ -143,6 +145,37 @@ app.whenReady().then(async()=>{
  await choose('다은결',C,true);await reopen();assert.match(await box(),/받는 계정 c@school.example/);
  assert.deepEqual(await go(),[['방송 준비',due,C]]);
  log('받는 계정을 확인할 때까지 같은 분의 다른 이름도 보류');
+ // 다른 이름만 있는 부탁에서도 그 자리에서 확인을 끝낸다. 취소하면 그대로 막혀 있다(WD-078 4번).
+ await start(two,{'다은결':B});await box();await choose('다은결',B,true);
+ const only=who=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.checklists[0].items='+JSON.stringify(who.map((n,i)=>({id:'n'+i,who:n,text:n==='다은샘'?'좌석 준비':'방송 준비',done:false})))+';localStorage[key]=JSON.stringify(s)})');
+ await only(['다은샘']);await box();await choose('다은샘',B,true);await open();await type(2,5,'');await type(2,5,C);await reopen();
+ await box();assert.equal(await off(),true);
+ const asked=await choose('다은샘',B,false);assert.match(asked,/다은결 선생님: 업무분장표에는 c@school\.example로 적혀 있고, 전에는 b@school\.example을 골랐어요/);assert.match(asked,/두 이름의 일을 모두 b@school\.example로/);
+ assert.equal(await off(),true);assert.deepEqual(await go(),[]);
+ await choose('다은샘',B,true);await reopen();await box();assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ await only(['다은결']);await box();assert.deepEqual(await go(),[['방송 준비',due,B]]);
+ log('다른 이름만 있는 부탁에서 한 번에 확인 끝내기');
+ // 어느 이름을 먼저 이었든, 한쪽의 계정이 바뀌면 다른 쪽도 다시 확인받는다(WD-078 1번).
+ for(const first of ['다은샘','다은결']){
+  const second=first==='다은샘'?'다은결':'다은샘',both=['다은결','다은샘'],blank=[row('가온별',A),row('다은결','')];
+  const link=async()=>{await start(blank,{});await only(both);await box();await choose(first,B,true);await only([second]);await box();assert.match(await choose(second,B,true),new RegExp(first+' 선생님에게 이어져'));await only(both)};
+  await link();assert.deepEqual((await box(),await go()).map(x=>x[2]),[B,B]);
+  await link();await open();await type(2,5,C);await reopen();
+  assert.match(await box(),/다은샘.*b@school\.example은 다은결 선생님과 같은 분으로 확인한 계정인데, 그 선생님의 계정이 바뀌었어요/s,first);
+  assert.deepEqual(await go(),[['방송 준비',due,C]],first);
+  // 표에서 지우거나, 지웠다 다시 적어도 같다. 바뀐 계정을 그 자리에서 함께 고를 수 있다.
+  await open();await type(2,5,'');await reopen();await only(['다은샘']);await box();assert.equal(await off(),true,first);assert.deepEqual(await go(),[],first);
+  await open();await type(2,5,C);await reopen();await only(both);await box();assert.match(await choose('다은샘',C,true),/다은결 선생님에게 이어져/);
+  await reopen();await box();assert.deepEqual((await go()).flatMap(x=>x.slice(2)),[C,C],first);
+  // 한 이름만 딴 계정으로 옮기면, 표에 없는 상대는 다시 확인받고 한 번 고르면 더 막지 않는다.
+  await start([row('가온별',A)],{});await only(both);await box();await choose(first,B,true);await only([second]);await box();await choose(second,B,true);
+  await seed('(key=>{const s=JSON.parse(localStorage[key]);s.ui.mates["'+second+'"]="'+C+'";localStorage[key]=JSON.stringify(s)})');
+  await only([first]);await box();assert.equal(await off(),true,first);await choose(first,B,true);await reopen();await box();assert.equal(await off(),false,first);
+ }
+ // 표가 분명히 말하는 이름은, 표에 없는 다른 이름을 옮겨도 막지 않는다.
+ await start([row('가온별',A),row('다은결',B)],{},[['다은샘','좌석 준비']]);await box();await choose('다은샘',B,true);await open();await type(2,5,C);await type(2,5,B);await reopen();
+ await only(['다은결']);await box();assert.deepEqual(await go(),[['방송 준비',due,B]]);
+ log('먼저 이은 이름과 상관없이 같은 분의 계정이 갈리면 다시 확인받기');
  // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);
  // 사이에 다른 저장이 있어도 같다.
