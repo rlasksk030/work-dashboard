@@ -311,6 +311,53 @@ async function check(width){
  await yes('roomlol@school.example');await settle();assert.deepEqual(await mates(),{'바깥이':'out@other.example','이가상':'workonetwoa@school.example'});assert.equal(await mail('김가상'),'');
  // 이름이 같은 두 사람은 어느 쪽인지 모르므로 전에 이은 짝도 남기지 않는다.
  await setMates({'김가상':'same01@school.example'});await type('');await paste('김가상\tsame01@school.example\n김가상\tsame02@school.example');await settle();assert.deepEqual(await mates(),{});
+ // 두 줄을 같은 주소로 고쳤다가 한 줄만 바로잡아도 줄마다 제 이름을 따라간다. 둘째만 표시하면 둘째만 잇는다(WD-070).
+ const rows=()=>js('document.getElementById("sfRosterList").innerText.trim()'),two='김가상\twork01@school.example\n이가상\twork02@school.example',mark=async(n,a)=>js('[...document.querySelectorAll("[data-rosterok]")].find(b=>b.dataset.rosterok==='+JSON.stringify(a)+'&&b.parentElement.textContent.trim().startsWith('+JSON.stringify(n)+')).click();true');
+ for(const fix of ['work04@school.example\nwork03@school.example','work03@school.example\nwork04@school.example']){
+  await setMates({});await type('');await paste(two);await type('work03@school.example\nwork02@school.example');await type('work03@school.example\nwork03@school.example');
+  await mark('김가상','work03@school.example');await mark('이가상','work03@school.example');assert.deepEqual(await ask(),[['work03@school.example',false],['work03@school.example',true]],'한 주소는 한 선생님만 고른다');await mark('이가상','work03@school.example');
+  await type(fix);const [a,b]=fix.split('\n');assert.match(await rows(),new RegExp('^김가상 · '+a+'.*\\n이가상 · '+b));assert.deepEqual(await ask(),[[a,false],[b,false]]);
+  await mark('이가상',b);await settle();assert.deepEqual(await mates(),{'이가상':b});assert.deepEqual(await ask(),[[a,false],[b,true]])
+ }
+ // 이미 다른 선생님에게 이은 주소를 다른 이름으로 다시 읽으면 두 이름을 함께 보여 주고, 표시하기 전에는 앞의 짝을 그대로 둔다(WD-070).
+ for(const again of [false,true]){
+  await setMates({});await type('');await paste(two);await settle();
+  if(again)await js('(()=>{const l=document.getElementById("sfStaff"),v=l.value,f=[...document.querySelectorAll("#schoolForm input,#schoolForm textarea,#schoolForm select")].filter(e=>e.id).map(e=>[e,e.type==="checkbox"?e.checked:e.value]);document.getElementById("schoolForm").reset();for(const [e,x] of f)if(e.type==="checkbox")e.checked=x;else e.value=x;l.value=v;return true})()');
+  await paste('이가상\twork01@school.example');assert.match(await rows(),/이가상 · work01@school.example · 지금은 김가상 선생님 주소로 이어져 있어요/);if(!again)await shot('claim','#schoolSetup');
+  await settle();assert.deepEqual(await mates(),{'김가상':'work01@school.example','이가상':'work02@school.example'});
+  await mark('이가상','work01@school.example');await settle();assert.deepEqual(await mates(),{'이가상':'work01@school.example'});assert.equal(await mail('김가상'),'');assert.deepEqual(await ask(),[])
+ }
+ // 업무분장표에 다른 선생님 주소로 적혀 있으면, 그 짝을 따로 저장해 두었더라도 넘겨받지 못한다(WD-071).
+ const sheetWas=await js('Object.values(localStorage).map(v=>{try{return JSON.parse(v)}catch{}}).filter(s=>Array.isArray(s?.events)&&s.ui).sort((a,b)=>b.events.length-a.events.length)[0].sheets'),putSheet=x=>js('saveLists({sheets:'+JSON.stringify(x)+'});true');
+ for(const saved of [false,true]){
+  await setMates({});await putSheet([{id:'duty',name:'업무분장표',own:true,rows:[['이름','담당 업무','학교 이메일'],['김가상','연수','work01@school.example'],['이가상','행사','work02@school.example']]}]);
+  await type('');if(saved){await paste(two);await settle()}else await type('work01@school.example\nwork02@school.example');
+  await paste('이가상\twork01@school.example');assert.match(await rows(),/이가상 · work01@school.example · 업무분장표에는 김가상 선생님 주소로 적혀 있어요/);assert.deepEqual(await ask(),[]);
+  await settle();assert.deepEqual([await mail('김가상'),await mail('이가상')],['work01@school.example','work02@school.example'])
+ }
+ // 업무분장표를 바로잡으면 물어보고 넘겨받는다.
+ await putSheet([{id:'duty',name:'업무분장표',own:true,rows:[['이름','담당 업무','학교 이메일'],['김가상','연수','work05@school.example'],['이가상','행사','']]}]);await paste('이가상\twork01@school.example');
+ await mark('이가상','work01@school.example');await settle();assert.deepEqual([await mail('김가상'),await mail('이가상')],['work05@school.example','work01@school.example']);await putSheet(sheetWas);
+ // 같은 주소를 다른 이름 두 줄에 적어 한꺼번에 붙이면 두 이름을 모두 보여 주고, 고르기 전에는 누구에게도 잇지 않는다(WD-071).
+ for(const who of ['김가상','이가상']){
+  await setMates({});await type('');await paste('김가상\twork01@school.example\n이가상\twork01@school.example\n이가상\twork01@school.example\n박가상\twork02@school.example');
+  assert.match(await js('document.getElementById("sfRosterNote").textContent'),/2명의 주소.*서로 다른 이름에 적혀 있어요\(김가상·이가상 · work01@school.example\)/);assert.equal(await js('document.getElementById("sfStaff").value'),'work01@school.example\nwork02@school.example');
+  assert.deepEqual(await ask(),[['work01@school.example',false],['work01@school.example',false]]);if(who==='김가상')await shot('twins','#schoolSetup');
+  await settle();assert.deepEqual(await mates(),{'박가상':'work02@school.example'});
+  await mark(who,'work01@school.example');await settle();assert.deepEqual(await mates(),{'박가상':'work02@school.example',[who]:'work01@school.example'});assert.deepEqual(await ask(),[])
+ }
+ // 같은 이름과 같은 주소가 엇갈려 겹쳐도 한 줄도 말없이 빠지지 않고, 어느 쪽에도 잇지 않는다.
+ await setMates({});await type('');await paste('박가상\twork02@school.example\n김가상\twork01@school.example\n김가상\twork02@school.example');
+ for(const one of ['박가상 · work02','김가상 · work01','김가상 · work02'])assert.ok((await rows()).includes(one),one);
+ await settle();assert.deepEqual(await mates(),{});
+ // 이은 주소가 명단에 남아 있는데 같은 이름을 다른 주소로 읽어도 묻는다.
+ await setMates({});await type('');await paste(two);await settle();await paste('김가상\twork05@school.example');assert.match(await rows(),/김가상 · work05@school.example · 지금은 work01@school.example로 이어져 있어요/);
+ await settle();assert.equal(await mail('김가상'),'work01@school.example');await mark('김가상','work05@school.example');await settle();assert.equal(await mail('김가상'),'work05@school.example');
+ // 짝을 저장하지 못하면 알려 주고, 표시도 저장된 짝에 맞춰 되돌린다. 지울 때도 새로 이을 때도 같다(WD-070).
+ await setMates({});await type('');await paste(two);await type('work03@school.example\nwork04@school.example');await mark('김가상','work03@school.example');await settle();
+ const full=async()=>{await js('window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("full","QuotaExceededError")};true');await settle();await js('Storage.prototype.setItem=window.__set;true')};
+ await mark('김가상','work03@school.example');await full();assert.deepEqual(await mates(),{'김가상':'work03@school.example'});assert.deepEqual(await ask(),[['work03@school.example',true],['work04@school.example',false]]);
+ await mark('이가상','work04@school.example');await full();assert.deepEqual(await mates(),{'김가상':'work03@school.example'});assert.deepEqual(await ask(),[['work03@school.example',true],['work04@school.example',false]]);
  // 초기화하면 읽어 둔 짝도 버린다.
  await js('window.__form=[...document.querySelectorAll("#schoolForm input,#schoolForm textarea,#schoolForm select")].filter(el=>el.id).map(el=>[el.id,el.type==="checkbox"?el.checked:el.value]);document.getElementById("schoolForm").reset();true');await wait(80);
  await setMates({});await type('garam.kim@school.example');await settle();assert.deepEqual(await mates(),{});
@@ -344,6 +391,10 @@ async function check(width){
  assert.equal(exported,null);assert.equal(applied.members.length,2);assert.equal(applied.sheets.sharedFolderId,'fixtureFolder01');
  assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email);
  assert.equal(await js('!document.getElementById("sfUndo").hidden'),true);
+ // 설정은 저장됐는데 이름의 짝만 저장하지 못했으면 저장했다고만 알리지 않는다(WD-070).
+ await js('document.getElementById("sfStaff").focus();true');await paste('나래솔\t'+people[1].email);await js('window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("full","QuotaExceededError")};true');
+ await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("연결은 저장하지 못했어요")');await js('Storage.prototype.setItem=window.__set;true');
+ await click('#schoolForm button.pri');await until('!document.getElementById("sfStatus").innerText.includes("못했어요")&&!document.getElementById("sfApply").disabled');assert.equal(await mail('나래솔'),people[1].email);await setMates(had||undefined);
  exported={name:'school-login.json',cfg:applied};
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));

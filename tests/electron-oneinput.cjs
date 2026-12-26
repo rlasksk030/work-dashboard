@@ -262,5 +262,23 @@ app.whenReady().then(async()=>{
  const fresh=add(later[0].title,later[0].date);await click('#teamRefresh');await wait(600);
  assert.ok((await pots()).some(i=>i.req===fresh)&&!(await pots()).some(i=>i.req===older));
  log('인터넷이 끊긴 채 보낸 일은 보관했다고 알리고, 연결된 뒤 새 요청에 이어짐');
+ // 두 이름이 한 계정으로 이어져 있으면 어느 쪽에도 보내지 않고, 두 이름을 보여 주며 계정을 다시 고르게 한다(WD-071).
+ // 업무분장표와 저장한 짝이 엇갈린 때, 그리고 짝만 겹치고 한 사람의 일만 있을 때.
+ const row=(n,m)=>[n,'교사','','','',m],head=['이름','직위','부서','담당 업무','장소','이메일'];
+ const make=(duty,mates,items)=>seed('(key=>{const s=JSON.parse(localStorage[key]);s.sheets.find(x=>/업무분장/.test(x.name)).rows='+JSON.stringify([head,...duty])+';s.ui.mates='+JSON.stringify(mates)+';delete s.ui.mateSame;s.checklists=[{id:"clash",title:"가상 연수 업무 분담",owner:"나",due:'+JSON.stringify(iso(day(12)))+',needFile:false,items:'+JSON.stringify(items.map(([who,text],i)=>({id:'c'+i,who,text,done:false,by:'',at:'',file:'',due:''})))+'}];localStorage[key]=JSON.stringify(s)})');
+ const box=async()=>{await js("location.hash='home'");await wait(200);await js("location.hash='req-ck'");await wait(200);await js("document.getElementById('ckmine').checked=false;drawChecklists();true");await until('!!document.querySelector("[data-ckassign=clash]")','보낼 칸 단추');await click('[data-ckassign=clash]');return again()},again=()=>js('document.querySelector("[data-assign]").innerText');
+ const choose=(n,v,yes)=>js('window.confirm=t=>{window.__ask=t;return '+yes+'};window.__ask="";(()=>{const s=document.querySelector("[data-mate='+n+']");s.value='+JSON.stringify(v)+';s.dispatchEvent(new Event("change",{bubbles:true}));return window.__ask})()');
+ await make([row('가온별','a@school.example'),row('나래솔','b@school.example'),row('다은결','c@school.example')],{'다은결':'b@school.example'},[['나래솔','좌석 준비'],['다은결','물품 준비']]);
+ let seenText=await box();assert.match(seenText,/나래솔[\s\S]*다은결 선생님과 같은 계정\(b@school.example\)[\s\S]*다은결[\s\S]*나래솔 선생님과 같은 계정/);assert.match(seenText,/계정을 고르면 보낼 수 있어요/);
+ let before=sent.length;assert.equal(await js('document.querySelector("[data-assigngo]")?.disabled??true'),true);await js('document.querySelector("[data-assign]").insertAdjacentHTML("beforeend","<button type=button data-assigngo=clash id=forced></button>");document.getElementById("forced").click();true');await wait(300);assert.equal(sent.length,before,'단추를 거치지 않아도 보내지 않는다');
+ // 다른 선생님의 계정을 고르면 같은 분인지 묻고, 취소하면 그대로 둔다. 제 계정을 고르면 두 사람에게 따로 간다.
+ assert.match(await choose('다은결','b@school.example',false),/나래솔 선생님에게 이어져 있어요/);assert.equal((await state()).ui.mates['다은결'],'b@school.example');assert.equal(await js('document.querySelector("[data-assigngo]")?.disabled??true'),true);
+ assert.equal(await choose('다은결','c@school.example',true),'');assert.match(await again(),/선생님 2명에게 보내기/);await click('[data-assigngo]');await until('(JSON.parse(localStorage['+JSON.stringify(key)+']).checklists.find(c=>c.id==="clash")?.items||[]).every(i=>i.sent)');
+ assert.deepEqual(sent.slice(before).map(x=>[x.title.split(' · ')[1],x.to]),[['좌석 준비',['b@school.example']],['물품 준비',['c@school.example']]]);
+ await make([row('가온별','a@school.example')],{'나래솔':'b@school.example','다은결':'b@school.example'},[['다은결','물품 준비']]);
+ assert.match(await box(),/나래솔 선생님과 같은 계정/);before=sent.length;
+ // 같은 분을 다르게 적은 이름이라고 확인하면 기억하고, 다시 켜도 묻지 않는다.
+ await choose('다은결','b@school.example',true);assert.match(await again(),/선생님 1명에게 보내기/);await seed('(()=>{})');assert.match(await box(),/선생님 1명에게 보내기/);assert.equal(sent.length,before);
+ log('두 이름이 한 계정이면 보내지 않고 다시 고르기');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

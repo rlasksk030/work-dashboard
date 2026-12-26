@@ -4766,7 +4766,8 @@ function rosterRows(text,domain){
    if(!/^[^@]+@[^@]+\.[a-z]{2,}$/.test(email))continue;
    if(want&&email.split('@')[1]!==want){other++;continue}
    // *로 가려진 주소는 서로 다른 사람이어도 똑같이 보인다(‘a***@’). 주소가 같으면 한 줄로만 넣을 수 있으니, 몇 개가 겹쳤는지 세어 알린다.
-   if(seen.has(email)){if(hidden)same++;continue}
+   const had=seen.has(email)&&rows.find(x=>x.email===email);
+   if(had&&hidden){same++;continue}
    seen.add(email);if(hidden)masked++;
    // 글자 읽기가 이름 글자 사이를 띄운 경우에는 붙여서 본다.
    // 이름 뒤에 괄호로 붙은 소속·직위(‘가상가(교무)’)는 이름이 아니므로 떼고 본다.
@@ -4793,6 +4794,8 @@ function rosterRows(text,domain){
    const beside=found.length===1&&!/[가-힣*]/.test(before)?solo(line.slice(last))||(!/[가-힣]/.test(line)&&/^[가-힣]{2,4}(?:\s*[(（][^)）]*[)）])?$/.test(above)?solo(above):''):'';
    const name=beside?beside:before.includes('*')?'':paired?paired[order]:crowd?'':/^[가-힣]{2,3}$/.test(joined)&&!ROSTERSKIP.test(joined)&&!ROSTERDUTY.test(joined)?joined:near||(/^[가-힣]{4}$/.test(joined)&&!ROSTERSKIP.test(joined)?joined:'')||
     bare.split(/[\s|,;:·\t]+/).find(t=>/^[가-힣]{2,4}$/.test(t)&&!ROSTERSKIP.test(t)&&!ROSTERDUTY.test(t))||'';
+   // 같은 주소가 다른 이름으로 또 적혀 있으면 말없이 빼지 않고 이름을 함께 넘긴다(WD-071).
+   if(had){if(name&&!had.name)had.name=name;else if(name&&name!==had.name&&!had.twins?.includes(name))(had.twins??=[]).push(name);continue}
    // 빈칸을 점으로 이어 만든 주소(‘staff alpha@’ → ‘staff.alpha@’)는 원문에 그대로 있지 않다. 맞춰 보라고 표시한다.
    // 점이 쉼표로 읽힌 것(‘garam, kim@’)은 글자 읽기에서 흔한 일이라 표시하지 않는다.
    const joined2=!raw.replace(/\s*@\s*/g,'@').replace(/\s*[.,]\s*/g,'.').toLowerCase().includes(email);
@@ -5256,7 +5259,7 @@ let teamOffline=false; // 방금 맞춘 것이 학교 서버에 닿지 않아 �
  S.ui.weekSent.at[일정 번호]={t:서버 번호, r:서버 판, v:마지막으로 맞춘 내용}. r이 0이면 보내는 중이다.
  S.ui.weekPc[일정 번호]: 1은 이 PC에만 두고 아직 묻지 않은 것, 2는 그대로 두기로 한 것. S.ui.weekGone: 서버에서 지워진 내 일정.
  보내는 중인 줄에는 s(보낸 내용)를 함께 적는다. S.ui.weekAsk[일정 번호]: 이 PC에서 지웠지만 그사이 다른 PC에서 고쳐, 지울지 다시 묻는 줄.
- S.ui.weekYes[일정 번호]: 확인하고 보내기로 한 고친 내용. S.ui.weekAuto: 쪽지·계획서에서 찾은 줄을 1이면 바로 모두에게 보이고, 2면 고를 때만, 없으면 아직 묻지 않았다.
+ S.ui.weekYes[일정 번호]: 확인하고 보내기로 한 고친 내용. 빈 묶음({})이면 두 PC가 다르게 고친 적이 있어 맞춰질 때까지 살필 줄이다. S.ui.weekAuto: 쪽지·계획서에서 찾은 줄을 1이면 바로 모두에게 보이고, 2면 고를 때만, 없으면 아직 묻지 않았다.
  쪽지 원문·보낸 사람·주석·함께할 사람·내 업무는 보내지 않는다. */
 const weekReady=()=>!!(schoolChannel&&teamData?.week&&!restorePreview);
 const weekCan=e=>e.cal==='school'&&e.kind!=='학사'&&!e.draft&&!e.rep&&!e.external&&/^20\d\d-\d\d-\d\d$/.test(e.date||'')&&ymd(pd(e.date))===e.date&&!!weekText(e.title,150);
@@ -5339,7 +5342,7 @@ function weekMeet(){
   }
   if(!x){
    if(!w.r){
-    const send=weekLine(e),odd=w.s&&w.s!==text(send)&&weekOdd(e,weekFresh(yes[id],send,weekKeys(JSON.parse(w.s),send)));
+    const send=weekLine(e),odd=w.s&&w.s!==text(send)&&weekOdd(e,weekFresh(yes[id],send,weekKeys(JSON.parse(w.s),send)),[],weekGuard(e)||!!yes[id]);
     if(odd)hold.set(id,odd);else{at[id]={...w,s:text(send)};puts.push({id:w.t,revision:0,...send})}
     continue
    }
@@ -5352,7 +5355,8 @@ function weekMeet(){
   if(old.back){swap(e,weekTake(e,next,weekKeys(now,next)));at[id]={t:w.t,r:x.revision,v:n};continue}
   // 두 PC가 서로 다른 칸을 고쳤으면 합치고, 같은 칸을 다르게 고쳤으면 어느 쪽도 버리지 않고 묻는다.
   const {take,both}=weekThree(was?JSON.parse(was):{},now,next);
-  if(both.length){diff.set(id,{keys:both,take,next,rev:x.revision});continue}
+  // 고르지 않고 닫거나 다른 PC가 같은 값으로 고쳐 겨루던 칸이 사라져도, 맞춰질 때까지 나머지 칸을 살피도록 적어 둔다(WD-070).
+  if(both.length){diff.set(id,{keys:both,take,next,rev:x.revision});yes[id]||='{}';continue}
   const cur=take.length?weekTake(e,next,take):e,send=weekLine(cur);
   if(cur!==e)swap(e,cur);
   at[id]={t:w.t,r:x.revision,v:n};delete ask[id];
@@ -5795,55 +5799,134 @@ $('sfFindList').onclick=e=>{
 /* 교직원 명단 캡처나 복사한 표에서 주소를 골라 넣는다. 이름은 맞는지 확인하는 데만 보여 준다. */
 // 이름과 주소가 함께 읽힌 줄은 짝으로 기억해, 계획서의 이름을 그 선생님 계정에 잇는다. 가려지거나 이어 만든 주소, 겹치는 이름은 뺀다.
 // 읽자마자 적지 않고 rosterPairs에 두었다가, 설정을 저장할 때 그때의 명단에 있는 주소로만 확정한다. 칸에서 주소를 고치면 짝도 따라가고, 초기화하면 버린다.
-let rosterPairs=[],rosterWas=[];
-const rosterNow=()=>$('sfStaff').value.split(/\s+/).filter(Boolean).map(a=>a.toLowerCase());
-// 읽은 주소와 한 글자라도 다르면 다른 사람의 것일 수 있다. 점이나 닮은 글자(1과 l)만 달라도 마찬가지다. 같은 선생님이라고 표시해야 이름을 잇는다.
-const mailSure=r=>r.email===r.read||r.ok===r.email;
-function followRoster(){
- const now=rosterNow();
- // 줄 수가 같으면 같은 자리의 줄을 고친 것으로 본다. 한 줄이든 여러 줄이든 기준은 같다. 순서만 바꾼 줄은 옮긴 것이므로 따라가지 않는다.
- if(now.length===rosterWas.length){
-  const to=now.flatMap((a,i)=>a!==rosterWas[i]&&!rosterWas.includes(a)&&!now.includes(rosterWas[i])?[[rosterPairs.find(x=>x.email===rosterWas[i]),a]]:[]);
-  for(const [p,a] of to)if(p)p.email=a
+// 짝은 주소가 아니라 줄로 따라간다(rosterLink[i]가 i번째 줄의 짝). 주소로 찾으면 두 줄의 주소가 잠깐 같아졌을 때 사람이 뒤바뀐다(WD-070).
+let rosterPairs=[],rosterWas=[],rosterLink=[],rosterId=0,rosterDrawn='';
+const rosterNow=()=>$('sfStaff').value.split(/\s+/).filter(Boolean).map(a=>a.toLowerCase()),rosterAdmin=()=>$('sfAdmin').value.trim().toLowerCase();
+// 가려지거나 이어 만든 주소는 고쳐 적기 전에는 이름을 잇지 않는다.
+const mailWeak=r=>r.email.includes('*')||r.email===r.read&&!!(r.masked||r.joined);
+// typed: 선생님이 칸을 고친 것. 줄 수가 같으면 같은 자리의 줄을 고친 것으로 본다. 그 밖에는 같은 주소의 줄에만 짝을 다시 붙인다.
+function followRoster(typed){
+ const now=rosterNow(),was=rosterWas,old=rosterLink,link=now.map(()=>null);
+ const place=typed===true&&now.length===was.length,moved=now.map((a,i)=>i).filter(i=>!place||now[i]!==was[i]),from=was.map((a,i)=>i).filter(i=>!place||now[i]!==was[i]);
+ if(place)now.forEach((a,i)=>{if(a===was[i])link[i]=old[i]});
+ // 순서만 바꾼 줄은 주소를 따라 옮긴다. 같은 주소가 여럿인데 수가 달라졌으면 어느 줄이 남았는지 모르므로, 원래 그 주소로 읽은 사람이 하나일 때만 남긴다.
+ const left=new Set(from);
+ for(const a of new Set(moved.map(i=>now[i]))){
+  const to=moved.filter(i=>now[i]===a),src=from.filter(i=>was[i]===a);src.forEach(i=>left.delete(i));
+  const own=src.map(i=>old[i]).filter(Boolean),read=own.filter(p=>p.read===a);
+  if(src.length===to.length)to.forEach((i,n)=>link[i]=old[src[n]]);
+  else if(src.length)link[to[0]]=own.length===1&&src.length===1?own[0]:read.length===1?read[0]:null
  }
- rosterWas=now;drawRoster()
+ for(const i of moved)if(!link[i]){
+  if(place&&left.has(i)&&old[i]){link[i]=old[i];old[i].email=now[i];continue}
+  // 지웠다가 다시 적은 주소. 전에 받은 표시는 다시 받는다.
+  const back=rosterPairs.filter(p=>!p.claim&&p.email===now[i]&&!link.includes(p)&&!(place&&old.includes(p)));if(back.length===1){link[i]=back[0];back[0].ok=''}
+ }
+ rosterWas=now;rosterLink=link;drawRoster()
 }
-function drawRoster(){
- const list=$('sfRosterList'),have=new Set(rosterNow()),rows=rosterPairs.filter(r=>(r.shown||r.name&&r.email!==r.read)&&have.has(r.email));
- list.hidden=!rows.length;list.innerHTML=rows.map(r=>r.name&&(r.ok===r.email||!mailSure(r))?
-  '<li><label><input type="checkbox" data-rosterok="'+esc(r.email)+'"'+(r.ok===r.email?' checked':'')+'> '+esc(r.name+' · '+r.email+' · 바꾼 주소예요. 같은 선생님이면 표시해 주세요.')+'</label></li>':
-  '<li>'+esc((r.name?r.name+' · ':'')+r.email+(r.masked&&r.email.includes('*')?' · 가려진 주소(나중에 고치기)':'')+(r.email!==r.read?'':r.joined?' · 이어 만든 주소(확인)':r.nodot?' · 점이 빠졌을 수 있는 주소(확인)':''))+'</li>').join('')
+// 지금 명단에 살아 있는 짝. claim: 이미 다른 이름으로 이은 주소를 새 이름으로 다시 읽은 것. 확인받기 전에는 앞의 짝을 그대로 둔다.
+const rosterLive=()=>{const now=new Set(rosterWas),admin=rosterAdmin();return rosterPairs.filter(p=>rosterLink.includes(p)||(p.claim?now.has(p.email)||p.email===admin:p.email===admin))};
+// 짝마다 그대로 이어도 되는지 본다. ask: 까닭을 보여 주고 표시를 받아야 잇는다. stop: 잇지 않는다. sure: 저장할 때 잇는다.
+function rosterState(){
+ const live=rosterLive(),now=new Set([...rosterWas,rosterAdmin()]),duty=dutyMails(),tie=mateMap(),same=S.ui.mateSame||{};
+ const names=new Map();for(const [n,m] of tie)names.set(m,[...names.get(m)||[],n]);
+ const list=live.map(r=>{
+  const o={r,ask:'',stop:'',sure:false};if(!r.name||mailWeak(r))return o;
+  const k=nameKey(r.name),edited=r.email!==r.read,prior=tie.get(k);
+  if(r.same){o.stop='이름이 같은 선생님이 있어 이름으로 잇지 않아요.';return o}
+  const others=[...new Set([...(names.get(r.email)||[]),...(r.claim?live.filter(p=>p!==r&&!p.claim&&p.name&&p.email===r.email).map(p=>nameKey(p.name)):[])])].filter(n=>n!==k);
+  // 업무분장표에 다른 선생님 주소로 적혀 있으면, 그 선생님의 짝을 따로 저장해 두었더라도 잇지 않는다. 짝을 지워도 분장표의 주소로 다시 이어져 두 사람의 일이 한 계정으로 간다(WD-071).
+  const sheet=duty.find(x=>x.n!==k&&x.mail===r.email&&same[k]!==r.email&&same[x.n]!==r.email);
+  if(sheet){o.stop='업무분장표에는 '+sheet.n+' 선생님 주소로 적혀 있어요. 업무분장표를 먼저 확인해 주세요.';return o}
+  // 이미 이 주소로 이어져 있으면 바뀌는 것이 없으므로 묻지 않는다.
+  if(!edited&&prior===r.email){o.sure=true;return o}
+  const pair=!edited&&(r.shared||[]).filter(n=>n!==r.name);
+  const held=others.length?'지금은 '+others.join('·')+' 선생님 주소로 이어져 있어요.':'';
+  if(edited)o.ask='바꾼 주소예요. 같은 선생님이면 표시해 주세요.'+(held?' '+held:'');
+  else if(pair.length)o.ask=pair.join('·')+' 선생님 줄에도 같은 주소가 적혀 있어요. '+r.name+' 선생님 주소가 맞으면 표시해 주세요.';
+  else if(held)o.ask=held+' '+r.name+' 선생님 주소가 맞으면 표시해 주세요.';
+  else if(prior&&prior!==r.email&&now.has(prior))o.ask='지금은 '+prior+'로 이어져 있어요. 이 주소가 맞으면 표시해 주세요.';
+  o.sure=!o.ask||r.ok===r.email;return o
+ });
+ // 같은 이름이나 같은 주소가 둘이면 표시한 쪽을 따르고, 표시가 없으면 어느 쪽도 잇지 않는다.
+ const mark=o=>o.r.ok===o.r.email&&!!o.ask,rival=(a,b)=>a!==b&&b.sure&&(nameKey(a.r.name)===nameKey(b.r.name)||a.r.email===b.r.email);
+ const lose=list.filter(o=>o.sure&&list.some(x=>rival(o,x)&&mark(x)>=mark(o)));
+ for(const o of lose){const by=!mark(o)&&list.find(x=>rival(o,x)&&mark(x));if(by)o.stop='표시한 '+by.r.name+' 선생님 줄을 따르므로 잇지 않아요.';else if(!o.ask&&list.some(x=>rival(o,x)&&!mark(x)&&nameKey(x.r.name)===nameKey(o.r.name)))o.stop='이름이 같은 줄이 있어 이름으로 잇지 않아요. 맞는 주소만 남겨 주세요.'}
+ lose.forEach(o=>o.sure=false);return list
 }
-$('sfRosterList').addEventListener('change',e=>{const r=rosterPairs.find(x=>x.email===e.target.dataset?.rosterok);if(r)r.ok=e.target.checked?r.email:''});
-// 저장한 명단으로 이름과 주소의 짝을 확정한다. 명단에서 빠졌거나 바로잡은 옛 주소의 짝은 지운다.
+function rosterHTML(){
+ return rosterState().filter(({r,ask,stop})=>r.shown||ask||stop).map(({r,ask,stop})=>ask&&!stop?
+  '<li><label><input type="checkbox" data-rosterok="'+esc(r.email)+'" data-at="'+r.id+'"'+(r.ok===r.email?' checked':'')+'> '+esc(r.name+' · '+r.email+' · '+ask)+'</label></li>':
+  '<li>'+esc((r.name?r.name+' · ':'')+r.email+(r.masked&&r.email.includes('*')?' · 가려진 주소(나중에 고치기)':'')+(r.email!==r.read?'':r.joined?' · 이어 만든 주소(확인)':r.nodot?' · 점이 빠졌을 수 있는 주소(확인)':'')+(stop?' · '+stop:''))+'</li>').join('')
+}
+function drawRoster(){const list=$('sfRosterList');rosterDrawn=rosterHTML();list.hidden=!rosterDrawn;list.innerHTML=rosterDrawn}
+// 저장하기 직전에 칸과 화면의 명단이 맞는지 본다. 그사이 달라졌으면 새로 보여 주고 저장을 멈춘다.
+function rosterMatches(){const seen=rosterDrawn;followRoster();return seen===rosterDrawn}
+$('sfRosterList').addEventListener('change',e=>{
+ const at=e.target.dataset?.at,r=at&&rosterPairs.find(x=>x.id===+at);if(!r)return;
+ r.ok=e.target.checked?r.email:'';
+ // 한 주소는 한 선생님, 한 이름은 한 주소다.
+ if(r.ok)for(const x of rosterPairs)if(x!==r&&x.name&&(x.email===r.email||nameKey(x.name)===nameKey(r.name)))x.ok='';
+ drawRoster();$('sfRosterList').querySelector('[data-at="'+at+'"]')?.focus()
+});
+// 저장한 명단으로 이름과 주소의 짝을 확정한다. 명단에서 빠졌거나 바로잡은 옛 주소의 짝은 지운다. 저장하지 못하면 표시를 저장된 짝에 맞춰 되돌리고 false를 돌려준다.
 function keepMates(cfg){
- const have=new Set(cfg.members.map(m=>m.email.toLowerCase())),rows=rosterPairs.filter(r=>have.has(r.email));
- const twin=r=>rows.filter(x=>x.name===r.name).length>1,named=rows.filter(r=>r.name);
- const good=named.filter(r=>mailSure(r)&&!r.email.includes('*')&&(r.email!==r.read||!r.masked&&!r.joined)&&!twin(r));
+ const have=new Set(cfg.members.map(m=>m.email.toLowerCase()));followRoster();
+ const rows=rosterState().filter(o=>o.r.name&&have.has(o.r.email)),win=rows.filter(o=>o.sure).map(o=>o.r);
  const old=S.ui.mates,mates=Object.fromEntries(Object.entries(old||{}).filter(([,m])=>have.has(m)||!m.endsWith('@'+cfg.domain)));
- // 표시를 빼고 저장하면 전에 이은 짝도 뺀다. 화면의 표시와 저장한 짝이 늘 같아야 한다. 이름이 같은 두 사람도 어느 쪽인지 모르므로 잇지 않는다.
- for(const r of named)if((!mailSure(r)||twin(r))&&mates[nameKey(r.name)]===r.email)delete mates[nameKey(r.name)];
- for(const r of good)mates[nameKey(r.name)]=r.email;
- if(JSON.stringify(old||{})===JSON.stringify(mates))return;
- S.ui.mates=mates;if(!save())S.ui.mates=old
+ // 고친 줄은 표시하지 않으면 전에 이은 짝도 뺀다. 화면의 표시와 저장한 짝이 늘 같아야 한다. 한꺼번에 읽은 이름이 같은 두 사람도 어느 쪽인지 모르므로 잇지 않는다.
+ for(const {r} of rows){
+  const k=nameKey(r.name);if(win.includes(r)||mailWeak(r))continue;
+  if(r.email!==r.read||r.same&&mates[k]===r.email)delete mates[k]
+ }
+ // 이 주소의 주인이라고 표시받은 줄은 다른 이름에 이어 둔 짝을 넘겨받는다.
+ for(const r of win)if(r.ok===r.email)for(const n of Object.keys(mates))if(mates[n]===r.email&&n!==nameKey(r.name))delete mates[n];
+ for(const r of win)mates[nameKey(r.name)]=r.email;
+ if(JSON.stringify(old||{})!==JSON.stringify(mates)){
+  S.ui.mates=mates;
+  if(!save()){
+   S.ui.mates=old;for(const {r} of rows)r.ok=r.email!==r.read&&old?.[nameKey(r.name)]===r.email?r.email:'';
+   drawRoster();return false
+  }
+ }
+ // 넘겨받은 줄이 그 주소의 짝이 되고, 밀려난 줄은 버린다.
+ for(const r of win)if(r.ok===r.email){
+  const out=rosterPairs.filter(x=>x!==r&&x.name&&(x.email===r.email||nameKey(x.name)===nameKey(r.name))),i=rosterWas.indexOf(r.email);
+  rosterPairs=rosterPairs.filter(x=>!out.includes(x));rosterLink=rosterLink.map(x=>out.includes(x)?null:x);
+  if(r.claim){r.claim=false;r.shown=true;if(i>=0)rosterLink[i]=r}
+  if(r.email===r.read)r.ok='';
+  r.shared=null
+ }
+ drawRoster();return true
 }
+const MATEFAIL='이름과 주소의 연결은 저장하지 못했어요. 표시를 저장된 대로 되돌렸으니, 저장 공간을 비운 뒤 다시 골라 저장해 주세요.';
 function fillRoster(text){
  const note=$('sfRosterNote'),box=$('sfStaff');
  const admin=$('sfAdmin').value.trim().toLowerCase();
  const {rows,masked,other,same,lost}=rosterRows(text,$('sfDomain').value);
+ followRoster();
  const now=box.value.split(/\s+/).filter(Boolean),have=new Set(now.map(a=>a.toLowerCase()));
  const add=rows.filter(r=>r.email!==admin&&!have.has(r.email));
  if(add.length)box.value=[...now,...add.map(r=>r.email)].join('\n');
- // 새로 읽은 이름과 주소의 짝. 다시 읽은 사람은 새로 읽은 것으로 바꾼다.
- const names=new Set(rows.map(r=>r.name).filter(Boolean)),mails=new Set(rows.map(r=>r.email));
- rosterPairs=rosterPairs.filter(r=>!mails.has(r.email)&&!(r.name&&names.has(r.name))).concat(rows.map(r=>({...r,read:r.email,shown:add.includes(r)})));
- rosterWas=rosterNow();
+ // 새로 읽은 이름과 주소의 짝. 이미 다른 이름으로 읽어 둔 주소면 앞의 짝을 그대로 두고 확인받는다(claim).
+ rosterWas=rosterNow();rosterLink=rosterWas.map((a,i)=>rosterLink[i]||null);
+ const all=rows.flatMap(({twins,...r})=>{const first=rows.find(x=>x.email===r.email),shared=twins&&[r.name,...twins];return [{...r,shown:add.includes(first),shared},...(twins||[]).map(name=>({...r,name,shown:true,shared}))]});
+ // 이번에 함께 읽은 줄끼리는 서로 지우지 않는다. 같은 이름이나 같은 주소가 겹쳐도 모두 보여 준다.
+ const start=rosterId;
+ for(const r of all){
+  const i=rosterWas.indexOf(r.email),cur=i>=0?rosterLink[i]:rosterPairs.find(x=>!x.claim&&x.email===r.email&&x.email===admin),other=!!cur?.name&&cur.name!==r.name&&!(cur.email!==cur.read&&cur.ok!==cur.email);
+  if(other&&!r.name)continue;
+  const p={...r,id:++rosterId,read:r.email,claim:other,same:!!r.name&&all.filter(x=>x.name===r.name).length>1};
+  rosterPairs=rosterPairs.filter(x=>x!==cur||other).filter(x=>x===cur||x.id>start||rosterLink.includes(x)&&!x.claim||(x.claim||x.email!==r.email)&&(!r.name||x.name!==r.name)).concat(p);
+  if(i>=0&&!other)rosterLink[i]=p
+ }
  const parts=[add.length?add.length+'명의 주소를 넣었어요. 1과 l, 0과 O처럼 닮은 글자는 틀릴 수 있으니 아래 명단을 원래 명단과 맞춰 보세요.':rows.length?'이미 들어 있는 주소예요.':'주소를 찾지 못했어요.'];
  const hid=add.filter(r=>r.masked).length;
  if(hid)parts.push('*로 가려진 주소 '+hid+'개도 그대로 넣었어요. 저장은 되지만, 그 선생님은 가려지지 않은 주소로 고쳐 적어야 로그인할 수 있어요.');
  if(other)parts.push('학교 도메인과 다른 주소 '+other+'개는 뺐어요.');
  if(same)parts.push('*로 가려져 똑같이 보이는 주소 '+same+'개는 한 줄로만 들어갔어요. 서로 다른 선생님이면 가려지지 않은 주소로 따로 적어 주세요.');
  if(lost)parts.push('주소를 읽지 못한 줄 '+lost.length+'개('+lost.join(', ')+')는 넣지 못했어요. 그 선생님의 주소는 직접 적어 주세요.');
+ for(const r of rows)if(r.twins)parts.push('같은 주소가 서로 다른 이름에 적혀 있어요('+[r.name,...r.twins].join('·')+' · '+r.email+'). 주소는 한 번만 넣었어요. 아래에서 맞는 선생님만 표시하고, 다른 선생님의 주소는 따로 적어 주세요.');
  const tied=add.filter(r=>r.joined).length;
  if(tied)parts.push('빈칸을 점으로 이어 만든 주소 '+tied+'개는 원래 명단과 꼭 맞춰 보세요.');
  const bare=add.filter(r=>r.nodot).length;
@@ -5894,8 +5977,8 @@ $('sfRosterPaste').onclick=async()=>{
   note.textContent='복사해 둔 캡처가 없어요. 명단 화면을 캡처(Win+Shift+S)한 뒤 다시 눌러 주세요.';
  }catch{note.textContent='복사한 캡처를 읽지 못했어요. 교직원 이메일 칸을 누르고 Ctrl+V를 눌러 주세요.'}
 };
-$('sfStaff').addEventListener('focus',()=>{rosterWas=rosterNow()});
-$('sfStaff').addEventListener('input',followRoster);
+$('sfStaff').addEventListener('focus',()=>followRoster());
+$('sfStaff').addEventListener('input',()=>followRoster(true));
 $('sfStaff').addEventListener('paste',e=>{
  const image=pastedImage(e.clipboardData);
  if(image){e.preventDefault();if(window.dashApp?.readCapture)readRoster(image);return}
@@ -5905,7 +5988,7 @@ $('sfStaff').addEventListener('paste',e=>{
 });
 $('schoolForm').addEventListener('reset',()=>{
  foundSchools=[];$('sfFindList').replaceChildren();$('sfFindNote').textContent='';
- rosterPairs=[];rosterWas=[];
+ rosterPairs=[];rosterWas=[];rosterLink=[];rosterDrawn='';
  $('sfRosterList').hidden=true;$('sfRosterList').replaceChildren();$('sfRosterNote').textContent='명단을 복사해 위 칸에 붙여넣으면 더 정확해요. 캡처는 복사한 뒤 Ctrl+V로 넣어도 돼요.';
 });
 $('sfLoad').onclick=async()=>{
@@ -5954,6 +6037,7 @@ function buildSetup(){
  if(users[0]?.includes('*'))return point('sfAdmin','최초 관리자 주소는 *로 가려지지 않은 실제 주소를 적어 주세요.');
  if(new Set(users).size!==users.length||users.some(mail=>!/^[^\s@]+@[^\s*@]+$/.test(mail)||mail.split('@')[1]!==domain))
   return msg('교직원 명단에 중복되거나 학교 도메인과 다른 주소가 있어요.');
+ if(!rosterMatches())return msg('아래 명단의 이름 연결이 바뀌었어요. 다시 확인하고 저장해 주세요.');
  const cfg={name:val('sfName'),schoolId,domain,clientId,members:users.map((email,i)=>({email,role:i?'teacher':'admin'}))};
  const folder=normalizeFolder();
  if(folder&&(!/^[A-Za-z0-9_-]{10,180}$/.test(folder)||!$('sfSheets').checked))return msg('학교 드라이브 사용 여부와 공유 폴더 ID를 확인해 주세요.');
@@ -6036,9 +6120,9 @@ async function exportSetup(){
  if(!confirm((built.dropped?'이번 파일에는 입력한 서버 설정이 빠집니다.\n':'')+'관리자와 교직원 '+built.count+'명의 업무용 이메일'+(built.manager?'과 학교 공용 이메일':'')+'이 담긴 설정 파일을 저장할까요? 학교 안에서만 옮겨 주세요.'))return;
  try{
   const ok=await saveText('school-login.json',JSON.stringify(built.cfg,null,2),'application/json');
-  if(ok==='ok')keepMates(built.cfg);
+  const kept=ok!=='ok'||keepMates(built.cfg);
   status.textContent=ok==='exists'?'기존 설정 파일을 보호했어요. 다른 이름이나 빈 폴더에 새로 저장하세요. 입력한 내용은 그대로예요.':
-   ok==='ok'?'파일로 저장했어요. 다른 PC에서는 설정의 ‘설정 파일 가져오기’로 이 파일을 고르면 돼요.':'저장을 취소했어요.';
+   !kept?'파일로 저장했어요. '+MATEFAIL:ok==='ok'?'파일로 저장했어요. 다른 PC에서는 설정의 ‘설정 파일 가져오기’로 이 파일을 고르면 돼요.':'저장을 취소했어요.';
  }catch{status.textContent='저장할 수 없어요. 파일 위치를 확인해 주세요.'}
 }
 $('sfExport').onclick=exportSetup;
@@ -6056,8 +6140,8 @@ $('schoolForm').onsubmit=async e=>{
  try{
   const r=await api('apply',built.cfg);
   if(!r||r.error){status.textContent=SETUP_ERR[r?.error]||SETUP_ERR.storage;return}
-  setupDirty=false;clearTimeout(setupTimer);keepMates(built.cfg);
-  status.textContent=r.same?'바뀐 내용이 없어요. 지금 설정 그대로예요.':r.reload?'이 PC에 저장했어요. 로그인 화면을 다시 열어요.':
+  setupDirty=false;clearTimeout(setupTimer);const kept=keepMates(built.cfg);
+  status.textContent=!kept?(r.same?'학교 설정은 바뀐 내용이 없어요. ':'학교 설정은 이 PC에 저장했어요. ')+MATEFAIL:r.same?'바뀐 내용이 없어요. 지금 설정 그대로예요.':r.reload?'이 PC에 저장했어요. 로그인 화면을 다시 열어요.':
    '이 PC에 저장했어요. 프로그램을 다시 켜거나 업데이트해도 그대로예요.';
   if(!r.reload)await loadSetup(true);
  }catch{status.textContent=SETUP_ERR.storage}
@@ -12630,11 +12714,25 @@ function mailOf(name){
  const k=nameKey(name),hit=dutyMails().filter(x=>x.n===k);
  return hit.length>1?'':S.ui.mates?.[k]||hit[0]?.mail||''
 }
+// 이름마다 이어진 학교 계정(mailOf와 같은 기준).
+function mateMap(){
+ const duty=dutyMails(),count=new Map(),tie=new Map();
+ for(const x of duty)count.set(x.n,(count.get(x.n)||0)+1);
+ for(const x of duty)if(count.get(x.n)===1&&x.mail)tie.set(x.n,x.mail);
+ for(const [n,m] of Object.entries(S.ui.mates||{}))if(m&&!(count.get(n)>1))tie.set(n,m);
+ return tie
+}
+// 같은 계정으로 이어진 다른 이름. 둘 중 하나는 틀린 것이므로 어느 쪽에도 보내지 않는다(WD-071).
+// S.ui.mateSame[이름]=주소: 같은 선생님을 다르게 적은 이름이라고 확인받은 것.
+function mateClash(name){
+ const k=nameKey(name),tie=mateMap(),m=tie.get(k),same=S.ui.mateSame||{};
+ return m?[...tie].filter(([n,x])=>n!==k&&x===m&&same[k]!==m&&same[n]!==m).map(([n])=>n):[]
+}
 function myName(){
  const L=dutyMails(),self=nameKey(S.ui.sheetFolders?.self);
  if(self)return L.filter(x=>x.n===self).length>1?'':self;
  const mail=String(loginContext.email||'').toLowerCase();if(!mail)return '';
- const mine=[...new Set([...L.map(x=>x.n),...Object.keys(S.ui.mates||{})])].filter(n=>mailOf(n)===mail);
+ const mine=[...new Set([...L.map(x=>x.n),...Object.keys(S.ui.mates||{})])].filter(n=>mailOf(n)===mail&&S.ui.mateSame?.[n]!==mail);
  return mine.length===1?mine[0]:''
 }
 // 쪽지에서 ‘가온별 선생님은 명단 정리’, ‘음향: 나래솔’처럼 사람마다 적힌 일을 뽑는다.
@@ -12867,34 +12965,46 @@ const assignBook=id=>S.checklists.find(c=>c.id===id)||noteChecks.get(id);
 const assignLeft=c=>c.owner===V&&!c.needFile?c.items.filter(i=>i.who!==V&&!i.ext&&!i.done&&!i.sent):[];
 const assignText=i=>i.text.replace(/^\d{1,2}월 \d{1,2}일\([월화수목금토일]\)까지 /,'');
 const assignTitle=(c,i)=>(c.title.replace(/\s*업무 분담$/,'')+' · '+assignText(i)).replace(/[\x00-\x1f]/g,' ').slice(0,150).trim();
-const personOf=name=>{const m=mailOf(name);return m&&teamData?.people.find(p=>p.email.toLowerCase()===m)||null};
+const personOf=name=>{const m=mateClash(name).length?'':mailOf(name);return m&&teamData?.people.find(p=>p.email.toLowerCase()===m)||null};
 function assignHTML(c){
  const L=assignLeft(c);if(!schoolChannel||!L.length)return '';
  if(!teamData)return '<div class="capbox" data-assign="'+esc(c.id)+'"><span class="small">학교 서버에 연결되면 다른 선생님의 할 일을 보낼 수 있어요.</span></div>';
  const names=[...new Set(L.map(i=>i.who))],ready=names.filter(personOf),me=myName();
  const taken=new Set(names.map(n=>personOf(n)?.id).filter(Boolean));
  const pick=n=>'<select data-mate="'+esc(n)+'" aria-label="'+esc(n)+' 선생님의 학교 계정"><option value="">학교 계정 고르기</option>'+teamData.people.filter(p=>!taken.has(p.id)).map(p=>'<option value="'+esc(p.email)+'">'+esc(p.email)+(p.id===teamData.actor?' (나)':'')+'</option>').join('')+'</select>';
+ const clash=n=>{const o=mateClash(n);return o.length?' <span data-clash>'+esc(o.join('·')+' 선생님과 같은 계정('+mailOf(n)+')으로 이어져 있어 보내지 않아요. 맞는 계정을 골라 주세요.')+'</span>':''};
+ const count=new Set(ready.map(n=>personOf(n).id)).size;
  const noDue=L.some(i=>!(i.due||c.due));
  return '<div class="capbox" data-assign="'+esc(c.id)+'"><b class="small">다른 선생님이 맡은 일 '+L.length+'건</b>'+
-  names.map(n=>'<div class="small assignRow"><b>'+esc(n)+'</b> '+esc(L.filter(i=>i.who===n).map(i=>assignText(i)+(i.due||c.due?' ('+md(pd(i.due||c.due))+'까지)':'')).join(', '))+(personOf(n)?'':' '+pick(n))+'</div>').join('')+
+  names.map(n=>'<div class="small assignRow"><b>'+esc(n)+'</b> '+esc(L.filter(i=>i.who===n).map(i=>assignText(i)+(i.due||c.due?' ('+md(pd(i.due||c.due))+'까지)':'')).join(', '))+(personOf(n)?'':clash(n)+' '+pick(n))+'</div>').join('')+
   (noDue?'<label class="small">기한 <input type="date" data-assigndue aria-label="보낼 할 일의 기한"></label>':'')+
-  '<div class="row"><button type="button" class="sm pri" data-assigngo="'+esc(c.id)+'" '+(ready.length?'':'disabled')+'>'+(ready.length?'선생님 '+ready.length+'명에게 보내기':'계정을 고르면 보낼 수 있어요')+'</button><span class="muted small" role="status">제목과 기한만 보내요. 학생 이름이나 비공개 내용이 없는지 봐 주세요.'+(ready.length<names.length?' 한 번 고른 계정은 기억해요. 아직 로그인하지 않은 선생님은 목록에 없어요.':'')+(me?'':' 내 이름이 있으면 내 계정(나)을 골라 주세요.')+'</span></div></div>'
+  '<div class="row"><button type="button" class="sm pri" data-assigngo="'+esc(c.id)+'" '+(ready.length?'':'disabled')+'>'+(ready.length?'선생님 '+count+'명에게 보내기':'계정을 고르면 보낼 수 있어요')+'</button><span class="muted small" role="status">제목과 기한만 보내요. 학생 이름이나 비공개 내용이 없는지 봐 주세요.'+(ready.length<names.length?' 한 번 고른 계정은 기억해요. 아직 로그인하지 않은 선생님은 목록에 없어요.':'')+(me?'':' 내 이름이 있으면 내 계정(나)을 골라 주세요.')+'</span></div></div>'
 }
 const drawAssign=id=>{const c=assignBook(id);document.querySelectorAll('[data-assign="'+CSS.escape(id)+'"]').forEach(b=>{b.outerHTML=c?assignHTML(c):''})};
 document.addEventListener('change',e=>{
  const s=e.target.closest('[data-mate]');if(!s||!s.value)return;
  const id=s.closest('[data-assign]').dataset.assign,k=nameKey(s.dataset.mate),mail=s.value.toLowerCase(),old=S.ui.mates;
  if(dutyMails().filter(x=>x.n===k).length>1){toastMsg('업무분장표에 같은 이름이 둘이에요. 이름을 구분해 적은 뒤 보내 주세요.');s.value='';return}
- S.ui.mates={...(old||{}),[k]:mail};
+ // 다른 이름으로 이어진 계정이면 같은 선생님인지 확인받는다. 그대로 이으면 두 사람의 일이 한 계정으로 간다.
+ const oldSame=S.ui.mateSame,same={...(oldSame||{})},held=[...mateMap()].filter(([n,m])=>n!==k&&m===mail).map(([n])=>n);delete same[k];
+ if(held.length){
+  if(!confirm('이 계정은 '+held.join('·')+' 선생님에게 이어져 있어요.\n'+s.dataset.mate+' 선생님이 같은 분을 다르게 적은 이름이면 확인을 눌러 주세요.\n다른 분이면 취소하고 업무분장표나 교직원 명단의 주소를 먼저 바로잡아 주세요.')){s.value='';return}
+  same[k]=mail
+ }
+ S.ui.mates={...(old||{}),[k]:mail};S.ui.mateSame=same;
  // 내 계정을 고른 이름은 나다. 그 일은 보내지 않고 내 할 일로 옮긴다.
  const c=assignBook(id),was=c.items;
  if(mail===String(loginContext.email||'').toLowerCase())c.items=c.items.map(i=>nameKey(i.who)===k?{...i,who:V}:i);
- if(!save()){S.ui.mates=old;c.items=was}
- drawAssign(id);drawChecklists();drawTodo()
+ if(!save()){S.ui.mates=old;S.ui.mateSame=oldSame;c.items=was}
+ drawAssign(id);drawChecklists();drawTodo();
+ // 체크리스트를 다시 그리면 펼쳐 둔 칸이 접힌다. 이어서 보낼 수 있게 다시 펼친다.
+ if(!document.querySelector('[data-assign="'+CSS.escape(id)+'"]'))document.querySelector('[data-ckassign="'+CSS.escape(id)+'"]')?.click()
 });
 async function sendAssign(id,box){
  const due=box.querySelector('[data-assigndue]')?.value||'',c0=assignBook(id);if(!c0)return;
  const L=assignLeft(c0).filter(i=>personOf(i.who));
+ // 칸을 띄워 둔 사이 이름과 계정의 짝이 바뀌어 보낼 사람이 없어졌으면 다시 보여 준다.
+ if(!L.length){drawAssign(id);toastMsg('이름과 계정의 짝을 다시 확인해 주세요. 아직 보내지 않았어요.');return}
  if(L.some(i=>!(i.due||c0.due||due))){box.querySelector('[data-assigndue]')?.focus();toastMsg('보낼 할 일의 기한을 골라 주세요.');return}
  box.querySelectorAll('button,select').forEach(b=>b.disabled=true);
  if(noteChecks.has(id)){S.checklists.unshift(c0);if(!save()){S.checklists.shift();drawAssign(id);return}noteChecks.delete(id)}
