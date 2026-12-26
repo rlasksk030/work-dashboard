@@ -5149,6 +5149,15 @@ const mateKeys=['mates','mateBase','mateSame','mailOwn'],mateKeep=()=>Object.fro
 const mailOwner=(mail,names,k)=>({...Object.fromEntries(Object.entries(S.ui.mailOwn||{}).map(([m,o])=>[m,m!==mail&&o.length>1?o.filter(n=>n!==k):o])),[mail]:names});
 // 다 적은 표에서 처음 보는 주소의 주인을 적어 두고, 표가 대신하게 된 옛 선택은 지운다. 지우지 않으면 표의 이메일을 비웠을 때 옛 선택으로 말없이 보내진다.
 // typing: 아직 한 칸을 적는 중. 표의 주소가 고른 계정과 똑같아진 것만 표로 넘긴다.
+// 같은 이름이 두 줄이었다가 한 줄만 남으면 누가 남았는지 알 수 없다(WD-079). 내 이름과 고른 계정을 모두 확인 대기로 두고, 표가 분명히 말하거나 다시 확인받아야 푼다.
+// 모두 내 업무라고 확인받은 줄(selfRows의 이메일들)과 같으면 그대로 둔다.
+function twinSettle(list,mates,base){
+ const f=S.ui.sheetFolders,self=nameKey(f?.self),of=n=>list.filter(x=>x.n===n),mine=of(self);let moved=false;
+ const sure=!!f?.selfRows&&f.selfRows.slice(f.selfRows.indexOf('|'))===selfSeen(mine,'');
+ if(self&&mine.length>1&&!sure&&f.selfRows!=='')S.ui.sheetFolders={...f,selfRows:''};
+ for(const n of Object.keys(mates))if(base[n]!==null&&of(n).length>1&&!(n===self&&sure)){base[n]=null;moved=true}
+ return moved
+}
 function mateSettle(list,typing){
  const own={...(S.ui.mailOwn||{})},mates={...(S.ui.mates||{})},base={...(S.ui.mateBase||{})};let moved=false;
  if(!typing)for(const {mail} of list)if(mail.includes('@')&&!own[mail]){own[mail]=[...new Set(list.filter(x=>x.mail===mail).map(x=>x.n))];moved=true}
@@ -5159,6 +5168,7 @@ function mateSettle(list,typing){
   if(own[mail]?.includes(n)&&(mail===mates[n]||base[n]!=null)&&list.filter(x=>x.n===n).length===1){delete mates[n];delete base[n];moved=true}
   else if(base[n]!==null){base[n]=null;moved=true}
  }
+ if(!typing&&twinSettle(list,mates,base))moved=true;
  if(!typing)for(const n of Object.keys(mates))if(base[n]&&base[n][0]!=='-'&&!list.some(x=>x.n===n&&x.mail)){base[n]='-'+base[n];moved=true}
  if(moved)Object.assign(S.ui,{mailOwn:own,mates,mateBase:base})
 }
@@ -5314,8 +5324,10 @@ function weekText(v,max){
 // 이름이 같은 줄이 여럿이어도 보내는 일정에는 내가 직접 적은 이름을 붙인다. 받은 일을 ‘나’로 바꾸는 것은 확인이 끝난 뒤에만 한다(WD-078).
 const weekMe=()=>{
  const me=myName(),self=nameKey(S.ui.sheetFolders?.self);if(me||!self)return me;
- const mail=String(loginContext.email||'').toLowerCase(),rows=dutyMails().filter(x=>x.n===self);
- return rows.length>1&&(!mail||rows.some(x=>!x.mail||x.mail===mail))?self:''
+ const mail=String(loginContext.email||'').toLowerCase(),duty=dutyMails(),rows=duty.filter(x=>x.n===self);
+ // 한 줄만 남아 본인 확인을 기다리는 동안에도 내가 적은 이름은 그대로 붙인다(WD-079).
+ if(rows.length<2)return selfHold(self,duty,mateMap(duty),mail,null)?'':self;
+ return !mail||rows.some(x=>!x.mail||x.mail===mail)?self:''
 },weekSplit=owner=>String(owner||'').split(/([,，、·/;\s]+)/);
 function weekWho(owner,send){
  const list=weekSplit(owner);
@@ -12817,7 +12829,7 @@ function matePending(k,m,duty){
  const t=dutyMailOf(k,duty),b=S.ui.mateBase?.[k];
  return t!==m&&(b===null||!!t&&(b===undefined||b==='-'+t))
 }
-const pendingWhy=(n,m,duty)=>{const t=dutyMailOf(n,duty);return t?'업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요.':'전에 고른 '+m+'이 업무분장표에 적혀 있던 이메일과 달랐어요.'};
+const pendingWhy=(n,m,duty)=>{const t=dutyMailOf(n,duty);return t?'업무분장표에는 '+t+'로 적혀 있고, 전에는 '+m+'을 골랐어요.':'전에 고른 '+m+'이 업무분장표에 적혀 있던 이메일과 달랐거나, 이름이 같은 선생님이 또 있었어요.'};
 // 보내기와 본인 판정에서 계정을 다시 골라야 하는 까닭. 없으면 ''.
 function mateHold(name,duty=dutyMails(),tie=mateMap(duty)){
  const k=nameKey(name),m=tie.get(k);if(!m)return '';
@@ -12837,12 +12849,14 @@ function mateHold(name,duty=dutyMails(),tie=mateMap(duty)){
 // 내 이름을 직접 적었더라도 담당자가 바뀌거나 계정 확인이 남았으면 자동으로 '나'로 바꾸지 않는다.
 // 표에 이 이름과 지금 로그인한 계정이 함께 적혀 있으면 본인이 분명하다. 다른 줄이 같은 이메일을 써도 막지 않는다(WD-078).
 // 이름이 같은 줄이 여럿이면 S.ui.sheetFolders.selfRows(모두 내 업무라고 확인받은 그때의 이메일들)와 지금 표가 같을 때만 본인으로 본다.
+// selfRows가 ''이면 같은 이름이 둘이었는데 아직 확인받지 않은 것이다. 한 줄만 남아도 표에 로그인한 계정이 적혀 있거나 다시 확인받아야 본인으로 본다(WD-079).
 const selfSeen=(rows,mail)=>mail+'|'+rows.map(x=>x.mail).sort().join();
-function selfHold(k,duty,tie,mail){
+function selfHold(k,duty,tie,mail,seen=S.ui.sheetFolders?.selfRows??null){
  const rows=duty.filter(x=>x.n===k);
- if(rows.length>1)return S.ui.sheetFolders?.selfRows===selfSeen(rows,mail)?'':'업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.';
+ if(rows.length>1)return seen===selfSeen(rows,mail)?'':'업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.';
  if(mail&&tie.get(k)===mail&&rows[0]?.mail===mail)return '';
- return mateHold(k,duty,tie)||(mail&&tie.has(k)&&tie.get(k)!==mail?(rows[0]?.mail===tie.get(k)?'업무분장표에는 '+k+' 선생님이 '+tie.get(k)+'로 적혀 있어요.':'전에 '+k+' 선생님의 계정으로 '+tie.get(k)+'을 골랐어요.'):'')
+ return mateHold(k,duty,tie)||(mail&&tie.has(k)&&tie.get(k)!==mail?(rows[0]?.mail===tie.get(k)?'업무분장표에는 '+k+' 선생님이 '+tie.get(k)+'로 적혀 있어요.':'전에 '+k+' 선생님의 계정으로 '+tie.get(k)+'을 골랐어요.'):'')||
+  (seen===''||seen&&mail&&!seen.startsWith(mail+'|')?'업무분장표에 이름이 같은 '+k+' 선생님이 또 있었어요.':'')
 }
 function myName(){
  const duty=dutyMails(),tie=mateMap(duty),self=nameKey(S.ui.sheetFolders?.self);
@@ -13109,14 +13123,20 @@ function setMyName(n,send){
  const k=nameKey(n),mail=String(loginContext.email||'').toLowerCase(),duty=dutyMails(),rows=duty.filter(x=>x.n===k),old=S.ui.sheetFolders,wasAll=mateKeep(),wasCk=S.checklists,wasEv=S.events;
  const back=()=>{S.ui.sheetFolders=old;matePut(wasAll);S.checklists=wasCk;S.events=wasEv},next={...(old||{}),self:n};delete next.selfRows;S.ui.sheetFolders=next;
  if(rows.length>1){
-  if(confirm('업무분장표에 '+n+' 선생님이 여러 줄 있어요.\n모두 내 업무이면 확인을 눌러 주세요.\n이름이 같은 다른 선생님이 있으면 취소해 주세요.'))next.selfRows=selfSeen(rows,mail);
+  if(confirm('업무분장표에 '+n+' 선생님이 여러 줄 있어요.\n모두 내 업무이면 확인을 눌러 주세요.\n이름이 같은 다른 선생님이 있으면 취소해 주세요.')){
+   next.selfRows=selfSeen(rows,mail);if(mail&&S.ui.mates?.[k]===mail)S.ui.mateBase={...(S.ui.mateBase||{}),[k]:''}
+  }
   else if(!send||weekMe()!==k){back();return '업무분장표에 같은 이름이 둘이에요. 이름을 구분해 주세요.'}
+  else next.selfRows=''
  }else{
-  const why=selfHold(k,duty,mateMap(duty),mail);
+  const why=selfHold(k,duty,mateMap(duty),mail),twin=!why&&nameKey(old?.self)===k?selfHold(k,duty,mateMap(duty),mail,old.selfRows??null):'';
   if(why){
    if(!mail){back();return why}
    const ok=mateTake(k,mail,held=>confirm(why.replace(/ (?:보내지 않아요\. )?맞는 계정을 (?:다시 )?골라 주세요\.$/,'')+'\n\n지금 로그인한 계정('+mail+')이 '+n+' 선생님 본인이면 확인을 눌러 주세요. '+n+' 이름으로 적힌 일을 내 업무에 담아요.'+(held.length?'\n'+mateNames(held)+'도 이 계정으로 이어져 있어요. 확인을 누르면 같은 분으로 기억해요.':'')+'\n본인이 아니면 취소해 주세요.'));
    if(!ok){back();return '내 이름을 확인하지 않아 그대로 두었어요. 본인이면 다시 누르고 확인을 골라 주세요.'}
+  }else if(twin&&!confirm(twin+'\n지금 '+n+' 이름으로 적힌 일이 모두 내 업무이면 확인을 눌러 주세요.\n이름이 같은 다른 선생님의 일이면 취소해 주세요.')){
+   if(!send||weekMe()!==k){back();return '내 이름을 확인하지 않아 그대로 두었어요. 본인이면 다시 누르고 확인을 골라 주세요.'}
+   next.selfRows=''
   }
  }
  // 확인 전에 이름으로 남겨 둔 내 일을 ‘나’로 옮긴다. 이미 보낸 일은 그대로 둔다.
