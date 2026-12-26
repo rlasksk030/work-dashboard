@@ -47,11 +47,26 @@ function command(input,people){
  return {op,key,id:op==='newEvent'?key:id,revision:op==='editEvent'?revision:0,
    title,date:input.date,time,place:text(input.place||'',100)};
 }
+// 주간업무 줄도 보낼 칸만 받습니다. 쪽지 원문, 보낸 사람, 주석, 함께할 사람은 보내지 않습니다.
+function weekCommand(input){
+ const {puts,dels}=input||{};
+ check(Array.isArray(puts)&&puts.length<=100&&Array.isArray(dels)&&dels.length<=100&&dels.every(uuid)&&
+  new Set([...puts.map(x=>x?.id),...dels]).size===puts.length+dels.length);
+ return {dels:[...dels],puts:puts.map(x=>{
+  check(uuid(x.id)&&Number.isSafeInteger(x.revision)&&x.revision>=0&&day(x.date)&&['업무','출장','참고'].includes(x.section)&&typeof x.deadline==='boolean');
+  const title=text(x.title,150),time=text(x.time,5);
+  check(title&&(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time)));
+  return {id:x.id,revision:x.revision,fields:{title,event_date:x.date,event_time:time||null,place:text(x.place,100),section:x.section,
+   time_text:text(x.time_text,40),target:text(x.target,100),owner:text(x.owner,100),note:text(x.note,300),deadline:x.deadline}};
+ })};
+}
 async function result(query){
  const {data,error,status}=await query;
  if(error){
   if(!status||status>=500||status===429)throw Error('offline');
   if(status===401||status===403)throw Error('denied');
+  // 학교 서버에 주간업무 칸이 아직 없는 경우입니다.
+  if(error.code==='42703'||error.code==='PGRST204')throw Error('column');
   throw Error(error.code==='23505'?'duplicate':'conflict');
  }
  return data;
@@ -139,13 +154,49 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    check(start<49500,'limit');
   }
  }
+ const OLD='id,author_id,title,event_date,event_time,place,revision',WEEK=OLD+',section,time_text,target,owner,note,deadline,updated_at';
+ let week=null,weekAsked=0,rows=new Map(),since=0,whole=0;
+ // 일정은 처음과 6시간마다 전부 받고, 그 사이에는 바뀐 것만 받는다. 건수가 어긋나면(지운 것이 있으면) 다시 전부 받는다.
+ async function events(){
+  if(week===false&&Date.now()-weekAsked<600000)return list('events',OLD,'id');
+  if(since&&Date.now()-whole<6*3600000){
+   const fresh=await result(table('events').select(WEEK).eq('school_id',sid).gt('updated_at',new Date(since-120000).toISOString()).order('id').range(0,499));
+   const {count,error}=fresh.length<500?await table('events').select('id',{count:'exact',head:true}).eq('school_id',sid):{};
+   if(fresh.length<500&&!error){
+    const next=new Map(rows);for(const x of fresh)next.set(x.id,x);
+    if(next.size===count){keep([...next.values()]);return shown()}
+   }
+  }
+  try{
+   const all=await list('events',WEEK,'id');
+   week=true;whole=Date.now();keep(all);return shown();
+  }catch(e){
+   if(e.message!=='column')throw e;
+   week=false;weekAsked=Date.now();since=0;return list('events',OLD,'id');
+  }
+ }
+ function keep(all){rows=new Map(all.map(x=>[x.id,x]));since=all.reduce((n,x)=>Math.max(n,Date.parse(x.updated_at)||0),0)}
+ const shown=()=>[...rows.values()].map(({updated_at,...x})=>x).sort((a,b)=>a.id<b.id?-1:1);
+ // 변경 신호가 지난번과 같으면 다시 받지 않는다. 신호를 읽지 못하면 늘 하던 대로 받는다. 10분에 한 번은 그냥 받는다.
+ let mark=null,kept=null,keptAt=0;
+ async function signalled(){
+  try{const [x]=await result(table('signal').select('change_id').eq('school_id',sid));return x?.change_id||null}
+  catch(e){if(e.message==='offline')throw e;return null}
+ }
+ async function refresh(){
+  const now=await signalled();
+  if(now&&kept&&now===mark&&kept.role===role&&Date.now()-keptAt<600000){active();return kept}
+  await directory();
+  const data=await load();
+  mark=now;kept=data;keptAt=Date.now();return data;
+ }
  async function load(){
-  const [events,requests,answers]=await Promise.all([
-   list('events','id,author_id,title,event_date,event_time,place,revision','id'),
+  const [events_,requests,answers]=await Promise.all([
+   events(),
    list('requests','id,author_id,kind,title,due,revision','id'),
    list('answers','request_id,respondent_id,answer,revision','request_id')]);
   active();
-  return {actor,role,people:[...members.values()],events,requests,answers};
+  return {actor,role,people:[...members.values()],events:events_,requests,answers,week:week===true};
  }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){
@@ -192,15 +243,37 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    return {links:rows.filter(r=>typeof r.document_id==='string'&&/^[a-zA-Z0-9_-]{10,180}$/.test(r.document_id)&&
     Number.isInteger(r.tab_id)&&r.tab_id>=0&&r.tab_id<=2147483647).map(r=>({id:r.document_id,tab:r.tab_id}))};
   }
+  // 주간업무는 화면이 이 PC의 줄과 서버의 줄을 견주어 다른 것만 보낸다. 대기열을 거치지 않고, 닿지 않으면 다음에 다시 견준다.
+  if(op==='week'){
+   const w=weekCommand(input);
+   try{
+    await verify();active();
+    if(week===null)await refresh();
+    if(week){
+     const row=x=>({...x.fields,id:x.id,school_id:sid}),adds=w.puts.filter(x=>!x.revision);
+     // 이미 들어가 있거나 그사이 바뀐 줄은 넘어간다. 화면이 돌려받은 자료로 다시 견준다.
+     const pass=async q=>{try{await result(q);return true}catch(e){if(!['conflict','duplicate'].includes(e.message))throw e;return false}};
+     if(adds.length&&!await pass(table('events').insert(adds.map(row))))for(const x of adds)await pass(table('events').insert(row(x)));
+     for(const x of w.puts)if(x.revision){active();await pass(table('events').update(x.fields).eq('school_id',sid).eq('id',x.id).eq('author_id',actor).eq('revision',x.revision).select('revision'))}
+     if(w.dels.length)await pass(table('events').delete().eq('school_id',sid).eq('author_id',actor).in('id',w.dels).select('id'));
+    }
+    return {data:await refresh(),drafts:drafts(),queued:false};
+   }catch(e){
+    if(e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError')return {offline:true,drafts:drafts(),queued:false};
+    throw e;
+   }
+  }
   // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
   if(op==='deleteRequest'||op==='deleteEvent'){
    const c=command({...input,op},members);
    check(!pending.some(x=>x.id===c.id),'pending');
    await verify();active();
-   const gone=await result(table(op==='deleteRequest'?'requests':'events').delete()
-    .eq('school_id',sid).eq('author_id',actor).eq('id',c.id).eq('revision',c.revision).select('id'));
+   // 학교 일정은 관리자도 지울 수 있다. 서버가 같은 규칙으로 다시 확인한다.
+   const q=table(op==='deleteRequest'?'requests':'events').delete().eq('school_id',sid);
+   if(op==='deleteRequest'||role!=='admin')q.eq('author_id',actor);
+   const gone=await result(q.eq('id',c.id).eq('revision',c.revision).select('id'));
    check(gone?.length===1,'conflict');
-   return {data:await load(),drafts:drafts(),queued:false};
+   return {data:await refresh(),drafts:drafts(),queued:false};
   }
   let queued=false;
   if(op==='discard'){
@@ -225,9 +298,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     }
     persist(pending.filter(x=>x!==c));
    }
-   await directory();
-   const data=await load();
-   return {data,drafts:drafts(),queued};
+   return {data:await refresh(),drafts:drafts(),queued};
   }catch(e){
    if(e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError')return {offline:true,drafts:drafts(),queued};
    throw e;
@@ -247,4 +318,4 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    manage:(...args)=>serial(()=>manage(...args)),dispatch:(...args)=>serial(()=>run(...args))};
  }catch(e){close();throw e}
 }
-module.exports={schoolTeam,command,day,serverPolicy};
+module.exports={schoolTeam,command,weekCommand,day,serverPolicy};

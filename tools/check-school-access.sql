@@ -19,6 +19,9 @@ begin
     or has_any_column_privilege('authenticated','public.wd_members','INSERT,UPDATE')
     or has_table_privilege('authenticated','public.wd_members','DELETE')
     or has_column_privilege('authenticated','public.wd_answers','respondent_id','UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','author_id','INSERT,UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','school_id','UPDATE')
+    or has_column_privilege('authenticated','public.wd_events','revision','INSERT,UPDATE')
   then raise exception 'Check policies and column privileges'; end if;
   if to_regclass('public.wd_signal') is not null then
     if not (select relrowsecurity from pg_class where oid='public.wd_signal'::regclass)
