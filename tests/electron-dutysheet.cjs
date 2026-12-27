@@ -31,7 +31,8 @@ ipcMain.handle('school:team',(_,op,x)=>{
  }
  return {data:structuredClone(data),drafts:[]}
 });
-const day=n=>{const t=new Date();t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
+// 검사하는 사이 자정을 넘겨도 기한이 어긋나지 않게 시작한 날을 기준으로 삼는다.
+const day0=new Date(),day=n=>{const t=new Date(day0);t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
 const dot=t=>t.getFullYear()+'. '+(t.getMonth()+1)+'. '+t.getDate()+'.',ko=t=>(t.getMonth()+1)+'월 '+t.getDate()+'일';
 app.whenReady().then(async()=>{
  const w=new BrowserWindow({show:false,useContentSize:true,width:1366,height:860,webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'dutysheet'}});
@@ -177,8 +178,36 @@ app.whenReady().then(async()=>{
  await only(['다은결']);await box();assert.deepEqual(await go(),[['방송 준비',due,B]]);
  // 고른 계정도 이름이 같은 줄이 둘이었다가 하나만 남으면 누구의 것인지 다시 확인받는다(WD-079).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await dutyPut([row('가온별',A),row('다은결',''),row('다은결','')]);await dutyPut([row('가온별',A),row('다은결','')]);await reopen();
- assert.match(await box(),/전에 고른 b@school\.example이 .*이름이 같은 선생님이 또 있었어요/);assert.deepEqual(await go(),[]);await choose('다은결',B,true);await reopen();await box();assert.deepEqual((await go()).map(x=>x[2]),[B]);
+ assert.match(await box(),/전에 고른 b@school\.example이 지금 담당자의 계정인지 알 수 없어요/);assert.deepEqual(await go(),[]);await choose('다은결',B,true);await reopen();await box();assert.deepEqual((await go()).map(x=>x[2]),[B]);
  log('먼저 이은 이름과 상관없이 같은 분의 계정이 갈리면 다시 확인받기');
+ // 이름이 표에서 빠졌다가 다시 들어오면 새 담당자일 수 있어 한 번 확인받는다. 지금 표에 두 줄이 함께 있던 적이 없어도 같다(WD-080).
+ const drop=async i=>{for(let n=0;n<2;n++)await click('#ownbox [data-owndr="'+i+'"]');await wait(200)},grow=async(r,n)=>{await click('#ownbox [data-ownadd="row"]');await wait(200);await type(r,0,n)};
+ const pair=[['다은결','좌석 준비'],['나래솔','방송 준비']],trio=[row('가온별',A),row('다은결',''),row('나래솔','')];
+ const picked=async()=>{await start(trio,{},pair);await box();await choose('다은결',B,true);await choose('나래솔',C,true);await open()};
+ const heldOne=async why=>{assert.match(await box(),/다은결[^]*전에 고른 b@school\.example이 지금 담당자의 계정인지 알 수 없어요/,why);assert.match(await again(),/받는 계정 c@school\.example/,why);assert.deepEqual(await go(),[['방송 준비',due,C]],why)};
+ const ways={
+  '지우고 새 줄':async()=>{await drop(2);await grow(3,'다은결')},
+  '지우고 다시 열어 새 줄':async()=>{await drop(2);await reopen();await open();await grow(3,'다은결')},
+  // 지운 바로 다음 저장이 글자를 적는 중이어도 놓치지 않는다.
+  '지우고 다른 줄의 이름으로 적기':async()=>{await picked();await grow(4,'예비행');await drop(2);await type(3,0,'다은결')},
+  '이름을 비웠다가 적기':async()=>{await type(2,0,'');await type(2,0,'다은결')}
+ };
+ for(const [why,run] of Object.entries(ways)){await picked();await run();await heldOne(why);await reopen();assert.match(await box(),/지금 담당자의 계정인지 알 수 없어요/,why)}
+ // 그대로 맞으면 한 번만 누른다. 다시 켜도 또 묻지 않는다.
+ await click('[data-mateok="'+B+'"]');await wait(200);assert.match(await again(),/받는 계정 b@school\.example/);await reopen();assert.match(await box(),/받는 계정 b@school\.example/);assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ // 지운 줄을 되돌린 것은 같은 분이다. 표를 한꺼번에 바꿔도 이름이 그대로 있으면 묻지 않는다.
+ await picked();await drop(2);await undo();await reopen();assert.match(await box(),/받는 계정 b@school\.example/);
+ await dutyPut([row('나래솔',''),row('다은결',''),row('가온별',A)]);await reopen();assert.match(await box(),/받는 계정 b@school\.example/);assert.equal((await go()).length,2);
+ // 모두 내 업무라고 확인한 줄을 지웠다가 되돌리면 그 확인도 돌아온다.
+ await start([row('가온별',''),row('가온별',C),row('나래솔','')],{});await js('window.confirm=()=>true;setMyName("가온별")');assert.equal(await js('myName()'),'가온별');await open();await drop(2);await js('saveLists({})');await undo();assert.equal((await cells()).length,3);await reopen();assert.equal(await js('myName()'),'가온별');
+ // 표에 없는 이름으로 고른 계정은 나중에 표에 넣어도 그대로 쓴다.
+ await start([row('가온별',A),row('나래솔','')],{});await box();await choose('다은결',B,true);await open();await grow(3,'다은결');await reopen();assert.match(await box(),/받는 계정 b@school\.example/);
+ // 표에 다른 주소가 적혀 있으면 직접 고르게 한다.
+ await start(two,{'다은결':B});assert.equal(await box().then(()=>js('!!document.querySelector("[data-mateok]")')),false);
+ // 0.1.88까지의 자료에는 이름이 빠졌거나 둘이었던 기록이 없다. 표에 이메일이 없는 연결만 처음 한 번 확인받는다.
+ await picked();await seed('(key=>{const s=JSON.parse(localStorage[key]);delete s.ui.mateIn;s.sheets.find(x=>/업무분장/.test(x.name)).rows[3][5]="'+C+'";s.ui.mateBase={"다은결":"","나래솔":""};localStorage[key]=JSON.stringify(s)})');
+ await heldOne('0.1.88 자료');await reopen();await box();assert.equal(await js('document.querySelectorAll("[data-mateok]").length'),1);await click('[data-mateok]');await wait(200);await reopen();await box();assert.equal(await js('document.querySelectorAll("[data-mateok]").length'),0);assert.deepEqual(await go(),[['좌석 준비',due,B]]);
+ log('이름이 표에서 빠졌다가 다시 들어오거나 옛 자료를 열면 한 번 확인');
  // 표를 되돌리면 그 고치기로 풀린 연결도 돌아온다(WD-073 3번).
  await start([row('가온별',A),row('다은결','')],{});await box();await choose('다은결',B,true);await open();await type(2,5,C);
  // 사이에 다른 저장이 있어도 같다.

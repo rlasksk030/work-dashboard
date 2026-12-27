@@ -369,7 +369,7 @@ async function mine(width){
  await note();await ana.until('!!document.querySelector("#noteMe [data-iam]")','본인 확인 칸');await wait(300);assert.equal(await mineNow(),0);
  // 확인을 기다리는 동안에도 보내는 주간업무에는 적어 둔 이름이 붙는다.
  assert.equal(await ana.js('weekWho("나",true)'),'가온별');
- await ana.js('window.answer=false;window.asked=[];true');await ana.click('#noteMe [data-iam]');await wait(200);assert.match((await ana.js('asked'))[0],/이름이 같은 가온별 선생님이 또 있었어요/);assert.equal(await ana.js('myName()'),'');assert.equal(await mineNow(),0);
+ await ana.js('window.answer=false;window.asked=[];true');await ana.click('#noteMe [data-iam]');await wait(200);assert.match((await ana.js('asked'))[0],/가온별 선생님이 나인지 알 수 없어요/);assert.equal(await ana.js('myName()'),'');assert.equal(await mineNow(),0);
  await ana.js('window.answer=true;true');await ana.click('#noteMe [data-iam]');await ana.until(async()=>await mineNow()===1,'확인한 뒤 자동 등록');await ana.load();assert.equal(await ana.js('myName()'),'가온별');
  assert.equal(await twin(['',''],1),'');assert.equal(await twin([ME,'b2@school.example'],1),'');assert.equal(await twin([ME,''],2),'가온별','내 계정이 적힌 줄만 남으면 묻지 않는다');
  console.log('PASS',width,'내 이름 확인')
