@@ -47,6 +47,8 @@ async function main(){
   assert.equal(await run("document.querySelector('#sfAuto').offsetWidth>0"),true);
   assert.deepEqual(await run("[...document.querySelectorAll('#choices button')].filter(b=>b.offsetWidth).map(b=>b.id)"),['sfAuto','teacher']);
   await run("document.querySelector('#teacher').click();true");
+  assert.ok(await run("document.querySelector('#confirmTitle').textContent.includes('로그인 준비') && !document.querySelector('#joinCode').offsetWidth"));
+  await run("document.querySelector('#back').click();document.querySelector('#more').open=true;document.querySelector('#readyPC').click();true");
   assert.ok(await run("document.querySelector('#joinCode').offsetWidth>0"));
   await run("document.querySelector('#back').click();true");
   console.log('PASS portable EXE roles and teacher invitation');

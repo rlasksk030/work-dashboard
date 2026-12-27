@@ -1,0 +1,68 @@
+'use strict';
+const {PGlite}=require('@electric-sql/pglite');
+const {randomUUID}=require('node:crypto');
+const assert=require('node:assert/strict');
+const {schemaSQL}=require('../wizard/database.cjs');
+const {installSQL}=require('../wizard/admission.cjs');
+const db=new PGlite(),sid=randomUUID(),other=randomUUID();
+async function test(){
+ await db.exec(`create role anon;create role authenticated; create schema auth;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+ create table auth.identities(user_id uuid,provider text,identity_data jsonb);
+ create function auth.jwt() returns jsonb language sql stable as $$select current_setting('test.jwt')::jsonb$$;
+ create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
+ grant usage on schema auth to authenticated;`);
+ await db.exec(schemaSQL(sid));
+ const users={};
+ for(const name of ['boss','first','second','third','fourth','outside','drive','fifth','sixth']){
+  const id=randomUUID(),email=name+'@'+(name==='outside'?'else':'school')+'.example';
+  users[name]={id,email};
+  await db.query("insert into auth.users values($1,$2,now())",[id,email]);
+  await db.query("insert into auth.identities values($1,'google',$2)",[id,JSON.stringify({email,email_verified:true})]);
+ }
+ const mail=n=>users[n].email;
+ await db.query("insert into public.wd_members values($1,$2,true,'admin')",[users.boss.id,sid]);
+ await assert.rejects(db.exec(installSQL(other,users.boss.id)));await db.exec('rollback;');
+ await db.exec(installSQL(sid,users.boss.id));
+ await db.exec(installSQL(sid,users.boss.id));
+ const login=async(name,provider='google')=>{
+  await db.exec('reset role;set role authenticated;');
+  const u=users[name];await db.query("select set_config('test.jwt',$1,false)",[JSON.stringify({sub:u.id,email:u.email,app_metadata:{provider}})]);
+ };
+ const call=async(op,items=[],school=sid)=>(await db.query('select public.wd_admit($1,$2,$3,$4) as result',[school,op,items,op==='seed'?mail('drive'):null])).rows[0].result;
+ await login('boss');
+ assert.equal(await call('list'),'setup');
+ assert.equal(await call('seed',[mail('first').toUpperCase()]),'ready');
+ await login('first');assert.equal(await call('ask'),'active');assert.equal(await call('ask'),'active');
+ await assert.rejects(call('list'));await assert.rejects(call('allow',[mail('second')]));
+ await assert.rejects(call('ask',[],other));
+ await login('outside');await assert.rejects(call('ask'));
+ await login('drive');await assert.rejects(call('ask'));
+ await login('second','email');await assert.rejects(call('ask'));
+ await login('second');assert.equal(await call('ask'),'pending');assert.equal(await call('ask'),'pending');
+ assert.deepEqual((await db.query('select * from public.wd_people()')).rows,[]);
+ await login('third');assert.equal(await call('ask'),'pending');
+ await login('fourth');assert.equal(await call('ask'),'pending');
+ await login('boss');
+ const list=await call('list');assert.equal(list.length,3);
+ const ticket=n=>list.find(r=>r.email===mail(n)).id;
+ await assert.rejects(call('approve',[ticket('second'),randomUUID()]));
+ assert.equal((await call('list')).length,3);
+ assert.equal((await call('approve',[ticket('second'),ticket('third')])).length,1);
+ await assert.rejects(call('approve',[ticket('third')]));
+ const denied=await call('reject',[ticket('fourth')]);assert.equal(denied[0].state,'denied');
+ await call('allow',[mail('fourth')]);await login('fourth');assert.equal(await call('ask'),'blocked');
+ await login('second');assert.equal(await call('ask'),'active');
+ await login('boss');await call('approve',[denied[0].id]);
+ await db.query("select public.wd_manage_staff('suspend',$1,'teacher')",[mail('first')]);
+ await call('allow',[mail('first')]);await login('first');assert.equal(await call('ask'),'blocked');
+ await login('boss');const q=await call('allow',[mail('fifth')]);
+ await call('remove',[q[0].id]);await login('fifth');assert.equal(await call('ask'),'pending');
+ await login('boss');const request=(await call('list'))[0];
+ await db.exec("reset role;update auth.users set email='new@school.example' where email='fifth@school.example';");
+ await login('boss');await assert.rejects(call('approve',[request.id]));
+ await db.exec("reset role;update auth.identities set identity_data='{}' where identity_data->>'email'='sixth@school.example';");
+ await login('sixth');await assert.rejects(call('ask'));
+ console.log('PASS roster, verified Google, pending, duplicate, school separation, batch rollback, reject, reconsider, suspension, stale membership');
+}
+test().catch(e=>{console.error(e.message,e.detail,e.where,e.stack?.split('\n').slice(-3));process.exitCode=1}).finally(()=>db.close());

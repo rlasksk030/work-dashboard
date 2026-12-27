@@ -49,6 +49,10 @@ details:not([open]) > :not(summary){display:none!important}
 #instructions{margin:22px 0 18px;padding-left:1.5em}
 #instructions li{padding:8px 0 10px 5px;border-bottom:1px solid #dbe3eb}
 #instructions li::marker{color:#385776;font-weight:650}
+.intake{max-height:35vh;overflow:auto;scrollbar-gutter:stable}
+.intake label.check{margin:0;padding:9px 2px;min-height:44px;border-bottom:1px solid #dee5eb;overflow-wrap:anywhere;word-break:break-all}
+.intake input[type=checkbox]{flex:none}
+#decision{font-size:14px;color:#385776}
 #guideAccount{border-left:3px solid #385776;padding-left:10px}
 #guide .links,.links{gap:6px 16px}
 #files{margin:4px 0}

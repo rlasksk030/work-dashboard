@@ -19,13 +19,16 @@ async function diagnose(doc,client,io){
  try{
   const cfg=policy(doc),s=cfg.server;
   check();
-  const {user,session}=await member(doc,client,null,'admin',{...io,diagnosis:true});
+  const {user,session}=io.enrollment||await member(doc,client,null,'admin',{...io,diagnosis:true});
   requireOK(user.email!==cfg.sharedDriveManager&&session,'account');
   check();stage='probe';
   io.progress('공동 업무와 주간업무 연결 확인 중');
-  if(await probe(s,session.access,io)==='ready')return {ok:true,week:'ready'};
+  if(!io.enrollment&&await probe(s,session.access,io)==='ready')return {ok:true,week:'ready'};
   check();
-  if(!await io.confirm())return {ok:true,week:'missing'};
+  if(!await io.confirm()){
+   if(io.enrollment)throw Error('cancel');
+   return {ok:true,week:'missing'};
+  }
   check();stage='owner';
   const token=await io.secret();
   tokens=true;
@@ -55,6 +58,11 @@ async function diagnose(doc,client,io){
   stage='schema';
   const sql=q=>mg(base+'/database/query',q);
   const state=async()=>layout((await sql(inspectSQL))[0],s.schoolId,true);
+  if(io.enrollment){
+   await state();check();
+   await require('./admission.cjs').enable(doc,session.uid,session.access,sql,io);
+   check();return {ok:true,tokens};
+  }
   const old=await state()==='old';
   check();
   stage='retry';

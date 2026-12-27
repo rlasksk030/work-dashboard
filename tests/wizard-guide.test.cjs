@@ -14,6 +14,32 @@ const doc={name:'연습학교',domain:'school.example',schoolId:'practice',clien
 const client={id:doc.clientId,secret:'test.registration-only'};
 const id='12345678-0000-0000-0000-123456789012',signal=new AbortController().signal;
 const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
+const {enter}=require('../wizard/access.cjs');
+const {preparation}=require('../wizard/admission.cjs');
+test('개인 초대 없이 준비된 PC에서 본인 인증과 서버 승인을 모두 확인한 뒤에만 로그인 정보 저장',async t=>{
+ const r=preparation(JSON.stringify(doc),client);
+ assert.deepEqual(r.doc.members,[doc.members[0]]);
+ const home=temp(t);
+ const config=profile({home,globalFile:path.join(home,'global.json'),storage});
+ const install=(data,reg,fresh)=>config.install(data,reg,false,fresh);
+ for(const [state,reason] of [['pending','waiting'],['blocked','blocked'],['unexpected','roster']]){
+  const io=cloud('teacher',{state});
+  await assert.rejects(enter(r,{...io,install}),new RegExp(reason));
+  assert.equal(config.state(),'empty');assert.equal(io.seen.length,2);
+ }
+ for(const override of [{claims:{email_verified:false}},{claims:{email:manager}},{claims:{email:admin}},{claims:{hd:'else.example'}},{user:{email:admin}},{row:{active:false}},{row:{staff_role:'admin'}}]){
+  await assert.rejects(enter(r,{...cloud('teacher',override),install}));
+  assert.equal(config.state(),'empty');
+ }
+ assert.equal(await enter(r,{...cloud(),install}),'installed');
+ assert.equal(config.state(),'existing');
+ const before=config.local().data;
+ const next=config.includeStaff(before,[{mail:'new@school.example',member_role:'teacher'},{mail:'ignore@school.example',member_role:'admin'}]);
+ assert.notEqual(next,before);assert.equal(JSON.parse(next).members.at(-1).email,'new@school.example');
+ assert.throws(()=>config.includeStaff(before,[]));
+ assert.equal(policy(JSON.parse(config.local().data)).members.get(teacher).role,'teacher');
+ assert.equal(privateFile(path.join(home,'school-session.bin'),storage).read().refresh,'test-refresh');
+});
 function temp(t){
  const home=fs.mkdtempSync(path.join(os.tmpdir(),'wd-join-'));
  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));return home;
@@ -34,6 +60,10 @@ function cloud(role='teacher',override={}){
     identities:[{provider:'google',identity_data:{sub:'fixture'}}],...override.user}});
   }
   assert.equal(o.headers.Authorization,'Bearer session');
+  if(u.pathname==='/rest/v1/rpc/wd_admit'){
+   assert.deepEqual(JSON.parse(o.body),{sid:doc.server.schoolId,op:'ask',items:[],drive:null});
+   return reply(override.state||'active');
+  }
   if(u.pathname==='/rest/v1/wd_members')return reply([{staff_role:role,school_id:doc.server.schoolId,active:true,...override.row}]);
   assert.equal(u.pathname,'/rest/v1/rpc/wd_people');
   return reply([{mail:email,member_id:id,member_role:role},{mail:admin,member_role:'admin'},

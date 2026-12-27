@@ -141,6 +141,27 @@ function profile({home,globalFile,legacyHome,storage}){
    throw e;
   }
  }
- return {state,install,oldSchool,local,registered};
+ // 서버에서 승인한 교직원만 더한다. 학교, 로그인, 이전 명단, 관리자 역할은 바꾸지 않는다.
+ function includeStaff(source,people){
+  check(Array.isArray(people)&&local().data===source);
+  const doc=JSON.parse(source),cfg=policy(doc);
+  check(cfg.server);
+  for(const p of people){
+   const email=p.mail?.toLowerCase();
+   if(p.member_role==='teacher'&&email?.endsWith('@'+cfg.domain)&&!cfg.members.has(email)&&email!==cfg.sharedDriveManager){
+    cfg.members.set(email,{role:'teacher'});
+    doc.members.push({email,role:'teacher'});
+   }
+  }
+  const next=schoolFile(JSON.stringify(doc)).data;
+  if(next===source)return source;
+  if(present(globalFile))return null;
+  const store=privateFile(settings,storage),saved=store.read();
+  check(saved&&schoolFile(JSON.stringify(saved.doc)).data===source);
+  store.write({...saved,doc,previous:saved.doc,at:Date.now()});
+  check(local().data===next);
+  return next;
+ }
+ return {state,install,oldSchool,local,registered,includeStaff};
 }
 module.exports={schoolFile,profile,desktop,read,present};

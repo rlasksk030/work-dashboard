@@ -8,7 +8,8 @@ const {privateFile}=require('../app/school-login.cjs');
 const {profile,schoolFile,desktop,read,present}=require('./school-setup.cjs');
 const {ensure}=require('./release.cjs');
 const {inspect}=require('./installed.cjs');
-const {issue,unseal,accept}=require('./access.cjs');
+const {admission,preparation}=require('./admission.cjs');
+const {enter,member,issue,unseal,accept}=require('./access.cjs');
 const {matchPair,drive,saveJoin,readJoin,draft,restoreDraft}=require('./guide.cjs');
 const {findSchools}=require('../app/school-extras.cjs');
 const {provision,registrations}=require('./school-cloud.cjs');
@@ -29,6 +30,12 @@ const links={
  release:'https://github.com/rlasksk030/work-dashboard/releases/latest'
 };
 const problems={
+ waiting:'승인 요청을 보냈어요. 담당자가 마법사에서 승인한 뒤 같은 계정으로 다시 로그인하세요. 다시 눌러도 요청은 하나만 남아요.',
+ blocked:'사용이 보류된 계정입니다. 학교 담당자에게 확인해 주세요.',
+ roster:'승인 목록을 반영하지 못했어요. 새로고침해 결과를 확인한 뒤 다시 시도하세요.',
+ relogin:'승인함이 닫혔어요. 이전으로 돌아가 다시 관리자 인증을 해 주세요.',
+ upgrade:'학교 관리자가 마법사에서 교직원 승인함을 먼저 열어 주세요.',
+ empty:'먼저 처리할 이메일을 선택하세요.',
  pair:'학교 설정과 Google 데스크톱 앱 JSON 두 개를 함께 선택하세요. 다른 폴더에 있다면 하나씩 선택할 수 있어요.',
  invite:'초대 파일과 연결 코드가 맞는지 확인하세요. 담당자에게 받은 두 가지가 모두 필요해요.',
  expired:'초대한 지 24시간이 지났거나 PC 시계가 맞지 않아요. 날짜를 확인하고 새 초대를 받으세요.',
@@ -43,7 +50,7 @@ const problems={
  files:'같은 Google 프로젝트에서 받은 데스크톱용과 웹용 JSON을 하나씩 선택하세요.',
  search:'나이스 학교를 찾지 못했어요. 학교명을 두 글자 이상 입력하거나 검색 없이 계속하세요.',
  cancel:'중단했어요. 이미 설치한 프로그램과 만든 서버는 유지돼요.',
- network:'GitHub에 연결할 수 없어요. 인터넷 연결과 학교 정책을 확인한 뒤 다시 시도하세요.',
+ network:'서비스에 연결할 수 없어요. 인터넷 연결과 학교 정책을 확인한 뒤 다시 시도하세요.',
  integrity:'정식판 파일과 GitHub 배포 정보를 대조하지 못해 설치를 멈췄어요.',
  installer:'정식판 설치를 확인하지 못했어요. 학교 보안 설정을 유지하고 담당자에게 문의하세요.',
  changed:'설치 도중 정식판이나 학교 설정이 바뀌었어요. 다시 열어 확인하세요.',
@@ -84,6 +91,33 @@ function wizard(){
  const config=profile({home,globalFile,legacyHome:path.join(app.getPath('appData'),product+' 설치 마법사'),storage:safeStorage});
  const store=privateFile(path.join(home,'setup-progress.bin'),safeStorage);
  const draftFile=privateFile(path.join(home,'wizard-input.bin'),safeStorage);
+ const enrollment=privateFile(path.join(home,'wizard-enrollment.bin'),safeStorage);
+ // 학교가 관리하는 PC는 Windows 사용자를 준비할 때 일괄 배치할 수도 있다.
+ function readySchool(){
+  const saved=enrollment.read();
+  if(saved)return preparation(JSON.stringify(saved.doc),saved.client);
+  const folder=path.join(path.dirname(globalFile),'Enrollment');
+  const file=path.join(folder,'school.json');
+  if(present(file))return preparation(read(file),desktop(path.join(folder,'desktop.json')));
+  return null;
+ }
+ let review=null,reviewTimer;
+ function closeReview(){clearTimeout(reviewTimer);review=null}
+ async function syncRoster(ctx,io){
+  const server=JSON.parse(ctx.source).server;
+  try{
+   const res=await fetch('https://'+server.project+'.supabase.co/rest/v1/rpc/wd_people',{
+    method:'POST',redirect:'error',signal:AbortSignal.any([io.signal,AbortSignal.timeout(15000)]),
+    headers:{apikey:server.key,Authorization:'Bearer '+ctx.access,'Content-Type':'application/json'},body:'{}'});
+   if(!res.ok)return false;
+   const people=await res.json();
+   if(io.signal.aborted||ctx!==review||Date.now()>=ctx.until||
+    !people.some(p=>p.member_id===ctx.uid&&p.member_role==='admin'))return false;
+   const next=config.includeStaff(ctx.source,people);
+   if(!next)return false;
+   ctx.source=next;return true;
+  }catch{return false}
+ }
  let selected=null,clearTimer;
  function clear(){clearTimeout(clearTimer);selected=null}
  async function pair(){
@@ -100,7 +134,7 @@ function wizard(){
   webPreferences:{preload:path.join(dir,'preload.cjs'),contextIsolation:true,nodeIntegration:false,
    sandbox:true,devTools:false,spellcheck:false,partition:'setup-'+randomUUID()}});
  Menu.setApplicationMenu(null);
- win.on('closed',clear);
+ win.on('closed',()=>{clear();closeReview()});
  const c=win.webContents;
  c.setWindowOpenHandler(()=>({action:'deny'}));
  c.on('will-navigate',e=>e.preventDefault());
@@ -138,7 +172,9 @@ function wizard(){
      if(rec&&!resume)draftFile.clear();
     }catch{}
     if(state==='existing')try{invite=!!JSON.parse(config.local().data).server}catch{}
-    return {state,version:current()?.v||'',resume,invite};
+    let prepared='';
+    if(state==='empty')try{prepared=readySchool()?.doc.name||''}catch{throw Error('file')}
+    return {state,version:current()?.v||'',resume,invite,prepared};
    }
    if(mode==='search'){
     try{return await findSchools({name:input?.name})}catch{throw Error('search')}
@@ -167,6 +203,57 @@ function wizard(){
     check(typeof manager==='string'&&typeof admin==='string'&&manager.length<=254,'manager');
     const domain=admin.split('@')[1];
     return await drive({manager,admin,domain,folder:input.folder,client:selected.client,mode},io);
+   }
+   if(mode==='endReview'){closeReview();return {ok:true}}
+   if(mode==='review'){
+    closeReview();
+    check(state==='existing','conflict');
+    const source=config.local(),doc=JSON.parse(source.data);
+    check(doc.server,'identity');
+    const same=()=>active()&&config.state()==='existing'&&source.data===config.local().data;
+    const client=config.registered()||desktop(await pick('학교의 Google 데스크톱 앱 원본 선택'));
+    progress('담당자 본인의 AIEP와 관리자 권한 확인 중');
+    const auth=await member(doc,client,null,'admin',{...io,diagnosis:true});
+    check(same(),'changed');
+    let rows,tokens=false;
+    try{rows=await admission(doc,auth.session.access,'list',[],io)}
+    catch(e){
+     if(e.message!=='upgrade')throw e;
+     const result=await diagnose(doc,client,{...io,active:same,progress,enrollment:auth,
+      confirm:()=>ask('학교 서버에 교직원 승인함을 추가할까요?',doc.name+' · '+doc.server.project+'.supabase.co\n최초 한 번만 Supabase 소유자의 임시 권한이 필요합니다. 기존 명단은 자동 승인에 쓰지 않습니다.','승인함 추가'),
+      secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens))});
+     if(!result.ok)return result;
+     tokens=true;
+     rows=await admission(doc,auth.session.access,'list',[],io);
+    }
+    check(same(),'changed');
+    review={uid:auth.session.uid,source:source.data,access:auth.session.access,rows,until:Date.now()+300000};
+    reviewTimer=setTimeout(closeReview,300000);
+    return {ok:true,rows,tokens,school:doc.name,synced:await syncRoster(review,io)};
+   }
+   if(mode==='decide'){
+    const ctx=review,op=input?.op,items=input?.items;
+    const same=()=>active()&&ctx&&ctx===review&&Date.now()<ctx.until&&config.state()==='existing'&&ctx.source===config.local().data;
+    check(same(),'relogin');
+    const doc=JSON.parse(ctx.source);
+    const label={approve:'사용 승인',reject:'요청 거절',remove:'사전 등록 해제',allow:'이메일 사전 등록',list:'새로고침'};
+    check(Object.hasOwn(label,op)&&Array.isArray(items)&&items.length<=2000&&items.every(x=>typeof x==='string'&&x.length<=254),'format');
+    if(op!=='list'){
+     check(items.length>0,'empty');
+     const names=op==='allow'?items:items.map(id=>{
+      const row=ctx.rows.find(r=>r.id===id);
+      check(row&&(op==='remove'?row.state==='allow':op==='reject'?row.state==='pending':['pending','denied'].includes(row.state)),'changed');
+      return row.email;
+     });
+     check(names.every(x=>/^[a-z0-9._%+-]+@[a-z0-9.-]+$/i.test(x)),'recipient');
+     check(await ask(doc.name+' · '+names.length+'명 '+label[op],names.slice(0,10).join('\n')+(names.length>10?'\n외 '+(names.length-10)+'명':'')+
+      (op==='allow'?'\n이미 신청한 분은 승인 대기 목록에서 따로 확인하세요.':'')+
+      (op==='approve'?'\n해당 학교 교직원이 맞는지 확인하세요. 승인하면 학교 공유 자료를 볼 수 있어요.':''),label[op]),'cancel');
+     check(same(),'relogin');
+    }
+    const rows=await admission(doc,ctx.access,op,items,io);
+    check(same(),'relogin');
+    ctx.rows=rows;return {ok:true,rows,synced:['approve','list'].includes(op)?await syncRoster(ctx,io):undefined};
    }
    if(mode==='issue'||mode==='diagnose'){
     check(state==='existing','conflict');
@@ -208,7 +295,7 @@ function wizard(){
     if(msg){if(!app.requestSingleInstanceLock())app.quit();throw Error('installer')}
     setTimeout(()=>app.quit(),200);return {ok:true};
    }
-   check(['update','auto','teacher','legacy','manual','join'].includes(mode),'format');
+   check(['update','auto','teacher','legacy','manual','join','enter','preparePC'].includes(mode),'format');
    const writing=mode!=='update';
    if(writing){
     check(safeStorage.isEncryptionAvailable(),'storage');
@@ -227,7 +314,12 @@ function wizard(){
     if(!selected)await pair();
     schoolFile(JSON.stringify({...input,clientId:selected.client.id}));
    }
-   if(mode==='teacher'||mode==='legacy'){
+   let chosen;
+   if(mode==='enter'){
+    chosen=readySchool();check(chosen,'file');
+    check(await ask(chosen.doc.name+'에 로그인할까요?',chosen.doc.server.project+'.supabase.co\n본인 교직원 AIEP를 선택하세요. 사전 등록되지 않았다면 이 학교의 관리자에게 본인 이메일로 승인 요청이 접수됩니다. 승인된 뒤 이 PC에 로그인이 유지됩니다.','본인 AIEP로 로그인'),'cancel');
+   }
+   if(mode==='teacher'||mode==='legacy'||mode==='preparePC'){
     if(previous)({school:ready,client}=config.oldSchool());
     else{
      const files=await pick('학교 설정과 데스크톱 앱 JSON 선택 · 순서 무관',true);
@@ -239,6 +331,12 @@ function wizard(){
    }else if(mode==='manual'){
     client=desktop(await pick('Google 데스크톱 앱 원본 선택'));
     ready=schoolFile(JSON.stringify({...input,clientId:client.id}));
+   }
+   if(mode==='preparePC'){
+    chosen=preparation(ready.data,client);
+    check(!readySchool(),'conflict');
+    check(await ask(chosen.doc.name+' · 교직원 로그인 준비',chosen.doc.server.project+'.supabase.co\n학교 연결 정보만 이 Windows 사용자에게 암호화해 보관합니다. 교직원은 마법사에서 본인 AIEP로 로그인하세요.','준비하기'),'cancel');
+    ready=null;
    }
    if(ready)check(await ask('이 Windows 사용자에게 학교 설정을 적용할까요?',ready.review+'\n로그인과 서버 사용 승인은 별도로 진행해요.','적용하고 계속'),'cancel');
    check(active(),'cancel');
@@ -258,6 +356,17 @@ function wizard(){
     checkFormat(now);
     linked=!!fresh;
     return config.install(data,reg,previous,fresh);
+   }
+   if(mode==='preparePC'){
+    check(config.state()==='empty'&&!readySchool(),'changed');
+    enrollment.write(chosen);
+    return {ok:true,prepared:chosen.doc.name};
+   }
+   if(mode==='enter'){
+    progress('본인 AIEP와 학교 승인 상태 확인 중');
+    await enter(chosen,{...io,install});
+    enrollment.clear();
+    return {ok:true,connected:true,verified:true,version:target.v,linked};
    }
    if(invitation){
     progress('초대받은 교직원 AIEP와 서버 승인 확인 중');
@@ -281,7 +390,7 @@ function wizard(){
      confirm:p=>ask(p.continuing?'이 학교의 설정을 이어서 할까요?':'새 무료 서버를 만들까요?',
       [p.school+' · '+p.admin+' 한 명만 최초 관리자','Google 프로젝트 '+p.google,
        'Supabase '+p.org.replace(/[\p{C}]/gu,' ')+' / '+p.project+' · 서울 Free',
-       '학교 표와 주간업무 공유 설정을 준비하고 관리자 계정을 확인해요.',
+       '사전 등록 '+(p.count-1)+'명은 본인 인증 후 자동 입장합니다. 명단에 없으면 관리자 승인이 필요합니다.',
        stay?'이 PC에서 관리자 로그인을 유지합니다.':'로그인은 정식판을 열 때 다시 진행합니다.',
        '추가 결제는 하지 않아요. DB 암호는 무작위 생성 후 보관하지 않아요. 중단해도 생성된 서버는 남아요.'].join('\n'),
       p.continuing?'계속 설정':'서버 만들고 연결'),install});

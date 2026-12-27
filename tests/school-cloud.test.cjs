@@ -40,6 +40,7 @@ function lesson(t){
       assert.equal(body.nonce,'test');return reply({user,access_token:'test-session'});
     }
     assert.equal(init.headers.Authorization,'Bearer test-session');
+    if(url.endsWith('/rpc/wd_admit')){assert.equal(body.op,'seed');db.seed=body;return reply('ready')}
     if(url.includes('&limit=0')){
       assert.equal(init.method,'GET');
       if(db.cacheMiss&&url.includes('time_text'))return {ok:false,status:400,json:async()=>({code:'42703'})};
@@ -64,6 +65,7 @@ function lesson(t){
    }
    if(route===base)return reply(db.project);
    if(route===base+'/database/query'){
+    if(body.query.includes('function public.wd_admit(')){db.admit=true;return reply([])}
     if(body.query===inspectSQL)return reply([db.schema||{empty:true}]);
     if(body.query===adminSQL){
      assert.deepEqual(body.parameters,[user.id,db.record.sid,user.email,'person1']);db.admin++;return reply([]);
@@ -87,10 +89,18 @@ test('본인 AIEP와 무료 조직 소유자를 대조하고 한 명만 등록�
  assert.deepEqual(await x.run(),{ok:true,drive:true});
  assert.equal(x.create,1);assert.equal(x.admin,1);assert.equal(x.patch,1);
  assert.equal(x.auth.external_google_skip_nonce_check,false);
+ assert.equal(x.admit,true);assert.equal(x.seed.op,'seed');assert.deepEqual(x.seed.items,[]);
  assert.equal(x.auth.external_google_additional_client_ids,x.config.clientId);
  assert.equal(x.config.server.project,x.project.ref);
  assert.doesNotMatch(JSON.stringify([x.config,x.steps,x.record]),/sbp_|test-session|unit-registration|not-allowed|fake-proof/);
  assert.doesNotMatch(JSON.stringify(x.record),/@|publishable/);
+});
+test('신규 학교에서 명단 중 교직원만 첫 로그인 사전 등록에 포함한다',async t=>{
+ const x=lesson(t);
+ x.doc.members.push({role:'teacher',email:'first@school.example'});
+ assert.equal((await x.run()).ok,true);
+ assert.deepEqual(x.seed.items,['first@school.example']);
+ assert.equal(x.seed.drive,x.doc.sheets.sharedDriveManager);
 });
 test('공용·다른 가입자, 이메일 없음, 소유권 없음, 유료 조직, 기존 프로젝트에는 생성 요청을 보내지 않음',async t=>{
  for(const setup of [

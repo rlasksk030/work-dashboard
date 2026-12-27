@@ -11,16 +11,19 @@
 <section id="welcome">
 <h1 tabindex="-1">이 학교에서 맡은 역할을 선택하세요</h1>
 <p id="status" class="sub" role="status">이 PC의 설치 정보를 확인하고 있어요.</p>
+<button type="button" id="enterSchool" class="primary" hidden>본인 AIEP로 로그인</button>
 <button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
 <div id="choices" hidden>
 <button type="button" class="row" id="resume" hidden><strong>중단한 설치 이어서 하기</strong><span>이 PC에서 입력한 학교와 담당자 정보를 불러옵니다.</span></button>
 <button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 준비하는 학교입니다. 계정 확인부터 서울 서버 연결까지 차례로 안내합니다.</span></button>
-<button type="button" class="row" id="teacher"><strong>교직원입니다</strong><span>학교에서 받은 초대 파일과 연결 코드로 시작합니다.</span></button>
+<button type="button" class="row" id="teacher"><strong>교직원 로그인 준비</strong><span>담당자가 처음 한 번 이 PC에 학교를 지정합니다. 개인별 초대는 필요 없어요.</span></button>
 <button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
+<button type="button" class="row" id="reviewStaff" hidden><strong>교직원 승인함</strong><span>여러 명을 승인하거나 이메일을 미리 등록합니다. 승인한 교직원은 이 PC 명단에도 추가합니다.</span></button>
 <button type="button" class="row" id="issue" hidden><strong>교직원 초대하기</strong><span>학교 관리자 인증 후 교직원 한 분의 초대 파일을 만듭니다.</span></button>
 <button type="button" class="row" id="diagnose" hidden><strong>학교 서버 연결 점검</strong><span>공동 업무와 주간업무를 점검하고 빠진 설정을 추가합니다.</span></button>
 <details id="more"><summary>기존 학교 연결 · 고급 설정</summary>
 <button type="button" class="row" id="forget" hidden><strong>임시 입력 지우기</strong><span>이미 만든 서버는 유지합니다.</span></button>
+<button type="button" class="row" id="readyPC" hidden><strong>기존 초대 파일 사용</strong><span>연결 코드와 초대 파일을 이미 받은 경우에만 선택하세요.</span></button>
 <button type="button" class="row" id="pair"><strong>담당자가 교직원 PC 준비</strong><span>초대장 없이 학교 설정과 Google 앱 파일을 함께 선택합니다.</span></button>
 <button type="button" class="row" id="manual"><strong>기존 서버 직접 연결</strong><span>학교 설정 파일이 없고 이미 만든 서버가 있을 때 선택하세요.</span></button>
 <button type="button" class="row" id="update"><strong id="updateLabel">정식판만 설치</strong><span>학교 설정을 건드리지 않고 최신 정식판을 확인합니다.</span></button>
@@ -47,7 +50,8 @@
 <label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="이메일 전체 주소"></label>
 <label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
 <p id="nextHint" class="note">다음을 누르면 학교 공용 계정으로 Google 설정을 시작합니다.</p><button id="prepared" type="button" class="link">Google 앱 파일 두 개가 이미 있어요</button>
-<details><summary>교직원 명단 <em>나중에 등록 가능</em></summary>
+<details><summary>이메일 사전 등록 <em>선택 사항</em></summary>
+<p class="sub" id="rosterTip">명단을 비우면 첫 로그인 때 관리자에게 승인 요청이 갑니다. 여기 등록한 주소는 본인 인증 후 바로 입장합니다.</p>
 <label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
 <p id="keep" class="sub">이어서 설치할 수 있도록 학교와 담당자 정보만 이 Windows 사용자에게 암호화해 최대 24시간 동안 불러올 수 있게 합니다. 명단은 저장하지 않습니다.</p>
 </section>
@@ -106,6 +110,24 @@
 </div>
 </section>
 <button type="button" class="link" id="revoke" data-link="tokens" hidden>사용한 임시 토큰 폐기하기 ↗</button>
+<section id="inbox" hidden>
+<h1 tabindex="-1">교직원 승인함</h1>
+<p id="inboxSchool" class="sub"></p>
+<p>같은 교육청의 다른 학교도 같은 이메일 도메인을 씁니다. 우리 학교 교직원인지 확인하고 선택하세요.</p>
+<div class="links"><button type="button" class="link" id="refresh">새로고침</button><span id="decision" role="status"></span></div>
+<p id="syncWarning" role="status" hidden>서버와 이 PC의 정식판 명단을 맞추지 못했어요. 승인 결과는 아래 목록에서 확인하세요. 새로고침 후에도 같다면 담당자가 PC 공통 설정을 확인하세요.</p>
+<h2 id="pendingCount"></h2>
+<div id="pendingRows" class="intake"></div>
+<div class="links" id="pendingActions"><button type="button" id="acceptStaff" class="primary">선택 승인</button><button type="button" id="rejectStaff">거절</button></div>
+<details><summary>이메일 사전 등록 · 선택 사항</summary>
+<p class="sub">처음 로그인할 때 바로 입장할 주소만 넣으세요. 이미 신청한 선생님은 위에서 승인하세요. 이용 중지한 계정은 다시 활성화되지 않습니다.</p>
+<label>교직원 이메일<textarea id="newStaff" rows="3" placeholder="한 줄에 한 주소"></textarea></label>
+<button type="button" id="addStaff">등록</button>
+<h2 id="allowCount"></h2><div id="allowRows" class="intake"></div>
+<button type="button" id="removeStaff">선택 주소 등록 해제</button></details>
+<details id="deniedList"><summary id="deniedCount"></summary><div id="deniedRows" class="intake"></div><button type="button" id="reconsider">다시 검토하고 승인</button></details>
+<p class="sub">관리자 확인 후 5분 동안 사용할 수 있어요. 사용 중인 계정은 정식판 관리자 설정에서 관리하세요.</p>
+</section>
 <section id="complete" hidden>
 <small id="completedLabel">설치 확인</small>
 <h1 tabindex="-1" id="finished"></h1><p id="after"></p>

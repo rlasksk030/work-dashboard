@@ -207,6 +207,8 @@ async function provision(input,io){
     must(await ready(server,login.access_token,io),'probe');
     step('local','5 / 5　이 PC에 학교 설정 적용 중');
     doc.server=server;
+    step('member','5 / 5　명단 자동 등록과 관리자 승인함 준비 중');
+    await require('./admission.cjs').enable(doc,u.id,login.access_token,sql,io,true);
     const data=schoolFile(JSON.stringify(doc)).data;
     check();
     // 서버가 동일한 계정과 관리자 역할을 확인한 뒤에만 이 Windows 사용자의 보호 저장소로 넘긴다.

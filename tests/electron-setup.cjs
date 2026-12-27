@@ -5,9 +5,14 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-install-')),out=process.env.
 app.setPath('userData',root);app.setPath('sessionData',root);fs.mkdirSync(out,{recursive:true});
 app.on('window-all-closed',()=>{});
 app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+let waitOnce=true;
 let state='empty',captured,link,week='ready';
 ipcMain.handle('setup:link',(_,k)=>{link=k});
 ipcMain.handle('setup:run',async(e,mode,value)=>{
+ if(mode==='status'&&state==='ready'){waitOnce=true;return {state:'empty',prepared:'연습 학교',version:'0.1.89'}}
+ if(mode==='enter'&&waitOnce){waitOnce=false;return {error:'승인 대기',reason:'waiting'}}
+ if(mode==='review')return {ok:true,school:'연습 학교',rows:['t1','t2'].map(id=>({id,email:id+'@school.example',state:'pending'}))};
+ if(mode==='decide'){captured={mode,value};return {ok:true,rows:[]}}
  if(mode==='status')return state==='draft'?{state:'empty',resume:{school:'이어서',admin:'first@school.example',id:'demo'}}:
    {state,version:state==='empty'?'':'0.1.48',invite:state==='existing'};
  if(mode==='search')return {schools:[{name:'연습 학교',address:'연습 시',code:'1234567',office:'A11',officeName:'연습 교육청'}],total:1};
@@ -87,6 +92,8 @@ async function run(width){
  assert.match(await js("document.querySelector('#report').innerText"),/미확인/);
  await load('empty');assert.deepEqual(await js("[...document.querySelectorAll('#choices button')].filter(b=>b.offsetWidth).map(b=>b.id)"),['sfAuto','teacher']);
  await click('teacher');await shot('teacher');
+ assert.match(await js("document.querySelector('#confirmTitle').textContent"),/로그인 준비/);
+ await click('back');await js("document.querySelector('#more').open=true;true");await click('readyPC');
  await js("document.querySelector('#joinCode').value='wrong';true");await click('next');await shot('wrong-code');
  assert.ok(await js("!document.querySelector('#notice').hidden&&!document.querySelector('#copy').disabled"));
  await js("document.querySelector('#joinCode').value='test';true");await click('next');assert.equal(captured.mode,'join');
@@ -109,6 +116,17 @@ async function run(width){
  week='missing';await load('existing');await click('diagnose');await click('next');
  assert.match(await js("document.querySelector('#finished').innerText"),/설정이 남았어요/);
  await shot('missing');week='ready';
+ await load('ready');await shot('prepared-teacher');await click('enterSchool');
+ assert.match(await js("document.querySelector('#notice').innerText"),/승인/);
+ await click('enterSchool');assert.equal(captured.mode,'enter');await shot('signed-in');
+ await load('existing');await click('reviewStaff');await shot('pending');
+ assert.equal(await js("document.querySelector('#pendingCount').textContent"),'승인 대기 2명');
+ assert.equal(await js("document.querySelectorAll('#pendingRows input:checked').length"),0);
+ await js("document.querySelectorAll('#pendingRows input').forEach(c=>c.click());true");
+ await click('acceptStaff');assert.deepEqual(captured.value,{op:'approve',items:['t1','t2']});
+ assert.equal(await js("document.querySelector('#pendingCount').textContent"),'승인 대기 0명');
+ await shot('approved');await click('back');
+ assert.equal(await js("document.querySelector('#inbox').hidden"),true);
  await load('previous');await shot('legacy');await click('legacy');await click('next');assert.equal(captured.mode,'legacy');
  await load('existing');await shot('existing');await click('launch');assert.equal(captured.mode,'open');
  assert.ok(await js("['sfAuto','teacher','manual','legacy'].every(id=>!document.getElementById(id).offsetWidth)"));

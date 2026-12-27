@@ -18,9 +18,16 @@ async function google(cfg,io,files=false){
 }
 async function member(doc,client,expected,role,io){
  const cfg=policy(doc),s=cfg.server;
+ const joining=role==='teacher'&&expected===null;
  const checkAdmin=role==='admin'&&expected===null;
- check(s&&cfg.clientId===client.id&&(checkAdmin||cfg.members.get(expected)?.role===role),'identity');
+ check(s&&cfg.clientId===client.id&&(joining||checkAdmin||cfg.members.get(expected)?.role===role),'identity');
  const {claims,tokens,nonce}=await (io.google||google)({...cfg,clientSecret:client.secret},io);
+ if(joining){
+  expected=claims.email?.toLowerCase();
+  check(expected&&expected!==cfg.sharedDriveManager&&cfg.members.get(expected)?.role!=='admin','account');
+  // 로컬 후보. 실제 사용 권한은 서버가 확정한 뒤에만 저장한다.
+  cfg.members.set(expected,{role:'teacher'});
+ }
  let user;
  try{user=authorize(cfg,claims)}catch{throw Error('account')}
  // 담당자 인계 후에는 설치 당시 명단의 역할 대신 로그인한 교직원의 현재 서버 권한을 대조한다.
@@ -39,6 +46,10 @@ async function member(doc,client,expected,role,io){
  check(/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(u?.id)&&!u.is_anonymous&&u.email?.toLowerCase()===expected&&
    u.app_metadata?.provider==='google'&&u.identities?.some(x=>x.provider==='google'&&x.identity_data?.sub===claims.sub)&&
    login.access_token,'server');
+ if(joining){
+  const status=await require('./admission.cjs').admission(doc,login.access_token,'ask',[],io);
+  check(status==='active',status==='pending'?'waiting':'blocked');
+ }
  const rows=await request('rest/v1/wd_members?select=school_id,staff_role,active&user_id=eq.'+u.id,login.access_token);
  check(rows?.length===1&&rows[0].active===true&&rows[0].school_id===s.schoolId&&rows[0].staff_role===role,'pending');
  const people=await request('rest/v1/rpc/wd_people',login.access_token,{});
@@ -111,4 +122,20 @@ async function accept(item,io){
  io.signal.throwIfAborted();
  return io.install(data,client,fresh);
 }
-module.exports={google,member,seal,unseal,issue,accept};
+async function enter({doc,client},io){
+ const {people,user,refresh}=await member(doc,client,null,'teacher',io);
+ const cfg=policy(doc);
+ const admin=doc.members.find(m=>m.role==='admin').email.toLowerCase();
+ check(people.some(p=>p.mail?.toLowerCase()===admin&&p.member_role==='admin'),'identity');
+ const members=[{email:admin,role:'admin'}];
+ for(const p of people){
+  const email=p.mail?.toLowerCase();
+  if(p.member_role==='teacher'&&email?.endsWith('@'+cfg.domain)&&email!==cfg.sharedDriveManager)
+   members.push({email,role:'teacher'});
+ }
+ const data=schoolFile(JSON.stringify({...doc,members})).data;
+ const fresh=typeof refresh==='string'&&refresh?{school:cfg.school,clientId:cfg.clientId,id:user.id,refresh}:undefined;
+ io.signal.throwIfAborted();
+ return io.install(data,client,fresh);
+}
+module.exports={enter,google,member,seal,unseal,issue,accept};
