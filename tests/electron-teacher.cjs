@@ -15,6 +15,8 @@ const people=[{id:actor,email,role},{id:other,email:'lead@school.example',role:'
 const id='fixtureOriginal01',common='fixtureTeamBook01';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let data,seen,logout;
+// 뒤에서 도는 동기화를 붙잡아 두고 그 사이에 단추를 누르는 검사용(electron-taps). ops에는 서버로 간 일만 적는다.
+const gate={hold:null,entered:false,ops:[],at:0};
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email,place:'aaaa1111'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -22,7 +24,10 @@ ipcMain.handle('school:roles',()=>({members:people}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:notify',()=>true);
 ipcMain.handle('school:logout',()=>{logout++;return true});
-ipcMain.handle('school:team',(_,op,x)=>{
+ipcMain.handle('school:team',async(_,op,x)=>{
+ if(gate.hold&&gate.hold.op===op){gate.entered=true;await gate.hold.done}
+ gate.at=Date.now();
+ if(op!=='sync'&&op!=='sheetLinks')gate.ops.push(op);
  if(op==='sheetLinks')return {links:[{id,tab:3}]};
  if(op==='newRequest'){
   const key=randomUUID();
@@ -33,6 +38,8 @@ ipcMain.handle('school:team',(_,op,x)=>{
   const a=data.answers.find(r=>r.request_id===x.id&&r.respondent_id===actor);
   assert.equal(x.revision,a.revision);a.revision++;a.answer=x.answer;
  }
+ if(op==='editRequest'){const r=data.requests.find(r=>r.id===x.id);assert.equal(x.revision,r.revision);Object.assign(r,{title:x.title,due:x.date,revision:r.revision+1})}
+ if(op==='deleteRequest'){const r=data.requests.find(r=>r.id===x.id);assert.equal(x.revision,r.revision);data.requests=data.requests.filter(q=>q!==r);data.answers=data.answers.filter(a=>a.request_id!==x.id)}
  return {data,drafts:[]};
 });
 ipcMain.handle('school:sheets',(_,op,x)=>{
@@ -48,7 +55,7 @@ ipcMain.handle('school:sheets',(_,op,x)=>{
 });
 async function run(width,tag,scenario){
  const today=new Date().toLocaleDateString('sv-SE');
- logout=0;seen=[];
+ logout=0;seen=[];Object.assign(gate,{hold:null,entered:false,ops:[]});
  data={actor,people,role,requests:[],answers:[],events:[]};
  const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{preload:path.resolve('app/preload.cjs'),partition:tag+width,sandbox:true,contextIsolation:true}});
  const c=w.webContents,errors=[];
@@ -81,7 +88,7 @@ async function run(width,tag,scenario){
   fs.writeFileSync(path.join(dir,width+'-'+tag+'.png'),(await c.capturePage()).resize({width}).toPNG());
   assert.deepEqual(issues,[]);
  };
- await scenario({width,js,c,load,wait,until,value,click,goto,shot,data,seen,today,actor,getLogout:()=>logout});
+ await scenario({width,js,c,load,wait,until,value,click,goto,shot,data,seen,today,actor,gate,getLogout:()=>logout});
  assert.deepEqual(errors,[]);w.destroy();
 }
 exports.exercise=(tag,scenario,widths=[1366,390,320])=>app.whenReady().then(async()=>{

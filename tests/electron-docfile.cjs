@@ -185,6 +185,26 @@ async function check(width,pdf){
  assert.deepEqual(rows.slice(1).map(r=>[r[0],r[3]]),[['강하늘','교육과정, 학사 일정'],['임새벽','정보 보안'],['윤보라','방과후학교, 돌봄 연계']]);
  await closeView();
 
+ // 3-1. 이메일을 적어 둔 뒤 바뀐 파일을 다시 넣어도, 그대로 있는 분의 이메일과 손으로 더한 칸은 남는다(v0.1.90). 파일에 있는 칸은 새 내용을 따른다.
+ await run(`(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2")),sh=s.sheets.find(x=>/업무\\s*분장/.test(x.name));sh.rows[0].push("이메일","연수 번호");
+  for(const [n,m,k] of [["강하늘","sky@school.example","A-1"],["임새벽","dawn@school.example",""],["윤보라","bora@school.example","C-3"]])sh.rows.find(r=>r[0]===n).push(m,k);
+  localStorage.setItem("work-dash-v2",JSON.stringify(s));return true})()`);
+ await open('set-accounts');
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="set-accounts"]')}
+ await until('document.querySelectorAll("#adminDocRows [data-doc]").length===3','다시 연 관리자 설정');
+ const mailed=await duty();
+ await put('duty','새업무분장.xlsx',xlsx([['성명','담당업무','장소'],['윤보라','도서관 운영','도서관'],['강하늘','평가 계획',''],['새가온','방송 장비','방송실']]));
+ assert.match(await note(),/3명을 업무분장표에 바로 넣었어요/);assert.match(await note(),/적어 둔 이메일 2명은 그대로 두었어요/);
+ rows=await duty();
+ assert.deepEqual(rows[0],['이름','직위','부서','담당 업무','장소','이메일','연수 번호']);
+ assert.deepEqual(rows.slice(1).map(r=>[r[0],r[3],r[4],r[5],r[6]]),[['윤보라','도서관 운영','도서관','bora@school.example','C-3'],['강하늘','평가 계획','','sky@school.example','A-1'],['새가온','방송 장비','방송실','','']]);
+ await closeView();await click('#docDutyUndo');assert.deepEqual(await duty(),mailed,'되돌리면 빠졌던 분의 이메일까지 돌아온다');
+ // 뒤의 사례를 위해 처음 표 모양으로 돌려 둔다.
+ await run(`(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2")),sh=s.sheets.find(x=>/업무\\s*분장/.test(x.name));sh.rows=sh.rows.map(r=>r.slice(0,5));localStorage.setItem("work-dash-v2",JSON.stringify(s));return true})()`);
+ await open('set-accounts');
+ if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="set-accounts"]')}
+ await until('document.querySelectorAll("#adminDocRows [data-doc]").length===3','처음 모양으로 다시 열기');
+
  // 4. PDF: 이 PC의 읽기 창에서 글자와 표의 선으로 읽는다.
  await put('duty','업무분장.pdf',pdf);
  assert.match(await note(),/3명을 업무분장표에 바로 넣었어요/);
