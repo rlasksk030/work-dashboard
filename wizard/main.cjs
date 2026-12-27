@@ -10,11 +10,12 @@ const {ensure}=require('./release.cjs');
 const {inspect}=require('./installed.cjs');
 const {admission,preparation}=require('./admission.cjs');
 const {enter,member,issue,unseal,accept}=require('./access.cjs');
-const {matchPair,drive,saveJoin,readJoin,draft,restoreDraft}=require('./guide.cjs');
+const {pickFolder,finishDrive}=require('./drive-setup.cjs');
+const {matchPair,saveJoin,readJoin,draft,restoreDraft}=require('./guide.cjs');
 const {findSchools}=require('../app/school-extras.cjs');
 const {provision,registrations}=require('./school-cloud.cjs');
 const {diagnose}=require('./diagnose.cjs');
-const {readToken}=require('./school-token.cjs');
+const {login:connectOwner}=require('./management.cjs');
 const product='업무 대시보드';
 const dir=app.isPackaged?path.join(require('original-fs').realpathSync.native(app.getAppPath()),'wizard'):__dirname;
 const entry=path.join(dir,'index.html');
@@ -25,7 +26,7 @@ const links={
  console:'https://console.cloud.google.com/auth/overview',
  client:'https://console.cloud.google.com/auth/clients/create',
  org:'https://supabase.com/dashboard/organizations',
- tokens:'https://supabase.com/dashboard/account/tokens',
+
  drive:'https://drive.google.com/drive/shared-drives',
  release:'https://github.com/rlasksk030/work-dashboard/releases/latest'
 };
@@ -46,7 +47,10 @@ const problems={
  manager:'학교 공용 AIEP와 파일 접근 동의를 확인하세요. 본인 교직원 계정은 이 단계에 쓸 수 없어요.',
  server:'학교 서버의 Google 로그인 설정과 인터넷 연결을 확인하세요.',
  pending:'학교 서버가 이 계정의 권한을 확인하지 못했어요. 담당자에게 승인 상태를 확인한 뒤 다시 시도하세요.',
- drive:'학교 공용 계정이 이 폴더에 파일을 추가할 수 있는지 확인하세요. 폴더가 목록에 없으면 주소를 붙여 넣으세요.',
+ drive:'학교 공용 계정으로 공유 드라이브 안의 업무 폴더를 선택하세요. 파일 추가 권한과 Google API 사용 설정을 확인하세요.',
+ organizer:'공유 드라이브에서 학교 공용 계정에 관리자 권한이 필요합니다. 일반 폴더는 공용 계정이 소유해야 합니다.',
+ audience:'폴더의 공유 대상을 확인하세요. 승인 전 계정, 그룹, 링크 공유 또는 확인할 수 없는 권한이 있어요. 학교 전용 폴더를 사용하세요.',
+ editor:'보기 전용인 계정이 있어요. Google 드라이브에서 해당 교직원의 편집 권한을 확인하세요.',
  files:'같은 Google 프로젝트에서 받은 데스크톱용과 웹용 JSON을 하나씩 선택하세요.',
  search:'나이스 학교를 찾지 못했어요. 학교명을 두 글자 이상 입력하거나 검색 없이 계속하세요.',
  cancel:'중단했어요. 이미 설치한 프로그램과 만든 서버는 유지돼요.',
@@ -101,6 +105,15 @@ function wizard(){
   if(present(file))return preparation(read(file),desktop(path.join(folder,'desktop.json')));
   return null;
  }
+ // Show the destination before sign-in. The UI never supplies the server or login configuration.
+ let presented=null;
+ function presentSchool(chosen){
+  presented=chosen;
+  return chosen?{prepared:chosen.doc.name,project:chosen.doc.server.project}: {};
+ }
+ function checkPresented(chosen){
+  check(chosen&&presented&&JSON.stringify(chosen)===JSON.stringify(presented),'changed');
+ }
  let review=null,reviewTimer;
  function closeReview(){clearTimeout(reviewTimer);review=null}
  async function syncRoster(ctx,io){
@@ -118,7 +131,7 @@ function wizard(){
    ctx.source=next;return true;
   }catch{return false}
  }
- let selected=null,clearTimer;
+ let selected=null,clearTimer,preparedForPC=null;
  function clear(){clearTimeout(clearTimer);selected=null}
  async function pair(){
   clear();
@@ -164,17 +177,56 @@ function wizard(){
    const state=config.state();
    const previous=state==='previous';
    const io={signal,open:url=>shell.openExternal(url)};
+   async function connectFiles(doc,client,admin,uid,access){
+    const source=config.local().data;
+    check(JSON.stringify(JSON.parse(source))===JSON.stringify(doc),'changed');
+    const same=()=>active()&&config.state()==='existing'&&config.local().data===source;
+    const s=doc.server;
+    return finishDrive(doc,client,admin,{...io,uid,progress,ask,same,
+     store:privateFile(path.join(home,'school-drive-link.bin'),safeStorage),
+     people:async()=>{
+      const res=await fetch('https://'+s.project+'.supabase.co/rest/v1/rpc/wd_people',{
+       method:'POST',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),
+       headers:{apikey:s.key,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:'{}'});
+      check(res.ok,'pending');return res.json();
+     }});
+   }
+   if(mode==='saveSchool'){
+    check(state==='existing','conflict');
+    const source=config.local().data,doc=JSON.parse(source);
+    check(doc.server,'identity');
+    if(!preparedForPC||preparedForPC.source!==source||Date.now()>=preparedForPC.until){
+     const client=config.registered();check(client,'files');
+     progress('담당자 본인의 AIEP로 학교 관리자 권한 확인 중');
+     await member(doc,client,null,'admin',{...io,diagnosis:true});
+    }
+    const f=await dialog.showSaveDialog(win,{title:'담당자 보관용 학교 설정 저장 · 교직원 PC 준비에 사용',defaultPath:'school.json',
+     filters:[{name:'학교 설정',extensions:['json']}],properties:['dontAddToRecent']});
+    check(!f.canceled&&f.filePath,'cancel');
+    check(active()&&config.local().data===source,'changed');
+    require('./guide.cjs').saveSchool(f.filePath,source);
+    return {ok:true};
+   }
+   if(mode==='repairDrive'){
+    check(state==='existing','conflict');
+    const doc=JSON.parse(config.local().data),client=config.registered();
+    check(doc.server&&doc.sheets?.sharedDriveManager&&client,'drive');
+    progress('담당자 본인의 AIEP로 관리자 권한 확인 중');
+    const {user,session}=await member(doc,client,null,'admin',{...io,diagnosis:true});
+    const files=await connectFiles(doc,client,user.email,session.uid,session.access);
+    return {ok:true,connected:true,drive:true,verified:true,files,version:current()?.v||''};
+   }
    if(mode==='status'){
-    let resume=null,invite=false;
+    let resume=null,invite=false,canCheckDrive=false;
     if(state==='empty')try{
      const rec=draftFile.read();
      resume=restoreDraft(rec);
      if(rec&&!resume)draftFile.clear();
     }catch{}
-    if(state==='existing')try{invite=!!JSON.parse(config.local().data).server}catch{}
-    let prepared='';
-    if(state==='empty')try{prepared=readySchool()?.doc.name||''}catch{throw Error('file')}
-    return {state,version:current()?.v||'',resume,invite,prepared};
+    if(state==='existing')try{const doc=JSON.parse(config.local().data);invite=!!doc.server;canCheckDrive=!!(invite&&doc.sheets?.sharedDriveManager&&config.registered())}catch{}
+    let school={};
+    if(state==='empty')try{school=presentSchool(readySchool())}catch{throw Error('file')}
+    return {state,version:current()?.v||'',resume,invite,canCheckDrive,...school};
    }
    if(mode==='search'){
     try{return await findSchools({name:input?.name})}catch{throw Error('search')}
@@ -196,13 +248,14 @@ function wizard(){
     draftFile.write(draft(input));
     return {ok:true};
    }
-   if(mode==='folders'||mode==='drive'){
+   if(mode==='pickFolder'){
     check(state==='empty','conflict');
     if(!selected)await pair();
     const manager=input?.manager,admin=input?.admin;
     check(typeof manager==='string'&&typeof admin==='string'&&manager.length<=254,'manager');
     const domain=admin.split('@')[1];
-    return await drive({manager,admin,domain,folder:input.folder,client:selected.client,mode},io);
+    progress('학교 공용 AIEP로 업무 폴더를 한 개 선택하세요');
+    return await pickFolder({manager,admin,folder:input.folder,client:selected.client},io);
    }
    if(mode==='endReview'){closeReview();return {ok:true}}
    if(mode==='review'){
@@ -215,21 +268,20 @@ function wizard(){
     progress('담당자 본인의 AIEP와 관리자 권한 확인 중');
     const auth=await member(doc,client,null,'admin',{...io,diagnosis:true});
     check(same(),'changed');
-    let rows,tokens=false;
+    let rows;
     try{rows=await admission(doc,auth.session.access,'list',[],io)}
     catch(e){
      if(e.message!=='upgrade')throw e;
      const result=await diagnose(doc,client,{...io,active:same,progress,enrollment:auth,
-      confirm:()=>ask('학교 서버에 교직원 승인함을 추가할까요?',doc.name+' · '+doc.server.project+'.supabase.co\n최초 한 번만 Supabase 소유자의 임시 권한이 필요합니다. 기존 명단은 자동 승인에 쓰지 않습니다.','승인함 추가'),
-      secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens))});
+      confirm:()=>ask('학교 서버에 교직원 승인함을 추가할까요?',doc.name+' · '+doc.server.project+'.supabase.co\n최초 한 번만 Supabase 소유자의 로그인이 필요합니다. 기존 명단은 자동 승인에 쓰지 않습니다.','승인함 추가'),
+      connect:ref=>connectOwner(io,ref)});
      if(!result.ok)return result;
-     tokens=true;
      rows=await admission(doc,auth.session.access,'list',[],io);
     }
     check(same(),'changed');
     review={uid:auth.session.uid,source:source.data,access:auth.session.access,rows,until:Date.now()+300000};
     reviewTimer=setTimeout(closeReview,300000);
-    return {ok:true,rows,tokens,school:doc.name,synced:await syncRoster(review,io)};
+    return {ok:true,rows,school:doc.name,synced:await syncRoster(review,io)};
    }
    if(mode==='decide'){
     const ctx=review,op=input?.op,items=input?.items;
@@ -272,8 +324,8 @@ function wizard(){
      const result=await diagnose(doc,client,{...io,progress,
       active:()=>active()&&config.state()==='existing'&&config.local().data===source.data,
       confirm:()=>ask('주간업무 공유 설정을 확인하고 추가할까요?',
-       doc.name+'\n'+doc.server.project+'.supabase.co\n기존 학교의 일정과 명단을 유지하고 빠진 주간업무 칸 6개와 관련 권한만 추가합니다. 학교 관리자 본인의 Supabase 임시 관리 토큰이 필요합니다. 새 프로젝트는 만들지 않아요.','확인하고 추가'),
-      secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens))});
+       doc.name+'\n'+doc.server.project+'.supabase.co\n기존 학교의 일정과 명단을 유지하고 빠진 주간업무 칸 6개와 관련 권한만 추가합니다. 브라우저에서 관리자 본인의 Supabase로 로그인하고 동의해 주세요. 새 프로젝트는 만들지 않아요.','확인하고 추가'),
+      connect:ref=>connectOwner(io,ref)});
      if(!result.ok)return result;
      return {...result,connected:true,verified:true,version:current()?.v||'',state,drive:!!doc.sheets};
     }
@@ -301,7 +353,7 @@ function wizard(){
     check(safeStorage.isEncryptionAvailable(),'storage');
     check(mode==='legacy'?previous:state==='empty','conflict');
    }
-   let ready,client,invitation,linked=false,driveEnabled=false;
+   let ready,client,invitation,linked=false,driveEnabled=false,files,fileError;
    const stay=mode==='auto'&&input?.stay===true;
    if(mode==='auto'){input={...input};delete input.stay}
    if(mode==='join'){
@@ -316,8 +368,7 @@ function wizard(){
    }
    let chosen;
    if(mode==='enter'){
-    chosen=readySchool();check(chosen,'file');
-    check(await ask(chosen.doc.name+'에 로그인할까요?',chosen.doc.server.project+'.supabase.co\n본인 교직원 AIEP를 선택하세요. 사전 등록되지 않았다면 이 학교의 관리자에게 본인 이메일로 승인 요청이 접수됩니다. 승인된 뒤 이 PC에 로그인이 유지됩니다.','본인 AIEP로 로그인'),'cancel');
+    chosen=readySchool();checkPresented(chosen);
    }
    if(mode==='teacher'||mode==='legacy'||mode==='preparePC'){
     if(previous)({school:ready,client}=config.oldSchool());
@@ -360,12 +411,13 @@ function wizard(){
    if(mode==='preparePC'){
     check(config.state()==='empty'&&!readySchool(),'changed');
     enrollment.write(chosen);
-    return {ok:true,prepared:chosen.doc.name};
+    return {ok:true,...presentSchool(chosen)};
    }
    if(mode==='enter'){
+    checkPresented(readySchool());
     progress('본인 AIEP와 학교 승인 상태 확인 중');
     await enter(chosen,{...io,install});
-    enrollment.clear();
+    enrollment.clear();presented=null;
     return {ok:true,connected:true,verified:true,version:target.v,linked};
    }
    if(invitation){
@@ -373,8 +425,8 @@ function wizard(){
     await accept(invitation,{...io,install});
    }else if(ready)install(ready.data,client);
    else{
-    const result=await provision(input,{store,signal,active,progress,stay,
-     open:url=>shell.openExternal(url),secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens)),
+    const result=await provision(input,{store,signal,active,progress,stay,finishDrive:connectFiles,
+     open:url=>shell.openExternal(url),connect:ref=>connectOwner(io,ref),
      pick:async()=>{
       if(!selected||Date.now()-selected.at>900000)await pair();
       const {files,client}=selected;
@@ -394,12 +446,14 @@ function wizard(){
        stay?'이 PC에서 관리자 로그인을 유지합니다.':'로그인은 정식판을 열 때 다시 진행합니다.',
        '추가 결제는 하지 않아요. DB 암호는 무작위 생성 후 보관하지 않아요. 중단해도 생성된 서버는 남아요.'].join('\n'),
       p.continuing?'계속 설정':'서버 만들고 연결'),install});
-    if(!result.ok)return {error:result.message,reason:result.code,tokens:true};
-    driveEnabled=result.drive;
+    if(!result.ok)return {error:result.message,reason:result.code};
+    if(active())preparedForPC={source:config.local().data,until:Date.now()+300000};
+    driveEnabled=result.drive;files=result.files;
+    if(result.fileReason)fileError=Object.hasOwn(problems,result.fileReason)?problems[result.fileReason]:problems.drive;
    }
    clear();
    try{draftFile.clear()}catch{}
-   return {ok:true,version:target.v,connected:true,drive:driveEnabled,tokens:mode==='auto',week:mode==='auto'?'ready':undefined,verified:!!invitation||mode==='auto',linked};
+   return {ok:true,version:target.v,connected:true,drive:driveEnabled,files,fileError,week:mode==='auto'?'ready':undefined,verified:!!invitation||mode==='auto',linked};
   }catch(err){
    const reason=signal.aborted?'cancel':err.message;
    if(err.name==='TimeoutError'||err instanceof TypeError&&err.message==='fetch failed')return {error:problems.network,reason:"network"};

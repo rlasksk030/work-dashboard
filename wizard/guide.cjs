@@ -91,4 +91,15 @@ async function drive({manager,domain,admin,folder,client,mode},io){
  io.signal.throwIfAborted();
  return {answer};
 }
-module.exports={drive,matchPair,saveJoin,readJoin,draft,restoreDraft};
+// 담당자가 관리하는 PC 배치용 파일이다. 교직원 명단과 등록 비밀은 내보내지 않는다.
+function saveSchool(file,source){
+ const doc=JSON.parse(schoolFile(source).data);
+ check(doc.server&&path.extname(file).toLowerCase()==='.json','target');
+ doc.members=doc.members.filter(m=>m.role==='admin');
+ const text=schoolFile(JSON.stringify(doc)).data;
+ try{
+  fs.writeFileSync(file,text,{flag:'wx',mode:0o600,flush:true});
+  check(read(file)===text,'target');
+ }catch{throw Error('target')}
+}
+module.exports={saveSchool,drive,matchPair,saveJoin,readJoin,draft,restoreDraft};

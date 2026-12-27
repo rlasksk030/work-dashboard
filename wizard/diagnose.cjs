@@ -3,10 +3,11 @@ const {policy}=require('../app/school-login.cjs');
 const {member}=require('./access.cjs');
 const {inspectSQL,layout,upgradeSQL,probe,ready}=require('./database.cjs');
 const messages={
+ ...require('./management.cjs').issues,
  pending:'학교 서버에서 사용 중인 관리자 본인의 교직원 AIEP로 확인하세요.',
  account:'학교 관리자 본인의 AIEP로 다시 로그인하세요.',
  probe:'공동 업무와 주간업무 연결을 확인하지 못했어요. 인터넷과 학교 서버 상태를 확인한 뒤 다시 점검하세요.',
- owner:'해당 학교 Supabase 조직의 소유자이면서 대시보드 관리자인 본인 AIEP가 필요해요. 임시 토큰의 조직과 조회 권한을 확인하세요.',
+ owner:'해당 학교 Supabase 조직의 소유자이면서 대시보드 관리자인 본인 AIEP가 필요해요. 선택한 학교 조직과 조회 권한을 확인하세요.',
  schema:'학교 번호, 기존 표 또는 권한이 일치하지 않아요. 서버를 변경하지 않았어요. 학교 담당자에게 확인하세요.',
  partial:'주간업무의 일부 칸이나 권한이 예상과 달라요. 자동 변경을 멈췄어요. 학교 담당자에게 서버 상태를 확인해 주세요.',
  cancel:'점검을 중단했어요. 이미 적용된 내용은 유지됩니다. 다시 점검하면 남은 작업만 확인해요.',
@@ -30,10 +31,12 @@ async function diagnose(doc,client,io){
    return {ok:true,week:'missing'};
   }
   check();stage='owner';
-  const token=await io.secret();
-  tokens=true;
+  if(io.connect){stage='oauth';io.progress('브라우저에서 학교 조직을 선택하고 동의하세요')}
+  const token=io.connect?await io.connect(s.project):await io.secret();
+  check();stage='owner';
+  tokens=!io.connect;
   requireOK(token,'cancel');
-  requireOK(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'owner');
+  if(!io.connect)requireOK(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'owner');
   async function mg(route,query){
    check();
    const res=await (io.send||fetch)('https://api.supabase.com/v1/'+route,{

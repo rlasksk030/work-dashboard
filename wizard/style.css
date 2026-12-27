@@ -27,6 +27,13 @@ progress{display:block;width:100%;height:10px;margin:9px 0;accent-color:#375675}
 html{scroll-padding-bottom:100px}#steps{padding-bottom:1px}
 @media(max-width:480px){main{padding:0 16px}body{font-size:15px}h1{font-size:21px}header{padding:19px 0 14px;gap:7px}section{padding-top:20px}.row{padding:15px 23px 15px 2px}button{padding:8px 10px}.note{padding:12px}footer{gap:8px}}
 
+#sfAuth .check{margin:0;padding:4px 0}
+#sfAuth details{margin-top:4px;border:0}
+#sfAuth summary{padding:6px 0;color:#2b547a;font-size:14px}
+#people label{margin-top:10px}
+#domainHint{overflow-wrap:anywhere}
+.setup-order{padding-left:22px}
+.setup-order li{margin-bottom:10px;padding-left:5px}
 #path{display:flex;align-items:center;gap:24px;margin-top:24px}#path small{margin:0;flex:none;font-size:14px}
 #path progress{height:6px;background:#e4ebf0;border:0}
 progress::-webkit-progress-bar{background:#e4ebf0}progress::-webkit-progress-value{background:#496987}
@@ -41,7 +48,7 @@ progress::-webkit-progress-bar{background:#e4ebf0}progress::-webkit-progress-val
 #report{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:18px 0 4px;border-top:1px solid #9aabbb}
 dt,dd{margin:0;border-bottom:1px solid #d4dfe9;padding:10px 0;font-size:15px}
 dd{text-align:right;color:#385977;font-weight:600;padding-left:9px}
-#notice{white-space:pre-line}#copy,#revoke,#retryOpen{display:block}
+#notice{white-space:pre-line}#copy,#retryOpen{display:block}
 #steps{padding-bottom:18px}summary{min-height:44px}#fileState{min-height:22px}
 @media(max-width:480px){#choices .row{padding-block:18px}#path{margin-top:14px;gap:12px}#report dt,#report dd{font-size:14px}}
 details:not([open]) > :not(summary){display:none!important}
@@ -57,7 +64,6 @@ details:not([open]) > :not(summary){display:none!important}
 #guide .links,.links{gap:6px 16px}
 #files{margin:4px 0}
 #fileState:empty{display:none}
-#revoke{margin:12px 0 0}
 #steps footer{gap:8px;align-items:center}
 #steps footer button{padding:9px 14px}
 #steps footer .primary{max-width:74%}

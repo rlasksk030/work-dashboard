@@ -119,6 +119,16 @@ test('등록 파일 두 개는 순서와 관계없이 구분하고 다른 프로
  fs.writeFileSync(a,JSON.stringify({...doc,clientId:'other.apps.googleusercontent.com'}));
  assert.throws(()=>matchPair([a,b]),/mismatch/);
 });
+test('교직원 PC 준비 파일은 관리자와 학교 설정만 갖고 중복 저장과 비밀 입력을 거절한다',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'wizard-save-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const file=path.join(root,'school.json');
+ const {saveSchool}=require('../wizard/guide.cjs');
+ saveSchool(file,JSON.stringify(doc));
+ assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),{...doc,members:[doc.members[0]]});
+ assert.throws(()=>saveSchool(file,JSON.stringify(doc)),/target/);
+ assert.throws(()=>saveSchool(file+'.json',JSON.stringify({...doc,clientSecret:'test'})),/format/);
+});
 test('설치 재개에는 인증 파일, 공개 키, 연결 코드, 추가 교직원 명단이 들어가지 않는다',()=>{
  const r=draft({...doc,secret:'omit',token:'omit',password:'omit'});
  assert.doesNotMatch(JSON.stringify(r),/omit|sb_publishable|one@|notinvited|googleusercontent/);

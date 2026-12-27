@@ -48,7 +48,7 @@ function lesson(t){
     }
     return reply(db.roles?[{staff_role:'admin',school_id:db.record.sid,active:true}]:[]);
    }
-   assert.equal(init.headers.Authorization,'Bearer '+pat);
+   assert.equal(init.headers.Authorization,'Bearer '+(db.grant||pat));
    const route=url.slice(mg.length);
    db.history.push(route);
    if(route==='profile')return reply(profile);
@@ -94,6 +94,25 @@ test('본인 AIEP와 무료 조직 소유자를 대조하고 한 명만 등록�
  assert.equal(x.config.server.project,x.project.ref);
  assert.doesNotMatch(JSON.stringify([x.config,x.steps,x.record]),/sbp_|test-session|unit-registration|not-allowed|fake-proof/);
  assert.doesNotMatch(JSON.stringify(x.record),/@|publishable/);
+});
+test('OAuth 동의 후 관리자 대조, 취소와 다른 소유자는 생성 중단 · 발급 페이지로 전환하지 않음',async t=>{
+ for(const mode of ['ok','wrong','cancel']){
+  const x=lesson(t);
+  x.grant='sample-oauth-access-grant';
+  x.io.connect=async()=>{if(mode==='cancel')throw Error('cancel');return x.grant};
+  x.io.secret=()=>assert.fail('관리 토큰을 직접 받으면 안 됨');
+  if(mode==='wrong')x.profile.primary_email='someone@school.example';
+  const result=await x.run();
+  assert.equal(result.ok,mode==='ok');assert.equal(x.create,mode==='ok'?1:0);
+  if(mode==='cancel')assert.equal(result.code,'cancel');
+  assert.ok(!JSON.stringify([result,x.record,x.config,x.steps]).includes(x.grant));
+ }
+});
+test('공용 계정 동의를 취소해도 검증을 마친 학교 서버는 유지하고 연결 완료로 표시하지 않는다',async t=>{
+ const x=lesson(t);
+ x.io.finishDrive=async doc=>{assert.deepEqual(x.config,doc);throw Error('cancel')};
+ assert.deepEqual(await x.run(),{ok:true,drive:true,fileReason:'cancel'});
+ assert.equal(x.create,1);assert.equal(x.admin,1);
 });
 test('신규 학교에서 명단 중 교직원만 첫 로그인 사전 등록에 포함한다',async t=>{
  const x=lesson(t);

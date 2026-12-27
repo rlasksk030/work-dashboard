@@ -9,9 +9,10 @@ const {policy,authorize,verify,receiveCode}=require('../app/school-login.cjs');
 const {serverPolicy}=require('../app/school-team.cjs');
 
 const stages={
+  ...require('./management.cjs').issues,
   files:'같은 Google 프로젝트의 데스크톱 앱과 웹 앱 JSON 원본 두 개를 함께 선택하세요.',
   account:'최초 관리자의 본인 AIEP로 다시 인증하세요. 학교 공용 계정은 파일 연결에만 써요.',
-  token:'Supabase 관리용 토큰과 조직 접근 권한을 확인하세요. 앱에 토큰을 저장하지 않아요.',
+  token:'Supabase 로그인과 학교 조직 선택을 확인하세요.',
   owner:'Supabase 소유자와 최초 관리자 본인 AIEP가 일치해야 해요. 공용 계정은 사용할 수 없어요. 프로필·조직 멤버 읽기 권한도 확인하세요.',
   org:'학교 전용 무료 조직과 남은 무료 프로젝트 수를 확인하세요. 유료 조직에는 만들지 않아요.',
   create:'프로젝트 생성 결과가 불확실해요. Supabase에서 상태를 확인한 뒤 같은 PC에서 이어서 하세요. 중복 생성하지 않아요.',
@@ -91,9 +92,14 @@ async function provision(input,io){
     step('account','1 / 5　최초 관리자의 AIEP 확인 중');
     const proof=await (io.identify||identify)({...policy(doc),clientSecret:installed.secret},io.open,signal);
     step('token','2 / 5　학교 전용 무료 조직 확인 중');
-    const token=await io.secret();
+    let token;
+    if(io.connect){
+      step('oauth','2 / 5　브라우저에서 Supabase에 로그인하고 학교 전용 조직을 선택하세요');
+      try{token=await io.connect()}catch(e){throw new Stop(Object.hasOwn(require('./management.cjs').issues,e.message)?e.message:'oauth')}
+      check();
+    }else token=await io.secret();
     must(token,'cancel');
-    must(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'token');
+    if(!io.connect)must(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'token');
     async function api(url,method='GET',body,headers={Authorization:'Bearer '+token}){
       check();
       const r=await send(url,{method,headers:{...headers,'Content-Type':'application/json'},redirect:'error',
@@ -216,6 +222,10 @@ async function provision(input,io){
       {school:cfg.school,clientId:cfg.clientId,id:proof.id,refresh:proof.refresh}:undefined;
     const result=await io.install(data,installed,fresh);
     must(result==='installed','local');
+    if(doc.sheets&&io.finishDrive){
+     try{return {ok:true,drive:true,files:await io.finishDrive(doc,installed,admin,u.id,login.access_token)}}
+     catch(e){return {ok:true,drive:true,fileReason:signal.aborted?'cancel':e.message}}
+    }
     return {ok:true,drive:!!doc.sheets};
   }catch(err){
     const code=signal.aborted?'cancel':err instanceof Stop?err.message:stage;
