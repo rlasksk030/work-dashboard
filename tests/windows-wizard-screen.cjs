@@ -55,7 +55,8 @@ async function main(){
   await run("document.querySelector('#sfAuto').click();true");
   await wait(400);
   assert.equal(await run("document.querySelector('#sfAuth').offsetWidth>0 && !document.querySelector('#sfReady').checked"),true);
-  console.log('PASS portable EXE + school wizard first screen + 2FA');
+  assert.ok(await run("!document.querySelector('#prepared,#skipGoogle') && !document.querySelector('#people').innerText.includes('파일') && document.querySelector('#next').innerText==='다음 · Google 설정'"));
+  console.log('PASS portable EXE + school wizard first screen + 2FA + no advance download prompt');
  }
  ws.close();
 }

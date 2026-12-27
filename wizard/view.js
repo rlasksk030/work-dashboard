@@ -24,7 +24,7 @@ function screen(name){
   name==='connect'?(auto?'설치하고 연결':'설치와 연결'):name==='confirm'?
    ({update:'최신판 확인',join:'초대 파일 선택',teacher:'파일 선택',issue:'관리자 확인',diagnose:'서버 점검'}[mode]||'계속'):
    name==='google'?(project?'다음 · 설치 내용 확인':'다운로드에서 두 파일 확인'):
-   name==='people'&&auto&&!project?'처음부터 안내받기':'다음';
+   name==='people'&&auto&&!project?'다음 · Google 설정':'다음';
  controls();
  document.querySelector('#'+name+' h1').focus();window.scrollTo(0,0);
 }
@@ -40,7 +40,7 @@ function start(type){
  mode=type;step=-1;
  if(['auto','manual'].includes(type)){
   show('rosterTip',mode==='auto');
-  show('prepared',mode==='auto');show('nextHint',mode==='auto');$('stay').checked=false;
+  show('nextHint',mode==='auto');$('stay').checked=false;
   show('schoolCode',mode==='manual');$('code').required=mode==='manual';
   show('existing',mode==='manual');show('create',mode==='auto');show('keep',mode==='auto');
   show('pickPanel',mode==='auto');show('folderInput',mode==='manual');$('share').open=mode==='auto';
@@ -116,7 +116,7 @@ function safeResult(result){
   const a=document.createElement('dt'),b=document.createElement('dd');
   a.textContent=label;b.textContent=value;$('report').append(a,b);
  }
- diagnostic='학교 설치 마법사 0.7.0\n'+checks.map(a=>a.join(' · ')).join('\n');
+ diagnostic='학교 설치 마법사 0.7.1\n'+checks.map(a=>a.join(' · ')).join('\n');
 }
 async function action(kind,value){
  if(busy)return;
@@ -128,9 +128,9 @@ async function action(kind,value){
  catch{r={error:'설치 상태를 확인하지 못했어요. 학교 설정과 연결을 다시 확인하세요.'}}
  finally{lock(false)}
  if(r.error){
-  if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';$('fileState').textContent='파일을 다시 선택하세요.'}
+  if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';show('fileHelp',true);$('fileState').textContent=''}
   if(r.reason==='files'&&mode==='auto'&&page==='connect')screen('google');
-  diagnostic='학교 설치 마법사 0.7.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
+  diagnostic='학교 설치 마법사 0.7.1 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
   if(['join','manual','teacher','auto','legacy','diagnose','issue','update'].includes(kind))$('next').textContent='다시 시도';
   warn(r.error);return;
@@ -188,15 +188,15 @@ $('school').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault()
 async function prepare(kind='prepare'){
  const r=await action(kind);
  if(!r)return false;
- project=r.project;show('downloads',false);$('fileState').textContent='파일 두 개 확인 완료 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
+ project=r.project;show('fileHelp',false);$('fileState').textContent='파일 두 개 확인 완료 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
 }
 async function loadFiles(kind){
- clearFiles();project='';show('downloads',true);$('fileState').textContent='';
- if(!await prepare(kind)){$('next').textContent='다운로드에서 다시 확인';controls();return false}
+ clearFiles();project='';show('fileHelp',false);$('fileState').textContent='';
+ if(!await prepare(kind)){show('fileHelp',true);$('next').textContent='다운로드에서 다시 확인';controls();return false}
  return true;
 }
 $('files').onclick=()=>loadFiles('prepare');
-$('downloads').onclick=()=>loadFiles('downloads');
+
 let picked=null;
 function managerEmail(domain){
  const input=str('manager').toLowerCase();
@@ -316,12 +316,13 @@ const guide=[
  '앱 이름에 업무 대시보드를 적고 학교에서 관리하는 지원 이메일과 연락처를 지정하세요.',
  '학교 정책에 맞는 사용자 범위를 선택하고 저장하세요. 테스트 상태라면 담당자와 사용할 계정이 허용돼 있는지 확인하세요.'
  ],'다음 · 데스크톱 앱 등록'],
- ['client','데스크톱 앱 파일을 받으세요',[
+ ['client','첫 번째로 PC 로그인 설정을 받으세요',[
+ 'Google 로그인에 필요한 설정 파일 두 개를 차례로 받습니다. 첫 번째는 PC용, 두 번째는 학교 서버용입니다.',
  '유형에서 데스크톱 앱을 고르고 이름을 업무 대시보드 PC로 정하세요.',
  '만들기 → JSON 다운로드를 누르세요. 다운로드 폴더에 그대로 두세요.',
  '같은 프로젝트에서 웹 앱 파일을 한 개 더 받을 거예요.'
  ],'다음 · 웹 앱 등록'],
- ['client','웹 앱 파일을 받으세요',[
+ ['client','두 번째로 학교 서버 설정을 받으세요',[
  '같은 프로젝트에서 이번에는 웹 애플리케이션을 고르세요.',
  '이름에 업무 대시보드 서버를 넣고 만들기 → JSON 다운로드를 누르세요.',
  '두 파일 모두 그대로 두세요. 아래 버튼은 이번 실행 중 최근 30분 안에 다운로드한 Google 앱 설정 두 개만 확인합니다.'
@@ -357,16 +358,16 @@ async function guideAt(i,open=true){
 }
 $('hasProject').onclick=()=>guideAt(1);
 $('reopen').onclick=()=>external(guide[step][0]);
-$('skipGoogle').onclick=async()=>{screen('google');if(!project)await prepare()};
-$('howGoogle').onclick=()=>guideAt(0);
-$('prepared').onclick=()=>advancePeople(true);
-async function advancePeople(skip){
+
+$('howGoogle').onclick=()=>guideAt(3,false);
+
+async function advancePeople(){
  if(busy||page!=='people'||!$('steps').reportValidity())return;
  data=people();if(!data)return;
  if(mode==='manual')return review();
  if(!await action('remember',data))return;
  step=-1;
- if(skip||project){screen('google');if(!project)await prepare();return}
+ if(project)return screen('google');
  return guideAt(0);
 }
 function review(){
@@ -384,7 +385,7 @@ async function advanceGoogle(){
 }
 $('steps').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
- if(page==='people')return advancePeople(false);
+ if(page==='people')return advancePeople();
  else if(page==='guide'){
   if(step===guide.length-1){
    screen('google');
@@ -429,7 +430,7 @@ $('resume').onclick=()=>{
  $('schoolStatus').textContent=neis?'학교코드 '+neis.code:'';
  $('share').open=!!r.folder;
  $('staff').value='';clearFiles();show('domainHint',false);start('auto');
- $('keep').textContent='이 PC의 정보를 불러왔어요. 명단과 인증 파일은 다시 확인하세요. 앞서 만든 서버는 유지됩니다.';
+ $('keep').textContent='이 PC의 정보를 불러왔어요. 교직원 명단은 비워 두어도 됩니다. 앞서 만든 서버는 유지됩니다.';
 };
 async function begin(){
  if(!bridge){$('status').textContent='Windows에서 설치 마법사 EXE를 열어 주세요.';return}

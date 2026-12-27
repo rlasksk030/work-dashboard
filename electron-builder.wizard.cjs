@@ -5,7 +5,7 @@ module.exports={
  appId:base.appId+'.schoolwizard',
  productName:'업무 대시보드 설치 마법사',
  directories:{output:'wizard-dist',buildResources:'build'},
- extraMetadata:{name:'work-dashboard-wizard',main:'wizard/main.cjs',version:'0.7.0',schoolWizard:true,
+ extraMetadata:{name:'work-dashboard-wizard',main:'wizard/main.cjs',version:'0.7.1',schoolWizard:true,
    productName:'업무 대시보드 설치 마법사'},
  files:['wizard/**/*','!wizard/school-token.cjs','package.json','supabase/migrations/*.sql','app/fonts/*',
   'app/school-login.cjs','app/school-team.cjs','app/school-extras.cjs','app/school-apply.cjs',
