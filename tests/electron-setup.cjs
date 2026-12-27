@@ -67,16 +67,22 @@ async function run(width){
  await js("document.querySelector('#school').value='연습 학교';document.querySelector('#admin').value='first@school.example';true");
  assert.ok(!await js("document.querySelector('#manual').offsetWidth"));
  await click('search');await js("document.querySelector('#schoolList button').click();true");
+ for(const [title,key] of [['api','api'],['consent','console'],['desktop','client'],['web','client']]){
+  await click('next');assert.equal(link,key);
+  assert.ok(await js("document.querySelector('#guide').offsetWidth>0"));
+  await shot('google-'+title);
+ }
  await click('next');await shot('google');
- await js("document.querySelector('#google details').open=true;true");await shot('google-open');
- await js("document.querySelector('#google details').open=false;true");
+ assert.match(await js("document.querySelector('#fileState').innerText"),/school-fixture/);
  await click('files');await js("document.querySelector('#share').open=true;document.querySelector('#manager').value='common@school.example';true");
  await click('folders');await js("document.querySelector('#folderList button').click();true");
  await click('driveCheck');await shot('drive');
+ await click('next');assert.equal(link,'org');await shot('organization');
  await click('next');await shot('connect');
+ assert.equal(await js("document.querySelector('#stay').checked"),false);
  await click('back');assert.equal(await js("document.querySelector('#school').value"),'연습 학교');
  await click('next');await click('next');await shot('complete');
- assert.equal(captured.mode,'auto');assert.equal(captured.value.members.length,1);
+ assert.equal(captured.mode,'auto');assert.equal(captured.value.stay,false);assert.equal(captured.value.members.length,1);
  assert.equal(captured.value.neis.code,'1234567');assert.equal(captured.value.sheets.sharedFolderId,'demoFolder1');
  assert.match(await js("document.querySelector('#report').innerText"),/미확인/);
  await load('empty');assert.deepEqual(await js("[...document.querySelectorAll('#choices button')].filter(b=>b.offsetWidth).map(b=>b.id)"),['sfAuto','teacher']);
@@ -91,6 +97,10 @@ async function run(width){
  await js("document.querySelector('#school').value='연습 학교';document.querySelector('#admin').value='first@school.example';document.querySelector('#code').value='demo';true");
  await click('next');await shot('manual-server');
  await load('draft');await click('resume');assert.equal(await js("document.querySelector('#school').value"),'이어서');await shot('resume');
+ await click('prepared');await shot('prepared');
+ await click('next');assert.equal(link,'org');await click('back');
+ await click('next');await click('next');await click('stay');await click('next');
+ assert.equal(captured.mode,'auto');assert.equal(captured.value.stay,true);
  await load('existing');await click('issue');await shot('issue');
  await js("document.querySelector('#to').value='teacher@school.example';true");await click('next');assert.equal(captured.mode,'issue');
  await click('next');await click('diagnose');await click('next');assert.equal(captured.mode,'diagnose');
