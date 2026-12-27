@@ -31,7 +31,8 @@ ipcMain.handle('school:team',(_,op,x)=>{
  }
  return {data:structuredClone(data),drafts:[]}
 });
-const day=n=>{const t=new Date();t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
+// 검사하는 사이 자정을 넘겨도 기한이 어긋나지 않게 시작한 날을 기준으로 삼는다.
+const day0=new Date(),day=n=>{const t=new Date(day0);t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
 const dot=t=>t.getFullYear()+'. '+(t.getMonth()+1)+'. '+t.getDate()+'.',ko=t=>(t.getMonth()+1)+'월 '+t.getDate()+'일';
 app.whenReady().then(async()=>{
  const w=new BrowserWindow({show:false,useContentSize:true,width:1366,height:860,webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'one-input'}});
@@ -112,6 +113,20 @@ app.whenReady().then(async()=>{
  }
  // 모두 확인한 뒤에 또 다른 줄이 생겼으면 그 확인은 맞지 않는다.
  await self('',{},[line('가온별','')]);await answer(true);await js('setMyName("가온별")');await put(['','','']);await put(['']);assert.equal(await me(),'');await put(['a@school.example']);assert.equal(await me(),'가온별');
+ // 확인받은 줄을 지우면 남은 줄만 확인된 것이다. 이름이 같은 새 줄을 넣어 전과 같은 모양이 되어도 다시 묻는다(WD-080).
+ for(const mine of ['a@school.example','']){
+  await self(mine,{},[line('가온별','')]);await answer(true);assert.equal(await js('setMyName("가온별")'),'');await put([mine]);assert.equal(await me(),'가온별');
+  await put([mine,'']);assert.equal(await me(),'');await put(['']);assert.equal(await me(),'');await seed('(()=>{})');assert.equal(await me(),'');
+  await paste(mineNote);assert.ok(await text('#noteMe'));assert.equal((await state()).events.filter(x=>/정보 기기 목록/.test(x.title)).length,0);
+  await answer(true);await click('#noteMe [data-iam]');await until('!document.getElementById("noteMe")','본인 확인');assert.equal((await state()).events.filter(x=>/정보 기기 목록/.test(x.title)).length,1);await seed('(()=>{})');assert.equal(await me(),'가온별')
+ }
+ // 내 이름이 표에서 빠졌다가 다시 들어와도 같다. 빠져 있는 동안에도 묻지 않고 담지 않는다.
+ await self('');assert.equal(await me(),'가온별');await put([]);assert.equal(await me(),'');await paste(mineNote);assert.ok(await text('#noteMe'));assert.equal((await state()).events.filter(x=>/정보 기기 목록/.test(x.title)).length,0);
+ await put(['']);await seed('(()=>{})');assert.equal(await me(),'');await put(['a@school.example']);assert.equal(await me(),'가온별');
+ // 0.1.88까지의 자료는 처음 한 번 확인받는다. 표에 내 계정이 적혀 있으면 묻지 않는다.
+ const old=()=>seed('(key=>{const s=JSON.parse(localStorage[key]);delete s.ui.mateIn;localStorage[key]=JSON.stringify(s)})');
+ await self('a@school.example');await old();assert.equal(await me(),'가온별');
+ await self('');await old();assert.equal(await me(),'');await answer(true);assert.equal(await js('setMyName("가온별")'),'');assert.equal(await me(),'가온별');await seed('(()=>{})');assert.equal(await me(),'가온별');
  await seed('(key=>{localStorage[key]='+JSON.stringify(JSON.stringify(initial))+'})');
  log('내 이름이 표와 어긋나면 그 자리에서 한 번 확인하고 이어 가기');
  const ownBefore=(await state()).events.length;

@@ -31,7 +31,8 @@ ipcMain.handle('school:team',(_,op,x)=>{
  }
  return {data:structuredClone(data),drafts:[]}
 });
-const day=n=>{const t=new Date();t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
+// 검사하는 사이 자정을 넘겨도 기한이 어긋나지 않게 시작한 날을 기준으로 삼는다.
+const day0=new Date(),day=n=>{const t=new Date(day0);t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
 const dot=t=>t.getFullYear()+'. '+(t.getMonth()+1)+'. '+t.getDate()+'.',ko=t=>(t.getMonth()+1)+'월 '+t.getDate()+'일';
 app.whenReady().then(async()=>{
  const w=new BrowserWindow({show:false,useContentSize:true,width:1366,height:860,webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'assign'}});

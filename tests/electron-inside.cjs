@@ -153,7 +153,7 @@ app.whenReady().then(async()=>{
  log('업무분장표를 한 번 눌러 함께 보기 · 다른 PC에 저절로 · 줄어든 표 · 뺀 표와 직접 적은 표 지키기');
 
  // 3. 고친 제목 배우기
- const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return d},dot=d=>d.getFullYear()+'. '+(d.getMonth()+1)+'. '+d.getDate()+'.';
+ const day0=new Date(),day=n=>{const d=new Date(day0);d.setDate(d.getDate()+n);return d},dot=d=>d.getFullYear()+'. '+(d.getMonth()+1)+'. '+d.getDate()+'.';
  const note=async s=>{await t.js('document.getElementById("drop").value='+JSON.stringify(s)+';extract();true');return t.js('[...document.querySelectorAll("#cands .ttl")].map(i=>({title:i.value,kind:document.querySelector("#cands [data-k=kind][data-ci=\\""+i.dataset.ci+"\\"]").value,fix:/전에 고친 대로 넣었어요/.test(document.getElementById("cands").textContent)}))')};
  const events=async()=>(await t.state()).events;
  const auto=async s=>{await t.js('document.getElementById("auto").checked=true;document.getElementById("drop").value='+JSON.stringify(s)+';afterInput();true');await wait(150);return (await events()).length};
