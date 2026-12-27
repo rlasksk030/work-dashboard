@@ -89,7 +89,7 @@ async function provision(input,io){
       doc.schoolId=saved.local;
       schoolFile(JSON.stringify(doc));
     }
-    step('account','1 / 5　최초 관리자의 AIEP 확인 중');
+    step('account','1 / 5　담당자 본인의 AIEP로 로그인하세요');
     const proof=await (io.identify||identify)({...policy(doc),clientSecret:installed.secret},io.open,signal);
     step('token','2 / 5　학교 전용 무료 조직 확인 중');
     let token;
@@ -228,6 +228,7 @@ async function provision(input,io){
     }
     return {ok:true,drive:!!doc.sheets};
   }catch(err){
+    if(!signal.aborted&&err.message==='consent')return {ok:false,code:'consent',message:'공용 계정 동의 시간이 지났어요. 폴더를 다시 선택해 주세요.'};
     const code=signal.aborted?'cancel':err instanceof Stop?err.message:stage;
     return {ok:false,code,message:stages[code]};
   }

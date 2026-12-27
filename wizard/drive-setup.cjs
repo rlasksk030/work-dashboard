@@ -102,6 +102,41 @@ async function sheets(api,id,info,manager,allowed,io){
  }catch{out.forms='failed'}
  return out;
 }
+function validateGrant({claims,tokens},cfg){
+ check(claims.email_verified===true&&claims.hd===cfg.domain&&claims.email?.toLowerCase()===cfg.sharedDriveManager&&
+   typeof claims.sub==='string'&&claims.sub&&tokens.access_token&&tokens.refresh_token&&tokens.expires_in>=90&&
+   String(tokens.scope).split(' ').includes(scope),'manager');
+}
+// 첫 설치에서 공용 계정 동의를 먼저 마친다. 원본 응답은 화면과 재개 파일로 보내지 않는다.
+async function stageDrive(doc,client,io){
+ const cfg=policy(doc),admin=doc.members[0].email;
+ check(!doc.server&&cfg.sheets&&cfg.sharedDriveManager&&client.id===cfg.clientId&&cfg.members.get(admin)?.role==='admin','manager');
+ io.progress('아직 학교 공용 계정입니다 · 같은 계정으로 드라이브 사용에 동의하세요');
+ const {claims,tokens}=await (io.google||google)({...cfg,clientSecret:client.secret},io,'manager');
+ validateGrant({claims,tokens},cfg);
+ const now=io.now||Date.now,until=now()+Math.min(900000,(tokens.expires_in-60)*1000);
+ check(Number.isFinite(until),'manager');
+ const api=request(io,tokens.access_token);
+ await identity(api,cfg.sharedDriveManager);
+ await folderInfo(api,cfg.sharedFolder);
+ io.signal.throwIfAborted();
+ const bound=d=>JSON.stringify([d.name,d.schoolId,d.domain,d.clientId,d.members,d.neis?.office,d.neis?.code,
+  d.sheets?.enabled,d.sheets?.sharedFolderId,d.sheets?.sharedDriveManager]);
+ const key=bound(doc);
+ let grant={claims:{sub:claims.sub,hd:claims.hd,email:claims.email,email_verified:true},
+  tokens:{access_token:tokens.access_token,refresh_token:tokens.refresh_token,expires_in:tokens.expires_in,scope:tokens.scope}};
+ const live=()=>check(grant&&now()<until,'consent');
+ return {
+  check(d){live();check(!d.server&&key===bound(d),'consent')},
+  take(c){
+   live();
+   check(c.clientId===client.id&&c.domain===cfg.domain&&c.sharedFolder===cfg.sharedFolder&&
+    c.sharedDriveManager===cfg.sharedDriveManager&&c.members.get(admin)?.role==='admin','consent');
+   const once=grant;grant=null;return once;
+  },
+  clear(){grant=null}
+ };
+}
 async function finishDrive(doc,client,admin,io){
  const cfg=policy(doc),manager=cfg.sharedDriveManager,id=cfg.sharedFolder;
  check(cfg.sheets&&manager&&valid(id)&&cfg.members.get(admin)?.role==='admin'&&client.id===cfg.clientId,'manager');
@@ -118,11 +153,10 @@ async function finishDrive(doc,client,admin,io){
  const guard=async()=>{
   const now=await active();check(now.size===allowed.size&&[...allowed].every(e=>now.has(e)),'changed');
  };
- io.progress('학교 공용 AIEP로 로그인해 드라이브·시트 사용을 허용하세요');
- const {claims,tokens}=await (io.google||google)({...cfg,clientSecret:client.secret},io,'manager');
- check(claims.email_verified===true&&claims.hd===cfg.domain&&claims.email?.toLowerCase()===manager&&
-   typeof claims.sub==='string'&&claims.sub&&tokens.access_token&&tokens.refresh_token&&tokens.expires_in>=90&&
-   String(tokens.scope).split(' ').includes(scope),'manager');
+ io.progress(io.prepared?'앞서 동의한 공유 폴더와 시트를 확인하고 있어요':'학교 공용 AIEP로 로그인해 드라이브·시트 사용을 허용하세요');
+ const proof=io.prepared?io.prepared.take(cfg):await (io.google||google)({...cfg,clientSecret:client.secret},io,'manager');
+ validateGrant(proof,cfg);
+ const {claims,tokens}=proof;
  const api=request(io,tokens.access_token);
  await identity(api,manager);
  const info=await folderInfo(api,id);
@@ -154,4 +188,4 @@ async function finishDrive(doc,client,admin,io){
  check(Object.keys(link).every(k=>link[k]===saved?.[k]),'drive');
  return {drive:'ok',staff:waiting.length?'waiting':'ok',waiting:waiting.length,...result};
 }
-module.exports={pickFolder,finishDrive};
+module.exports={pickFolder,finishDrive,stageDrive};

@@ -76,3 +76,34 @@ test('미승인, 그룹, 읽기 전용, 공용 관리자 누락, 뒤 페이지�
   const f=fixture();change(f);await assert.rejects(f.finish());assert.equal(f.posts.length,0);assert.equal(f.saved,null);
  }
 });
+
+const {stageDrive}=require('../wizard/drive-setup.cjs');
+test('공용 폴더와 동의 → 담당자 → 서버 확인 후 공용 로그인 재요청 없이 한 번만 사용',async()=>{
+ const f=fixture(),calls=[],login=f.io.google;
+ f.io.google=async(...args)=>{calls.push(args[2]);return login()};
+ await f.pick();
+ const proof=await stageDrive(doc,client,f.io);
+ assert.deepEqual(calls,['manager']);assert.equal(f.saved,null);assert.deepEqual(f.posts,[]);
+ assert.equal(JSON.stringify(proof),'{}');
+ proof.check(doc);calls.push('admin');f.io.prepared=proof;
+ assert.equal((await f.finish()).drive,'ok');assert.equal(f.saved.by,admin);
+ assert.deepEqual(calls,['manager','admin']);
+ await assert.rejects(f.finish(),/consent/);
+});
+test('공용 동의는 선택한 학교·명단·폴더·앱 전용, 변경·중단·15분 만료 시 재확인',async()=>{
+ const f=fixture();let now=0;f.io.now=()=>now;
+ const p=await stageDrive(doc,client,f.io);
+ for(const diff of [{name:'다른 학교'},{schoolId:'school2'},{members:doc.members.slice(0,1)},
+  {clientId:'different'},{sheets:{...doc.sheets,sharedFolderId:'other-folder'}},{sheets:{...doc.sheets,sharedDriveManager:teacher}}]){
+  assert.throws(()=>p.check({...doc,...diff}),/consent/);
+ }
+ p.check(doc);p.clear();assert.throws(()=>p.check(doc),/consent/);
+ f.io.prepared=await stageDrive(doc,client,f.io);now=900000;
+ await assert.rejects(f.finish(),/consent/);assert.equal(f.saved,null);assert.deepEqual(f.posts,[]);
+});
+test('공용 계정 혼동 또는 관리자 권한 없음은 드라이브 저장 전에 중단',async()=>{
+ const f=fixture();f.manager=admin;
+ await assert.rejects(stageDrive(doc,client,f.io),/manager/);
+ f.manager=manager;f.io.prepared=await stageDrive(doc,client,f.io);f.io.people=async()=>[];
+ await assert.rejects(f.finish(),/pending/);assert.equal(f.saved,null);assert.deepEqual(f.posts,[]);
+});

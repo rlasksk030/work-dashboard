@@ -19,7 +19,7 @@ ipcMain.handle('setup:run',async(e,mode,value)=>{
  if(mode==='search')return {schools:[{name:'연습 학교',address:'연습 시',code:'1234567',office:'A11',officeName:'연습 교육청'}],total:1};
  if(mode==='downloads'){link='local-check';if(state==='draft')return {error:'자동 확인에 실패했어요.',reason:'downloads'};return {ok:true,project:'school-fixture',labels}}
  if(mode==='prepare')return {ok:true,project:'school-fixture',labels};
- if(mode==='pickFolder'){assert.equal(value.manager,'common@school.example');return {id:'demoFolder1',name:'연습 업무'}}
+ if(mode==='pickFolder'){assert.equal(value.school.members[0].email,value.admin);assert.equal(value.manager,'common@school.example');return {id:'demoFolder1',name:'연습 업무'}}
  if(mode==='join'&&value.code==='wrong')return {error:'연결 코드를 확인하세요.',reason:'invite'};
  captured={mode,value};
  e.sender.send('setup:progress',{label:'정식판 받는 중',pct:63});
@@ -64,6 +64,7 @@ async function run(width){
   fs.writeFileSync(path.join(out,width+'-'+name+'.png'),(await c.capturePage()).resize({width}).toPNG());
  }
  async function click(key){
+  for(let i=0;i<100&&await js("!document.querySelector('#progress').hidden");i++)await wait(20);
   assert.ok(await js("document.querySelector('#"+key+"').offsetWidth>0"),key);
   await js("document.querySelector('#"+key+"').click();true");await wait(50);
  }
@@ -94,11 +95,16 @@ async function run(width){
   await click(button);assert.deepEqual(captured,{mode:'showDownload',value:{kind}});
  }
  await js("document.querySelector('#share').open=true;document.querySelector('#manager').value='common';true");
- await click('pickFolder');assert.match(await js("document.querySelector('#driveState').textContent"),/연습 업무/);
+ assert.equal(await js("document.querySelector('#pickFolder').hidden"),true);
+ await click('next');await click('back');assert.match(await js("document.querySelector('#driveState').textContent"),/연습 업무/);
+ assert.match(await js("document.querySelector('#driveState').textContent"),/공용 계정 동의 완료/);
+ assert.match(await js("document.querySelector('#next').textContent"),/담당자/);
  await shot('drive');
  await click('next');assert.notEqual(link,'org');assert.notEqual(link,'signup');
  assert.match(await js("document.querySelector('#create').innerText"),/본인의 AIEP 이메일로도 Supabase에 가입/);
  assert.match(await js("document.querySelector('#create').innerText"),/이미 가입했다면 같은 이메일로 로그인만/);
+ assert.equal(await js("document.querySelector('#adminNow').innerText"),'first@school.example');
+ assert.ok(await js("!document.querySelector('#connect').innerText.includes('common@')"));
  await click('signup');assert.equal(link,'signup');await shot('connect');
  assert.ok(await js("document.querySelector('#connect').offsetWidth>0&&!document.querySelector('[data-link=tokens]')"));
  assert.equal(await js("document.querySelector('#stay').checked"),false);

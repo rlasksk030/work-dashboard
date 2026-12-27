@@ -15,7 +15,7 @@
 <button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
 <div id="choices" hidden>
 <button type="button" class="row" id="resume" hidden><strong>중단한 설치 이어서 하기</strong><span>이 PC에서 입력한 학교와 담당자 정보를 불러옵니다.</span></button>
-<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 한 번 학교 서버와 업무 폴더를 연결합니다. 평소에는 업무 대시보드만 여세요.</span></button>
+<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 한 번만 설정합니다. 학교 공용 계정으로 시작해 담당자 본인 계정으로 마칩니다.</span></button>
 <button type="button" class="row" id="teacher"><strong>교직원 로그인 준비</strong><span>학교 서버를 만든 뒤 담당자가 이 PC를 한 번 연결합니다.</span></button>
 <button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
 <button type="button" class="row" id="reviewStaff" hidden><strong>교직원 승인함</strong><span>여러 명을 승인하거나 이메일을 미리 등록합니다. 승인한 교직원은 이 PC 명단에도 추가합니다.</span></button>
@@ -50,7 +50,7 @@
 <label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="본인 이메일 전체 주소" spellcheck="false"></label>
 <button type="button" id="domainHint" class="link" hidden></button>
 <label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
-<p id="nextHint" class="note">지금은 내 이메일만 적으세요. 다음 화면에서는 학교 공용 계정으로 바꿔 주세요.</p>
+<p id="nextHint" class="note">지금은 담당자 이메일만 적으세요. 로그인은 학교 공용 계정부터 시작합니다.</p>
 <details><summary>이메일 사전 등록 <em>선택 사항</em></summary>
 <p class="sub" id="rosterTip">명단을 비우면 첫 로그인 때 관리자에게 승인 요청이 갑니다. 여기 등록한 주소는 본인 인증 후 바로 입장합니다.</p>
 <label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
@@ -79,18 +79,19 @@
 
 </section>
 <section id="connect" hidden>
-<h1 tabindex="-1" id="connectTitle">내 계정으로 학교 서버를 만드세요</h1>
+<h1 tabindex="-1" id="connectTitle">이제 담당자 본인 계정으로 바꾸세요</h1>
 <p class="note" id="review"></p>
 <div id="create">
+<p>지금부터 Google과 Supabase에서 쓸 계정<br><b id="adminNow"></b></p>
 <p><b>담당자 본인의 AIEP 이메일로도 Supabase에 가입할 수 있어요.</b></p>
-<p class="sub">처음이라면 가입 화면의 Email 칸에 위 담당자 주소를 넣고 이메일 인증을 마치세요. 학교 공용 계정은 드라이브용입니다. 이미 가입했다면 같은 이메일로 로그인만 하세요.</p>
+<p class="sub">처음이라면 가입 화면의 Email 칸에 위 담당자 주소를 넣고 이메일 인증을 마치세요. 이미 가입했다면 같은 이메일로 로그인만 하세요.</p>
 <div class="links"><button type="button" class="link" id="signup" data-link="signup">Supabase 가입하기 ↗</button><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button></div>
 <ol class="setup-order">
 <li>Supabase에서 우리 학교만 쓸 빈 공간(무료 조직, Free)을 준비하세요. 이미 있다면 그대로 쓰세요.</li>
 <li>아래 ‘설치하고 연결’을 누르세요. Google 창이 열리면 내 AIEP로 로그인하세요.</li>
 <li>Supabase에서 우리 학교의 빈 조직을 고르고 <b>현재와 이후 프로젝트</b>를 허용하세요. 마법사로 돌아와 학교 이름과 내 이메일을 확인하세요.</li>
 </ol>
-<p class="sub">서버 확인 후 학교 공용 AIEP로 드라이브 사용에 동의하세요. 공용 계정의 파일 연결은 이 Windows 사용자에게 유지됩니다. 관리자 전용 PC에서만 진행하세요.</p>
+<p class="sub">공용 계정 동의는 끝났습니다. 15분 안에 진행하세요. 편집 권한을 주거나 빈 시트를 만들기 전에 확인을 받습니다.</p>
 <label class="check"><input type="checkbox" id="stay">내 전용 PC에서 관리자 로그인을 유지합니다.</label>
 <p class="sub">공용 PC에서는 선택하지 마세요. 마법사는 서버 관리용 토큰을 저장하지 않습니다.</p>
 
@@ -105,10 +106,10 @@
 <details id="share" hidden open><summary>학교 공유 폴더와 시트 연결</summary>
 <label>학교 공용 AIEP 이메일<input id="manager" maxlength="254" placeholder="공용 아이디 또는 이메일" autocapitalize="none"></label>
 <div id="pickPanel">
-<p class="sub">공용 계정으로 Google에서 교직원 업무 폴더를 하나 고르세요. 공유 드라이브에서는 공용 계정이 관리자여야 합니다.</p>
-<div class="links"><button type="button" id="pickFolder">Google에서 폴더 선택</button><button type="button" class="link" data-link="drive">드라이브 열기 ↗</button></div>
+<p class="sub">폴더를 고른 뒤 동의 창이 한 번 더 열립니다. 두 창 모두 같은 학교 공용 계정을 고르세요. 공유 드라이브는 관리 권한이 필요합니다.</p>
+<div class="links"><button type="button" id="pickFolder" hidden>다른 폴더 선택</button><button type="button" class="link" data-link="drive">드라이브 열기 ↗</button></div>
 <p class="note" id="driveState" role="status" hidden></p>
-<p class="sub">서버 연결 후 공용 계정으로 한 번 더 동의하면 이 PC에서 연결을 유지합니다. 교직원 편집 권한 추가와 빈 시트 만들기는 각각 확인 후에만 진행해요.</p>
+<p class="sub">관리자 전용 PC에서만 진행하세요. 서버가 담당자를 확인하면 이 PC에 폴더 연결을 저장합니다.</p>
 </div>
 <label id="folderInput">학교 업무 폴더 주소 또는 ID<input id="folder"></label>
 </details>
