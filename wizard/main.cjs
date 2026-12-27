@@ -22,9 +22,11 @@ const entry=path.join(dir,'index.html');
 const links={
  signin:'https://accounts.google.com/',
  two:'https://forms.gle/MQUYHstbzWwRo5abA',
+ project:'https://console.cloud.google.com/projectcreate',
  api:'https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com,sheets.googleapis.com,forms.googleapis.com,picker.googleapis.com',
  console:'https://console.cloud.google.com/auth/overview',
  client:'https://console.cloud.google.com/auth/clients/create',
+ signup:'https://supabase.com/dashboard/sign-up',
  org:'https://supabase.com/dashboard/organizations',
 
  drive:'https://drive.google.com/drive/shared-drives',
@@ -51,6 +53,7 @@ const problems={
  organizer:'공유 드라이브에서 학교 공용 계정에 관리자 권한이 필요합니다. 일반 폴더는 공용 계정이 소유해야 합니다.',
  audience:'폴더의 공유 대상을 확인하세요. 승인 전 계정, 그룹, 링크 공유 또는 확인할 수 없는 권한이 있어요. 학교 전용 폴더를 사용하세요.',
  editor:'보기 전용인 계정이 있어요. Google 드라이브에서 해당 교직원의 편집 권한을 확인하세요.',
+ downloads:'이번에 받은 두 파일을 구분하지 못했어요. 다운로드가 끝났는지 확인하세요. 파일이 더 있거나 다른 폴더에 있다면 ‘직접 선택’을 누르세요.',
  files:'같은 Google 프로젝트에서 받은 데스크톱용과 웹용 JSON을 하나씩 선택하세요.',
  search:'나이스 학교를 찾지 못했어요. 학교명을 두 글자 이상 입력하거나 검색 없이 계속하세요.',
  cancel:'중단했어요. 이미 설치한 프로그램과 만든 서버는 유지돼요.',
@@ -131,15 +134,17 @@ function wizard(){
    ctx.source=next;return true;
   }catch{return false}
  }
+ const started=Date.now();
  let selected=null,clearTimer,preparedForPC=null;
  function clear(){clearTimeout(clearTimer);selected=null}
- async function pair(){
+ async function pair(recent=false){
   clear();
-  const files=await pick('데스크톱용과 웹용 Google 앱 JSON 두 개 선택',true);
+  const result=recent?require('./guide.cjs').recentPair(app.getPath('downloads'),started):null;
+  const files=result?.files||await pick('다운로드에서 Google 앱 파일 두 개 선택',true);
   if(files.length===1)files.push(await pick('나머지 Google 앱 JSON 선택'));
   try{
-   const reg=registrations(files);
-   selected={files,client:reg.installed,at:Date.now()};
+   const reg=result?.pair||registrations(files);
+   selected={files,client:reg.installed,webId:reg.web.id,at:Date.now()};
    clearTimer=setTimeout(clear,900000);clearTimer.unref();
   }catch{throw Error('files')}
  }
@@ -231,9 +236,9 @@ function wizard(){
    if(mode==='search'){
     try{return await findSchools({name:input?.name})}catch{throw Error('search')}
    }
-   if(mode==='prepare'){
+   if(mode==='prepare'||mode==='downloads'){
     check(state==='empty','conflict');
-    await pair();
+    await pair(mode==='downloads');
     return {ok:true,project:selected.client.project};
    }
    if(mode==='forget'){
@@ -431,7 +436,7 @@ function wizard(){
       if(!selected||Date.now()-selected.at>900000)await pair();
       const {files,client}=selected;
       const now=registrations(files);
-      check(now.installed.id===client.id&&now.installed.project===client.project,'files');
+      check(now.installed.id===client.id&&now.installed.project===client.project&&now.web.id===selected.webId,'files');
       return files;
      },
      choose:async names=>{

@@ -23,8 +23,8 @@ function screen(name){
  $('next').textContent=name==='complete'?(mode==='issue'?'처음으로':'정식판 열기'):
   name==='connect'?(auto?'설치하고 연결':'설치와 연결'):name==='confirm'?
    ({update:'최신판 확인',join:'초대 파일 선택',teacher:'파일 선택',issue:'관리자 확인',diagnose:'서버 점검'}[mode]||'계속'):
-   name==='google'?(project?'다음 · 설치 내용 확인':'다음 · 앱 파일 선택'):
-   name==='people'&&auto&&!project?'다음 · Google 열기':'다음';
+   name==='google'?(project?'다음 · 설치 내용 확인':'다운로드에서 두 파일 확인'):
+   name==='people'&&auto&&!project?'처음부터 안내받기':'다음';
  controls();
  document.querySelector('#'+name+' h1').focus();window.scrollTo(0,0);
 }
@@ -128,7 +128,7 @@ async function action(kind,value){
  catch{r={error:'설치 상태를 확인하지 못했어요. 학교 설정과 연결을 다시 확인하세요.'}}
  finally{lock(false)}
  if(r.error){
-  if(kind==='prepare'||r.reason==='files'){clearFiles();project='';$('fileState').textContent='파일을 다시 선택하세요.'}
+  if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';$('fileState').textContent='파일을 다시 선택하세요.'}
   if(r.reason==='files'&&mode==='auto'&&page==='connect')screen('google');
   diagnostic='학교 설치 마법사 0.7.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
@@ -185,12 +185,18 @@ $('search').onclick=async()=>{
 };
 $('school').oninput=()=>{neis=null;$('schoolStatus').textContent='';$('schoolList').replaceChildren()};
 $('school').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('search').click()}};
-async function prepare(){
- const r=await action('prepare');
+async function prepare(kind='prepare'){
+ const r=await action(kind);
  if(!r)return false;
- project=r.project;$('fileState').textContent='같은 프로젝트 확인 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
+ project=r.project;show('downloads',false);$('fileState').textContent='파일 두 개 확인 완료 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
 }
-$('files').onclick=async()=>{clearFiles();project='';await prepare()};
+async function loadFiles(kind){
+ clearFiles();project='';show('downloads',true);$('fileState').textContent='';
+ if(!await prepare(kind)){$('next').textContent='다운로드에서 다시 확인';controls();return false}
+ return true;
+}
+$('files').onclick=()=>loadFiles('prepare');
+$('downloads').onclick=()=>loadFiles('downloads');
 let picked=null;
 function managerEmail(domain){
  const input=str('manager').toLowerCase();
@@ -217,7 +223,7 @@ async function selectFolder(){
  const manager=managerEmail(data.domain),admin=data.members[0].email;
  if(!manager.endsWith('@'+data.domain)||data.members.some(m=>m.email===manager))return warn('입력한 교직원과 다른 학교 공용 계정을 입력하세요.','manager');
  $('manager').value=manager;
- if(!project&&!await prepare())return;
+ if(!project&&!await loadFiles('downloads'))return;
  const r=await action('pickFolder',{admin,manager});if(!r?.id)return;
  $('folder').value=r.id;
  picked={manager,admin,id:r.id,name:r.name};
@@ -295,9 +301,14 @@ $('enterSchool').onclick=()=>go('enter');
 for(const [key,type]of Object.entries({readyPC:'join',sfAuto:'auto',teacher:'preparePC',pair:'teacher',manual:'manual',legacy:'legacy',issue:'issue',diagnose:'diagnose',update:'update',noInvite:'preparePC'}))$(key).onclick=()=>{if(!busy){clearFiles();start(type)}};
 // 브라우저에서 마친 작업과 프로그램이 직접 확인한 결과를 구분한다.
 const guide=[
+ ['project','학교용 Google 프로젝트를 만드세요',[
+ '열린 Google 화면 오른쪽 위에서 학교 공용 AIEP를 선택하세요.',
+ '프로젝트 이름에 Work Dashboard를 넣고 만들기를 누르세요.',
+ '조직이나 위치를 선택해야 한다면 학교가 허용한 곳을 고르세요. 권한이 없으면 Google 관리자에게 요청하세요.'
+ ],'다음 · 사용 설정 열기'],
  ['api','학교용 Google 프로젝트를 선택하세요',[
  '브라우저 오른쪽 위에서 학교 공용 AIEP 계정인지 확인하세요.',
- '학교 프로젝트를 선택하세요. 처음이라면 새 프로젝트를 만든 뒤 이 화면에서 다시 여세요.',
+ '방금 만든 Work Dashboard 또는 기존 학교 프로젝트를 선택하세요.',
  'Drive, Sheets, Forms, Picker API 네 가지를 확인하고 사용 설정을 누르세요. 권한이 없다면 학교의 Google 관리자에게 요청하세요.'
  ],'다음 · 동의 화면 열기'],
  ['console','Google 로그인 안내를 설정하세요',[
@@ -307,14 +318,14 @@ const guide=[
  ],'다음 · 데스크톱 앱 등록'],
  ['client','데스크톱 앱 파일을 받으세요',[
  '유형에서 데스크톱 앱을 고르고 이름을 업무 대시보드 PC로 정하세요.',
- '만들기를 누른 뒤 JSON 다운로드를 선택하세요. 이 파일은 담당자가 보관합니다.',
+ '만들기 → JSON 다운로드를 누르세요. 다운로드 폴더에 그대로 두세요.',
  '같은 프로젝트에서 웹 앱 파일을 한 개 더 받을 거예요.'
  ],'다음 · 웹 앱 등록'],
  ['client','웹 앱 파일을 받으세요',[
  '같은 프로젝트에서 이번에는 웹 애플리케이션을 고르세요.',
- '이름은 업무 대시보드 서버로 정하고 만든 뒤 JSON 파일을 내려받으세요.',
- '데스크톱과 웹 파일을 모두 보관하세요. 웹 앱 파일은 교직원과 공유하지 마세요.'
- ],'다음 · 두 파일 선택'],
+ '이름에 업무 대시보드 서버를 넣고 만들기 → JSON 다운로드를 누르세요.',
+ '두 파일 모두 그대로 두세요. 아래 버튼은 이번 실행 중 최근 30분 안에 다운로드한 Google 앱 설정 두 개만 확인합니다.'
+ ],'다운로드에서 두 파일 확인'],
 ];
 let step=-1;
 async function external(key){
@@ -328,6 +339,13 @@ async function guideAt(i,open=true){
  const [link,title,lines,next]=guide[i];
  screen('guide');
  $('guideTitle').textContent=title;
+ const example=['Work Dashboard','','업무 대시보드','업무 대시보드 PC','업무 대시보드 서버'][i];
+ show('hasProject',i===0);show('exampleName',!!example);
+ $('exampleName').textContent='이름 복사 · '+example;
+ $('exampleName').onclick=async()=>{
+  try{await navigator.clipboard.writeText(example);$('exampleName').textContent='복사했어요 · 이름 칸에 붙여넣기'}
+  catch{warn('이름 칸에 '+example+' 입력')}
+ };
  $('guideAccount').textContent='학교 공용 AIEP · Google 설정';
  $('instructions').replaceChildren(...lines.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
  $('returnHint').textContent='브라우저에서 마치고 이 창으로 돌아와 다음을 누르세요.';
@@ -337,6 +355,7 @@ async function guideAt(i,open=true){
  $('guideTitle').focus();
  if(open)await external(link);
 }
+$('hasProject').onclick=()=>guideAt(1);
 $('reopen').onclick=()=>external(guide[step][0]);
 $('skipGoogle').onclick=async()=>{screen('google');if(!project)await prepare()};
 $('howGoogle').onclick=()=>guideAt(0);
@@ -355,7 +374,7 @@ function review(){
  screen('connect');
 }
 async function advanceGoogle(){
- if(!project&&!await prepare())return;
+ if(!project&&!await loadFiles('downloads'))return;
  if(!picked||picked.manager!==managerEmail(data.domain)||picked.admin!==data.members[0].email||picked.id!==folderID()){
   if(!await selectFolder())return;
  }
@@ -367,9 +386,9 @@ $('steps').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
  if(page==='people')return advancePeople(false);
  else if(page==='guide'){
-  if(step===3){
+  if(step===guide.length-1){
    screen('google');
-   if(!project)await prepare();
+   if(!project)await loadFiles('downloads');
    return;
   }
   return guideAt(step+1);
@@ -393,7 +412,7 @@ $('back').onclick=()=>{
   return screen('people');
  }
  if(page==='connect'&&mode==='auto')return screen('google');
- if(page==='google'&&step===3)return guideAt(3,false);
+ if(page==='google'&&step===guide.length-1)return guideAt(step,false);
  screen(page==='connect'?'people':page==='google'?'people':'welcome');
 };
 $('stop').onclick=()=>bridge.cancel();

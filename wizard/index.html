@@ -50,7 +50,7 @@
 <label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="본인 이메일 전체 주소" spellcheck="false"></label>
 <button type="button" id="domainHint" class="link" hidden></button>
 <label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
-<p id="nextHint" class="note">본인 계정으로 서버를 관리합니다. 다음 화면의 Google 설정에는 학교 공용 계정을 씁니다.</p><button id="prepared" type="button" class="link">Google 앱 파일 두 개가 이미 있어요</button>
+<p id="nextHint" class="note">본인 계정으로 서버를 관리합니다. 다음 화면부터는 학교 공용 계정으로 안내에 따라 진행하세요.</p><button id="prepared" type="button" class="link">이미 두 파일을 받았어요 · 직접 선택</button>
 <details><summary>이메일 사전 등록 <em>선택 사항</em></summary>
 <p class="sub" id="rosterTip">명단을 비우면 첫 로그인 때 관리자에게 승인 요청이 갑니다. 여기 등록한 주소는 본인 인증 후 바로 입장합니다.</p>
 <label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
@@ -60,15 +60,16 @@
 <small id="guideAccount"></small>
 <h1 id="guideTitle" tabindex="-1"></h1>
 <ol id="instructions"></ol>
+<div class="links"><button id="exampleName" type="button" class="link" hidden></button><button id="hasProject" type="button" class="link" hidden>이미 학교 프로젝트가 있어요</button></div>
 <p class="note" id="returnHint"></p>
 <div class="links"><button type="button" class="link" id="reopen">공식 페이지 다시 열기 ↗</button>
 <button type="button" class="link" id="skipGoogle">이미 받은 앱 파일 사용</button></div>
 </section>
 <section id="google" hidden>
 <h1 tabindex="-1">Google 앱과 업무 폴더를 연결하세요</h1>
-<p>데스크톱 앱과 웹 앱 JSON을 한 번에 선택하세요. 파일을 확인한 뒤 아래에서 학교 공용 계정으로 연결합니다.</p>
+<p>내려받은 파일은 다운로드 폴더에 그대로 두세요. 따로 열거나 다른 곳에 올릴 필요가 없어요.</p>
 <p class="sub">웹 앱 파일은 교직원에게 전달하지 마세요. 두 파일이 같은 프로젝트인지 이 PC에서 확인합니다.</p>
-<button id="files" type="button" class="link">Google 앱 파일 선택 또는 변경</button>
+<div class="links"><button id="downloads" type="button">다운로드에서 다시 확인</button><button id="files" type="button" class="link">직접 선택</button></div>
 <p id="fileState" role="status" class="sub"></p>
 <button id="howGoogle" type="button" class="link">파일이 없어요 · 처음부터 안내받기</button>
 </section>
@@ -76,15 +77,18 @@
 <h1 tabindex="-1" id="connectTitle">담당자 본인의 AIEP로 서버를 준비하세요</h1>
 <p class="note" id="review"></p>
 <div id="create">
+<p><b>담당자 본인의 AIEP 이메일로도 Supabase에 가입할 수 있어요.</b></p>
+<p class="sub">처음이라면 가입 화면의 Email 칸에 위 담당자 주소를 넣고 이메일 인증을 마치세요. 학교 공용 계정은 드라이브용입니다. 이미 가입했다면 같은 이메일로 로그인만 하세요.</p>
+<div class="links"><button type="button" class="link" id="signup" data-link="signup">Supabase 가입하기 ↗</button><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button></div>
 <ol class="setup-order">
-<li>정식판 설치를 확인하고 <b>담당자 본인 AIEP</b>를 선택하세요.</li>
-<li>같은 이메일로 <b>Supabase</b>에 로그인하세요. 처음이면 학교 전용 무료 조직(Free)만 만드세요.</li>
+<li>학교 전용 무료 조직(Free)을 준비하세요. 기존에 빈 학교 조직이 있으면 그대로 쓰세요.</li>
+<li>‘설치하고 연결’을 누르고 정식판 설치 후 담당자 본인의 AIEP로 본인 확인을 마치세요.</li>
 <li>비어 있는 학교 조직에서 <b>현재와 이후 프로젝트</b>에 동의하세요. 학교와 소유자를 확인하면 마법사가 서울 서버를 만들고 연결합니다.</li>
 </ol>
 <p class="sub">서버 확인 후 학교 공용 AIEP로 드라이브 사용에 동의하세요. 공용 계정의 파일 연결은 이 Windows 사용자에게 유지됩니다. 관리자 전용 PC에서만 진행하세요.</p>
 <label class="check"><input type="checkbox" id="stay">내 전용 PC에서 관리자 로그인을 유지합니다.</label>
 <p class="sub">공용 PC에서는 선택하지 마세요. 마법사는 서버 관리용 토큰을 저장하지 않습니다.</p>
-<div class="links"><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button></div>
+
 </div>
 <div id="existing">
 <p>기존 학교 서버에 연결합니다. 다음에 Google 데스크톱 앱 JSON 원본을 선택하세요.</p>

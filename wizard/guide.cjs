@@ -102,4 +102,28 @@ function saveSchool(file,source){
   check(read(file)===text,'target');
  }catch{throw Error('target')}
 }
-module.exports={saveSchool,drive,matchPair,saveJoin,readJoin,draft,restoreDraft};
+// 새 학교 담당자가 '다운로드에서 확인'을 누를 때만, 이 실행을 시작한 뒤 받은 두 파일로 한정한다.
+function recentPair(dir,started,now=Date.now()){
+ try{
+  const cutoff=Math.max(started,now-30*60*1000);
+  check(Number.isSafeInteger(cutoff)&&started>0&&cutoff<=now,'downloads');
+  const candidates=[];
+  for(const f of fs.readdirSync(dir,{withFileTypes:true})){
+   if(!f.isFile()||!/^client_secret_[\w-]{1,200}\.apps\.googleusercontent\.com(?: \(\d{1,4}\))?\.json$/i.test(f.name))continue;
+   const file=path.join(dir,f.name),s=fs.lstatSync(file);
+   if(s.mtimeMs<cutoff||s.mtimeMs>now||s.birthtimeMs<cutoff)continue;
+   check(s.isFile()&&s.nlink===1&&s.size>0&&s.size<=32768,'downloads');
+   candidates.push(file);
+   check(candidates.length<=2,'downloads');
+  }
+  check(candidates.length===2,'downloads');
+  const pair=require('./school-cloud.cjs').registrations(candidates);
+  for(const file of candidates){
+   const prefix=path.basename(file).split(' (')[0].replace(/\.json$/i,'');
+   const doc=JSON.parse(read(file,32768));
+   check(prefix==='client_secret_'+(doc.installed||doc.web).client_id,'downloads');
+  }
+  return {files:candidates,pair};
+ }catch{throw Error('downloads')}
+}
+module.exports={recentPair,saveSchool,drive,matchPair,saveJoin,readJoin,draft,restoreDraft};

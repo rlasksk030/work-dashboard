@@ -251,3 +251,29 @@ test('변경 후 응답이 끊기거나 서버가 새 칸을 아직 읽지 못�
  const y=managed({stale:true});
  assert.equal((await y.run()).reason,'retry');assert.equal(y.track.writes,1);
 });
+
+test('이번 실행에서 받은 한 쌍만 확인하고, 누락·복수·다른 프로젝트·이전 파일은 거부한다',t=>{
+ const {recentPair}=require('../wizard/guide.cjs'),root=temp(t),now=Date.now(),start=now-2000;
+ const file=(kind,name,project='demo-school')=>{
+  const id=name+'.apps.googleusercontent.com';
+  const p=path.join(root,'client_secret_'+id+'.json');
+  fs.writeFileSync(p,JSON.stringify({[kind]:{client_id:id,client_secret:'demo-only-placeholder',project_id:project}}));
+  return p;
+ };
+ const desktop=file('installed','fixture-one');
+ const read=()=>recentPair(root,start,Date.now()+500);
+ assert.throws(read,/downloads/);
+ file('web','fixture-two','other-school');
+ assert.throws(read,/downloads/);
+ file('web','fixture-two');
+ fs.writeFileSync(path.join(root,'other.json'),'bad');
+ assert.equal(read().pair.installed.project,'demo-school');
+ const extra=file('web','fixture-three');
+ assert.throws(read,/downloads/);
+ const before=new Date(start-9000);
+ fs.utimesSync(extra,before,before);
+ assert.equal(read().pair.web.id,'fixture-two.apps.googleusercontent.com');
+ assert.throws(()=>recentPair(root,start,Date.now()+1900000),/downloads/);
+ fs.writeFileSync(desktop,'invalid');
+ assert.throws(read,/downloads/);
+});
