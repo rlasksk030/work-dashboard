@@ -45,7 +45,7 @@ function start(type){
   show('existing',mode==='manual');show('create',mode==='auto');show('keep',mode==='auto');
   show('pickPanel',mode==='auto');show('folderInput',mode==='manual');$('share').open=mode==='auto';
   for(const key of ['sid','url','public'])$(key).required=mode==='manual';
-  $('connectTitle').textContent=mode==='manual'?'기존 학교 서버에 연결하세요':'담당자 본인의 AIEP로 서버를 준비하세요';
+  $('connectTitle').textContent=mode==='manual'?'기존 학교 서버에 연결하세요':'내 계정으로 학교 서버를 만드세요';
   screen('people');return;
  }
  const [title,description]={
@@ -116,7 +116,7 @@ function safeResult(result){
   const a=document.createElement('dt'),b=document.createElement('dd');
   a.textContent=label;b.textContent=value;$('report').append(a,b);
  }
- diagnostic='학교 설치 마법사 0.7.1\n'+checks.map(a=>a.join(' · ')).join('\n');
+ diagnostic='학교 설치 마법사 0.7.2\n'+checks.map(a=>a.join(' · ')).join('\n');
 }
 async function action(kind,value){
  if(busy)return;
@@ -128,9 +128,9 @@ async function action(kind,value){
  catch{r={error:'설치 상태를 확인하지 못했어요. 학교 설정과 연결을 다시 확인하세요.'}}
  finally{lock(false)}
  if(r.error){
-  if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';show('fileHelp',true);$('fileState').textContent=''}
+  if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';show('chosenFiles',false);show('fileHelp',true);$('fileState').textContent=''}
   if(r.reason==='files'&&mode==='auto'&&page==='connect')screen('google');
-  diagnostic='학교 설치 마법사 0.7.1 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
+  diagnostic='학교 설치 마법사 0.7.2 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
   if(['join','manual','teacher','auto','legacy','diagnose','issue','update'].includes(kind))$('next').textContent='다시 시도';
   warn(r.error);return;
@@ -188,14 +188,20 @@ $('school').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault()
 async function prepare(kind='prepare'){
  const r=await action(kind);
  if(!r)return false;
- project=r.project;show('fileHelp',false);$('fileState').textContent='파일 두 개 확인 완료 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
+ project=r.project;show('fileHelp',false);
+ $('pcName').textContent=r.labels?.installed||'';$('webName').textContent=r.labels?.web||'';
+ show('chosenFiles',!!r.labels);controls();$('fileState').textContent='파일 두 개 확인 완료 · '+project;$('next').textContent='다음 · 설치 내용 확인';return true;
 }
 async function loadFiles(kind){
- clearFiles();project='';show('fileHelp',false);$('fileState').textContent='';
+ clearFiles();project='';show('chosenFiles',false);show('fileHelp',false);$('fileState').textContent='';
  if(!await prepare(kind)){show('fileHelp',true);$('next').textContent='다운로드에서 다시 확인';controls();return false}
  return true;
 }
 $('files').onclick=()=>loadFiles('prepare');
+for(const [button,kind] of [['pcReveal','installed'],['webReveal','web']])$(button).onclick=async()=>{
+ const r=await action('showDownload',{kind});
+ if(!r&& !project){$('next').textContent='다운로드에서 다시 확인';controls()}
+};
 
 let picked=null;
 function managerEmail(domain){
@@ -301,12 +307,12 @@ $('enterSchool').onclick=()=>go('enter');
 for(const [key,type]of Object.entries({readyPC:'join',sfAuto:'auto',teacher:'preparePC',pair:'teacher',manual:'manual',legacy:'legacy',issue:'issue',diagnose:'diagnose',update:'update',noInvite:'preparePC'}))$(key).onclick=()=>{if(!busy){clearFiles();start(type)}};
 // 브라우저에서 마친 작업과 프로그램이 직접 확인한 결과를 구분한다.
 const guide=[
- ['project','학교용 Google 프로젝트를 만드세요',[
- '열린 Google 화면 오른쪽 위에서 학교 공용 AIEP를 선택하세요.',
- '프로젝트 이름에 Work Dashboard를 넣고 만들기를 누르세요.',
+ ['project','Google에서 학교 설정을 시작하세요',[
+ '학교 공용 AIEP로 로그인하세요. ‘프로젝트’는 우리 학교의 Google 설정을 모아 두는 공간입니다.',
+ '아래 ‘이름 복사’를 누르고 Google 창의 ‘프로젝트 이름’에 붙여 넣은 뒤 ‘만들기’를 누르세요.',
  '조직이나 위치를 선택해야 한다면 학교가 허용한 곳을 고르세요. 권한이 없으면 Google 관리자에게 요청하세요.'
  ],'다음 · 사용 설정 열기'],
- ['api','학교용 Google 프로젝트를 선택하세요',[
+ ['api','드라이브와 시트를 사용할 수 있게 켜세요',[
  '브라우저 오른쪽 위에서 학교 공용 AIEP 계정인지 확인하세요.',
  '방금 만든 Work Dashboard 또는 기존 학교 프로젝트를 선택하세요.',
  'Drive, Sheets, Forms, Picker API 네 가지를 확인하고 사용 설정을 누르세요. 권한이 없다면 학교의 Google 관리자에게 요청하세요.'
@@ -316,16 +322,16 @@ const guide=[
  '앱 이름에 업무 대시보드를 적고 학교에서 관리하는 지원 이메일과 연락처를 지정하세요.',
  '학교 정책에 맞는 사용자 범위를 선택하고 저장하세요. 테스트 상태라면 담당자와 사용할 계정이 허용돼 있는지 확인하세요.'
  ],'다음 · 데스크톱 앱 등록'],
- ['client','첫 번째로 PC 로그인 설정을 받으세요',[
+ ['client','첫 번째 파일 · PC 로그인용',[
  'Google 로그인에 필요한 설정 파일 두 개를 차례로 받습니다. 첫 번째는 PC용, 두 번째는 학교 서버용입니다.',
  '유형에서 데스크톱 앱을 고르고 이름을 업무 대시보드 PC로 정하세요.',
  '만들기 → JSON 다운로드를 누르세요. 다운로드 폴더에 그대로 두세요.',
- '같은 프로젝트에서 웹 앱 파일을 한 개 더 받을 거예요.'
+ 'client_secret_으로 시작하는 파일이 생기면 이 창으로 돌아오세요.'
  ],'다음 · 웹 앱 등록'],
- ['client','두 번째로 학교 서버 설정을 받으세요',[
+ ['client','두 번째 파일 · 학교 서버용',[
  '같은 프로젝트에서 이번에는 웹 애플리케이션을 고르세요.',
  '이름에 업무 대시보드 서버를 넣고 만들기 → JSON 다운로드를 누르세요.',
- '두 파일 모두 그대로 두세요. 아래 버튼은 이번 실행 중 최근 30분 안에 다운로드한 Google 앱 설정 두 개만 확인합니다.'
+ '두 파일은 이름이 비슷해도 괜찮아요. 마법사가 PC용과 서버용을 구분합니다.'
  ],'다운로드에서 두 파일 확인'],
 ];
 let step=-1;
@@ -347,9 +353,9 @@ async function guideAt(i,open=true){
   try{await navigator.clipboard.writeText(example);$('exampleName').textContent='복사했어요 · 이름 칸에 붙여넣기'}
   catch{warn('이름 칸에 '+example+' 입력')}
  };
- $('guideAccount').textContent='학교 공용 AIEP · Google 설정';
+ $('guideAccount').textContent='지금 쓸 계정　학교 공용 AIEP';
  $('instructions').replaceChildren(...lines.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
- $('returnHint').textContent='브라우저에서 마치고 이 창으로 돌아와 다음을 누르세요.';
+ $('returnHint').textContent='Google 창에서 마치면 이 창으로 돌아와 오른쪽 아래 버튼을 누르세요.';
  $('next').textContent=next;
  $('stepText').textContent='2 / 4　Google 준비 '+(i+1)+'/'+guide.length;
  $('at').value=2;show('path',true);controls();

@@ -15,7 +15,7 @@
 <button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
 <div id="choices" hidden>
 <button type="button" class="row" id="resume" hidden><strong>중단한 설치 이어서 하기</strong><span>이 PC에서 입력한 학교와 담당자 정보를 불러옵니다.</span></button>
-<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>학교에서 한 번만 진행합니다. 서버와 관리자 계정, 공유 폴더와 시트를 연결합니다.</span></button>
+<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 한 번 학교 서버와 업무 폴더를 연결합니다. 평소에는 업무 대시보드만 여세요.</span></button>
 <button type="button" class="row" id="teacher"><strong>교직원 로그인 준비</strong><span>학교 서버를 만든 뒤 담당자가 이 PC를 한 번 연결합니다.</span></button>
 <button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
 <button type="button" class="row" id="reviewStaff" hidden><strong>교직원 승인함</strong><span>여러 명을 승인하거나 이메일을 미리 등록합니다. 승인한 교직원은 이 PC 명단에도 추가합니다.</span></button>
@@ -50,7 +50,7 @@
 <label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="본인 이메일 전체 주소" spellcheck="false"></label>
 <button type="button" id="domainHint" class="link" hidden></button>
 <label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
-<p id="nextHint" class="note">여기까지 입력하면 됩니다. 다음 화면에서 학교 공용 AIEP로 Google을 설정하는 방법을 차례로 안내합니다.</p>
+<p id="nextHint" class="note">지금은 내 이메일만 적으세요. 다음 화면에서는 학교 공용 계정으로 바꿔 주세요.</p>
 <details><summary>이메일 사전 등록 <em>선택 사항</em></summary>
 <p class="sub" id="rosterTip">명단을 비우면 첫 로그인 때 관리자에게 승인 요청이 갑니다. 여기 등록한 주소는 본인 인증 후 바로 입장합니다.</p>
 <label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
@@ -66,24 +66,29 @@
 </div>
 </section>
 <section id="google" hidden>
-<h1 tabindex="-1">Google 앱과 업무 폴더를 연결하세요</h1>
-<p>내려받은 파일은 다운로드 폴더에 그대로 두세요. 따로 열거나 다른 곳에 올릴 필요가 없어요.</p>
-<p class="sub">웹 앱 파일은 교직원에게 전달하지 마세요. 두 파일이 같은 프로젝트인지 이 PC에서 확인합니다.</p>
-<div id="fileHelp" hidden><p class="sub">다운로드가 끝나면 아래에서 다시 확인하세요. 다른 폴더에 저장했다면 PC용과 서버용 파일을 직접 선택하세요.</p><button id="files" type="button" class="link">직접 선택</button><button id="howGoogle" type="button" class="link">파일 받는 방법 다시 보기</button></div>
+<h1 tabindex="-1">학교 공용 계정으로 업무 폴더를 고르세요</h1>
+<p>설정 파일은 열거나 옮기지 마세요. 마법사가 용도를 확인합니다.</p>
+
+<div id="fileHelp" hidden><p class="sub">다운로드 폴더를 최신순으로 정렬하세요. 이번에 받은 client_secret_으로 시작하는 .json 두 개를 고르세요. 순서는 상관없어요. 파일 확장자가 숨겨져 있으면 이름 끝에 .json이 보이지 않을 수 있어요.</p><button id="files" type="button" class="link">직접 선택</button><button id="howGoogle" type="button" class="link">파일 받는 방법 다시 보기</button></div>
 <p id="fileState" role="status" class="sub"></p>
+<div id="chosenFiles" hidden>
+<div class="downloadLine"><div><b>PC 로그인용</b> · 데스크톱 앱<span id="pcName"></span></div><button id="pcReveal" type="button" class="link" aria-label="PC 로그인용 파일을 폴더에서 보기">폴더에서 보기</button></div>
+<div class="downloadLine"><div><b>학교 서버용</b> · 웹 애플리케이션<span id="webName"></span></div><button id="webReveal" type="button" class="link" aria-label="학교 서버용 파일을 폴더에서 보기">폴더에서 보기</button></div>
+<p class="sub">학교 서버용 파일은 다른 사람에게 보내지 마세요.</p>
+</div>
 
 </section>
 <section id="connect" hidden>
-<h1 tabindex="-1" id="connectTitle">담당자 본인의 AIEP로 서버를 준비하세요</h1>
+<h1 tabindex="-1" id="connectTitle">내 계정으로 학교 서버를 만드세요</h1>
 <p class="note" id="review"></p>
 <div id="create">
 <p><b>담당자 본인의 AIEP 이메일로도 Supabase에 가입할 수 있어요.</b></p>
 <p class="sub">처음이라면 가입 화면의 Email 칸에 위 담당자 주소를 넣고 이메일 인증을 마치세요. 학교 공용 계정은 드라이브용입니다. 이미 가입했다면 같은 이메일로 로그인만 하세요.</p>
 <div class="links"><button type="button" class="link" id="signup" data-link="signup">Supabase 가입하기 ↗</button><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button></div>
 <ol class="setup-order">
-<li>학교 전용 무료 조직(Free)을 준비하세요. 기존에 빈 학교 조직이 있으면 그대로 쓰세요.</li>
-<li>‘설치하고 연결’을 누르고 정식판 설치 후 담당자 본인의 AIEP로 본인 확인을 마치세요.</li>
-<li>비어 있는 학교 조직에서 <b>현재와 이후 프로젝트</b>에 동의하세요. 학교와 소유자를 확인하면 마법사가 서울 서버를 만들고 연결합니다.</li>
+<li>Supabase에서 우리 학교만 쓸 빈 공간(무료 조직, Free)을 준비하세요. 이미 있다면 그대로 쓰세요.</li>
+<li>아래 ‘설치하고 연결’을 누르세요. Google 창이 열리면 내 AIEP로 로그인하세요.</li>
+<li>Supabase에서 우리 학교의 빈 조직을 고르고 <b>현재와 이후 프로젝트</b>를 허용하세요. 마법사로 돌아와 학교 이름과 내 이메일을 확인하세요.</li>
 </ol>
 <p class="sub">서버 확인 후 학교 공용 AIEP로 드라이브 사용에 동의하세요. 공용 계정의 파일 연결은 이 Windows 사용자에게 유지됩니다. 관리자 전용 PC에서만 진행하세요.</p>
 <label class="check"><input type="checkbox" id="stay">내 전용 PC에서 관리자 로그인을 유지합니다.</label>

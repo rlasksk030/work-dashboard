@@ -68,3 +68,8 @@ details:not([open]) > :not(summary){display:none!important}
 #steps footer button{padding:9px 14px}
 #steps footer .primary{max-width:74%}
 @media(max-width:480px){#path{display:block}#path small{white-space:normal}#instructions{margin:12px 0}#steps footer button{padding:8px 10px}}
+.downloadLine{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid #d1dce6;font-size:14px}
+.downloadLine div{min-width:0}
+.downloadLine span{display:block;font-size:13px;line-height:1.4;color:#526579;word-break:break-all;user-select:text}
+.downloadLine button{flex:none;font-size:14px}
+@media(max-width:480px){.downloadLine{display:block}.downloadLine button{display:block;margin-left:auto}}

@@ -5,6 +5,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-install-')),out=process.env.
 app.setPath('userData',root);app.setPath('sessionData',root);fs.mkdirSync(out,{recursive:true});
 app.on('window-all-closed',()=>{});
 app.on('session-created',s=>s.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true})));
+const labels={installed:'client_secret_example-for-school-pc.apps.googleusercontent.com.json',web:'client_secret_example-for-school-server.apps.googleusercontent.com.json'};
 let waitOnce=true;
 let state='empty',captured,link,week='ready';
 ipcMain.handle('setup:link',(_,k)=>{link=k});
@@ -16,8 +17,8 @@ ipcMain.handle('setup:run',async(e,mode,value)=>{
  if(mode==='status')return state==='draft'?{state:'empty',resume:{school:'이어서',admin:'first@school.example',id:'demo'}}:
    {state,version:state==='empty'?'':'0.1.90',canCheckDrive:state==='existing',invite:state==='existing'};
  if(mode==='search')return {schools:[{name:'연습 학교',address:'연습 시',code:'1234567',office:'A11',officeName:'연습 교육청'}],total:1};
- if(mode==='downloads'){link='local-check';if(state==='draft')return {error:'자동 확인에 실패했어요.',reason:'downloads'};return {ok:true,project:'school-fixture'}}
- if(mode==='prepare')return {ok:true,project:'school-fixture'};
+ if(mode==='downloads'){link='local-check';if(state==='draft')return {error:'자동 확인에 실패했어요.',reason:'downloads'};return {ok:true,project:'school-fixture',labels}}
+ if(mode==='prepare')return {ok:true,project:'school-fixture',labels};
  if(mode==='pickFolder'){assert.equal(value.manager,'common@school.example');return {id:'demoFolder1',name:'연습 업무'}}
  if(mode==='join'&&value.code==='wrong')return {error:'연결 코드를 확인하세요.',reason:'invite'};
  captured={mode,value};
@@ -87,6 +88,11 @@ async function run(width){
  }
  await click('next');assert.equal(link,'local-check');await shot('google');assert.ok(await js("document.querySelector('#fileHelp').hidden"));
  assert.match(await js("document.querySelector('#fileState').innerText"),/school-fixture/);
+ assert.equal(await js("document.querySelector('#pcName').textContent"),labels.installed);
+ assert.equal(await js("document.querySelector('#webName').textContent"),labels.web);
+ for(const [button,kind] of [['pcReveal','installed'],['webReveal','web']]){
+  await click(button);assert.deepEqual(captured,{mode:'showDownload',value:{kind}});
+ }
  await js("document.querySelector('#share').open=true;document.querySelector('#manager').value='common';true");
  await click('pickFolder');assert.match(await js("document.querySelector('#driveState').textContent"),/연습 업무/);
  await shot('drive');

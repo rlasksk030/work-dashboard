@@ -277,3 +277,31 @@ test('이번 실행에서 받은 한 쌍만 확인하고, 누락·복수·다른
  fs.writeFileSync(desktop,'invalid');
  assert.throws(read,/downloads/);
 });
+
+test('등록 파일 안내 · 순서와 관계없이 PC용과 서버용을 구별하고 확인한 파일만 다시 찾는다',t=>{
+ const {describe,selectedPath}=require('../wizard/file-guide.cjs'),dir=temp(t);
+ function file(type,name,chosen){
+  const id=name+'.apps.googleusercontent.com';
+  const f=path.join(dir,chosen||'client_secret_'+id+' (1).json');
+  fs.writeFileSync(f,JSON.stringify({[type]:{client_id:id,client_secret:'demo-only-placeholder',project_id:'demo-school'}}));
+  return f;
+ }
+ const web=file('web','fiction-web'),desktop=file('installed','fiction-pc');
+ for(const files of [[web,desktop],[desktop,web]]){
+  const r=describe(files);
+  assert.equal(r.labels.installed,path.basename(desktop));
+  assert.equal(r.labels.web,path.basename(web));
+  assert.equal(selectedPath(r,'installed'),desktop);
+  assert.equal(selectedPath(r,'web'),web);
+  assert.throws(()=>selectedPath(r,'other'),/files/);
+  assert.ok(!JSON.stringify(r.labels).includes(dir));
+  assert.ok(!JSON.stringify(r.labels).includes('demo-only-placeholder'));
+ }
+ const renamed=file('web','fiction-web','changed-name.json');
+ const r=describe([renamed,desktop]);
+ assert.equal(r.labels.web,'직접 선택한 파일');
+ assert.equal(selectedPath(r,'web'),renamed);
+ file('web','different','changed-name.json');
+ assert.throws(()=>selectedPath(r,'web'),/files/);
+ assert.throws(()=>describe([desktop,desktop]),/files/);
+});

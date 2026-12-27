@@ -13,7 +13,8 @@ const {enter,member,issue,unseal,accept}=require('./access.cjs');
 const {pickFolder,finishDrive}=require('./drive-setup.cjs');
 const {matchPair,saveJoin,readJoin,draft,restoreDraft}=require('./guide.cjs');
 const {findSchools}=require('../app/school-extras.cjs');
-const {provision,registrations}=require('./school-cloud.cjs');
+const {describe,selectedPath}=require('./file-guide.cjs');
+const {provision}=require('./school-cloud.cjs');
 const {diagnose}=require('./diagnose.cjs');
 const {login:connectOwner}=require('./management.cjs');
 const product='업무 대시보드';
@@ -140,11 +141,10 @@ function wizard(){
  async function pair(recent=false){
   clear();
   const result=recent?require('./guide.cjs').recentPair(app.getPath('downloads'),started):null;
-  const files=result?.files||await pick('다운로드에서 Google 앱 파일 두 개 선택',true);
-  if(files.length===1)files.push(await pick('나머지 Google 앱 JSON 선택'));
+  const files=result?.files||await pick('다운로드에서 client_secret_으로 시작하는 JSON 두 개 선택 · 순서 무관',true);
+  if(files.length===1)files.push(await pick('같은 Google 프로젝트에서 받은 나머지 JSON 하나 선택'));
   try{
-   const reg=result?.pair||registrations(files);
-   selected={files,client:reg.installed,webId:reg.web.id,at:Date.now()};
+   selected={...describe(files),at:Date.now()};
    clearTimer=setTimeout(clear,900000);clearTimer.unref();
   }catch{throw Error('files')}
  }
@@ -239,7 +239,12 @@ function wizard(){
    if(mode==='prepare'||mode==='downloads'){
     check(state==='empty','conflict');
     await pair(mode==='downloads');
-    return {ok:true,project:selected.client.project};
+    return {ok:true,project:selected.client.project,labels:selected.labels};
+   }
+   if(mode==='showDownload'){
+    check(state==='empty'&&selected&&Date.now()-selected.at<=900000,'files');
+    shell.showItemInFolder(selectedPath(selected,input?.kind));
+    return {ok:true};
    }
    if(mode==='forget'){
     check(state==='empty','conflict');
@@ -434,10 +439,7 @@ function wizard(){
      open:url=>shell.openExternal(url),connect:ref=>connectOwner(io,ref),
      pick:async()=>{
       if(!selected||Date.now()-selected.at>900000)await pair();
-      const {files,client}=selected;
-      const now=registrations(files);
-      check(now.installed.id===client.id&&now.installed.project===client.project&&now.web.id===selected.webId,'files');
-      return files;
+      return ['installed','web'].map(kind=>selectedPath(selected,kind));
      },
      choose:async names=>{
       if(!names.length||names.length>8)return -1;
