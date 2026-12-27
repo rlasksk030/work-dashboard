@@ -89,6 +89,10 @@ async function ensure({current,temp,signal,confirm,progress,send,execute=run}){
   const now=current();
   check(now&&compare(now.v,asset.v)>=0,'installer');
   return now;
- }finally{fs.rmSync(folder,{recursive:true,force:true,maxRetries:2})}
+ }finally{
+  // Windows가 설치 직후 EXE를 잠시 잡고 있을 수 있다. 정리 실패로 설치 판정을 바꾸지 않는다.
+  try{await fs.promises.rm(folder,{recursive:true,force:true,maxRetries:6,retryDelay:250})}
+  catch{console.warn('설치 임시 파일을 정리하지 못했습니다.')}
+ }
 }
 module.exports={release,compare,metadata,download,ensure};

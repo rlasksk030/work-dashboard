@@ -168,3 +168,17 @@ test('승인 취소·중단·다른 주소·잘림·해시 불일치·설치 중
   assert.equal(x.events.includes('install'),false);assert.deepEqual(f.readdirSync(x.home),[]);
  }
 });
+test('Windows 임시 파일 정리 실패가 검증된 설치 결과나 원래 오류를 덮지 않음',async t=>{
+ const ok=trial(t,'new'),bad=trial(t,'wrong');
+ const clean=t.mock.method(f.promises,'rm',async()=>{throw Object.assign(Error('locked'),{code:'EPERM'})});
+ const warn=t.mock.method(console,'warn',()=>{});
+ try{
+  assert.equal((await ok.go()).v,'0.1.49');
+  assert.equal(ok.events.filter(x=>x==='install').length,1);
+  await assert.rejects(bad.go(),/^Error: integrity$/);
+  assert.ok(!bad.events.includes('install'));
+  assert.equal(clean.mock.callCount(),2);
+  assert.equal(warn.mock.callCount(),2);
+  for(const {arguments:[,opts]} of clean.mock.calls)assert.ok(opts.maxRetries*opts.retryDelay>=1000);
+ }finally{clean.mock.restore();warn.mock.restore()}
+});
