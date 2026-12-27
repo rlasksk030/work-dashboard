@@ -45,3 +45,16 @@ dd{text-align:right;color:#385977;font-weight:600;padding-left:9px}
 #steps{padding-bottom:18px}summary{min-height:44px}#fileState{min-height:22px}
 @media(max-width:480px){#choices .row{padding-block:18px}#path{margin-top:14px;gap:12px}#report dt,#report dd{font-size:14px}}
 details:not([open]) > :not(summary){display:none!important}
+
+#instructions{margin:22px 0 18px;padding-left:1.5em}
+#instructions li{padding:8px 0 10px 5px;border-bottom:1px solid #dbe3eb}
+#instructions li::marker{color:#385776;font-weight:650}
+#guideAccount{border-left:3px solid #385776;padding-left:10px}
+#guide .links,.links{gap:6px 16px}
+#files{margin:4px 0}
+#fileState:empty{display:none}
+#revoke{margin:12px 0 0}
+#steps footer{gap:8px;align-items:center}
+#steps footer button{padding:9px 14px}
+#steps footer .primary{max-width:74%}
+@media(max-width:480px){#path{display:block}#path small{white-space:normal}#instructions{margin:12px 0}#steps footer button{padding:8px 10px}}

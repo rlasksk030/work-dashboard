@@ -23,7 +23,8 @@ function screen(name){
  $('next').textContent=name==='complete'?(mode==='issue'?'처음으로':'정식판 열기'):
   name==='connect'?(auto?'설치하고 연결':'설치와 연결'):name==='confirm'?
    ({update:'최신판 확인',join:'초대 파일 선택',teacher:'파일 선택',issue:'관리자 확인',diagnose:'서버 점검'}[mode]||'계속'):
-   name==='google'&&!project?'앱 파일 선택':'다음';
+   name==='google'?(project?'다음 · Supabase 열기':'다음 · 앱 파일 선택'):
+   name==='people'&&auto&&!project?'다음 · Google 열기':'다음';
  controls();
  document.querySelector('#'+name+' h1').focus();window.scrollTo(0,0);
 }
@@ -36,8 +37,9 @@ function warn(message,key){
  }else $('notice').scrollIntoView({block:'center'});
 }
 function start(type){
- mode=type;
+ mode=type;step=-1;
  if(['auto','manual'].includes(type)){
+  show('prepared',mode==='auto');show('nextHint',mode==='auto');$('stay').checked=false;
   show('schoolCode',mode==='manual');$('code').required=mode==='manual';
   show('existing',mode==='manual');show('create',mode==='auto');show('keep',mode==='auto');
   show('haveServer',mode==='auto');show('folders',mode==='auto');show('driveCheck',mode==='auto');
@@ -112,7 +114,7 @@ function safeResult(result){
   const a=document.createElement('dt'),b=document.createElement('dd');
   a.textContent=label;b.textContent=value;$('report').append(a,b);
  }
- diagnostic='학교 설치 마법사 0.4.0\n'+checks.map(a=>a.join(' · ')).join('\n');
+ diagnostic='학교 설치 마법사 0.5.0\n'+checks.map(a=>a.join(' · ')).join('\n');
 }
 async function action(kind,value){
  if(busy)return;
@@ -125,9 +127,9 @@ async function action(kind,value){
  finally{lock(false)}
  if(r.tokens)show('revoke',true);
  if(r.error){
-  if(kind==='prepare'||r.reason==='files'){project='';$('fileState').textContent='파일을 다시 선택하세요.'}
+  if(kind==='prepare'||r.reason==='files'){clearFiles();project='';$('fileState').textContent='파일을 다시 선택하세요.'}
   if(r.reason==='files'&&mode==='auto'&&page==='connect')screen('google');
-  diagnostic='학교 설치 마법사 0.4.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
+  diagnostic='학교 설치 마법사 0.5.0 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
   if(['join','manual','teacher','auto','legacy','diagnose','issue','update'].includes(kind))$('next').textContent='다시 시도';
   warn(r.error);return;
@@ -137,6 +139,7 @@ async function action(kind,value){
 async function go(kind,value){
  const r=await action(kind,value);
  if(!r?.ok||kind==='open')return;
+ if(kind==='auto')$('stay').checked=false;
  $('joinCode').value='';$('to').value='';
  $('completedLabel').textContent=kind==='auto'?'5 / 5　설치 확인':kind==='manual'?'4 / 4　설치 확인':'확인 결과';
  const needsFiles=kind==='auto'&&r.drive&&(!filesResult||Object.values(filesResult).some(x=>x!=='ok'));
@@ -153,6 +156,8 @@ async function go(kind,value){
   r.connected?'본인의 AIEP로 로그인하세요. 드라이브 사용 동의는 정식판에서 완료하세요.':
   r.state==='empty'?'학교 설정은 아직 없어요. 학교 담당자와 함께 연결하세요.':
   r.state==='previous'?'이전 학교 설정은 마법사에서 이어받을 수 있어요.':'기존 설정을 유지했어요.';
+ show('remaining',kind==='auto');
+ if(kind==='auto')$('remaining').textContent='정식판 관리자 설정에서 교직원 명단과 사용 승인을 확인하세요. '+(r.drive?'학교 공유 범위와 편집 권한은 정식판에서 확인하세요.':'학교 공용 드라이브·시트·설문은 아직 연결하지 않았어요. 관리자 설정에서 나중에 연결할 수 있어요.');
  safeResult(r);show('report',!r.issued);screen('complete');if(r.issued)show('copy',false);
 }
 function list(id,items,describe,choose){
@@ -177,9 +182,9 @@ $('school').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault()
 async function prepare(){
  const r=await action('prepare');
  if(!r)return false;
- project=r.project;$('fileState').textContent='같은 프로젝트 확인 · '+project;$('next').textContent='다음';return true;
+ project=r.project;$('fileState').textContent='같은 프로젝트 확인 · '+project;$('next').textContent='다음 · Supabase 열기';return true;
 }
-$('files').onclick=async()=>{clearFiles();await prepare()};
+$('files').onclick=async()=>{clearFiles();project='';await prepare()};
 function clearFiles(){filesResult=null;$('driveState').textContent='';$('folderList').replaceChildren()}
 for(const id of ['manager','folder','admin'])$(id).oninput=clearFiles;
 const fileLabel=x=>({ok:'확인 완료',failed:'접근 확인 필요',unknown:'미확인'}[x]||'미확인');
@@ -202,29 +207,102 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(diagnostic);$('copy').textContent='점검 결과를 복사했어요'}
  catch{warn(diagnostic)}
 };
-for(const btn of document.querySelectorAll('[data-link]'))btn.onclick=()=>bridge.link(btn.dataset.link);
+for(const btn of document.querySelectorAll('[data-link]'))btn.onclick=()=>external(btn.dataset.link);
 for(const [key,type]of Object.entries({sfAuto:'auto',teacher:'join',pair:'teacher',manual:'manual',legacy:'legacy',issue:'issue',diagnose:'diagnose',update:'update',haveServer:'manual',noInvite:'teacher'}))$(key).onclick=()=>{if(!busy){clearFiles();start(type)}};
+// 브라우저에서 마친 작업과 프로그램이 직접 확인한 결과를 구분한다.
+const guide=[
+ ['api','학교용 Google 프로젝트를 선택하세요',[
+ '브라우저 오른쪽 위에서 학교 공용 AIEP 계정인지 확인하세요.',
+ '학교 프로젝트를 선택하세요. 처음이라면 새 프로젝트를 만든 뒤 이 화면에서 다시 여세요.',
+ 'Drive, Sheets, Forms, Picker API 네 가지를 확인하고 사용 설정을 누르세요. 권한이 없다면 학교의 Google 관리자에게 요청하세요.'
+ ],'다음 · 동의 화면 열기'],
+ ['console','Google 로그인 안내를 설정하세요',[
+ '앞에서 선택한 학교 프로젝트인지 확인하세요. 처음이면 시작하기를 누릅니다.',
+ '앱 이름에 업무 대시보드를 적고 학교에서 관리하는 지원 이메일과 연락처를 지정하세요.',
+ '학교 정책에 맞는 사용자 범위를 선택하고 저장하세요. 테스트 상태라면 담당자와 사용할 계정이 허용돼 있는지 확인하세요.'
+ ],'다음 · 데스크톱 앱 등록'],
+ ['client','데스크톱 앱 파일을 받으세요',[
+ '유형에서 데스크톱 앱을 고르고 이름을 업무 대시보드 PC로 정하세요.',
+ '만들기를 누른 뒤 JSON 다운로드를 선택하세요. 이 파일은 담당자가 보관합니다.',
+ '같은 프로젝트에서 웹 앱 파일을 한 개 더 받을 거예요.'
+ ],'다음 · 웹 앱 등록'],
+ ['client','웹 앱 파일을 받으세요',[
+ '같은 프로젝트에서 이번에는 웹 애플리케이션을 고르세요.',
+ '이름은 업무 대시보드 서버로 정하고 만든 뒤 JSON 파일을 내려받으세요.',
+ '데스크톱과 웹 파일을 모두 보관하세요. 웹 앱 파일은 교직원과 공유하지 마세요.'
+ ],'다음 · 두 파일 선택'],
+ ['org','담당자 계정으로 Supabase를 열어 주세요',[
+ '대시보드 관리자와 같은 본인 교직원 AIEP 이메일로 로그인하거나 가입하세요. 학교 공용 계정을 사용하지 마세요.',
+ '처음이라면 학교 전용 조직을 Free로 준비하세요. 기존 회원은 새로 가입할 필요가 없습니다.',
+ '새로 시작하는 학교는 조직만 준비하세요. 프로젝트는 마법사가 만듭니다. 중간에 멈췄다면 원래 조직을 그대로 사용하세요.'
+ ],'다음 · 설치 내용 확인']
+];
+let step=-1;
+async function external(key){
+ if(busy)return;
+ try{if(await bridge.link(key)!==false)return true}catch{}
+ warn('브라우저에서 페이지를 열 수 없어요. 기본 브라우저와 인터넷 연결을 확인한 뒤 다시 열어 주세요.');
+ return false;
+}
+async function guideAt(i,open=true){
+ step=i;
+ const [link,title,lines,next]=guide[i];
+ screen('guide');
+ $('guideTitle').textContent=title;
+ $('guideAccount').textContent=i===4?'서버 관리 · '+data.members[0].email:'학교 공용 AIEP · Google 설정';
+ $('instructions').replaceChildren(...lines.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
+ $('returnHint').textContent='브라우저에서 마치고 이 창으로 돌아와 다음을 누르세요. '+(i===4?'이미 사용 중인 다른 서버가 있다면 처음 화면의 기존 학교 연결을 이용하세요.':'이미 마친 단계는 그대로 다음으로 넘어가세요.');
+ show('skipGoogle',i<4);
+ $('next').textContent=next;
+ $('stepText').textContent=i===4?'4 / 5　학교 서버':'3 / 5　Google 준비 '+(i+1)+'/4';
+ $('at').value=i===4?4:3;show('path',true);controls();
+ $('guideTitle').focus();
+ if(open)await external(link);
+}
+$('reopen').onclick=()=>external(guide[step][0]);
+$('skipGoogle').onclick=()=>screen('google');
+$('howGoogle').onclick=()=>guideAt(0);
+$('prepared').onclick=()=>advancePeople(true);
+async function advancePeople(skip){
+ if(busy||page!=='people'||!$('steps').reportValidity())return;
+ data=people();if(!data)return;
+ if(mode==='manual')return review();
+ if(!await action('remember',data))return;
+ step=-1;
+ if(skip||project)return screen('google');
+ return guideAt(0);
+}
+function review(){
+ $('review').textContent=data.name+' · 담당자 '+data.members[0].email+' · 추가 교직원 '+(data.members.length-1)+'명'+(mode==='auto'?' · Google '+project:'');
+ screen('connect');
+}
+async function advanceGoogle(){
+ data=options();if(!data)return;
+ if(!await action('remember',data))return;
+ if(!project&&!await prepare())return;
+ if(data.sheets&&!filesResult){
+  const checked=await action('drive',{admin:data.members[0].email,manager:data.sheets.sharedDriveManager,folder:data.sheets.sharedFolderId});
+  if(!checked)return;
+  filesResult=checked.answer;
+ }
+ return guideAt(4);
+}
 $('steps').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
  if(page==='sfAuth')screen('people');
- else if(page==='people'||page==='google'){
-  data=page==='google'?options():people();if(!data)return;
-  if(page==='google'&&data.sheets&&!filesResult){
-   if(!project&&!await prepare())return;
-   const checked=await action('drive',{admin:data.members[0].email,manager:data.sheets.sharedDriveManager,folder:data.sheets.sharedFolderId});
-   if(!checked)return;
-   filesResult=checked.answer;
+ else if(page==='people')return advancePeople(false);
+ else if(page==='guide'){
+  if(step===4)return review();
+  if(step===3){
+   screen('google');
+   if(!project)await prepare();
+   return;
   }
-  if(mode==='auto'){
-   if(page==='google'&&!project&&!await prepare())return;
-   if(!await action('remember',data))return;
-   if(page==='people')return screen('google');
-  }
-  $('review').textContent=data.name+' · 담당자 '+data.members[0].email+' · 추가 교직원 '+(data.members.length-1)+'명';
-  screen('connect');
- }else if(page==='connect'){
+  return guideAt(step+1);
+ }else if(page==='google')return advanceGoogle();
+ else if(page==='connect'){
   if(mode==='manual')data=options();
-  if(data)go(mode,data);
+  if(data)go(mode,mode==='auto'?{...data,stay:$('stay').checked}:data);
  }else if(page==='confirm'){
   const value=mode==='join'?{code:str('joinCode')}:mode==='issue'?{email:str('to')}:undefined;
   go(mode,value);
@@ -235,7 +313,14 @@ $('steps').onsubmit=async e=>{
 $('back').onclick=()=>{
  if(busy)return;
  if(page==='confirm')$('joinCode').value='';
- screen(page==='connect'?(mode==='auto'?'google':'people'):page==='google'?'people':page==='people'?'sfAuth':'welcome');
+ if(page==='guide'){
+  if(step===4)return screen('google');
+  if(step>0)return guideAt(step-1,false);
+  return screen('people');
+ }
+ if(page==='connect'&&mode==='auto')return guideAt(4,false);
+ if(page==='google'&&step===3)return guideAt(3,false);
+ screen(page==='connect'?'people':page==='google'?'people':page==='people'?'sfAuth':'welcome');
 };
 $('stop').onclick=()=>bridge.cancel();
 $('launch').onclick=$('retryOpen').onclick=()=>go('open');

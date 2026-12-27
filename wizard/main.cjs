@@ -18,6 +18,7 @@ const product='업무 대시보드';
 const dir=app.isPackaged?path.join(require('original-fs').realpathSync.native(app.getAppPath()),'wizard'):__dirname;
 const entry=path.join(dir,'index.html');
 const links={
+ signin:'https://accounts.google.com/',
  two:'https://forms.gle/MQUYHstbzWwRo5abA',
  api:'https://console.cloud.google.com/flows/enableapi?apiid=drive.googleapis.com,sheets.googleapis.com,forms.googleapis.com,picker.googleapis.com',
  console:'https://console.cloud.google.com/auth/overview',
@@ -115,7 +116,10 @@ function wizard(){
   const r=await dialog.showOpenDialog(win,{title,properties:['openFile','dontAddToRecent',...(multi?['multiSelections']:[])],filters:[join?{name:'학교 초대',extensions:['wdjoin']}:{name:'JSON',extensions:['json']}]});
   check(!r.canceled,'cancel');return multi?r.filePaths:r.filePaths[0];
  };
- ipcMain.handle('setup:link',(e,k)=>valid(e)&&Object.hasOwn(links,k)?shell.openExternal(links[k]):false);
+ ipcMain.handle('setup:link',async(e,k)=>{
+  if(!valid(e)||job||typeof k!=='string'||!Object.hasOwn(links,k))return false;
+  try{await shell.openExternal(links[k]);return true}catch{return false}
+ });
  ipcMain.on('setup:cancel',e=>{if(valid(e)&&!installing)job?.abort()});
  ipcMain.handle('setup:run',async(e,mode,input)=>{
   if(!valid(e)||job)return {error:'진행 중인 작업을 먼저 마쳐 주세요.'};
@@ -175,14 +179,14 @@ function wizard(){
      doc.name+'\n서버 '+doc.server.project+'.supabase.co\n'+(creating?
      email+' 한 명에게만 사용하세요. 학교 설정과 데스크톱 앱 등록을 암호화합니다. 파일과 코드는 승인된 별도 경로로 전달하세요.':
      '관리자 권한과 공동 업무·주간업무 연결을 확인합니다. 일정 내용은 읽지 않아요.'),'관리자 인증'),'cancel');
-    const client=(!creating&&config.registered())||desktop(await pick('학교의 Google 데스크톱 앱 원본 선택'));
+    const client=config.registered()||desktop(await pick('학교의 Google 데스크톱 앱 원본 선택'));
     progress('담당자 본인의 AIEP와 학교 서버 권한 확인 중');
     if(!creating){
      const result=await diagnose(doc,client,{...io,progress,
       active:()=>active()&&config.state()==='existing'&&config.local().data===source.data,
       confirm:()=>ask('주간업무 공유 설정을 확인하고 추가할까요?',
        doc.name+'\n'+doc.server.project+'.supabase.co\n기존 학교의 일정과 명단을 유지하고 빠진 주간업무 칸 6개와 관련 권한만 추가합니다. 학교 관리자 본인의 Supabase 임시 관리 토큰이 필요합니다. 새 프로젝트는 만들지 않아요.','확인하고 추가'),
-      secret:()=>readToken(win,BrowserWindow,signal)});
+      secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens))});
      if(!result.ok)return result;
      return {...result,connected:true,verified:true,version:current()?.v||'',state,drive:!!doc.sheets};
     }
@@ -210,7 +214,9 @@ function wizard(){
     check(safeStorage.isEncryptionAvailable(),'storage');
     check(mode==='legacy'?previous:state==='empty','conflict');
    }
-   let ready,client,invitation,linked=false;
+   let ready,client,invitation,linked=false,driveEnabled=false;
+   const stay=mode==='auto'&&input?.stay===true;
+   if(mode==='auto'){input={...input};delete input.stay}
    if(mode==='join'){
     const p=await pick('담당자에게 받은 학교 초대 파일 선택',false,true);
     invitation=await unseal(readJoin(p),String(input?.code||''));
@@ -258,8 +264,8 @@ function wizard(){
     await accept(invitation,{...io,install});
    }else if(ready)install(ready.data,client);
    else{
-    const result=await provision(input,{store,signal,active,progress,
-     open:url=>shell.openExternal(url),secret:()=>readToken(win,BrowserWindow,signal),
+    const result=await provision(input,{store,signal,active,progress,stay,
+     open:url=>shell.openExternal(url),secret:()=>readToken(win,BrowserWindow,signal,()=>shell.openExternal(links.tokens)),
      pick:async()=>{
       if(!selected||Date.now()-selected.at>900000)await pair();
       const {files,client}=selected;
@@ -276,13 +282,15 @@ function wizard(){
       [p.school+' · '+p.admin+' 한 명만 최초 관리자','Google 프로젝트 '+p.google,
        'Supabase '+p.org.replace(/[\p{C}]/gu,' ')+' / '+p.project+' · 서울 Free',
        '학교 표와 주간업무 공유 설정을 준비하고 관리자 계정을 확인해요.',
+       stay?'이 PC에서 관리자 로그인을 유지합니다.':'로그인은 정식판을 열 때 다시 진행합니다.',
        '추가 결제는 하지 않아요. DB 암호는 무작위 생성 후 보관하지 않아요. 중단해도 생성된 서버는 남아요.'].join('\n'),
       p.continuing?'계속 설정':'서버 만들고 연결'),install});
     if(!result.ok)return {error:result.message,reason:result.code,tokens:true};
+    driveEnabled=result.drive;
    }
    clear();
    try{draftFile.clear()}catch{}
-   return {ok:true,version:target.v,connected:true,tokens:mode==='auto',week:mode==='auto'?'ready':undefined,verified:!!invitation||mode==='auto',linked};
+   return {ok:true,version:target.v,connected:true,drive:driveEnabled,tokens:mode==='auto',week:mode==='auto'?'ready':undefined,verified:!!invitation||mode==='auto',linked};
   }catch(err){
    const reason=signal.aborted?'cancel':err.message;
    if(err.name==='TimeoutError'||err instanceof TypeError&&err.message==='fetch failed')return {error:problems.network,reason:"network"};

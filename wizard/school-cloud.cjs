@@ -57,8 +57,9 @@ async function identify(cfg,open,signal){
   must(r.ok,'account');
   const tokens=await r.json();
   const claims=await verify(cfg,tokens.id_token,flow.nonce);
-  must(authorize(cfg,claims).role==='admin'&&claims.exp*1000>Date.now()+120000,'account');
-  return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub};
+  const user=authorize(cfg,claims);
+  must(user.role==='admin'&&claims.exp*1000>Date.now()+120000,'account');
+  return {token:tokens.id_token,nonce:flow.rawNonce,subject:claims.sub,id:user.id,refresh:tokens.refresh_token};
 }
 const {schemaSQL,inspectSQL,upgradeSQL,layout,ready,sources}=require('./database.cjs');
 const adminSQL="insert into public.wd_members(user_id,school_id,active,staff_role) "+
@@ -208,7 +209,10 @@ async function provision(input,io){
     doc.server=server;
     const data=schoolFile(JSON.stringify(doc)).data;
     check();
-    const result=await io.install(data,installed);
+    // 서버가 동일한 계정과 관리자 역할을 확인한 뒤에만 이 Windows 사용자의 보호 저장소로 넘긴다.
+    const fresh=io.stay===true&&typeof proof.refresh==='string'&&proof.refresh&&proof.id?
+      {school:cfg.school,clientId:cfg.clientId,id:proof.id,refresh:proof.refresh}:undefined;
+    const result=await io.install(data,installed,fresh);
     must(result==='installed','local');
     return {ok:true,drive:!!doc.sheets};
   }catch(err){

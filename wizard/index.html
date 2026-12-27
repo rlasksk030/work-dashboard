@@ -14,7 +14,7 @@
 <button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
 <div id="choices" hidden>
 <button type="button" class="row" id="resume" hidden><strong>중단한 설치 이어서 하기</strong><span>이 PC에서 입력한 학교와 담당자 정보를 불러옵니다.</span></button>
-<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>학교에서 처음 시작해요. 계정을 확인하고 학교 서버를 준비합니다.</span></button>
+<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 준비하는 학교입니다. 계정 확인부터 서울 서버 연결까지 차례로 안내합니다.</span></button>
 <button type="button" class="row" id="teacher"><strong>교직원입니다</strong><span>학교에서 받은 초대 파일과 연결 코드로 시작합니다.</span></button>
 <button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
 <button type="button" class="row" id="issue" hidden><strong>교직원 초대하기</strong><span>학교 관리자 인증 후 교직원 한 분의 초대 파일을 만듭니다.</span></button>
@@ -30,9 +30,9 @@
 <p class="note" id="tip">다른 학교에서 사용하던 PC라면 담당자에게 먼저 확인하세요. 학생 개인정보와 비공개 자료를 넣지 마세요.</p>
 </section>
 <section id="sfAuth" hidden>
-<h1 tabindex="-1">학교 공용 계정으로 로그인할 수 있나요?</h1>
+<h1 tabindex="-1">학교 공용 계정으로 로그인해 보세요</h1>
 <p>학교 공용 AIEP는 Google 드라이브·시트·설문에 사용합니다. 전북은 교육청에 2단계 인증을 신청해 승인을 받아야 합니다.</p>
-<button type="button" class="link" data-link="two">전북 2단계 인증 신청하기 ↗</button>
+<div class="links"><button type="button" class="link" data-link="signin">Google 로그인 ↗</button><button type="button" class="link" data-link="two">전북 2단계 인증 신청하기 ↗</button></div>
 <p class="sub">인증을 마쳤다면 다시 신청할 필요가 없어요. 다른 지역은 관할 교육청의 안내를 따르세요.</p>
 <p class="note"><b>담당자 본인의 교직원 AIEP</b>로 대시보드와 Supabase를 관리합니다. 학교 공용 계정으로 서버를 만들지 마세요.</p>
 <label class="check"><input id="sfReady" type="checkbox" required>학교 공용 계정의 2단계 인증과 로그인을 확인했어요.</label>
@@ -46,28 +46,36 @@
 <div id="schoolStatus" role="status"></div><div id="schoolList"></div>
 <label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="이메일 전체 주소"></label>
 <label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
+<p id="nextHint" class="note">다음을 누르면 학교 공용 계정으로 Google 설정을 시작합니다.</p><button id="prepared" type="button" class="link">Google 앱 파일 두 개가 이미 있어요</button>
 <details><summary>교직원 명단 <em>나중에 등록 가능</em></summary>
 <label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
 <p id="keep" class="sub">이어서 설치할 수 있도록 학교와 담당자 정보만 이 Windows 사용자에게 암호화해 최대 24시간 동안 불러올 수 있게 합니다. 명단은 저장하지 않습니다.</p>
 </section>
+<section id="guide" hidden>
+<small id="guideAccount"></small>
+<h1 id="guideTitle" tabindex="-1"></h1>
+<ol id="instructions"></ol>
+<p class="note" id="returnHint"></p>
+<div class="links"><button type="button" class="link" id="reopen">공식 페이지 다시 열기 ↗</button>
+<button type="button" class="link" id="skipGoogle">이미 받은 앱 파일 사용</button></div>
+</section>
 <section id="google" hidden>
-<h1 tabindex="-1">학교 공용 AIEP로 Google을 준비하세요</h1>
-<p>이미 같은 프로젝트의 데스크톱 앱과 웹 앱 JSON이 있다면 바로 아래에서 파일을 선택하세요.</p>
-<details><summary>처음 등록한다면</summary>
-<p>학교용 Google Cloud 프로젝트를 고른 뒤 Drive·Sheets·Forms·Picker API 사용을 승인하세요.</p>
-<div class="links"><button type="button" class="link" data-link="api">API 4개 설정 ↗</button><button type="button" class="link" data-link="console">동의 화면 ↗</button><button type="button" class="link" data-link="client">앱 등록 ↗</button></div>
-<p>동의 화면을 설정하고 데스크톱 앱과 웹 앱을 하나씩 등록합니다. 각 JSON 원본을 내려받아 안전하게 보관하세요.</p></details>
-<button id="files" type="button">Google 앱 파일 2개 선택</button>
-<p id="fileState" role="status" class="sub">순서는 상관없어요. 웹 앱 등록 파일을 교직원에게 보내지 마세요.</p>
+<h1 tabindex="-1">Google 앱 파일을 확인하세요</h1>
+<p>‘다음’을 누르면 파일 선택 창이 열립니다. 내려받은 데스크톱 앱과 웹 앱 JSON을 함께 선택하세요. 한 개만 고르면 나머지 하나도 이어서 물어봅니다.</p>
+<p class="sub">웹 앱 파일은 교직원에게 전달하지 마세요. 두 파일이 같은 프로젝트인지 이 PC에서 확인합니다.</p>
+<button id="files" type="button" class="link">파일을 미리 선택하거나 바꾸기</button>
+<p id="fileState" role="status" class="sub"></p>
+<button id="howGoogle" type="button" class="link">파일이 없어요 · 처음부터 안내받기</button>
 </section>
 <section id="connect" hidden>
 <h1 tabindex="-1" id="connectTitle">담당자 본인의 AIEP로 서버를 준비하세요</h1>
 <p class="note" id="review"></p>
 <div id="create">
-<p>본인 AIEP로 가입한 Supabase에서 이 학교 전용으로 비어 있는 무료 조직을 확인하세요. 이미 만든 서버가 있다면 새로 만들지 마세요.</p>
+<p>이제 <b>담당자 본인의 교직원 AIEP</b>를 사용합니다. 정식판 설치를 승인하고 본인 계정을 선택하세요. 서버 설정 창에서 임시 권한 발급 페이지를 열 수 있어요.</p>
+<p>학교와 무료 조직을 확인하고 ‘서버 만들고 연결’을 누르면 학교 번호 발급, 데이터베이스 설정, 관리자 등록, 공동 업무와 주간업무 확인을 자동으로 진행합니다.</p>
+<label class="check"><input type="checkbox" id="stay">내 전용 PC에서 관리자 로그인을 유지합니다.</label>
+<p class="sub">공용 PC에서는 선택하지 마세요. 작업을 마친 뒤 Supabase에서 임시 권한을 폐기하세요.</p>
 <div class="links"><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button><button type="button" class="link" data-link="tokens">임시 권한 발급 ↗</button></div>
-<p>이 조직에서만 짧게 쓸 수 있는 토큰을 발급하세요. 설치 중 별도 창에 입력합니다. 사용 직후 폐기하세요.</p>
-<details><summary>필요한 권한과 비용</summary><p>본인 프로필, 조직과 멤버 조회, 프로젝트 생성과 관리, 인증 설정, DB 조회·변경과 공개 키 관리가 필요합니다. 전체 계정 접근과 결제 변경 권한은 주지 마세요. 서울의 무료 프로젝트만 신청합니다. 무료 한도와 교육청 정책을 먼저 확인하세요.</p></details>
 </div>
 <div id="existing">
 <p>기존 학교 서버에 연결합니다. 다음에 Google 데스크톱 앱 JSON 원본을 선택하세요.</p>
@@ -94,19 +102,20 @@
 </div>
 <div id="issuing">
 <label>초대할 교직원 AIEP 이메일<input id="to" type="email" maxlength="254"></label>
-<p class="note">학교 명단에 등록된 한 분만 초대합니다. 학교 관리자가 데스크톱 앱 JSON을 선택하고 본인 계정으로 인증하세요. 초대 파일과 코드는 따로 전달하세요.</p>
+<p class="note">학교 명단에 등록된 한 분만 초대합니다. 담당자 본인 계정으로 인증하세요. 이 PC에 등록된 Google 앱이 없을 때만 데스크톱 앱 JSON을 선택합니다. 초대 파일과 코드는 따로 전달하세요.</p>
 </div>
 </section>
+<button type="button" class="link" id="revoke" data-link="tokens" hidden>사용한 임시 토큰 폐기하기 ↗</button>
 <section id="complete" hidden>
 <small id="completedLabel">설치 확인</small>
 <h1 tabindex="-1" id="finished"></h1><p id="after"></p>
 <dl id="report"></dl>
-<p class="note">매일 사용할 때는 시작 메뉴에서 <b>업무 대시보드</b>를 여세요. 업데이트마다 마법사를 다시 실행할 필요는 없어요.</p>
+<p class="note" id="remaining" hidden></p><p class="note">매일 사용할 때는 시작 메뉴에서 <b>업무 대시보드</b>를 여세요. 업데이트마다 마법사를 다시 실행할 필요는 없어요.</p>
 </section>
 <div id="notice" hidden role="alert"></div>
 <button type="button" class="link" id="copy" hidden>개인정보 없는 점검 결과 복사</button>
 <button type="button" class="link" id="retryOpen" hidden>기존 정식판 열기</button>
-<button type="button" class="link" id="revoke" data-link="tokens" hidden>임시 토큰 폐기하기 ↗</button>
+
 <div id="progress" hidden role="status"><span id="label"></span><progress aria-label="설치 진행률" id="bar" max="100"></progress></div>
 <footer hidden><button id="back" type="button">이전</button><button type="button" id="stop" hidden>중단</button><button class="primary" id="next" type="submit">다음</button></footer>
 </form></main></body></html>

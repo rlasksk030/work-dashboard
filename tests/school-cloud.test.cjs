@@ -132,3 +132,18 @@ test('주간업무가 API에 보이지 않으면 설치를 마치지 않고, 재
  assert.equal((await x.run()).ok,true);
  assert.equal(x.create,1);assert.equal(x.admin,1);assert.equal(x.patch,1);
 });
+
+test('관리자 로그인 유지는 선택한 전용 PC에서만 적용하고 재개 자료에는 남기지 않음',async t=>{
+ for(const stay of [false,true]){
+  const x=lesson(t);
+  let session;
+  x.io.stay=stay;
+  const proof=x.io.identify;
+  x.io.identify=async()=>({...await proof(),id:'local-identity'});
+  x.io.install=async(_data,_client,fresh)=>{session=fresh;return 'installed'};
+  const r=await x.run();
+  assert.equal(r.ok,true);assert.equal(!!session,stay);
+  if(stay){assert.equal(session.id,'local-identity');assert.equal(session.refresh,'test-only')}
+  assert.doesNotMatch(JSON.stringify([r,x.record,x.steps]),/test-only|local-identity/);
+ }
+});
