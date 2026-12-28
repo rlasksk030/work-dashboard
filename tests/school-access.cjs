@@ -108,6 +108,15 @@ const run=async()=>{
  await login(c);await query('delete from wd_requests where id in ($1,$2)',[memo,task]);
  await login(b);await rows('requests',0);await rows('answers',0);
  await login(a);
+ // 작성자와 받는 사람이 각자 제출하고, 개인별 상태가 구분되는지 본다.
+ await post([a,b]);await rows('answers',2);
+ await login(c);await rows('requests',0);
+ await login(b);await query("update wd_answers set answer='done' where request_id=$1",[request]);
+ await login(a);
+ const states=await query('select respondent_id,answer from wd_answers where request_id=$1',[request]);
+ assert.equal(states.find(x=>x.respondent_id===a).answer,null);
+ assert.equal(states.find(x=>x.respondent_id===b).answer,'done');
+ await query('delete from wd_requests where id=$1',[request]);
  await post([b,c]);await rows('requests',1);await rows('answers',2);
  await assert.rejects(post([b,c]));await rows('requests',1);
  await act('grant',b,'teacher');await act('revoke',b,'admin');

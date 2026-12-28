@@ -326,6 +326,43 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     throw e;
    }
   }
+  // 학교 일정과 같은 UUID로 제출 요청을 한 번만 만든다. 제목이 같은 다른 일정과 섞지 않는다.
+  if(op==='eventTask'||op==='fileDone'){
+   check(input.reviewed===true&&uuid(input.id)&&day(input.date));
+   await verify();kept=null;
+   const d=await refresh(),id=input.id;
+   const r=d.requests.find(x=>x.id===id);
+   check(!pending.some(x=>x.id===id),'pending');
+   active();kept=null;
+   if(op==='eventTask'){
+    const e=d.events.find(x=>x.id===id&&x.author_id===actor);
+    check(e&&e.title===input.title&&e.event_date===input.date&&e.revision===input.revision&&
+     !e.title.startsWith('[취소] ')&&Array.isArray(input.targets)&&input.targets.length>0);
+    const targets=[actor,...input.targets];
+    const c=command({op:'newRequest',reviewed:true,kind:'check',title:e.title,date:e.event_date,targets},members);
+    if(!r)await write({...c,id});
+    else{
+     check(r.author_id===actor&&r.kind==='check'&&r.title===e.title&&r.due===e.event_date,'conflict');
+     const old=d.answers.filter(a=>a.request_id===id).map(a=>a.respondent_id);
+     const more=targets.filter(k=>!old.includes(k));
+     check(old.includes(actor)&&old.length+more.length<=200);
+     if(more.length)await result(table('answers').insert(more.map(respondent_id=>({request_id:id,school_id:sid,kind:'check',respondent_id}))));
+    }
+   }else{
+    const a=d.answers.find(x=>x.request_id===id&&x.respondent_id===actor);
+    check(r&&a&&r.kind==='check'&&r.author_id===input.author&&r.title===input.title&&r.due===input.date&&
+     r.revision===input.revision&&!r.title.startsWith('[취소] '),'conflict');
+    if(a.answer!=='done'){
+     check(a.revision===input.answerRevision,'conflict');
+     await write({op:'answer',id,answer:'done',revision:a.revision});
+    }
+   }
+   const data=await refresh();
+   const rows=data.answers.filter(a=>a.request_id===id);
+   check(op==='eventTask'?[actor,...input.targets].every(k=>rows.some(a=>a.respondent_id===k)):
+    rows.some(a=>a.respondent_id===actor&&a.answer==='done'),'retry');
+   return {data,drafts:drafts(),queued:false};
+  }
   if(['shareProgress','stopProgress','progressStatus'].includes(op)){
    // 대상 변경이나 중단을 오프라인 대기열에 넣지 않는다. 직전 명단과 공유 번호를 다시 확인한다.
    await verify();kept=null;

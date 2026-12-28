@@ -17,7 +17,20 @@ ipcMain.handle('school:roles',()=>({members:[]}));
 ipcMain.handle('school:setup',()=>({fields:null,source:'file',used:true,previous:false,draft:null}));
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:notify',()=>true);
-ipcMain.handle('school:sheets',()=>({enabled:false}));
+const rootId='fixtureSchoolFolder',folderId='fixtureChildFolder',uploads=[];
+let ready=false,child,dropUpload=false;
+ipcMain.handle('school:sheets',(e,op,x)=>{
+ if(!ready)return {enabled:false};
+ if(op==='status')return {enabled:true,connected:true,folderId:rootId,staff:[]};
+ if(op==='folderFiles')return x.folder===rootId?{files:[],folders:child?[child]:[]}:{files:uploads,folders:[]};
+ if(op==='makeFolder'&&x.confirmed){child={fid:folderId,name:x.name,eventId:x.eventId};return {folder:child}}
+ if(op==='uploadFile'&&x.folder===folderId&&x.confirmed){
+  if(dropUpload)return {error:'network'};
+  const file={driveId:x.key,name:x.name,url:'https://drive.google.com/file/d/'+x.key+'/view'};
+  uploads.push(file);return {file}
+ }
+ return {error:'disabled'}
+});
 ipcMain.handle('school:team',async(e,op,x)=>{
  const p=me(e);p.calls.push(op);
  if(op==='sheetLinks')return {links:[]};
@@ -141,6 +154,56 @@ app.whenReady().then(async()=>{
  await v.until('!document.getElementById("caseList").textContent.includes("협의회")');
  assert.match(await posted(v),/교육복지 연수/);
  console.log('PASS stop one event, preserve second');
+ ready=true;
+ await a.load();
+ const form='#wkform',vice=db.add('vice').id,actor=db.add('author').id;
+ await a.until('!!document.querySelector("#wkform [data-colleague]")');
+ await a.js('document.querySelector(".weekEntry").open=true;document.querySelector("#wkform .eventPicks").open=true;true');
+ await a.value('#wkft','학년 평가');
+ await a.click(form+' [data-colleague="'+vice+'"]');
+ await a.shot('task',form);
+ await a.js('document.querySelector("#wkform").requestSubmit();true');
+ await a.until(()=>db.requests.some(r=>r.title==='학년 평가'),'새 할 일');
+ const ev=db.events.find(e=>e.title==='학년 평가');
+ const rows=()=>db.answers.filter(r=>r.request_id===ev.id);
+ assert.deepEqual(rows().map(r=>r.respondent_id).sort(),[actor,vice].sort());
+ const has='document.getElementById("linkedChecks").textContent.includes("학년 평가")';
+ await v.until(has);await a.until(has);assert.equal(await x.js(has),false);
+ await a.js('location.hash="data-folder"');await a.until('document.querySelector("#fnewbtn").offsetWidth>0');
+ await a.click('#fnewbtn');await a.value('#fnewn','평가');await a.js('document.querySelector("#fnewf").requestSubmit();true');
+ await a.until('!!document.querySelector("#folderWeek select")');
+ if(!await a.js('!!document.querySelector("#folderWeek select").options[1]'))await a.click('#folderWeek [data-rel-next]');
+ await a.js('(()=>{const n=document.querySelector("#folderWeek select");n.selectedIndex=1;n.dispatchEvent(new Event("change"))})()');
+ await a.shot('folder','#sheetDialog');await a.click('#sheetAccept');await a.until(()=>child);
+ assert.equal(child.eventId,ev.id);
+ await v.load();await v.js('location.hash="data-folder"');await v.until('!!document.querySelector("#files [data-fin]")');
+ await v.click('#files [data-fin]');await v.until('document.getElementById("folderNote").textContent.includes("학년 평가")');
+ const upload=async name=>{
+  await v.js('(()=>{const d=new DataTransfer();d.items.add(new File(["test"],"'+name+'.hwpx"));const n=document.getElementById("fup");n.files=d.files;n.dispatchEvent(new Event("change"))})();true');
+  await v.until('!!document.querySelector("#attachCheck")');
+  assert.equal(await v.js('document.querySelector("#attachCheck").value'),'team0')
+ };
+ await upload('참고');await v.js('document.querySelector("#attachCheck").value="";true');await v.click('#sheetAccept');
+ await v.until('!document.querySelector("#sheetDialog").open');assert.equal(rows().some(r=>r.answer),false);
+ await upload('학년 평가');await v.shot('submit','#sheetDialog');
+ dropUpload=true;await v.click('#sheetAccept');await v.until('!!document.querySelector("#sheetError").textContent');
+ assert.equal(rows().some(r=>r.answer),false);
+ dropUpload=false;await v.click('#sheetAccept');await v.until('!document.querySelector("#sheetDialog").open');
+ await v.until(()=>rows().some(r=>r.respondent_id===vice&&r.answer==='done'));
+ assert.equal(rows().find(r=>r.respondent_id===actor).answer,null);
+ await a.until('document.getElementById("linkedChecks").textContent.includes("진행 상황 1 / 2")');
+ await a.js('location.hash="req-ck"');await a.until('document.getElementById("linkedChecks").offsetWidth>0');
+ await a.js('document.querySelector("#linkedChecks details").open=true;true');
+ await a.shot('results','#linkedChecks');
+ await v.js('location.hash="sched-week"');
+ await v.until('document.getElementById("wkedit").innerText.includes("✓ 제출 완료")');
+ assert.equal((await a.state()).events.find(x=>x.title==='학년 평가').done,false);
+ const add={reviewed:true,id:ev.id,date:ev.event_date,revision:ev.revision,title:ev.title,targets:[vice]};
+ await a.team.dispatch('eventTask',add);assert.equal(rows().length,2);
+ await assert.rejects(x.team.dispatch('eventTask',add));
+ await assert.rejects(a.team.dispatch('eventTask',{...add,targets:[actor]}));
+ await assert.rejects(a.team.dispatch('eventTask',{...add,revision:ev.revision+1}));
+ console.log('PASS separate teacher tasks, folder across profiles, file only, failure, retry, exactly one submission');
  for(const pc of [a,p,v,x]){assert.deepEqual(pc.failed,[]);pc.team.close();pc.w.destroy()}
  app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

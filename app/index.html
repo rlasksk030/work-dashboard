@@ -3725,7 +3725,15 @@ body:not(.tb) .role-entry[data-tone=check] .role-label{color:var(--wd-attention)
 body:not(.tb) .role-entry[data-tone=check] b{color:var(--ink)}
 body:not(.tb) header .hbar .localbadge:not([data-connected=true])::before{background:#d5c6ed!important}
 </style>
-</head>
+<style>
+.eventPicks{margin:10px 0;min-width:0;width:100%;grid-column:1/-1}
+.eventPicks summary{color:#31567e;cursor:pointer;font-weight:650;line-height:1.55}
+.eventChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px;max-height:225px;overflow:auto;margin:8px 0}
+.eventChoices label{display:flex!important;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;padding:6px;background:#f4f7fb}
+.eventChoices input[type=checkbox]{width:18px!important;height:18px!important;flex:none;margin:0}
+.eventChoices label:has(input:checked){background:#e3effa;color:#1e4265}
+#belln{background:#705b87}
+</style></head>
 <body class="booting">
 <div id="mapp" hidden></div>
 <button type="button" id="mback" hidden>← 폰 화면</button>
@@ -4012,7 +4020,7 @@ body:not(.tb) header .hbar .localbadge:not([data-connected=true])::before{backgr
     <div id="files"></div>
     <div class="row"><button class="sm" id="freload" hidden>드라이브에서 다시 불러오기</button><button class="sm" id="fdel">이 폴더 목록에서 빼기</button></div>
     </div><aside class="folderHelp"><b>공유 폴더 이용 안내</b> (교육부 학교 인터넷 보안 가이드라인의 교육망 기준)
-     <div>- 학교 교육용 구글 계정(AIEP에서 만든 학교 드라이브)으로 연결해요. 계정 보안(2단계 인증 등)은 AIEP가 정한 대로 따라요.</div><div>- 파일을 고르고 ‘확인하고 올리기’를 누르면 공유돼요. 일정 연결은 이 PC에만 표시돼요.</div><div>- 올리기 전에 학생 개인정보나 비공개 업무자료가 없는지 확인해요. 그런 파일은 업무관리시스템 등 학교가 정한 곳에 둬요.</div></aside></div>
+     <div>- 학교 교육용 구글 계정(AIEP에서 만든 학교 드라이브)으로 연결해요. 계정 보안(2단계 인증 등)은 AIEP가 정한 대로 따라요.</div><div>- 파일을 고르고 ‘확인하고 올리기’를 누르면 공유돼요. 폴더를 만들 때 학교 일정을 연결하면, 제출할 때 내 할 일을 찾아 줘요. 파일에 따로 연결한 일정은 이 PC에 표시돼요.</div><div>- 올리기 전에 학생 개인정보나 비공개 업무자료가 없는지 확인해요. 그런 파일은 업무관리시스템 등 학교가 정한 곳에 둬요.</div></aside></div>
    </div>
 <div data-v="data-folderadd" class="panel full" data-p="fadd" data-name="폴더 등록">
     <div class="ph"><h3>구글 드라이브 폴더 등록하기</h3></div>
@@ -5714,6 +5722,51 @@ function teamBadge(){
 const replyLabel={yes:'참여',no:'불참',maybe:'미정',done:'제출 완료',pending:'미제출'};
 // 취소 표시는 제목에 함께 저장해 구버전에서도 사유를 읽을 수 있도록 한다.
 const requestPaused=r=>r.title.startsWith('[취소] ');
+// 주간업무와 각자의 제출은 번호만 공유한다. 제목·이름으로 받는 사람을 추측하지 않는다.
+function remoteWeek(e){
+ if(!teamData?.week||!e||e.teamRequest||e.cal!=='school')return;
+ const id=e.external?String(e.id).replace(/^team-/,''):S.ui.weekSent?.who===teamData.actor&&S.ui.weekSent.at?.[e.id]?.t;
+ return id&&teamData.events.find(x=>x.id===id)
+}
+function weekLocal(id){
+ if(!id||!teamData?.week||!teamData.events.some(x=>x.id===id))return;
+ return sharedEvents.find(e=>e.id==='team-'+id)||S.events.find(e=>S.ui.weekSent?.who===teamData.actor&&S.ui.weekSent.at?.[e.id]?.t===id)
+}
+function weekTask(x){
+ return x&&teamData?.requests.find(r=>r.id===x.id&&r.author_id===x.author_id&&r.kind==='check')
+}
+function eventPicks(e,inline){
+ if(!weekReady()||e&&(!weekCan(e)&&!e.external))return '';
+ const x=remoteWeek(e);
+ if(x&&x.author_id!==teamData.actor||e?.external&&!x)return '';
+ const r=weekTask(x),people=teamData.people.filter(p=>p.id!==teamData.actor);
+ if(e&&!x&&S.ui.weekPc?.[e.id])return '<p class="small">이 PC에만 있는 일정이에요. 학교에 공개한 뒤 함께할 사람을 고를 수 있어요.</p>'+(inline?'':'<button type="button" id="evshare" class="sm">이 일정을 모두에게 보이기</button>');
+ if(!people.length)return '<p class="small muted">함께할 선생님은 학교 계정 승인 후 고를 수 있어요.</p>';
+ const old=new Set(r?teamData.answers.filter(a=>a.request_id===r.id).map(a=>a.respondent_id):[]);
+ if(r&&requestPaused(r))return '<a href="#req-team">취소한 할 일 · 공동 업무에서 복구</a>';
+ const choices=people.map(p=>'<label><input type="checkbox" data-colleague="'+esc(p.id)+'" '+(old.has(p.id)?'checked disabled':'')+'> '+esc(teamLabel(p))+(old.has(p.id)?' · 보냄':'')+'</label>').join('');
+ return '<details class="eventPicks"><summary>함께할 사람 · 나와 고른 선생님의 할 일'+(r?' ('+old.size+'명)':'')+'</summary>'+
+  '<p class="small">'+(inline?'일정을 저장하면':'아래에서 저장하면')+' 나와 선택한 분에게 제목과 날짜가 할 일로 등록돼요. 각자 따로 제출해요.</p><div class="eventChoices">'+choices+'</div>'+
+  (inline?'':'<button class="sm pri" type="button" id="addEventPeople">함께할 사람 저장</button>')+
+  (r?'<p class="small"><a href="#req-ck">제출 현황 보기</a> · 보낸 할 일의 제목·마감 변경과 취소는 공동 업무에서 따로 해 주세요.</p>':'')+'</details>'
+}
+const chosenPeople=box=>[...box.querySelectorAll('[data-colleague]:checked:not(:disabled)')].map(b=>b.dataset.colleague);
+async function sendWeekTasks(id,title,date,targets){
+ if(!targets.length)return;
+ const retry=()=>sendWeekTasks(id,title,date,targets);
+ if(teamLater('assign-week-'+id,retry))return;
+ const tell=msg=>{toastMsg(msg);if(curView==='sched-week'&&$('wkemsg'))$('wkemsg').textContent=msg};
+ if(!remoteWeek(findEv(id))&&!teamOffline)await weekRun();
+ if(teamLater('assign-week-'+id,retry))return;
+ const e=findEv(id),x=remoteWeek(e);
+ if(!x||x.author_id!==teamData.actor||x.event_date!==date||x.title!==title||e.title!==title||e.date!==date||teamOffline){
+  tell('할 일을 보내지 못했어요. 학교 달력에 반영된 뒤 이 일정의 함께할 사람을 다시 골라 주세요.');return
+ }
+ const ok=await teamSync('eventTask',{reviewed:true,id:x.id,revision:x.revision,title,date,targets});
+ if(!ok){tell('할 일 등록을 확인하지 못했어요. 요청·제출에서 받은 사람과 마감일을 확인한 뒤 다시 시도하세요.');return}
+ if(evOpen===id&&!$('evd').hidden)openEv(id);
+ tell('나와 선택한 선생님의 할 일에 등록했어요. 요청·제출에서 확인하세요.')
+}
 function assignedRequests(openOnly=false){
  const d=teamData;if(!d)return [];
  const mine=new Map(d.answers.filter(x=>x.respondent_id===d.actor).map(x=>[x.request_id,x]));
@@ -6136,7 +6189,22 @@ function weekMeet(){
  return {puts,dels,changed:changed||moved}
 }
 // 다른 선생님이 넣은 일정과 받은 요청. 내가 넣은 것은 이 PC의 줄로 보이므로 겹쳐 넣지 않는다.
+// 개인별 응답은 주간업무의 완료 값으로 저장하지 않는다. 내 화면에서만 표시한다.
+const weekAnswers=new Map();
+function mySubmission(e){
+ if(!e||e.cal!=='school'||!teamData||!weekAnswers.size)return;
+ const id=e.external?String(e.id).replace(/^team-/,''):S.ui.weekSent?.who===teamData.actor&&S.ui.weekSent.at?.[e.id]?.t;
+ const r=weekAnswers.get(id);
+ return r&&r.actor===teamData.actor&&r.title===e.title&&r.due===e.date?r:null
+}
+function submissionLabel(e){
+ const r=mySubmission(e);
+ return r?r.answer==='done'?'✓ 제출 완료':'미제출':''
+}
 function shareOthers(){
+ weekAnswers.clear();
+ const by=new Map(teamData.events.map(e=>[e.id,e.author_id]));
+ for(const r of assignedRequests())if(r.kind==='check'&&r.author_id===by.get(r.id))weekAnswers.set(r.id,{...r,actor:teamData.actor});
  const linked=new Set(Object.values(S.ui.weekSent?.who===teamData.actor&&teamData.week?S.ui.weekSent.at:{}).map(w=>w.t)),done=S.ui.teamDone||{};
  sharedEvents=teamData.events.filter(x=>!linked.has(x.id)).map(x=>{
   if(!teamData.week)return {id:'team-'+x.id,cal:'school',date:x.event_date,time:x.event_time?.slice(0,5)||'',title:x.title,place:x.place,from:'공동 업무',kind:'일정',external:true};
@@ -6155,7 +6223,7 @@ function weekRedraw(){
  teamList();drawTodo();drawCal();drawWeekList();drawNext();drawBell();
  // 쓰던 글이 없으면 빈 칸에 커서가 있어도 새로 그리고, 커서는 그 칸에 둔다.
  const at=document.querySelector('#wkform')?.contains(document.activeElement)?document.activeElement:null;
- if(curView==='sched-week'&&!wkEditId&&at?.tagName!=='SELECT'&&![...document.querySelectorAll('#wkform input')].some(i=>i.value)){
+ if(curView==='sched-week'&&!wkEditId&&at?.tagName!=='SELECT'&&![...document.querySelectorAll('#wkform input')].some(i=>i.hasAttribute('data-colleague')?i.checked:i.value)){
   drawWeekEdit();if(at?.id)$(at.id)?.focus({preventScroll:true})
  }else weekBanner();
  weekHints();
@@ -7262,7 +7330,7 @@ function eventTone(e){
 function personalLabel(e){
  if(e.kind==='학사')return '';
  const names=String(e.owner||'').trim().toLowerCase().split(/[,，、·/;\s]+/);
- const mine=e.cal==='me'||names.includes(V)||(schoolMode&&loginContext.email&&names.includes(loginContext.email.toLowerCase()));
+ const mine=e.cal==='me'||!!mySubmission(e)||names.includes(V)||(schoolMode&&loginContext.email&&names.includes(loginContext.email.toLowerCase()));
  return mine?(eventTone(e)==='trip'?'내 출장':'내 업무'):'';
 }
 function eventInk(e){
@@ -7283,6 +7351,8 @@ function eventLines(e,{fallback='',source='',extra='',date='',prefix='',badge=''
  const clean=v=>v&&String(v).trim()?esc(v):'';
  const text=[clean(date),clean(e.ttxt||e.time||fallback),clean(e.place),solo?'':clean(owner),tag,clean(e.target),clean(extra),brief&&eventScope(e)==='이 PC'?'':eventScope(e)].filter(Boolean).join(' · ');
  const label=source?'<span class="wsrc">'+esc(source)+'</span>':'';
+ const state=submissionLabel(e);
+ if(state)badge+='<span class="small" data-tone="'+(mySubmission(e).answer==='done'?'ok':'check')+'"> · '+state+'</span>';
  const info=text||label?'<span class="event-info">'+text+label+'</span>':'';
  return '<span class="event-lines" data-ink="'+eventInk(e)+'" data-tone="'+eventTone(e)+'"'+(personal?' data-personal="'+personal+'"':'')+'><b class="event-name">'+esc(prefix)+esc(e.title)+badge+'</b>'+info+'</span>';
 }
@@ -7331,7 +7401,7 @@ function myDuty(e){
  return e.kind!=='학사'&&(!!personalLabel(e)||(e.with||[]).includes(V))
 }
 function myAction(e){
- if(e.teamRequest||e.kind==='학사')return false;
+ if(e.teamRequest||mySubmission(e)||e.kind==='학사')return false;
  if(e.plan&&S.checklists.some(c=>c.plan===e.plan&&c.items.some(i=>i.who===V&&i.text.endsWith(e.title))))return false;
  return myDuty(e);
 }
@@ -8737,7 +8807,8 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const missing=!schoolMode||shared?'':!drive.enabled||!drive.folderId?'setup':!drive.connected?'connect':'';
  $('folderSetup').hidden=missing!=='setup'||!isAdmin();
  $('folderNote').dataset.tone=missing?'check':undo?'ok':'';
- $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
+ const related=here&&weekLocal(currentShared().eventId);
+ $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?(related?'연결 일정 · '+evLabel(related)+' ｜ ':'')+'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
    shared?'공유 폴더는 폴더 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
    missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 드라이브에 만든 학교 업무 폴더의 주소를 설정에 넣어 주세요. 그 뒤로는 여기에서 바로 폴더를 만들고 지울 수 있어요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
    missing==='connect'?drive.waiting?WAITING:(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
@@ -8811,16 +8882,24 @@ async function createSharedFolder(name){
  const parent=currentShared(),where=folderTarget(parent);
  if(name.length>100||/[\\/\x00-\x1f]/.test(name))return toastMsg('폴더 이름을 100자 안으로 적고 빗금은 빼 주세요.');
  const key=crypto.randomUUID();
- sForm('학교 공유 폴더 만들기','<p>'+esc(parent.name)+' › <b>'+esc(name)+'</b></p><p class="snotice">승인된 교직원이 함께 사용해요. 학생 개인정보나 비공개 자료를 이름에 넣지 마세요.</p>','만들고 열기',async()=>{
+ let selected;
+ sForm('학교 공유 폴더 만들기','<p>'+esc(parent.name)+' › <b>'+esc(name)+'</b></p><p class="snotice">승인된 교직원이 함께 사용해요. 학생 개인정보나 비공개 자료를 이름에 넣지 마세요.</p><div id="folderWeek"></div>','만들고 열기',async()=>{
   if(parent!==currentShared())throw Error(sErrors.folder);
-  const {folder}=await sheetCall('makeFolder',{...where,name,key,confirmed:true});
+  const ids=relRead('folderWeek'),link=ids.length&&remoteWeek(findEv(ids[0]));
+  if(ids.length>1)throw Error('한 폴더에 일정 한 개만 골라 주세요.');
+  if(ids.length&&!link)throw Error('학교 달력에 저장된 일정을 다시 골라 주세요.');
+  const eventId=link?.id;
+  if(selected!==undefined&&selected!==(eventId||''))throw Error('연결할 일정을 바꾸려면 취소하고 다시 만들어 주세요.');
+  selected=eventId||'';
+  const {folder}=await sheetCall('makeFolder',{...where,name,key,confirmed:true,...(eventId?{eventId}:{})});
   if(parent!==currentShared())throw Error('이전 폴더에 만들었어요. 다시 불러와 주세요.');
   const sub=parent.subs??=[];
   let node=sub.find(n=>n.fid===folder.fid);
   if(!node){node={...folder,id:uid(),files:[],subs:[]};sub.unshift(node)}
   $('fnewno').click();$('fnewf').reset();$('fq').value='';fPath.push(node.id);
-  save();drawFolders();toastMsg('공유 폴더를 열었어요. 바로 파일을 올릴 수 있어요.')
- })
+  const ok=save();drawFolders();toastMsg(!ok?'폴더는 만들어졌어요. 이 PC 저장 공간을 확인하고 새로고침하세요.':eventId?'폴더를 일정에 연결했어요. 파일을 올릴 때 내 제출을 확인하세요.':'공유 폴더를 열었어요. 바로 파일을 올릴 수 있어요.')
+ });
+ if(weekReady())relBox('folderWeek','',[]);
 }
 /* 드라이브에서 직접 만든 학교 공유 폴더는 구글 선택 창에서 한 번 골라야 이 앱에서 보인다. */
 let folderLinking=false,lastTrash=null;
@@ -8915,7 +8994,7 @@ async function loadFolder(f){
  const {files,folders=[]}=await sheetCall('folderFiles',where);
  if(root!==driveFolder()||f!==root&&f!==currentShared())throw Error('학교 폴더가 바뀌었어요.');
  const prior=new Map((f.subs||[]).filter(x=>x.fid).map(x=>[x.fid,x]));
- f.subs=folders.map(x=>Object.assign(prior.get(x.fid)||{id:uid(),files:[],subs:[]},x));
+ f.subs=folders.map(x=>Object.assign(prior.get(x.fid)||{id:uid(),files:[],subs:[]},{eventId:x.eventId},x));
  const old=new Map((f.files||[]).filter(x=>x.driveId).map(x=>[x.driveId,x]));
  f.files=files.map(x=>({...old.get(x.driveId),...x})).concat((f.files||[]).filter(x=>!x.driveId));
  f.live=true;f.at=stamp(Date.now());
@@ -13098,13 +13177,14 @@ function autoRel(text){const K=kws(text);if(!K.length)return[];const sc=relEvent
 function relBox(id,text,sel=[],month=ymd(TODAY).slice(0,7)){
  const box=$(id),ids=new Set(sel);
  const chosen=new Map(sel.map(id=>findEv(id)).filter(Boolean).map(e=>[e.id,e]));
- const candidates=uploadEvents(month);
- const suggested=suggestEv(text).filter(e=>!e.draft&&(e.date.startsWith(month+'-'))&&!chosen.has(e.id));
+ const folderOnly=id==='folderWeek';
+ const candidates=uploadEvents(month).filter(e=>!folderOnly||remoteWeek(e));
+ const suggested=folderOnly?[]:suggestEv(text).filter(e=>!e.draft&&(e.date.startsWith(month+'-'))&&!chosen.has(e.id));
  const rows=[...chosen.values(),...suggested],shown=new Set(rows.map(e=>e.id));
  const others=candidates.filter(e=>!shown.has(e.id));
  const label=Number(month.slice(5))+'월';
  box.innerHTML=`<div class="relbox">
-  <b>일정 연결 <span class="muted small">선택 사항 · 이 PC에 표시</span></b>
+  <b>일정 연결 <span class="muted small">${folderOnly?'선택 사항 · 학교 일정 한 개 · 파일을 올릴 때 내 할 일을 찾아요':'선택 사항 · 이 PC에 표시'}</span></b>
   <div class="relMonths">
    <button type="button" data-rel-prev>‹ 이전 달</button>
    <strong aria-live="polite">${month.slice(0,4)}년 ${Number(month.slice(5))}월</strong>
@@ -13123,7 +13203,7 @@ function relBox(id,text,sel=[],month=ymd(TODAY).slice(0,7)){
  }
  box.querySelector('[data-reladd]').onchange=ev=>{
   const v=ev.target.value;if(!v)return;
-  relBox(id,text,relRead(id).concat(v),month);
+  relBox(id,text,folderOnly?[v]:relRead(id).concat(v),month);
   [...box.querySelectorAll('input[data-rel]')].find(el=>el.value===v)?.focus({preventScroll:true})
  }
 }
@@ -13162,7 +13242,7 @@ function relItems(e){const K=kws(e.title),hit=t=>K.some(k=>String(t).includes(k)
  return{cks,plans,files,sheets,guides,poll,logs,lastYear}}
 function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);return}if(!e){$('evd').hidden=true;return}if(evOpen!==id){evDrv.open=false;evDrv.fid=null;evDrv.path=[]}evOpen=id;const R=relItems(e),fixed=e.external||e.rep||e.kind==='학사';
  const w=workOf(e),notes=e.cal==='school'&&!fixed&&canNotes(e);
- const facts=[['저장',eventScope(e)],(fixed||e.ttxt)&&['날짜',`${md(pd(e.date))}${e.time||e.ttxt?' '+(e.ttxt||e.time):''}`],['달력',CALN[e.cal]],e.kind==='마감'&&['종류','마감'],fixed&&e.place&&['장소',e.place],e.target&&['대상',e.target],fixed&&e.owner&&['담당',e.owner],e.dept&&['요청 부서',e.dept],e.from&&['어디서',e.from],e.author&&teamData&&['넣은 사람',teamWho(e.author)],w&&!(e.with)&&['업무',`${w.name}${notes?' (함께: '+w.members.join(', ')+')':''}`],e.etc&&['기타',e.etc],e.changed&&['바뀜',`원래 ${e.changed.before} → ${whenTxt(e.changed.at)}에 바꿈`]].filter(Boolean);
+ const facts=[submissionLabel(e)&&['내 제출',submissionLabel(e)],['저장',eventScope(e)],(fixed||e.ttxt)&&['날짜',`${md(pd(e.date))}${e.time||e.ttxt?' '+(e.ttxt||e.time):''}`],['달력',CALN[e.cal]],e.kind==='마감'&&['종류','마감'],fixed&&e.place&&['장소',e.place],e.target&&['대상',e.target],fixed&&e.owner&&['담당',e.owner],e.dept&&['요청 부서',e.dept],e.from&&['어디서',e.from],e.author&&teamData&&['넣은 사람',teamWho(e.author)],w&&!(e.with)&&['업무',`${w.name}${notes?' (함께: '+w.members.join(', ')+')':''}`],e.etc&&['기타',e.etc],e.changed&&['바뀜',`원래 ${e.changed.before} → ${whenTxt(e.changed.at)}에 바꿈`]].filter(Boolean);
  const sec=(h,body)=>body?`<div class="dsec"><h4>${h}</h4>${body}</div>`:'';
  const ckHtml=R.cks.map(c=>{const own=c.owner===V,vis=c.items.filter(i=>own||i.who===V);if(!own&&!vis.length)return'';const d=c.items.filter(i=>i.done).length;
   return`<div class="li"><span class="tt"><b>${esc(c.title)}</b> ${own?`${d}/${c.items.length} 완료`:''}</span><a class="small" href="#req-ck" data-ckopen="${esc(c.id)}">열기</a></div>${vis.map(i=>`<div class="li small"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} aria-label="${esc(i.text)} 완료"><span class="tt">${esc(i.who)}: ${esc(i.text)}</span></div>`).join('')}${own?'':'<div class="muted small">내게 온 일만 보여요.</div>'}`}).join('');
@@ -13189,7 +13269,8 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
  ${!e.teamRequest&&e.kind!=='학사'?'<button type="button" class="sm" data-case-event="'+esc(e.id)+'">교장·교감에게 이 일정의 진행 상황·한마디 공유</button>':''}
  ${notes?sec('나만 보는 한마디 · 이 PC에만 저장',`<div class="an">${notesFor(e).join('')}</div><input data-note="${esc(e.id)}" value="${esc(e.note||'')}" placeholder="나만 보는 한마디" aria-label="나만 보는 한마디" style="width:100%;margin-top:4px">`):''}
  ${sec('업무 배정·체크리스트',ckHtml)}${sec('참여 조사',po)}${sec('관련 계획서',pl)}${sec('관련 파일',fl)}${sec('관련 시트',sh+(fixed?'':sheetAction('e:'+e.id,e.title,true)))}${sec('업무 안내',gd)}${sec('원래 쪽지',src)}${sec('작년 이맘때',ly)}
-  ${evCanShare(e)?sec('함께할 사람 · 이 PC에만 저장',(()=>{const all=staff().map(x=>x.n).filter(n=>n&&n!==V),rc=recentWith().filter(n=>all.includes(n)),W=e.with||[];const first=[...new Set(W.concat(rc))].slice(0,8),rest=all.filter(n=>!first.includes(n));
+  ${eventPicks(e,false)}
+  ${!schoolChannel&&evCanShare(e)?sec('함께할 사람 · 이 PC에만 저장',(()=>{const all=staff().map(x=>x.n).filter(n=>n&&n!==V),rc=recentWith().filter(n=>all.includes(n)),W=e.with||[];const first=[...new Set(W.concat(rc))].slice(0,8),rest=all.filter(n=>!first.includes(n));
   const chip=n=>`<button type="button" class="chipw" data-wtog="${esc(n)}" aria-pressed="${W.includes(n)}">${esc(n)}</button>`;
   return`<div class="chips">${first.map(chip).join('')||'<span class="muted small">아래에서 고르면 다음부터 자주 함께한 사람이 먼저 나와요.</span>'}</div>${rest.length?`<details class="small"><summary>다른 선생님</summary><div class="chips">${rest.map(chip).join('')}</div></details>`:''}<p class="muted small" style="margin:0">이름을 표시해도 상대방에게 전송되지 않아요. ${weekReady()?(S.ui.weekPc?.[e.id]?'<button type="button" class="sm" id="evshare">이 일정을 모두에게 보이기</button>':'일정은 학교 선생님 모두의 달력에 보여요.'):teamData?'<a href="#req-team" data-quickteam="event">공동 업무에서 학교 일정 작성</a>':'공유하려면 학교 서버에 연결한 뒤 공동 업무에 등록하세요.'}</p>`})()):(e.cal==='school'&&!fixed&&(e.with||[]).length?sec('함께할 사람 · 이 PC에만 저장',`<p class="small" style="margin:0">담당 ${esc(evOwner(e))} · 함께 ${esc(e.with.join(', '))}${[e.vp&&'교감',e.pr&&'교장'].filter(Boolean).length?(e.with?.length?' · ':'')+[e.vp&&'교감',e.pr&&'교장'].filter(Boolean).join('·')+' 표시':''}</p>`):'')}
  ${fixed?'':sec('자료 연결하기',`<div class="row"><label class="filebtn sm">컴퓨터에서 고르기<input type="file" id="evup" hidden></label><button type="button" class="sm" id="evdrvbtn" aria-expanded="${evDrv.open}">드라이브에서 고르기</button></div><div id="evupc"></div><div id="evdrv" ${evDrv.open?'':'hidden'}></div>${opts2.length?`<details class="small"><summary>시트·계획서·체크리스트 연결</summary><select id="reladd2" aria-label="시트·계획서·체크리스트 연결"><option value="">고르기</option>${opts2.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></details>`:''}`)}${fixed?'':`<div class="row" style="margin-top:14px;justify-content:flex-end"><button type="button" class="sm" id="evdelx">이 일정 지우기</button></div>`}`;
@@ -13239,6 +13320,12 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
   const events=S.events.slice();events.splice(pos,0,e);
   if(saveLists({events})){renderTop();toastMsg('일정을 복구했어요.')}
  },10000)};
+ if($('addEventPeople'))$('addEventPeople').onclick=()=>{
+  const picked=chosenPeople($('evdb'));
+  if(!picked.length)return toastMsg('함께할 선생님을 골라 주세요.');
+  if($('edti')&&($('edti').value!==e.title||$('edd').value!==e.date))return toastMsg('바꾼 제목과 날짜를 먼저 저장해 주세요.');
+  sendWeekTasks(e.id,e.title,e.date,picked)
+ };
  $('evdb').querySelectorAll('[data-wtog]').forEach(b=>b.onclick=()=>{const n=b.dataset.wtog;const w=e.with||[];if(!changeEvent(e,{with:w.includes(n)?w.filter(x=>x!==n):w.concat(n)}))return;openEv(e.id);renderTop();toastMsg(e.with.includes(n)?`${n} 선생님을 이 PC에 표시했어요.`:`${n} 선생님을 뺐어요.`)});
 
  const eu=$('evup');if(eu)eu.onchange=()=>{const f=eu.files[0];eu.value='';if(f)requestFiles([f],{events:[e.id]})};
@@ -14276,6 +14363,27 @@ function freeName(name,taken){
  for(let k=2;k<1000;k++){const next=base+' ('+k+')'+ext;if(!taken.has(next))return next}
  return base+' ('+Date.now()+')'+ext;
 }
+// 응답은 내 계정의 미제출 요청에만 보낸다. 업로드와 응답이 따로 실패할 수 있다.
+function fileTaskOptions(){
+ const d=teamData;
+ if(!d)return [];
+ return assignedRequests(true).filter(r=>r.kind==='check').map(r=>{
+  const a=d.answers.find(x=>x.request_id===r.id&&x.respondent_id===d.actor);
+  return {id:r.id,title:r.title,date:r.due,author:r.author_id,revision:r.revision,answerRevision:a.revision,reviewed:true}
+ })
+}
+function fileTaskCurrent(t){
+ return fileTaskOptions().some(x=>x.id===t.id&&x.author===t.author&&x.revision===t.revision&&x.answerRevision===t.answerRevision&&x.date===t.date&&x.title===t.title)
+}
+function markFileTask(t){
+ const report=()=>actionToast('파일은 저장됐어요. 제출 응답은 확인되지 않았어요. 파일을 다시 올리지 마세요.','제출 확인','file-answer',()=>goTeam(t.id),15000);
+ const send=async()=>{
+  if(teamLater('file-done-'+t.id,send))return;
+  if(!fileTaskCurrent(t)||!await teamSync('fileDone',t))return report();
+  toastMsg('파일을 저장하고 내 제출을 완료했어요. 요청한 선생님도 확인할 수 있어요.')
+ };
+ return send()
+}
 function requestFiles(files,{c,i,events,destination,replaces}={}){
  const folder=destination||driveFolder();
  if(!folder)return noUpload();
@@ -14294,8 +14402,14 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
  const names=files.map(f=>f.name).join(' ');
  const options=c||events||replaces||files.length!==1?[]:S.checklists.filter(t=>t.needFile)
   .flatMap(t=>t.items.filter(a=>!a.done&&a.who===V).map(a=>({c:t,i:a})));
- const pick=options.length?'<label>함께 완료할 내 제출<select id="attachCheck"><option value="">파일만 올리기</option>'+
-  options.map(({c,i},k)=>'<option value="'+k+'">'+esc(c.title+' · '+i.text)+'</option>').join('')+'</select></label>':'';
+ const linked=weekLocal(folder.eventId);
+ const x=remoteWeek(linked),r=weekTask(x);
+ const shared=c||replaces?[]:fileTaskOptions();
+ const auto=r&&r.title===x.title&&r.due===x.event_date&&shared.find(t=>t.id===r.id);
+ const pick=options.length||shared.length?'<label>함께 완료할 내 제출<select id="attachCheck"><option value="">파일만 올리기</option>'+
+  shared.map((t,k)=>'<option value="team'+k+'" '+(auto===t?'selected':'')+'>'+esc(t.title+' · '+t.date+' · '+teamWho(t.author))+'</option>').join('')+
+  options.map(({c,i},k)=>'<option value="'+k+'">'+esc(c.title+' · '+i.text+' · 이 PC')+'</option>').join('')+'</select></label>'+
+  (shared.length?'<p class="small muted">학교 요청을 고르면 파일 저장 후 내 제출만 완료돼요. 자료만 올릴 때는 ‘파일만 올리기’를 고르세요.</p>':''):'';
  const target=replaces?'<p><b>'+esc(replaces.name)+'</b>을 새 파일로 바꿔요. 예전 파일은 드라이브 휴지통으로 옮겨 30일 동안 되돌릴 수 있어요.</p>':
   c?'<p>'+esc(c.title+' · '+i.who+' · '+i.text)+'</p>'+
   (i.done?'<p>이전 파일명 기록을 새 제출로 바꿔요. 기존 원본은 그대로 둡니다.</p>':''):'';
@@ -14306,8 +14420,10 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
   (events||c?'':'<div id="fuprel"></div>')+'</div><p id="uploadStatus" role="status"></p><progress id="fileProgress" aria-label="파일 전송률" hidden></progress>','확인하고 올리기',async form=>{
    if(!binding){
     const sel=$('attachCheck')?.value;
-    const task=c?{c,i}:sel?options[Number(sel)]:null;
-    binding={task,rel:events||[...new Set([...(task?.c.rel||[]),...relRead('fuprel')])]};
+    const reply=sel?.startsWith('team')?shared[Number(sel.slice(4))]:null;
+    const task=c?{c,i}:sel&&!reply?options[Number(sel)]:null;
+    if(reply&&!fileTaskCurrent(reply))throw Error('제출 요청이 바뀌었어요. 취소하고 다시 선택해 주세요.');
+    binding={task,reply,rel:events||[...new Set([...(task?.c.rel||[]),...relRead('fuprel')])]};
     if(clash.length){
      const swap=form.querySelector('input[name=sameName]:checked')?.value==='replace',names=taken();
      for(const j of clash){
@@ -14318,7 +14434,7 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
     form.querySelectorAll('select,input').forEach(el=>el.disabled=true);
     $('fileDetails').hidden=true;
    }
-   const {task,rel}=binding;
+   const {task,rel,reply}=binding;
    const stillValid=()=>folder===(destination?currentShared():driveFolder())&&(!task||(S.checklists.includes(task.c)&&task.c.needFile&&
      task.c.items.includes(task.i)&&(!task.i.done||!task.i.driveId)));
    while(jobs.length){
@@ -14371,6 +14487,11 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
     }catch(err){toastMsg('새 파일은 올렸어요. 예전 파일은 옮기지 못했어요. '+err.message);return}
     return;
    }
+   if(reply){
+    await markFileTask(reply);
+    if(kept.length)toastMsg('이전 파일 '+kept.length+'개를 남겼어요. 제출 상태는 요청·제출에서 확인하세요.');
+    return
+   }
    toastMsg(kept.length?'새 파일은 올렸어요. 예전 파일 '+kept.length+'개는 휴지통으로 옮기지 못해 그대로 있어요.':
     task?'학교 드라이브에 저장했어요. 이 PC에서 제출을 완료했어요.':files.length+'개를 학교 공유 폴더에 저장했어요.');
   },()=>{
@@ -14378,7 +14499,12 @@ function requestFiles(files,{c,i,events,destination,replaces}={}){
    const job=jobs[0];
    if(job?.started&&job.file.size>5000000)sheetApi('forgetUpload',{...where,key:job.key}).catch(()=>{});
   });
- if(!events&&!c)relBox('fuprel',names,autoRel(names).filter(id=>findEv(id)?.date?.startsWith(ymd(TODAY).slice(0,7))));
+ if(!events&&!c){
+  relBox('fuprel',names,linked?[linked.id]:autoRel(names).filter(id=>findEv(id)?.date?.startsWith(ymd(TODAY).slice(0,7))),linked?.date.slice(0,7));
+  if(auto)$('fuprel').addEventListener('change',()=>{
+   if(!relRead('fuprel').includes(linked.id)&&$('attachCheck')?.value==='team'+shared.indexOf(auto))$('attachCheck').value=''
+  })
+ }
 }
 
 function pickSchoolFiles(){
@@ -14546,7 +14672,7 @@ function weekCache(){
 }
 function weekDraftKey(id){return JSON.stringify([V,ymd(wkMon),id||''])}
 function weekInput(form){
- return [...form.querySelectorAll('input,select')].map(el=>el.value)
+ return [...form.querySelectorAll('input:not([data-colleague]),select')].map(el=>el.value)
 }
 function keepWeekDraft(){
  const form=$('wkform'),state=form?.weekState;
@@ -14564,7 +14690,7 @@ function restoreWeekDraft(ev){
  const cache=weekCache(),key=weekDraftKey(ev?.id),draft=cache.get(key);
  form.weekState={cache,key,initial:JSON.stringify(weekInput(form)),source:JSON.stringify(ev)};
  if(!draft)return;
- form.querySelectorAll('input,select').forEach((el,i)=>{el.value=draft.values[i]});
+ form.querySelectorAll('input:not([data-colleague]),select').forEach((el,i)=>{el.value=draft.values[i]});
  $('wkfo').dataset.auto=draft.auto||'';
  form.weekState.source=draft.source;
  $('wkemsg').textContent='작성 중인 내용을 불러왔어요.'
@@ -14611,6 +14737,7 @@ function drawWeekEdit(){const el=$('wkedit');if(!el)return;keepWeekDraft();if(wk
   <label>시간<input id="wkfm" value="${ed?esc(ed.ttxt||ed.time||''):''}" placeholder="예: 10:00"></label>
   <label>장소<input id="wkfp" value="${v('place')}" placeholder="예: 강당"></label>
   <label>담당자<input id="wkfo" value="${v('owner')}" list="stafflist" placeholder="자동 입력"></label></div>
+  ${eventPicks(ed,true)}
   <div class="wkf1b"><button type="submit" class="pri">${ed?'고치기':'넣기'}</button>${ed?`<button type="button" id="wkfx">그만 고치기</button><button type="button" id="wkfdel">이 줄 지우기</button>`:''}</div>${weekReady()?'<p class="muted small" style="margin:6px 0 0">넣은 줄은 승인된 학교 선생님 모두의 달력에 보여요.</p>':schoolChannel&&teamData?'<p class="muted small" style="margin:6px 0 0">이 학교 서버는 아직 주간업무를 함께 쓸 수 없어 이 PC에만 저장돼요.</p>':''}</form></details><div class="muted small" id="wkemsg" role="status"></div>`:'';
  el.innerHTML=`<div class="wkh"><div class="row"><span class="seg wkvw"><button type="button" class="sm" data-wkmonth>월간으로 보기</button></span><button type="button" class="sm" data-wkgo="-7" aria-label="지난주">‹</button><b class="wkr" aria-label="${esc(md(f))}부터 ${esc(md(l))}까지">${PHONE?ymd(f).slice(5).replace('-','.')+' ~ '+ymd(l).slice(5).replace('-','.'):esc(md(f))+' ~ '+esc(md(l))}</b><button type="button" class="sm" data-wkgo="7" aria-label="다음 주">›</button></div>
   <div class="row wktools"><button type="button" class="sm" data-wkgo="0">이번 주</button>${can?`<button type="button" class="sm" id="wkcopy">지난주 복사</button><button type="button" class="sm" id="wksnow">표 가져오기</button><button type="button" class="sm" id="wkexport">표 복사</button><button type="button" class="sm" id="wkMine" aria-pressed="${!!S.ui.weekMine}">내 것만</button>`:'<span class="muted small">보기만 할 수 있어요. 쓰는 사람은 관리자가 정해요.</span>'}<button type="button" class="sm" id="wkprint" title="보고 있는 주를 A4 한 장으로 인쇄해요">인쇄</button></div></div>
@@ -14642,11 +14769,15 @@ document.addEventListener('submit',e=>{if(e.target.id!=='wkform')return;e.preven
  if(long)return weekError(long+' 학교 달력에서 뒷부분이 잘리니 줄여 주세요.');
  if(ev&&$('wkform').weekState?.source!==JSON.stringify(ev)&&!confirm('작성 중에 기존 일정이 변경됐어요. 지금 입력한 내용으로 고칠까요?'))return;
  if(S.events.concat(sharedEvents).some(x=>x!==ev&&weekClash(x,val))&&!confirm('같은 날짜에 내용이 같은 업무가 있어요. 한 줄 더 등록할까요?'))return;
+ const picked=chosenPeople(e.target);
+ if(picked.length>199)return weekError('함께할 사람은 최대 199명이에요.');
+ if(picked.length&&(teamOffline||!weekReady()||ev&&S.ui.weekPc?.[ev.id]))return weekError('학교 서버에 연결하고 학교에 공개한 일정에서 함께할 사람을 고르세요.');
  const before=S.events;
  S.events=ev?before.map(x=>x===ev?{...ev,...val,draft:false}:x):
   before.concat({id:uid(),cal:'school',kind:'일정',from:'주간업무계획',done:false,by:V,...val,ord:wkRows(val.date,val.sec).length});
  if(!save()){S.events=before;weekError('저장하지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.');return}
- clearWeekDraft();wkEditId=null;renderTop();drawWeekEdit();const m=$('wkemsg');if(m)m.textContent=was?'고쳤어요.':`${md(pd(val.date))} ${WSEC.find(x=>x[0]===val.sec)[1]}에 넣었어요.`+(schoolChannel&&teamData&&!teamData.week?' 이 PC에만 저장했어요.':'');const ft=$('wkft');if(ft)ft.focus()});
+ const savedEventId=ev?.id||S.events.at(-1).id;
+ clearWeekDraft();wkEditId=null;renderTop();drawWeekEdit();const m=$('wkemsg');if(m)m.textContent=was?'고쳤어요.':`${md(pd(val.date))} ${WSEC.find(x=>x[0]===val.sec)[1]}에 넣었어요.`+(schoolChannel&&teamData&&!teamData.week?' 이 PC에만 저장했어요.':'');const ft=$('wkft');if(ft)ft.focus();if(picked.length)sendWeekTasks(savedEventId,t,val.date,picked)});
 document.addEventListener('click',e=>{const el=$('wkedit');if(!el||!el.contains(e.target))return;
  const we=e.target.closest('[data-wedit]');if(we){wkEditId=wkEditId===we.dataset.wedit?null:we.dataset.wedit;drawWeekEdit();const ft=$('wkft');if(ft&&wkEditId)ft.focus();return}
  if(e.target.id==='wkfx'){
@@ -15713,6 +15844,7 @@ function lateTask(e){
  return '<div class="moveDue"><div>'+line+'</div><div class="dueActions">'+actions+'</div></div>'
 }
 function taskCheck(e){
+ if(mySubmission(e))return '';
  return `<label class="taskCheck"><input type="checkbox" data-done="${esc(e.id)}" aria-label="${esc(e.title)} 완료" ${e.done?'checked':''}></label>`
 }
 function tkRow(e){
