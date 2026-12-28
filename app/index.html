@@ -3729,7 +3729,12 @@ body:not(.tb) header .hbar .localbadge:not([data-connected=true])::before{backgr
 .eventPicks{margin:10px 0;min-width:0;width:100%;grid-column:1/-1}
 .eventPicks summary{color:#31567e;cursor:pointer;font-weight:650;line-height:1.55}
 .eventChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px;max-height:225px;overflow:auto;margin:8px 0}
-.eventChoices label{display:flex!important;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;padding:6px;background:#f4f7fb}
+.eventChoices label[hidden],.eventPicks [hidden]{display:none!important}
+.eventChosen{display:flex;flex-wrap:wrap;gap:6px;max-height:100px;overflow:auto;margin:6px 0}
+.eventChosen button{max-width:100%;overflow-wrap:anywhere;white-space:normal;min-height:34px}
+.eventPicks [data-find-colleague]{width:min(100%,390px);min-height:38px}
+.eventPager{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.eventChoices label:not([hidden]){display:flex!important;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;padding:6px;background:#f4f7fb}
 .eventChoices input[type=checkbox]{width:18px!important;height:18px!important;flex:none;margin:0}
 .eventChoices label:has(input:checked){background:#e3effa;color:#1e4265}
 #belln{background:#705b87}
@@ -5744,12 +5749,51 @@ function eventPicks(e,inline){
  if(!people.length)return '<p class="small muted">함께할 선생님은 학교 계정 승인 후 고를 수 있어요.</p>';
  const old=new Set(r?teamData.answers.filter(a=>a.request_id===r.id).map(a=>a.respondent_id):[]);
  if(r&&requestPaused(r))return '<a href="#req-team">취소한 할 일 · 공동 업무에서 복구</a>';
- const choices=people.map(p=>'<label><input type="checkbox" data-colleague="'+esc(p.id)+'" '+(old.has(p.id)?'checked disabled':'')+'> '+esc(teamLabel(p))+(old.has(p.id)?' · 보냄':'')+'</label>').join('');
- return '<details class="eventPicks"><summary>함께할 사람 · 나와 고른 선생님의 할 일'+(r?' ('+old.size+'명)':'')+'</summary>'+
-  '<p class="small">'+(inline?'일정을 저장하면':'아래에서 저장하면')+' 나와 선택한 분에게 제목과 날짜가 할 일로 등록돼요. 각자 따로 제출해요.</p><div class="eventChoices">'+choices+'</div>'+
+ const choices=people.map(p=>({id:p.id,name:teamLabel(p)})).sort((a,b)=>a.name.localeCompare(b.name,'ko')).map((p,i)=>'<label '+(i>=6?'hidden':'')+'><input type="checkbox" data-colleague="'+esc(p.id)+'" '+(old.has(p.id)?'checked disabled':'')+'> '+esc(p.name)+(old.has(p.id)?' · 보냄':'')+'</label>').join('');
+ const search=people.length>6?'<input type="search" autocomplete="off" data-find-colleague aria-label="함께할 사람 찾기" placeholder="이름·업무·이메일로 찾기">':'';
+ const pages=people.length>6?'<div class="eventPager"><button type="button" class="sm" data-turn="-1" disabled>이전</button><span role="status" class="small">1–6 / '+people.length+'명</span><button type="button" class="sm" data-turn="1">다음</button></div>':'';
+ return '<details class="eventPicks"><summary>함께할 사람 · 나와 고른 선생님의 할 일'+(r?' (보냄 '+old.size+'명)':'')+'<span class="eventPicked"></span></summary>'+
+  '<p class="small">'+(inline?'일정을 저장하면':'아래에서 저장하면')+' 나와 선택한 분에게 제목과 날짜가 할 일로 등록돼요. 각자 따로 제출해요.</p><div class="eventChosen"></div>'+search+'<div class="eventChoices">'+choices+'</div>'+pages+
   (inline?'':'<button class="sm pri" type="button" id="addEventPeople">함께할 사람 저장</button>')+
   (r?'<p class="small"><a href="#req-ck">제출 현황 보기</a> · 보낸 할 일의 제목·마감 변경과 취소는 공동 업무에서 따로 해 주세요.</p>':'')+'</details>'
 }
+function pageColleagues(box,page){
+ const norm=s=>s.replace(/\s/g,'').toLowerCase();
+ const q=norm(box.querySelector('[data-find-colleague]').value);
+ let n=0;
+ for(const el of box.querySelectorAll('.eventChoices label')){
+  const match=norm(el.textContent).includes(q);
+  el.hidden=!match||Math.floor(n/6)!==page;
+  if(match)n++
+ }
+ box.dataset.page=page;
+ box.querySelector('.eventChoices').scrollTop=0;
+ box.querySelector('[data-turn="-1"]').disabled=!page;
+ box.querySelector('[data-turn="1"]').disabled=(page+1)*6>=n;
+ box.querySelector('.eventPager span').textContent=n?(page*6+1)+'–'+Math.min((page+1)*6,n)+' / '+n+'명':'찾은 선생님이 없어요.'
+}
+document.addEventListener('input',e=>{
+ if(e.target.matches('[data-find-colleague]'))pageColleagues(e.target.closest('.eventPicks'),0)
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.matches?.('[data-find-colleague]')&&e.key==='Enter')e.preventDefault()
+});
+document.addEventListener('change',e=>{
+ if(!e.target.matches('[data-colleague]'))return;
+ const box=e.target.closest('.eventPicks'),picks=[...box.querySelectorAll('[data-colleague]:checked:not(:disabled)')];
+ box.querySelector('.eventPicked').textContent=picks.length?' · 선택 '+picks.length+'명':'';
+ const list=box.querySelector('.eventChosen');
+ list.replaceChildren(...picks.map(input=>{
+  const b=document.createElement('button');b.type='button';b.className='sm';
+  const name=input.parentElement.textContent.trim();b.textContent=name+' ×';b.setAttribute('aria-label',name+' 선택 해제');
+  b.onclick=()=>{input.click();(list.querySelector('button')||box.querySelector('[data-find-colleague]')||input).focus()};
+  return b
+ }))
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.eventPicks [data-turn]');if(!b)return;
+ const box=b.closest('.eventPicks');pageColleagues(box,Number(box.dataset.page||0)+Number(b.dataset.turn))
+});
 const chosenPeople=box=>[...box.querySelectorAll('[data-colleague]:checked:not(:disabled)')].map(b=>b.dataset.colleague);
 async function sendWeekTasks(id,title,date,targets){
  if(!targets.length)return;
@@ -14672,7 +14716,7 @@ function weekCache(){
 }
 function weekDraftKey(id){return JSON.stringify([V,ymd(wkMon),id||''])}
 function weekInput(form){
- return [...form.querySelectorAll('input:not([data-colleague]),select')].map(el=>el.value)
+ return [...form.querySelectorAll('input:not([data-colleague]):not([data-find-colleague]),select')].map(el=>el.value)
 }
 function keepWeekDraft(){
  const form=$('wkform'),state=form?.weekState;
@@ -14690,7 +14734,7 @@ function restoreWeekDraft(ev){
  const cache=weekCache(),key=weekDraftKey(ev?.id),draft=cache.get(key);
  form.weekState={cache,key,initial:JSON.stringify(weekInput(form)),source:JSON.stringify(ev)};
  if(!draft)return;
- form.querySelectorAll('input:not([data-colleague]),select').forEach((el,i)=>{el.value=draft.values[i]});
+ form.querySelectorAll('input:not([data-colleague]):not([data-find-colleague]),select').forEach((el,i)=>{el.value=draft.values[i]});
  $('wkfo').dataset.auto=draft.auto||'';
  form.weekState.source=draft.source;
  $('wkemsg').textContent='작성 중인 내용을 불러왔어요.'
