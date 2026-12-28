@@ -23,7 +23,7 @@ function createServer({week=true}={}){
     if(list.some(missing))return {error:{code:'PGRST204'},status:400};
     if(key!=='answers'&&list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
     for(const x of list)db[key].push({event_time:null,place:'',...(db.week?{section:'업무',time_text:'',target:'',owner:'',note:'',deadline:false}:{}),...x,author_id:me.id,revision:1,updated_at:new Date().toISOString()});
-    touch();return {data:null,status:201};
+    touch();if(key==='answers'&&db.dropAfterAnswers){db.dropAfterAnswers=false;db.up=false}return {data:null,status:201};
    }
    const fields=(q.fields||'id').split(',');
    if(!db.week&&key==='events'&&fields.some(f=>WEEK.includes(f)))return {error:{code:'42703'},status:400};

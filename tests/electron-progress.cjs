@@ -97,6 +97,7 @@ app.whenReady().then(async()=>{
   await a.until('!!document.querySelector("#caseTasks [data-case-row]")');
  };
  await a.js('location.hash="info-works"');await wait(350);
+ await a.js('document.querySelector("#works [data-case-work]").focus();true');
  await a.click('#works [data-case-work]');
  assert.equal(await a.js('document.querySelectorAll("#caseForm [data-recipient]").length'),2);
  await a.click('#caseForm [data-step="1"]');await a.click('#caseForm [data-step="-1"]');
@@ -105,6 +106,7 @@ app.whenReady().then(async()=>{
  assert.equal(await a.js('document.querySelectorAll("#caseForm :checked:not(option)").length'),0);
  assert.equal(await a.js('document.querySelector("#caseText").value'),'');
  await a.click('#caseBack');
+ await a.until('document.activeElement.matches("[data-case-work]")','초점 복귀');
  assert.equal(db.requests.length,0);
  await a.js('location.hash="home"');await wait(400);
  await a.js('openEv("local0");true');
@@ -149,6 +151,17 @@ app.whenReady().then(async()=>{
  await v.until('document.getElementById("caseList").textContent.includes("교육복지 연수")');assert.doesNotMatch(await posted(p),/협의회|회의 안내/);assert.equal(await posted(x),'');
  for(const pc of [a,p,v,x])assert.doesNotMatch(await pc.js('document.getElementById("teamRequests").textContent'),/교육복지|회의 안내/);
  console.log('PASS two recipients on second event, unrelated admin excluded');
+ // 미완료인 사본을 복원해도 방금 확인한 완료 상태를 덮어쓰면 안 된다.
+ const backup=await a.js('backupJSON()');
+ await a.js('ckToggle("demo","i1",true,"나");true');
+ await v.until('document.getElementById("caseList").textContent.includes("2 / 2 완료")');
+ await a.js('restore('+JSON.stringify(backup)+');true');await a.until('!!document.querySelector("#brok")');
+ await a.click('#brok');await a.until('!!document.querySelector("#brundo")');
+ assert.equal((await a.state()).checklists[0].items[1].done,false);
+ await a.click('#teamRefresh');await wait(1100);
+ assert.equal(db.requests.filter(r=>r.title.includes(" 1 ")).length,3);
+ assert.match(await posted(v),/2 \/ 2 완료/);
+ console.log('PASS restored older backup does not overwrite progress; focus returned');
  await a.js('openEv("local0");true');await a.click('#evdb [data-case-event]');
  await a.until('!!document.querySelector("#caseStop")');await a.click('#caseStop');
  await v.until('!document.getElementById("caseList").textContent.includes("협의회")');

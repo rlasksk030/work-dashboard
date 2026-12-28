@@ -78,6 +78,10 @@ jobs:
         run: |
           & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: 배포할 설치판 실행과 알림 확인
+        if: steps.ver.outputs.skip == 'false'
+        shell: pwsh
+        run: ./tests/windows-check.ps1
       # electron-builder가 직접 올리면 Release가 두 개 생기는 일이 있어서(v0.1.1), 올리기는 한 번에 직접 합니다.
       - name: Release에 올리기
         if: steps.ver.outputs.skip == 'false'

@@ -138,7 +138,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  const stop=new AbortController();
  const api=createClient('https://'+project+'.supabase.co',key,{
    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-   global:{fetch:(url,opts={})=>fetch(url,{...opts,redirect:'error',signal:AbortSignal.any(
+   global:{headers:{'x-wd-progress':'1'},fetch:(url,opts={})=>fetch(url,{...opts,redirect:'error',signal:AbortSignal.any(
      [stop.signal,AbortSignal.timeout(12000),opts.signal].filter(Boolean))})}
  });
  let closed=false, channel, actor, role, members=new Map(), pending=[], tail=Promise.resolve();
@@ -364,10 +364,11 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    return {data,drafts:drafts(),queued:false};
   }
   if(['shareProgress','stopProgress','progressStatus'].includes(op)){
+   let published=null;
+   try{
    // 대상 변경이나 중단을 오프라인 대기열에 넣지 않는다. 직전 명단과 공유 번호를 다시 확인한다.
    await verify();kept=null;
    const {progress}=await refresh(),mine=progress.filter(p=>p.author_id===actor);
-   let published=null;
    active();kept=null;
    if(op==='shareProgress'){
     const pack=progressRows(input,members,actor,sid);
@@ -405,6 +406,13 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    if(published)check(data.progress.some(g=>g.id===published.id&&g.to.length===input.targets.length),'retry');
    if(op==='stopProgress')check(!data.progress.some(g=>g.id===input.id),'retry');
    return {data,published,drafts:drafts(),queued:false}
+   }catch(e){
+    if(published||e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError'){
+     kept=null;
+     return {offline:true,published,drafts:drafts(),queued:false}
+    }
+    throw e
+   }
   }
   // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
   if(op==='deleteRequest'||op==='deleteEvent'){

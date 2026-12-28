@@ -4494,7 +4494,7 @@ function noteHead(s){
  let stamp='';
  if(first>=0){
   const line=latest[first].trim().replace(/^(?:보낸|받은|발신)\s*(?:시각|시간|일시|일자)\s*[:：]?\s*/,'');
-  stamp=noteStamp(line);
+  stamp=noteStamp(line.replace(/\s*(?:발신|보냄|전송)$/,''));
   if(labeled>=0&&/^20\d\d-\d\d-\d\d$/.test(line)&&ymd(pd(line))===line)stamp=line;
   if(stamp&&(screen||end>=0||latest.length>first+1))latest.splice(first,1);
   else stamp='';
@@ -4904,6 +4904,7 @@ function parseText(text,defCal){
   const bullet=line.match(/^(?:[①-⑳○●■□▶▷◆◇•◦※]|\(?\d{1,2}[.)](?=\s*(?:[^\s\d.)]|\d{1,2}\s*월))|[가나다라마바사아자차카타파하][.)](?=\s))\s*/);
   if(bullet)line=line.slice(bullet[0].length);
   if(noteStamp(line)||/^(?:붙임|첨부\s*파일)\s*\d*[.：: ]/.test(line))continue;
+  if(/(?:발신|보냄|전송)$/.test(line)&&noteStamp(line.replace(/(?:발신|보냄|전송)$/,'')))continue;
   const bare=line.replace(/^\[[^\]]*\]\s*/,'').trim();
   if(/^(보낸|받은)\s*(시각|시간|날짜|일시)|^(보낸\s*사람|보낸이|발신|받는\s*사람|수신|작성자|From|To)(?:\s*[:：]|\s+|$)/.test(bare))continue;
   let ls=sender||dept;
@@ -5869,7 +5870,10 @@ function liveTask(ref){
 }
 function progressKey(id){return 'wd-progress:'+teamData.actor+':'+id}
 function caseBind(g){
- try{return JSON.parse(localStorage.getItem(progressKey(g.id)))}catch{return null}
+ try{
+  const link=JSON.parse(localStorage.getItem(progressKey(g.id)));
+  return link&&link.epoch===S.ui.progressEpoch?link:null
+ }catch{return null}
 }
 // 이 PC에서 직접 선택해 보낸 행의 완료 여부만 갱신한다. 바뀐 제목·담당자·계정은 이어 보내지 않는다.
 let progressTimer;
@@ -5918,6 +5922,8 @@ async function stopProgress(row){
 function openCaseNote(work,event,checklist){
  const dialog=$('caseDialog');
  if(dialog.open)return;
+ const opener=document.activeElement;
+ dialog.addEventListener('close',()=>{if(!dialog.open&&opener?.isConnected&&opener!==document.body)opener.focus({preventScroll:true})},{once:true});
  const actor=teamData?.actor,people=casePeople();
  let month=(event?.date||ymd(TODAY)).slice(0,7),item=null,busy=false,rows=[],tag='',session=0;
  dialog.innerHTML='<form id="caseForm"><h3 id="caseHeading">일정별 진행 상황 공유</h3>'+
@@ -5929,7 +5935,7 @@ function openCaseNote(work,event,checklist){
   '<fieldset><legend>공유할 준비 항목</legend><div id="caseTasks"></div></fieldset>'+
   '<label class="casePrompt">함께 보낼 한마디 (선택)<input id="caseText" maxlength="100" autocomplete="off" placeholder="예) 장소 확정 후 안내장을 발송합니다."></label>'+
   '<p class="small">일정 제목과 날짜, 선택한 항목의 담당자·진행 상황, 여기 쓴 한마디만 보여요. 이 PC가 연결되면 선택한 항목의 완료 여부가 갱신돼요.</p>'+
-  '<label class="tick"><input type="checkbox" id="caseSafe" required> 받는 분과 공개할 내용을 확인했어요.</label></div>'+
+  '<label class="tick"><input type="checkbox" id="caseSafe" required> 받는 분과 공개할 내용을 확인했어요. 구버전에서는 제출 요청으로 보일 수 있어 양쪽 PC를 v0.1.93 이상으로 업데이트해 주세요.</label></div>'+
   '<p id="caseMsg" role="status"></p><div class="row"><button type="button" id="caseBack">닫기</button><button type="submit" id="caseSend" class="pri">이 일정만 공유</button></div></form>';
  const form=$('caseForm'),safe=$('caseSafe'),send=$('caseSend'),msg=$('caseMsg'),field=$('caseText');
  const checked=()=>[...form.querySelectorAll('[data-recipient]:checked')].map(el=>people[+el.dataset.recipient]);
@@ -6001,15 +6007,15 @@ function openCaseNote(work,event,checklist){
   busy=true;form.inert=true;msg.textContent='학교 서버에서 확인 중이에요.';
   try{
    const sent=await teamSync('shareProgress',{tag,note,date:item.date,title:item.title,reviewed:true,targets,items});
-   if(sent?.id&&!teamOffline){
+   if(sent?.id){
     let saved=true;
     if(tasks.length)try{
-     localStorage.setItem(progressKey(sent.id),JSON.stringify({event:item.id,to:selected.map(({id,position})=>({id,position})),rows:tasks.map(({cid,iid},i)=>({id:sent.itemIds[i],cid,iid}))}));
+     localStorage.setItem(progressKey(sent.id),JSON.stringify({epoch:S.ui.progressEpoch,event:item.id,to:selected.map(({id,position})=>({id,position})),rows:tasks.map(({cid,iid},i)=>({id:sent.itemIds[i],cid,iid}))}));
     }catch{saved=false}
-    dialog.close();toastMsg(saved?selected.map(x=>x.position).join('·')+' 선생님께 이 일정만 공유했어요.':'공유했지만 이 PC에 연결 기록을 저장하지 못해 완료 여부가 갱신되지 않아요.');return
+    dialog.close();toastMsg(saved&&teamOffline?'학교 서버에 공유했어요. 연결이 돌아오면 진행 상황을 확인해요. 다시 보내지 마세요.':saved?selected.map(x=>x.position).join('·')+' 선생님께 이 일정만 공유했어요.':'공유했지만 이 PC에 연결 기록을 저장하지 못해 완료 여부가 갱신되지 않아요.');return
    }
   }finally{busy=false;form.inert=false;refresh()}
-  fail('공유를 확인하지 못했어요. 자동 재전송되지 않아요. 공동 업무를 새로고침해 주세요.')
+  fail(teamOffline?'학교 서버와 연결이 끊겼어요. 다시 연결한 뒤 공동 업무에서 공유 여부를 먼저 확인하세요.':'공유를 확인하지 못했어요. 자동 재전송되지 않아요. 공동 업무를 새로고침해 주세요.')
  };
  dialog.showModal();
  if(event)select(event);
@@ -6502,6 +6508,7 @@ async function teamSync(op='sync',input){
   document.querySelectorAll('a.teamhome').forEach(a=>{const n=document.createElement('div');n.innerHTML=teamHome();a.hidden=n.firstChild.hidden;a.replaceChildren(...n.firstChild.childNodes)});
   if(op!=='sync'&&op!=='week'&&!['shareProgress','stopProgress','progressStatus'].includes(op))$('tfMessage').textContent=o.offline?'PC에 보관했어요. 연결되면 다시 보내요.':o.drafts.some(x=>x.conflict)?'저장 대기본을 확인해 주세요.':op==='discard'?'PC 대기본을 지웠어요.':'학교 서버에 저장했어요.';
   if(got&&!teamOffline)queueProgress();
+  if(teamOffline&&['progressStatus','stopProgress'].includes(op))return false;
   return op==='shareProgress'?o.published:true;
  }catch{$('teamState').textContent='공동 업무 연결을 확인해 주세요.';serverState='확인 필요';teamBadge();return false}
  finally{teamBusy=false;setTimeout(teamNext,0);if(resumeTeam)restoreTeamForm();if(teamAgain){teamAgain=false;queueTeam()}if(got)queueWeek(50)}
@@ -12989,6 +12996,8 @@ function restore(txt){
   try{
    // 되살린 백업은 서버의 지금 내용에 맞춘다. 서버에 없는 줄은 이 PC에 두고 올릴지 묻는다.
    if(v.ui?.weekSent)v.ui.weekSent.back=1;
+   // 이전 완료 상태가 서버에 재전송되지 않도록 복원본 자체에 새 연동 세대를 원자적으로 기록한다.
+   (v.ui??={}).progressEpoch=crypto.randomUUID();
    S=v;sheetSel='training';renderAll();
    if(!Store.save(v))throw Error('storage');
   }catch{
@@ -13001,7 +13010,7 @@ function restore(txt){
   bookOpen.clear();bookClosed.clear();bookScope='all';$('bookFind').value='';
   getBookList();
   // 바꾸기 전 자료는 이 화면을 닫기 전까지 들고 있다가, 잘못 바꿨으면 되돌릴 수 있게 한다.
-  $('bmsg').innerHTML='이 PC에 복원했어요. 구글 시트는 필요할 때 다시 연결해 주세요.<span class="backupActions"><button type="button" id="brundo">바꾸기 전으로 되돌리기</button></span>';
+  $('bmsg').innerHTML='이 PC에 복원했어요. 기존에 공유한 진행 상황은 자동 갱신을 멈췄어요. 다시 연결하려면 공유를 중단하고 새로 공유하세요. 구글 시트는 필요할 때 다시 연결해 주세요.<span class="backupActions"><button type="button" id="brundo">바꾸기 전으로 되돌리기</button></span>';
   const restored=JSON.stringify(S);
   $('brundo').onclick=()=>{
    const reason=replacementBlock();if(reason)return bmsg(reason);
@@ -14224,7 +14233,9 @@ function linkAssign(){
   if(!i.sent||i.who===V)continue;
   const r=d.requests.find(r=>r.author_id===d.actor&&(i.req?r.id===i.req:r.title===i.sentAs&&r.due===i.due&&!i.notReq?.includes(r.id)&&!used.has(r.id+'|'+i.to)));if(!r)continue;
   if(!i.req){i.req=r.id;delete i.notReq;used.add(r.id+'|'+i.to);hit=true}
-  if(!i.done&&d.answers.some(a=>a.request_id===r.id&&a.respondent_id===i.to&&a.answer==='done')){i.done=true;i.by=i.who;i.at=new Date().toISOString();hit=true}
+  const reply=d.answers.find(a=>a.request_id===r.id&&a.respondent_id===i.to);
+  if(!i.done&&reply?.answer==='done'){i.done=true;i.by=i.who;i.at=new Date().toISOString();hit=true}
+  else if(i.done&&i.by===i.who&&reply?.answer==='pending'){i.done=false;i.by='';i.at='';hit=true}
  }
  if(hit&&save())drawChecklists()
 }
@@ -14987,7 +14998,7 @@ function spendWon(raw){
 }
 function parseSpend(text){
  // 캡처의 한글 자모 사이 공백을 필드 이름에 한해 정돈합니다.
- const t=String(text).replace(/(품\s*의\s*명|품\s*의\s*제\s*목|건\s*명|제\s*목|세\s*부\s*사\s*업|단\s*위\s*사\s*업|사\s*업\s*명|예\s*산\s*과\s*목|품\s*의\s*금\s*액|금\s*액|합\s*계|총\s*액|기\s*안\s*일|납\s*품\s*기\s*한|일\s*자|날\s*짜)/g,m=>m.replace(/\s/g,''));
+ const t=String(text).replace(/(품\s*의\s*명|품\s*의\s*제\s*목|건\s*명|제\s*목|세\s*부\s*사\s*업|단\s*위\s*사\s*업|사\s*업\s*명|예\s*산\s*과\s*목|품\s*의\s*금\s*액|금\s*액|합\s*계|총\s*액|기\s*안\s*일|품\s*의\s*일|납\s*품\s*기\s*한|일\s*자|날\s*짜)/g,m=>m.replace(/\s/g,''));
  const field=re=>(t.match(re)?.[1]||'').trim();
  const title=field(/(?:품의명|품의제목|건명|제목)[ \t]*[:：]?[ \t]*([^\n|/]{1,100}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜)|$)/);
  const bizTxt=field(/(?:세부사업|단위사업|사업명|예산과목|과목)[ \t]*[:：]?[ \t]*([^\n|/]{1,80}?)(?=\s*[/|\n]|\s+(?:세부|단위|사업|과목|금액|예산|일자|기안|품의금액|합계|총액|날짜|건명)|$)/);
@@ -15011,9 +15022,9 @@ function parseSpend(text){
   // 같은 줄 앞쪽에 빼는 돈이라는 말이 있고 이름표까지 다른 금액이 없으면(‘감액: 품의금액: …’, ‘반납 | 품의금액: …’, ‘차감할 품의금액’) 받지 않는다.
   const lead=t.slice(t.lastIndexOf('\n',m.index)+1,m.index);
   if(!strict||!leadReduces(lead)&&!aloneAbove(m.index)&&!AFTER.test(m[1]))return true;
-  skipped=true;return false}).map(m=>m[1].trim());
- let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g,true);
- if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g,true);
+  skipped=true;return false}).map(m=>m[1].trim().replace(/원\s*[,，;；]+$/,'원'));
+ let raw=amounts(/품의금액[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|품의일|일자|날짜|잔액|사업명|품의금액|납품기한|합계|총액))/g,true);
+ if(!raw.length)raw=amounts(/(?:합계|총액|금액)[ \t]*[:：]?[ \t]*([^|\n]*?)(?=[ \t]*(?:[|\n]|$|기안일|품의일|일자|날짜|잔액|사업명|금액|납품기한|합계|총액))/g,true);
  // 이름표 없이 적힌 금액은 그 줄이 빼는 돈(-, △, 괄호, 감액·반납)이나 남은 돈(잔액)을 말하면 쓸 돈으로 받지 않는다.
  if(!raw.length)for(const m of t.matchAll(/(?:^|[ \t:：])((?:금[ \t]*)?\d[\d.,만천 \t]*원)/gm)){
   const at=m.index+m[0].indexOf(m[1]),line=t.slice(t.lastIndexOf('\n',at)+1,at),after=t.slice(at+m[1].length).split('\n')[0];
@@ -15024,11 +15035,11 @@ function parseSpend(text){
  const normalize=s=>s.replace(/\s/g,'');
  const matches=spNames().filter(n=>normalize(n.split('|')[1])===normalize(bizTxt));
  const dates=[];
- for(const m of t.matchAll(/(기안일|날짜|일자|납품\s*기한|납품일|결재일|요청일)?[ \t]*[:：]?[ \t]*((?<![\d.,])(?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)\s*일?(?!\s*(?:만|천|억|원|[.,]\d)))/g)){
+ for(const m of t.matchAll(/(기안일|품의일자?|날짜|일자|납품\s*기한|납품일|결재일|요청일)?[ \t]*[:：]?[ \t]*((?<![\d.,])(?:20\d\d\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}(?!\d)\s*일?(?!\s*(?:만|천|억|원|[.,]\d)))/g)){
   const fd=noteDate(m[2].trim(),'');
   if(fd&&!fd.invalid)dates.push({label:m[1]||'날짜',date:ymd(fd.d)})
  }
- const drafts=dates.filter(d=>d.label==='기안일'),choices=drafts.length?drafts:dates;
+ const drafts=dates.filter(d=>d.label==='기안일'||/^품의일/.test(d.label)),choices=drafts.length?drafts:dates;
  const date=choices.length===1&&!/납품/.test(choices[0].label)?choices[0].date:'';
  const amt=values.length===1?values[0]:0;
  const help=[raw.length?'읽은 금액 '+raw.map(v=>v.endsWith('원')?v:v+'원').join(' / '):'',skipped?'감액·잔액이나 바뀌기 전 금액은 넣지 않았어요.':'',!amt?'금액을 직접 확인해 주세요.':'',...dates.map(d=>d.label+' '+d.date)].filter(Boolean).join(' · ');
