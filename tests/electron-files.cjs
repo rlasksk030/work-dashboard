@@ -48,7 +48,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
 });
 async function check(width,local=false){
  mode=local?'local':'school';received=parts=0;stopAtSecond=true;forgot=[];trashed=[];offline=true;history=[];stored=new Map();
- const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{contextIsolation:true,
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,enableLargerThanScreen:true,webPreferences:{contextIsolation:true,
    sandbox:true,spellcheck:false,preload:path.join(__dirname,'../app/preload.cjs'),partition:'file-test-'+width+mode}});
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,140))});
  const run=s=>w.webContents.executeJavaScript(s);
@@ -82,6 +82,8 @@ async function check(width,local=false){
  { // 빈 설치판과 학교 계정 모두에 똑같은 가상 요청을 준비합니다.
   await run(`(()=>{
    const key='work-dash-v2',s=JSON.parse(localStorage.getItem(key))||{events:[]};
+   const now=new Date(),month=k=>new Date(now.getFullYear(),now.getMonth()+k,5,12).toISOString().slice(0,10);
+   s.events=[-1,0,1].map(k=>({id:'pick'+k,title:'가상 행사 '+k,date:month(k),cal:'school',kind:'일정',time:'',done:false}));
    s.checklists=[{id:'ck1',title:'공동 업무 자료 제출',owner:'담당',due:'2031-04-07',needFile:true,
     items:[{id:'item1',who:'나',text:'계획서 제출',done:false,by:'',at:'',file:''}]}];
    localStorage.setItem(key,JSON.stringify(s));return true;
@@ -149,7 +151,15 @@ async function check(width,local=false){
  assert.ok(centers.lines.length&&centers.lines.every(d=>d<=1),JSON.stringify(centers));
  console.log('CENTER',width,JSON.stringify(centers));
  await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
+ if(width===2560)assert.ok(await run('document.querySelector(".shell").getBoundingClientRect().width<=1840'));
  await shot('folder');
+ const available=()=>run('Array.from(document.querySelectorAll("#fuprel option"),o=>o.value).filter(Boolean)');
+ assert.deepEqual(await available(),['pick0']);
+ await click('[data-rel-prev]');assert.deepEqual(await available(),['pick-1']);
+ await click('[data-rel-next]');await click('[data-rel-next]');assert.deepEqual(await available(),['pick1']);
+ await run('(()=>{const a=document.querySelector("#fuprel select");a.value="pick1";a.dispatchEvent(new Event("change"))})()');
+ await click('[data-rel-prev]');assert.deepEqual(await available(),['pick0']);
+ assert.equal(await run('document.querySelector("#fuprel input:checked").value'),'pick1');
  await run("window.realSave=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw Error('test')};true");
  await click('#sheetAccept');
  await until('document.querySelector("#sheetError").textContent.includes("기록할 공간")');
@@ -157,6 +167,7 @@ async function check(width,local=false){
  await run('Storage.prototype.setItem=window.realSave;true');
  await click('#sheetAccept');await until('document.querySelectorAll("#files a").length===2');
  assert.equal(sent,history.length);assert.equal(stored.size,2);
+ assert.ok(await run('JSON.parse(localStorage.getItem("work-dash-v2")).folders.some(f=>f.files?.some(v=>v.rel?.includes("pick1")))'));
  // 계획서 일정을 등록해도 파일 공유를 따로 선택하지 않으면 전송하지 않는다.
  await run("window.planFixture=()=>{const dt=new DataTransfer(),i=document.getElementById('planfile');dt.items.add(new File(['fixture-contents'],'계획서.txt'));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))};planFixture();true");
  await until('!!document.getElementById("pfold")');
@@ -235,6 +246,6 @@ async function check(width,local=false){
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- for(const n of [1366,390,320]){await check(n);console.log('PASS files',n)}
+ for(const n of [1366,390,320,2560]){await check(n);console.log('PASS files',n)}
  await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local 320 and console');app.exit(0);
 }).catch(e=>{console.error(e,errors);app.exit(1)});

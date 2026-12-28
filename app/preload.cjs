@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('dashApp', {
   isDesktop: true,
   account: ipcRenderer.sendSync('school:state'),
@@ -20,6 +20,12 @@ contextBridge.exposeInMainWorld('dashApp', {
   openSnip: () => ipcRenderer.invoke('dash:snip'),
   readCapture: (pixels,width,height,latin) => ipcRenderer.invoke('dash:read-capture',pixels,width,height,latin===true),
   readNote: (pixels,width,height) => ipcRenderer.invoke('dash:read-note',pixels,width,height),
+  openOZ: async file => {
+    try {
+      const p=webUtils.getPathForFile(file);
+      return p ? await ipcRenderer.invoke('dash:open-oz',p) : 'invalid';
+    } catch { return 'failed' }
+  },
   readBudget: (pixels,width,height) => ipcRenderer.invoke('dash:read-budget',pixels,width,height),
   readTable: (pixels,width,height) => ipcRenderer.invoke('dash:read-table',pixels,width,height),
   readPdf: bytes => ipcRenderer.invoke('dash:read-pdf',bytes),

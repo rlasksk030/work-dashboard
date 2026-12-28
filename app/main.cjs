@@ -215,6 +215,44 @@ ipcMain.handle('dash:carry',async e=>{
     return canUse(e)&&account===owner?found:[];
   }catch{return []}finally{carrying=false}
 });
+const oz=require('./oz-viewer.cjs');
+const inBudget=e=>canUse(e)&&e.senderFrame.url===home+'#data-budget';
+ipcMain.handle('dash:open-oz',async(e,p)=>{
+ if(process.platform!=='win32'||!inBudget(e)||!win.isFocused())return 'cancel';
+ const who=account;
+ return oz.openReport(p,{
+  allowed:()=>who===account&&inBudget(e),
+  confirm:async file=>(await require('electron').dialog.showMessageBox(win,{
+   type:'question',title:'OZ 품의서 열기',message:file,
+   detail:'이 파일을 Windows에 연결된 뷰어에서 열까요? 품의일자와 예산내역이 보이게 한 뒤 대시보드로 돌아와 ‘열린 OZ 창 읽기’를 누르세요.',
+   buttons:['취소','뷰어에서 열기'],defaultId:1,cancelId:0
+  })).response===1,
+  launch:file=>shell.openPath(file)
+ })
+});
+function bindOZ(current){
+ if(process.platform!=='win32')return;
+ const wc=current.webContents;
+ wc.session.setDisplayMediaRequestHandler(async(req,done)=>{
+  const who=account;
+  let source=null;
+  try{
+   if(win===current&&current.isFocused()){
+    source=await oz.chooseWindow(req,{
+     allowed:()=>win===current&&who===account&&inBudget({sender:wc,senderFrame:req.frame}),
+     sources:()=>require('electron').desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false}),
+     choose:async names=>(await require('electron').dialog.showMessageBox(current,{
+      type:'question',title:'열린 OZ 창 읽기',message:'어느 품의서 화면을 한 번 읽을까요?',
+      detail:'선택한 창에서 현재 보이는 한 장만 이 PC에서 읽어요. 파일명과 창을 확인하세요. 구분하기 어렵거나 비공개 내용이 있으면 취소하세요.',
+      buttons:['취소',...names.map((s,i)=>(i+1)+'. '+s.replace(/&/g,'&&'))],cancelId:0,defaultId:0
+     })).response-1
+    });
+   }
+  }catch{}
+  try{done(source?{video:source}:{})}catch{} // 대기 중 창이 닫힌 경우
+ },{useSystemPicker:false})
+}
+
 ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
   if(!canUse(e))return null;
   const owner=account;
@@ -595,6 +633,7 @@ function createWindow(next) {
     }
   });
   const current = win;
+  bindOZ(current);
   if(next.team)next.team.watch(()=>{if(win===current&&!current.isDestroyed())current.webContents.send('school:changed')});
   if (previous) previous.destroy();
   // 맥은 복사·붙여넣기·끝내기 단축키가 메뉴에 달려 있어 기본 메뉴를 둔다. Windows는 메뉴 없이 쓴다.

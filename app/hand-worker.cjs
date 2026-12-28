@@ -20,21 +20,25 @@ async function read(){
   const model=name=>new Uint8Array(readFileSync(path.join(__dirname,'ocr-models',name)));
   const open=name=>ort.InferenceSession.create(model(name),{executionProviders:['wasm'],graphOptimizationLevel:'all',logSeverityLevel:3});
   const chars=readFileSync(path.join(__dirname,'ocr-models','ko-dict.txt'),'utf8').split(/\r?\n/).filter(c=>c.length);
-  const det=await open('ko-det.onnx');
-  const {data,nw,nh}=forDetect(pixels,width,height);
-  const found=await det.run({[det.inputNames[0]]:new ort.Tensor('float32',data,[1,3,nh,nw])});
-  const boxes=findLines(found[det.outputNames[0]].data,nw,nh,width,height).slice(0,400);
-  await det.release();
+  const cells=workerData.cells;
+  let boxes=cells;
+  if(!cells){
+    const det=await open('ko-det.onnx');
+    const {data,nw,nh}=forDetect(pixels,width,height);
+    const found=await det.run({[det.inputNames[0]]:new ort.Tensor('float32',data,[1,3,nh,nw])});
+    boxes=findLines(found[det.outputNames[0]].data,nw,nh,width,height).slice(0,400);
+    await det.release();
+  }
   if(!boxes.length)return JSON.stringify({lines:[]});
   const rec=await open('ko-rec.onnx');
   const lines=[];
-  for(const row of inRows(boxes)){
+  for(const row of cells?boxes.map(box=>[box]):inRows(boxes)){
     const parts=[];
     for(const box of row){
       const {data,W,tall}=forRead(pixels,width,height,box);
       const out=(await rec.run({[rec.inputNames[0]]:new ort.Tensor('float32',data,[1,3,tall,W])}))[rec.outputNames[0]];
       const got=decode(out.data,out.dims[1],out.dims[2],chars);
-      if(got.text)parts.push({...got,box});
+      if(cells||got.text)parts.push({...got,box});
     }
     if(!parts.length)continue;
     const x0=Math.min(...parts.map(p=>p.box.cx-p.box.w/2)),x1=Math.max(...parts.map(p=>p.box.cx+p.box.w/2));

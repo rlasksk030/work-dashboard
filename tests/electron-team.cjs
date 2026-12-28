@@ -64,7 +64,9 @@ ipcMain.handle('school:team',(_,op,x)=>{
   assert.equal(a.revision,x.revision);a.answer=x.answer;a.revision++;
  }
  if(delay)return {offline:true,drafts:[{key:randomUUID(),title:'전송 대기 중인 가상 일정'}]};
- return {data,drafts:[]};
+ // 관리자가 볼 수 있지만 작성자도 대상자도 아닌 요청은 내 목록에 섞이지 않는다.
+ const unrelated={id:'other-only',kind:'check',title:'다른 사람 전용 요청',author_id:other,due:date};
+ return {data:{...data,requests:[...data.requests,unrelated,...(!data.events.length?[{...unrelated,id:'sent-only',title:'보내기만 한 요청',author_id:actor}]:[])]},drafts:[]};
 });
 async function check(width){
  delay=false;alerts=[];exported=null;
@@ -99,7 +101,7 @@ async function check(width){
     if(el.tagName==='BUTTON'&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2))bad.push('글자 잘림 '+name);
     for(const other of controls.slice(i+1)){
      const z=other.getBoundingClientRect();
-     if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+name);
+     if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+(name||el.textContent)+' / '+(other.id||other.textContent));
     }
    }
    return bad;
@@ -147,6 +149,10 @@ async function check(width){
  await js('window.confirm=()=>false;true');await tap('#linkedPolls [data-reply=no]');
  assert.equal(data.answers[0].answer,'yes');await js('window.confirm=()=>true;true');
  console.log('FLOW',width,'오늘 참여 1회, 목록 반영, 변경 취소');
+ await nav('req-ck');
+ const sentOnly=()=>js('!!document.querySelector("#linkedChecks [data-teamrow=sent-only]")');
+ assert.ok(await sentOnly());await click('#ckmine');assert.equal(await sentOnly(),false);
+ await click('#ckmine');assert.ok(await sentOnly());
  await nav('req-team');await shot('work','[data-p=team] .wdteam');
  const aligned=await js(`(()=>{
    const row=document.querySelector('#teamRequests .teamrequest').getBoundingClientRect(),q=document.querySelector('#teamRequests .teamquestion').getBoundingClientRect();
@@ -155,6 +161,9 @@ async function check(width){
  })()`);
  assert.deepEqual(aligned.slice(0,3),[true,true,true]);if(width<701)assert.ok(aligned[3]>=44);
  console.log('RIGHT',width,aligned);
+ assert.equal(await js('document.getElementById("teamCalendar").open'),false);
+ assert.equal(await js('document.querySelectorAll("[data-teamrow=other-only]").length'),0);
+ assert.equal(await js('document.querySelector("#teamRequests").innerText.includes("받은 요청")'),true);
  await click('[data-teamnew="event"]');await value('tfTitle','가상 협의회');await value('tfPlace','회의실');
  await click('#tfSafe');await click('#tfSend');await until('document.querySelector("#teamEvents").innerText.includes("가상 협의회")');
  await click('[data-teamnew="check"]');await value('tfTitle','예시 자료 확인');await click('#tfAll');await click('#tfSafe');

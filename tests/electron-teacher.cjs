@@ -17,7 +17,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let data,seen,logout;
 // 뒤에서 도는 동기화를 붙잡아 두고 그 사이에 단추를 누르는 검사용(electron-taps). ops에는 서버로 간 일만 적는다.
 const gate={hold:null,entered:false,ops:[],at:0};
-ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email,place:'aaaa1111'}});
+ipcMain.on('school:state',e=>{e.returnValue={mode:'school',role,team:true,email,place:'aaaa1111',windows:!!gate.windows}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:roles',()=>({members:people}));
