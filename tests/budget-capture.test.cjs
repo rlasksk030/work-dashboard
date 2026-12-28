@@ -291,3 +291,31 @@ test('예산 명세서: 한 줄짜리 사업 이름은 다시 읽지 않는다',
   const f=(await readBudget(null,1,1,{readTable:async()=>({rows,digits:rows}),readGrid:async()=>{throw Error('다시 읽으면 안 된다')}})).fields;
   assert.equal(f.bizTxt,'과학교육운영');
 });
+
+test('인쇄 품의서는 품의일자와 내역 합계를 쓰고 잔액과 완료일을 제외한다',()=>{
+ const a=[row(10,[0,'품의일자 2027년 1월 7일']),row(40,[10,'예산내역']),
+  row(70,[0,'순번'],[90,'세부사업'],[320,'산출내역'],[560,'품의금액'],[850,'예산잔액']),
+  row(100,[0,'1 연구활동'],[560,'16,000'],[850,'990,000']),
+  row(130,[0,'합 계'],[560,'16,000']),row(160,[0,'품목내역']),row(190,[0,'1-1 인쇄물'],[550,'2']),
+  row(220,[0,'2027년 1월 28일 까지 완료'])];
+ const read=()=>budgetFromTable({rows:a}).fields;
+ assert.equal(read().date,'2027-01-07');assert.equal(read().title,'인쇄물');assert.equal(read().amt,16000);
+ a[4][1].t='18,000';assert.equal(read().amt,0);
+ a[0][0].t='품의일자 2027년 2월 29일';assert.equal(read().date,'');
+});
+test('집행표는 제목이 잘려도 합계와 상위 사업을 빼고 세부 내역을 대조한다',async()=>{
+ const line=(y,n,b,x,left)=>[cell(0,'운영비',y),...(n?[cell(255,n,y)]:[]),...[b,x,'25',left,'0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y,t}))];
+ const rows=[line(0,'','44,000','6,000','38,000'),line(40,'교구','20,000','5,000','15,000'),
+  line(80,'인쇄','24,000','1,000','2,000'),line(120,'감액','-3,000','0','3,000')];
+ const read=()=>readBudget(null,1000,200,{readTable:async()=>({rows})});
+ const out=await read();
+ assert.deepEqual(out.ledger.map(r=>[r.n,r.b,r.x]),[['교구',20000,5000],['인쇄',null,null],['감액',null,null]]);
+ const extra=await readBudget(null,1000,200,{readTable:async()=>({rows}),readBudgetCells:async()=>{
+  const words=Array(30).fill('');
+  words.splice(1,3,'2,000','500','1,500');
+  words.splice(12,3,'20,000','5,000','15,000');
+  return words.map(text=>({text}))
+ }});
+ assert.equal(extra.ledger[0].b,null,'서로 다른 두 합이 모두 맞으면 보류');
+ rows.splice(1,2);assert.equal((await read()).ledger,undefined);
+});

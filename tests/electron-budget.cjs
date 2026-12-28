@@ -10,7 +10,9 @@ const {exercise}=require('./electron-teacher.cjs');
 const {readTable,readGrid}=require('../app/read-capture.cjs');
 ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{const g=await readGrid(pixels,w,h);if(process.env.SHOW)console.log('GRID',JSON.stringify(g));return g});
 const {readBudget}=require('../app/budget-capture.cjs');
+let mockLedger=false;
 ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
+ if(mockLedger)return {ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4}]};
  // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
  let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
  // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
@@ -148,5 +150,18 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  const items=(await state()).bud.items;
  assert.deepEqual(items.filter(x=>['과학교육운영','독서교육'].includes(x.name)).map(x=>[x.name,x.b]),[['과학교육운영',2100000],['독서교육',500000]],'같은 이름의 사업은 하나로 바뀐다');
  assert.equal(items.length,3);
- console.log('PASS',width,'예산표 캡처 → 사업별 배정액·집행액');
+ mockLedger=true;
+ try{
+  await js(`(()=>{const bytes=Uint8Array.from(atob('${shots.proposal}'),c=>c.charCodeAt(0));const d=new DataTransfer();
+   d.items.add(new File([bytes],'ledger.png',{type:'image/png'}));document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return true})()`);
+  for(let i=0;i<40&&!await js('!!document.getElementById("ledgerAdd")');i++)await wait(100);
+  await click('#ledgerAdd');assert.equal((await state()).bud.items.length,3);
+  await click('#ledgerReview input[type=checkbox]');
+  const setLeft=v=>js('document.querySelector("#ledgerReview fieldset .ledgerEdit label:last-child input").value="'+v+'"');
+  await setLeft(10);await click('#ledgerAdd');assert.equal((await state()).bud.items.length,3);
+  await setLeft(7000);await click('#ledgerAdd');
+  assert.equal((await state()).bud.items.length,4);
+  assert.equal((await state()).bud.items.at(-1).x0,1000)
+ }finally{mockLedger=false}
+ console.log('PASS',width,'예산표 캡처 → 사업별 배정액·집행액과 골라 넣기');
 },[1366,1008,390]);
