@@ -3352,7 +3352,8 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
 }
 @media(min-width:1800px){
  /* 넓은 모니터에서 상단과 본문 기준선을 맞춘다. 시트는 전체 너비를 유지한다. */
- body:not(.tb):not(:has([data-p=sheet]:not(.off,[hidden]))) :is(.shell,header .hbar){max-width:clamp(1840px,86vw,2160px);margin-inline:auto}
+ body:not(.tb):not(:has([data-p=sheet]:not(.off,[hidden]))) :is(.shell,header .hbar){max-width:var(--page-limit,1840px);margin-inline:auto}
+ body.v-sched,body:has(.v-home){--page-limit:clamp(1840px,86vw,2160px)}
 }
 @container home (min-width:42rem){
  body #homeX#homeX .planner .plan-head{border-bottom:1px solid #bdccda!important;padding-bottom:8px!important;gap:6px}
