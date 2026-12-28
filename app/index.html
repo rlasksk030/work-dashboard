@@ -2669,7 +2669,7 @@ body.embedOn #mini-toast{top:10px;bottom:auto}
 .origEdit{display:flex;gap:6px;align-items:flex-start}.origEdit label{flex:none;min-width:44px;padding:8px 0;font-weight:700;color:var(--ink);text-align:center}
 .origEdit textarea{flex:1;min-width:0;resize:vertical;min-height:38px;max-height:160px;font:inherit;padding:7px 9px}
 #origGrid{overflow:auto;max-height:min(72vh,900px);border:1px solid var(--rule2,#d5dfe8);background:#fff;min-width:0;-webkit-overflow-scrolling:touch}
-#sheetWide #bookPane.orig{display:flex;flex-direction:column;height:100%;min-height:0}#sheetWide #bookPane.orig #origBox{display:flex;flex-direction:column;flex:1;min-height:0}#sheetWide #origGrid{flex:0 1 auto;max-height:none;min-height:0}
+#sheetWide #bookPane.orig{display:flex;flex-direction:column;height:100%;min-height:0}#sheetWide #bookPane.orig #origBox{display:flex;flex-direction:column;flex:1;min-height:0}#sheetWide #origGrid{flex:1 1 0;max-height:none;min-height:0}
 #origGrid table.origTbl{display:table;max-width:none;overflow:visible}
 .origTbl{border-collapse:collapse;table-layout:fixed;font:13px/1.35 Arial,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#000;background:#fff}
 .origTbl th{position:sticky;background:#f6f8fa;color:#5f6b7a;font-weight:400;font-size:11px;border:1px solid #d9dde3;text-align:center;padding:0 4px;user-select:none}
@@ -3364,14 +3364,17 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
  body #homeX#homeX .planner :is(.plan-mode,.tog,.teamreplies) button[aria-pressed=true],body #homeX#homeX .planner .plan-memo #memof button{background:#3a5f88!important;color:white!important;border-color:#3a5f88!important}
  body #homeX#homeX .planner .plan-head .tog{margin-right:0}
  body #homeX#homeX .planner .plan-events .ev2{border-bottom:1px solid #e2e9ef!important;padding:10px 0!important}
- body #homeX#homeX .planner .ev2 .event-lines{grid-template-columns:minmax(4.7em,max-content) minmax(0,1fr);gap:3px 12px;text-align:left}
+ body #homeX#homeX .planner .months .plan-date{min-height:clamp(54px,6.5vh,82px)!important;border-bottom:1px solid #e0e7ee!important}
+ body #homeX#homeX .planner [data-split]{opacity:.55}
+}
+/* 좁은 PC 창에서도 교시와 제목을 같은 줄의 다른 칸에 둔다. */
+@media(min-width:701px){
+ body #homeX#homeX .planner .ev2 .event-lines{display:grid!important;grid-template-columns:max-content minmax(0,1fr);gap:3px 12px;align-items:baseline;text-align:left;width:100%}
  body #homeX#homeX .planner .ev2 .event-name{grid-area:1 / 2;font-weight:600!important}
- body #homeX#homeX .planner .ev2 .evT{grid-area:1 / 1}
+ body #homeX#homeX .planner .ev2 .evT{grid-area:1 / 1;min-width:4.7em;white-space:nowrap}
  body #homeX#homeX .planner .ev2 .event-info{grid-area:2 / 2;text-align:left;max-width:none}
  body #homeX#homeX .planner .ev2 .event-info:empty{display:none}
  body #homeX#homeX .planner .ev2 .event-lines:not(:has(.evT)) :is(.event-name,.event-info){grid-column:1/-1}
- body #homeX#homeX .planner .months .plan-date{min-height:clamp(54px,6.5vh,82px)!important;border-bottom:1px solid #e0e7ee!important}
- body #homeX#homeX .planner [data-split]{opacity:.55}
 }
 
 
