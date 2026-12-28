@@ -21,18 +21,21 @@ function createServer({week=true}={}){
    if(q.insert){
     const list=[].concat(q.insert);
     if(list.some(missing))return {error:{code:'PGRST204'},status:400};
-    if(list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
+    if(key!=='answers'&&list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
     for(const x of list)db[key].push({event_time:null,place:'',...(db.week?{section:'업무',time_text:'',target:'',owner:'',note:'',deadline:false}:{}),...x,author_id:me.id,revision:1,updated_at:new Date().toISOString()});
     touch();return {data:null,status:201};
    }
    const fields=(q.fields||'id').split(',');
    if(!db.week&&key==='events'&&fields.some(f=>WEEK.includes(f)))return {error:{code:'42703'},status:400};
    let rows=db[key].filter(x=>q.tests.every(t=>t(x)));
+   if(key==='answers')rows=rows.filter(x=>x.author_id===me.id||x.respondent_id===me.id);
+   if(key==='requests')rows=rows.filter(x=>x.author_id===me.id||db.answers.some(a=>a.request_id===x.id&&a.respondent_id===me.id));
    if(q.patch){
     if(missing(q.patch))return {error:{code:'PGRST204'},status:400};
     rows=rows.filter(x=>x.author_id===me.id);for(const x of rows)Object.assign(x,q.patch,{revision:x.revision+1,updated_at:new Date().toISOString()});if(rows.length)touch();
    }else if(q.gone){
     rows=rows.filter(x=>x.author_id===me.id||key==='events'&&me.role==='admin');db[key]=db[key].filter(x=>!rows.includes(x));if(rows.length)touch();
+    if(key==='requests')db.answers=db.answers.filter(a=>!rows.some(r=>r.id===a.request_id));
    }else if(q.head)return {data:null,count:rows.length,status:200};
    else if(key==='events')db.read+=rows.length;
    return ok(rows.map(x=>Object.fromEntries(fields.map(f=>[f,x[f]]))));

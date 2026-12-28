@@ -44,12 +44,6 @@ ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'f
   op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
- if(op==='sendAnnotation'){
-  assert.deepEqual(x,{reviewed:true,note:'자료 검토 부탁드립니다.',date,targets:[{id:other,email:people[1].email}]});
-  const id=randomUUID();
-  data.annotations=[{id,revision:1,title:x.note,author_id:actor,due:date}];
-  data.answers.push({request_id:id,respondent_id:other,answer:null,revision:1});
- }
  if(op==='newRequest'){
   const id=randomUUID();
   data.requests.push({id,revision:1,author_id:actor,due:x.date,title:x.title,kind:x.kind});
@@ -83,7 +77,7 @@ async function check(width){
   webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'../app/preload.cjs'),partition:'team'+width}});
  const errors=[];
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,160))});
- const js=code=>w.webContents.executeJavaScript(code).catch(err=>{console.log(code.slice(0,68),errors);throw err});
+ const js=code=>w.webContents.executeJavaScript(code);
  const click=q=>js('document.querySelector('+JSON.stringify(q)+').click();true');
  const value=(id,v)=>js('document.getElementById('+JSON.stringify(id)+').value='+JSON.stringify(v));
  const until=async expr=>{for(let i=0;i<80;i++){if(await js(expr))return;await wait(50)}throw Error('대기 실패 '+expr+' '+JSON.stringify(errors))};
@@ -120,40 +114,6 @@ async function check(width){
  await js("document.getElementById('introOK').click();true");
  await js('window.confirm=()=>true;true');
  await until('!!document.querySelector("[data-reply]")');
- // 업무 전체 표시가 켜져 있던 구자료. 다른 건으로 바꾸면 글과 받는 분이 초기화된다.
- await js('('+function(date,mail){
-  saveLists({});
-  const S=JSON.parse(localStorage.getItem(localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2'));
-  window.caseBackup={events:S.events,sheets:S.sheets,works:S.works};
-  S.works=[{id:'demo',name:'교육복지',keys:['교육복지'],owner:'나',members:['나'],shared:true}];
-  S.events=['협의','준비'].map((name,i)=>({title:'교육복지 '+name,id:'case'+i,cal:'school',owner:'나',kind:'일정',date,src:'원래 쪽지',note:'개인 메모',vp:true}));
-  S.sheets=[{id:'duty',name:'업무분장표',rows:[['이름','직위','이메일'],['가람','교감',mail],['다온','교장','pending@school.example']]}];
-  window.caseSheets=S.sheets;saveLists({events:S.events,works:S.works,sheets:S.sheets});drawWorks()
- }+')('+JSON.stringify(date)+','+JSON.stringify(people[1].email)+')');
- assert.equal(await js('document.querySelectorAll("[data-wsh]").length'),0);
- await click('[data-case-work]');
- assert.equal(await js('document.querySelectorAll("#caseDialog [data-recipient]").length'),1);
- const choose=async v=>{await value('casePick',v);await js('document.getElementById("casePick").dispatchEvent(new Event("change"));true')};
- await choose('case0');await click('[data-recipient]');await click('#caseCopy');await choose('case1');
- assert.ok(await js('!document.querySelector("[data-recipient]").checked&&!document.querySelector("#caseText").value&&document.querySelector("#caseSend").disabled'));
- await click('[data-recipient]');await value('caseText','자료 검토 부탁드립니다.');await click('#caseSafe');
- await shot('case-note','#caseDialog');
- await js('window.caseSheets[0].rows[1][2]="moved@school.example";true');
- await click('#caseSend');assert.equal(data.annotations,undefined);
- await js('window.caseSheets[0].rows[1][2]='+JSON.stringify(people[1].email)+';true');
- await click('#caseSafe');await wait(100);await click('#caseSend');
- await until('!document.getElementById("caseDialog").open');
- assert.equal(data.annotations.length,1);
- // 가상 받은 주석은 달력과 요청에 들어가지 않는다.
- data.annotations[0].author_id=other;data.answers.at(-1).respondent_id=actor;
- await click('#teamRefresh');
- await until('!!document.querySelector("[data-case-inbox]")');
- assert.ok(await js('document.getElementById("caseList").textContent.includes("자료 검토")&&!document.getElementById("teamRequests").textContent.includes("자료 검토")'));
- await click('#caseList [data-reply=done]');
- await until('!document.querySelector("[data-case-inbox]")');
- data.annotations=[];data.answers.pop();
- await js('saveLists(window.caseBackup);delete window.caseBackup;delete window.caseSheets;drawWorks();true');await click('#teamRefresh');await wait(150);
- console.log('PASS 건별 주석 · 선택 초기화, 계정 변경 차단, 수신 확인',width);
  const tap=async selector=>{
   const q=JSON.stringify(selector);
   await js('document.querySelector('+q+').scrollIntoView({block:"center",behavior:"instant"});true');

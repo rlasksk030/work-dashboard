@@ -1,0 +1,146 @@
+'use strict';
+// 가상 학교의 작성자, 교장, 교감, 다른 관리자 네 화면에서 일정별 공유 범위를 확인한다.
+const {app,BrowserWindow,ipcMain}=require('electron');
+require('./ipc-guard.cjs')();
+for(const name of ['dash:carry','school:docs','sheet:embed'])ipcMain.handle(name,()=>({enabled:false}));
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {createServer}=require('./fixture-server.cjs');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'wd-progress-'));
+app.setPath('userData',root);app.setPath('sessionData',root);app.on('window-all-closed',()=>{});
+const dir=process.env.WD_SHOTS||root;fs.mkdirSync(dir,{recursive:true});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const pcs=new Map(),me=e=>pcs.get(e.sender.id);
+ipcMain.on('school:state',e=>{const p=me(e);e.returnValue={mode:'school',role:p.role,team:true,email:p.name+'@school.example',place:'aaaa1111'}});
+ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
+ipcMain.handle('school:lock',()=>({items:[],log:[]}));
+ipcMain.handle('school:roles',()=>({members:[]}));
+ipcMain.handle('school:setup',()=>({fields:null,source:'file',used:true,previous:false,draft:null}));
+ipcMain.handle('school:neis',()=>({enabled:false}));
+ipcMain.handle('school:notify',()=>true);
+ipcMain.handle('school:sheets',()=>({enabled:false}));
+ipcMain.handle('school:team',async(e,op,x)=>{
+ const p=me(e);p.calls.push(op);
+ if(op==='sheetLinks')return {links:[]};
+ try{return await p.team.dispatch(op,x)}catch(err){p.failed.push(op+' '+err.message);return {error:['storage','pending','input','limit','denied'].includes(err.message)?err.message:'retry'}}
+});
+async function open(db,name,role,width,part=name){
+ const w=new BrowserWindow({show:false,useContentSize:true,width,height:850,webPreferences:{preload:path.resolve('app/preload.cjs'),partition:'progress-'+part+width,sandbox:true,contextIsolation:true}});
+ const c=w.webContents,pc={name,role,calls:[],failed:[],errors:[],w};pcs.set(c.id,pc);
+ c.session.webRequest.onBeforeRequest({urls:['https://*/*','http://*/*']},(_,cb)=>cb({cancel:true}));
+ c.on('console-message',e=>{if(e.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(e.message))pc.errors.push(e.message.slice(0,200))});
+ const q=JSON.stringify;
+ pc.js=s=>c.executeJavaScript(s).catch(e=>{throw Error(name+' 화면에서 실패: '+s.slice(0,200)+' '+pc.errors.join(' ')+' '+e.message)});
+ pc.until=async(s,why='')=>{for(let i=0;i<240;i++){if(typeof s==='string'?await pc.js(s):await s())return;await wait(40)}throw Error('대기 실패 '+why+' '+s+' '+pc.errors.join(' ')+' '+pc.failed.join(' '))};
+ pc.click=s=>pc.js('document.querySelector('+q(s)+').click();true');
+ pc.value=(s,v)=>pc.js('(()=>{const t=document.querySelector('+q(s)+');t.value='+q(v)+';t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ pc.week=()=>pc.js('document.querySelector("#wkedit").innerText');
+ pc.load=async()=>{
+  pc.team?.close();pc.team=await db.open(name,role);pc.team.watch(()=>{if(!w.isDestroyed())c.send('school:changed')});
+  await w.loadFile(path.resolve('app/index.html'));await wait(250);
+  if(await pc.js('document.querySelector("#intro").open'))await pc.click('#introOK');
+  if(width<700&&await pc.js('!!document.querySelector("[data-pcview]")?.offsetWidth')){await pc.click('[data-pcview]');await wait(150)}
+  await pc.js('window.asked=[];window.answer=true;window.confirm=t=>{asked.push(t);return answer};true');
+  await pc.js('location.hash="sched-week"');await pc.until('!!document.querySelector("#wkform")');
+  await pc.click('[data-wkgo="7"]');await wait(80)
+ };
+ pc.key=()=>pc.js('Object.keys(localStorage).filter(k=>{try{return Array.isArray(JSON.parse(localStorage[k]).events)}catch{return false}}).sort((a,b)=>localStorage[b].length-localStorage[a].length)[0]');
+ pc.state=async()=>pc.js('JSON.parse(localStorage['+q(await pc.key())+'])');
+ // 저장된 자료를 바꾸고 다시 연다. 화면이 닫히며 덮어쓰지 않게 빈 화면에서 바꾼다.
+ pc.edit=async change=>{const k=await pc.key(),s=await pc.state();change(s);await pc.js('localStorage.setItem('+q(k)+','+q(JSON.stringify(s))+');Storage.prototype.setItem=()=>{};true');await pc.load()};
+ pc.shot=async(tag,s)=>{
+  await wait(150);
+  const bad=await pc.js('('+function(s){
+   const box=document.querySelector(s),out=[];if(!box||!box.offsetWidth)return ['안 보임'];
+   if(document.documentElement.scrollWidth>innerWidth+1||box.scrollWidth>box.clientWidth+2)out.push('가로 넘침');
+   for(const n of box.querySelectorAll('button,input,select')){if(!n.offsetWidth)continue;const r=n.getBoundingClientRect();if(r.left<-1||r.right>innerWidth+1)out.push('화면 밖 '+n.textContent);if(n.tagName==='BUTTON'&&n.scrollWidth>n.clientWidth+2)out.push('잘림 '+n.textContent)}
+   return out
+  }.toString()+')('+q(s)+')');
+  fs.writeFileSync(path.join(dir,width+'-week-'+tag+'.png'),(await c.capturePage()).resize({width}).toPNG());
+  if(['share','private','detail','done'].includes(tag)){
+   const rect=await pc.js('(()=>{const b=document.querySelector('+q(s==='#caseList'?'#caseList .teamitem':s)+').getBoundingClientRect();return {x:Math.floor(b.x),y:Math.floor(b.y),width:Math.ceil(b.width),height:Math.ceil(b.height)}})()');
+   fs.writeFileSync(path.join(dir,tag+'.png'),(await c.capturePage(rect)).toPNG())
+  }
+  assert.deepEqual(bad,[],width+' '+tag)
+ };
+ await pc.load();return pc
+}
+
+app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{
+ const db=createServer(),names=['author','principal','vice','admin'],date=new Date().toLocaleDateString('sv-SE');
+ for(const name of names)db.add(name,name==='admin'?'admin':'teacher');
+ const [a,p,v,x]=await Promise.all(names.map(n=>open(db,n,n==='admin'?'admin':'teacher',1366)));
+ await a.edit(s=>{
+  s.works=[{id:'test',name:'교육복지',owner:'나',members:['나'],keys:['교육복지'],shared:true}];
+  s.events=['교육복지 협의회','교육복지 연수'].map((title,i)=>({kind:'일정',cal:'me',title,owner:'나',src:'원문',note:'내 기록',date,id:'local'+i,vp:true,pr:true}));
+  s.checklists=[{id:'demo',title:'협의회 준비',owner:'나',rel:['local0'],items:['회의실 예약','회의 자료 정리','개인 준비 메모'].map((text,i)=>({id:'i'+i,who:['가온','다온','나'][i],text,done:!i}))}];
+  s.sheets=[{id:'duty',name:'업무분장표',rows:[['이름','직위','이메일'],['가람','교장','principal@school.example'],['나래','교감','vice@school.example']]}]
+ });
+ for(const pc of [p,v,x]){await pc.js('location.hash="home"');await wait(250)}
+ const inbox=pc=>pc.js('document.querySelector("#homeX [data-case-inbox]")?.textContent||""');
+ const posted=pc=>pc.js('document.getElementById("caseList").textContent');
+ const pick=async n=>{
+  await a.js('document.querySelector("#casePick").value="local'+n+'";document.querySelector("#casePick").dispatchEvent(new Event("change"));true');
+  await a.until('!!document.querySelector("#caseTasks [data-case-row]")');
+ };
+ await a.js('location.hash="info-works"');await wait(350);
+ await a.click('#works [data-case-work]');
+ assert.equal(await a.js('document.querySelectorAll("#caseForm [data-recipient]").length'),2);
+ await a.click('#caseForm [data-step="1"]');await a.click('#caseForm [data-step="-1"]');
+ await pick(0);await a.click('[data-recipient="0"]');await a.click('[data-case-row="0"]');
+ await a.value('#caseText','이전 초안');await pick(1);
+ assert.equal(await a.js('document.querySelectorAll("#caseForm :checked:not(option)").length'),0);
+ assert.equal(await a.js('document.querySelector("#caseText").value'),'');
+ await a.click('#caseBack');
+ assert.equal(db.requests.length,0);
+ await a.js('location.hash="home"');await wait(400);
+ await a.js('openEv("local0");true');
+ await a.until('!!document.querySelector("#evdb [data-case-event]")');
+ await a.click('#evdb [data-case-event]');
+ await a.until('!!document.querySelector("#caseTasks [data-case-row]")');
+ await a.shot('private','#caseDialog');
+ assert.equal(await a.js('document.querySelectorAll("#caseDialog input:checked").length'),0);
+ await a.click('[data-recipient="1"]');await a.click('[data-case-row="0"]');await a.click('[data-case-row="1"]');
+ await a.value('#caseText','자료 정리 후 회의 안내를 보낼 예정입니다.');
+ await a.click('#caseSafe');await a.shot('share','#caseDialog');
+ await a.click('#caseSend');
+ await a.until('!document.querySelector("#caseDialog").open');
+ await v.until('!!document.querySelector("#homeX [data-case-inbox]")');
+ assert.match(await inbox(v),/1건/);assert.equal(await inbox(p),'');assert.equal(await inbox(x),'');
+ assert.doesNotMatch(JSON.stringify(db.requests),/원문|내 기록|교육복지 연수|개인 준비 메모/);
+ assert.equal(db.events.length,0);
+ await v.shot('incoming','#homeX');await v.click('#homeX [data-case-inbox]');await wait(350);
+ assert.match(await posted(v),/1 \/ 2 완료/);assert.match(await posted(v),/회의 안내/);
+ await v.shot('receive','#caseList');
+ const sizes=await v.js(`['.caseTitle','.caseMeta','.caseLine','#caseList h4'].map(k=>parseFloat(getComputedStyle(document.querySelector(k)).fontSize))`);
+ console.log('행사명, 날짜, 준비 항목, 구역명 글씨 크기',sizes);
+ assert.ok(sizes[0]>=Math.max(...sizes.slice(1))*1.22);
+ assert.ok(await v.js(`(()=>{const n=document.querySelector('#caseList .caseNote');return n.textContent.startsWith('한마디')&&getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)'})()`));
+ const colors=await v.js(`['.caseTitle','[data-progress=done]','[data-progress=todo]','.caseNote span:last-child'].map(k=>getComputedStyle(document.querySelector('#caseList '+k)).color)`);
+ assert.deepEqual(colors,['rgb(30, 66, 101)','rgb(21, 119, 55)','rgb(113, 66, 191)','rgb(113, 66, 191)']);
+ console.log('일정 제목, 완료, 미완료, 한마디',colors);
+ await v.shot('detail','#caseList');
+ console.log('PASS default private, reset on change, vice only, no unchecked text, no calendar entry');
+ await a.js('ckToggle("demo","i1",true,"나");true');
+ await v.until('document.getElementById("caseList").textContent.includes("2 / 2 완료")');
+ await v.shot('done','#caseList');
+ await a.js('ckToggle("demo","i1",false,"나");true');
+ await v.until('document.getElementById("caseList").textContent.includes("1 / 2 완료")');
+ console.log('PASS selected status and reversal');
+ await a.js('document.querySelector("#evdx").click();location.hash="req-ck"');await wait(400);
+ await a.click('[data-case-ck]');await pick(1);
+ await a.click('[data-recipient="0"]');await a.click('[data-recipient="1"]');
+ await a.click('[data-case-row="0"]');await a.click('#caseSafe');await a.click('#caseSend');
+ await a.until('!document.querySelector("#caseDialog").open');
+ await p.until('document.getElementById("caseList").textContent.includes("교육복지 연수")');
+ await v.until('document.getElementById("caseList").textContent.includes("교육복지 연수")');assert.doesNotMatch(await posted(p),/협의회|회의 안내/);assert.equal(await posted(x),'');
+ for(const pc of [a,p,v,x])assert.doesNotMatch(await pc.js('document.getElementById("teamRequests").textContent'),/교육복지|회의 안내/);
+ console.log('PASS two recipients on second event, unrelated admin excluded');
+ await a.js('openEv("local0");true');await a.click('#evdb [data-case-event]');
+ await a.until('!!document.querySelector("#caseStop")');await a.click('#caseStop');
+ await v.until('!document.getElementById("caseList").textContent.includes("협의회")');
+ assert.match(await posted(v),/교육복지 연수/);
+ console.log('PASS stop one event, preserve second');
+ for(const pc of [a,p,v,x]){assert.deepEqual(pc.failed,[]);pc.team.close();pc.w.destroy()}
+ app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)});

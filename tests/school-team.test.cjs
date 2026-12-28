@@ -40,13 +40,7 @@ function fixture(){
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
-   if(name==='wd_new_request'){
-    if(state.captureNote){
-     state.requests.push({id:body.item,author_id:a,school_id:sid,title:body.heading,due:body.deadline,kind:body.category,revision:1});
-     for(const id of body.targets)state.answers.push({school_id:sid,request_id:body.item,respondent_id:id,revision:1,answer:null});
-    }else state.requests.push(body);
-    return ok(null)
-   }
+   if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
    if(name==='wd_manage_staff'){
     state.commands.push(body);
     // 아직 한 번도 로그인하지 않은 선생님은 서버에 계정이 없다.
@@ -292,19 +286,32 @@ test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공�
  db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
 });
 
-test('한 건의 주석만 확인한 승인 계정에 보내고 요청·일정·오프라인 대기에는 남기지 않는다',async t=>{
- const {state,store,open}=fixture(),server=await open();t.after(()=>server.close());
- state.captureNote=true;
- const dest={id:b,email:other},note={date:'2027-03-04',targets:[dest],reviewed:true,note:'검토 부탁드립니다',title:'일정 제목',src:'원문',owner:'작성자'};
- for(const patch of [{targets:[]},{targets:[dest,dest]},{targets:[{id:a,email:mail}]},{targets:[{id:b,email:mail}]},{note:'가'.repeat(141)},{note:' '},{reviewed:false},{date:'2027-02-30'}])
-  await assert.rejects(server.dispatch('sendAnnotation',{...note,...patch}),{message:'input'});
- state.up=false;await assert.rejects(server.dispatch('sendAnnotation',note),{message:'offline'});
- assert.equal(store.read(),undefined);assert.equal(state.requests.length,0);
- state.up=true;
- const {data}=await server.dispatch('sendAnnotation',note);
- assert.equal(data.requests.length+data.events.length,0);
- assert.equal(data.annotations[0].title,note.note);
- assert.equal(state.requests[0].title,'[건별 주석] '+note.note);
- assert.deepEqual(state.answers.map(x=>x.respondent_id),[b]);
- assert.equal(store.read(),undefined);
+test('일정 공유는 명시한 사람만 받고, 공개 범위를 바꾸거나 멈출 때 다른 일정은 유지된다',async()=>{
+ const db=createServer(),me=db.add('writer'),vice=db.add('vice'),boss=db.add('boss'),other=db.add('other','admin');
+ const [a,b,c,d]=await Promise.all(['writer','vice','boss','other'].map(n=>db.open(n)));
+ const v={id:vice.id,email:'vice@school.example'},p={id:boss.id,email:'boss@school.example'};
+ const input={tag:'d'.repeat(24),date:'2027-03-09',title:'준비 회의',reviewed:true,targets:[v],items:[{done:false,label:'안내문 작성',file:'첨부 제외'}],note:'',src:'원문 제외'};
+ for(const patch of [{reviewed:false},{targets:[]},{targets:[p,p]},{targets:[{id:me.id,email:'writer@school.example'}]},
+  {targets:[{...p,email:v.email}]},{date:'2027-02-30'},{note:'a\nb'},{items:[]},{items:[{label:'a'.repeat(101),done:true}]}])
+  await assert.rejects(a.dispatch('shareProgress',{...input,...patch}),{message:'input'});
+ db.up=false;await assert.rejects(a.dispatch('shareProgress',input),{message:'offline'});db.up=true;
+ assert.equal((await a.dispatch('sync')).drafts.length,0);assert.equal(db.requests.length,0);
+ const {published,data}=await a.dispatch('shareProgress',input);
+ assert.equal(data.progress.length,1);assert.equal(data.requests.length,0);assert.equal(data.answers.length,0);
+ assert.doesNotMatch(JSON.stringify(db.requests),/제외/);
+ await assert.rejects(a.dispatch('shareProgress',input),{message:'conflict'});
+ const get=async pc=>(await pc.dispatch('sync')).data.progress;
+ assert.equal((await get(b)).length,1);for(const pc of [c,d])assert.deepEqual(await get(pc),[]);
+ const status={id:published.id,targets:[v],changes:[{id:published.itemIds[0],revision:1,done:true,label:'변경 금지'}]};
+ await assert.rejects(a.dispatch('progressStatus',{...status,targets:[p]}));
+ await assert.rejects(b.dispatch('progressStatus',status));
+ await a.dispatch('progressStatus',status);
+ const item=(await get(b))[0].items[0];assert.ok(item.done);assert.equal(item.label,'안내문 작성');
+ await assert.rejects(a.dispatch('progressStatus',status));
+ await a.dispatch('shareProgress',{...input,tag:'a'.repeat(24),title:'두 번째',targets:[v,p],items:[],note:'한 줄'});
+ assert.equal((await get(c))[0].note,'한 줄');assert.equal((await get(b)).length,2);
+ const stop={confirm:true,id:published.id};
+ await assert.rejects(d.dispatch('stopProgress',stop));await assert.rejects(b.dispatch('stopProgress',stop));
+ await a.dispatch('stopProgress',stop);assert.deepEqual((await get(b)).map(x=>x.title),['두 번째']);
+ for(const pc of [a,b,c,d])pc.close()
 });

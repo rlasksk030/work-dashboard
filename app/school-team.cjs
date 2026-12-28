@@ -16,19 +16,63 @@ function text(value,max){
  check(typeof value==='string'&&value.length<=max&&!/[\x00-\x1f]/.test(value));
  return value.trim();
 }
-// 이미 운영 중인 학교에서도 대상자별 읽기 정책과 원자적 등록을 그대로 쓴다.
-// 구버전에는 이 머리말로 표시된다. 새 버전은 요청 목록에 넣기 전에 분리한다.
-const casePrefix='[건별 주석] ';
-function caseCommand(input,people,actor){
- const {targets,date,reviewed}=input;
- const note=text(input.note,140);
- check(reviewed===true&&day(date)&&note&&Array.isArray(targets)&&targets.length>=1&&targets.length<=2);
+// 제목·설명·선택한 준비 항목만 별도 행으로 둔다. 각 행은 같은 대상자 정책을 쓴다.
+// 헤더에는 일정 구분값, 나머지 행에는 이 공유의 고유 번호만 넣는다.
+const casePrefix='[일정진행] ';
+function parseProgress(requests,answers,actor){
+ const ids=new Set(),groups=new Map(),targets=new Map();
+ for(const a of answers){
+  if(!targets.has(a.request_id))targets.set(a.request_id,[]);
+  targets.get(a.request_id).push(a.respondent_id)
+ }
+ const parts=[];
+ for(const r of requests){
+  if(r.kind!=='check'||!r.title.startsWith(casePrefix))continue;
+  ids.add(r.id);
+  const to=targets.get(r.id)||[];
+  if(r.author_id!==actor&&!to.includes(actor))continue;
+  const m=/^([a-f0-9-]+) ([HN01]) (.+)$/.exec(r.title.slice(casePrefix.length));
+  if(!m)continue;
+  const [,key,type,label]=m;
+  if(type==='H')groups.set(r.id,{id:r.id,author_id:r.author_id,date:r.due,title:label,tag:key,to,items:[],note:'',ids:[r.id]});
+  else parts.push({key,type,label,r,to})
+ }
+ for(const {key,type,label,r,to} of parts){
+  const g=groups.get(key);
+  if(!g||r.author_id!==g.author_id||g.date!==r.due)continue;
+  g.ids.push(r.id);
+  if(type==='N')g.note=label;
+  else g.items.push({id:r.id,label,done:type==='1',revision:r.revision,to})
+ }
+ return {progress:[...groups.values()],requests:requests.filter(r=>!ids.has(r.id)),answers:answers.filter(a=>!ids.has(a.request_id))};
+}
+function checkAudience(targets,people,actor){
+ check(Array.isArray(targets)&&targets.length>=1&&targets.length<=2);
  const ids=targets.map(t=>{
   check(uuid(t?.id)&&t.id!==actor&&people.has(t.id)&&people.get(t.id).email===t.email);
-  return t.id;
+  return t.id
  });
- check(new Set(ids).size===ids.length);
- return {op:'newRequest',id:randomUUID(),kind:'check',date,title:casePrefix+note,targets:ids};
+ check(new Set(ids).size===ids.length);return ids
+}
+function progressRows(x,people,actor,sid){
+ const {date,tag,items}=x,targets=checkAudience(x.targets,people,actor);
+ check(x.reviewed===true&&day(date)&&typeof tag==='string'&&/^[a-f0-9]{24}$/.test(tag));
+ const title=text(x.title,110),note=text(x.note,100);
+ check(title&&Array.isArray(items)&&items.length<=40&&(items.length||note));
+ const requests=[],answers=[],itemIds=[];
+ function row(content){
+  const id=randomUUID(),kind='check',school_id=sid;
+  requests.push({id,school_id,kind,title:casePrefix+content,due:date});
+  for(const respondent_id of targets)answers.push({request_id:id,school_id,kind,respondent_id});
+  return id
+ }
+ const id=row(tag+' H '+title);
+ if(note)row(id+' N '+note);
+ for(const item of items){
+  const label=text(item?.label,100);check(label&&typeof item.done==='boolean');
+  itemIds.push(row(id+' '+Number(item.done)+' '+label))
+ }
+ return {id,requests,answers,itemIds};
 }
 // 전송 허용 목록입니다. 화면 상태나 로컬 일정 객체 전체를 받지 않습니다.
 function command(input,people){
@@ -212,13 +256,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    list('requests','id,author_id,kind,title,due,revision','id'),
    list('answers','request_id,respondent_id,answer,revision','request_id')]);
   active();
-  const annotations=[],ordinary=[],received=new Set(answers.filter(a=>a.respondent_id===actor).map(a=>a.request_id));
-  for(const r of requests){
-   if(r.kind!=='check'||!r.title.startsWith(casePrefix)){ordinary.push(r);continue}
-   if(r.author_id===actor||received.has(r.id))
-    annotations.push({...r,title:r.title.slice(casePrefix.length)});
-  }
-  return {actor,role,people:[...members.values()],events:events_,requests:ordinary,answers,annotations,week:week===true};
+  return {actor,role,people:[...members.values()],events:events_,...parseProgress(requests,answers,actor),week:week===true};
  }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){
@@ -288,14 +326,48 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     throw e;
    }
   }
-  if(op==='sendAnnotation'){
-   // 주석은 오프라인으로 쌓아 두지 않는다. 전송 직전 승인 계정과 확인 화면의 주소를 다시 대조한다.
-   await verify();await directory();active();
-   const c=caseCommand(input,members,actor);
-   await write(c);kept=null;
+  if(['shareProgress','stopProgress','progressStatus'].includes(op)){
+   // 대상 변경이나 중단을 오프라인 대기열에 넣지 않는다. 직전 명단과 공유 번호를 다시 확인한다.
+   await verify();kept=null;
+   const {progress}=await refresh(),mine=progress.filter(p=>p.author_id===actor);
+   let published=null;
+   active();kept=null;
+   if(op==='shareProgress'){
+    const pack=progressRows(input,members,actor,sid);
+    check(!mine.some(g=>g.tag===input.tag),'conflict');
+    // 첫 INSERT로는 본인만 볼 수 있다. 두 번째 INSERT 한 번으로 모든 행의 열람권을 부여한다.
+    await result(table('requests').insert(pack.requests));
+    try{active();await result(table('answers').insert(pack.answers))}
+    catch(e){
+     // 응답만 잃은 경우를 포함해 불확실한 공개를 원복한다. 미완료 묶음도 작성자가 중단할 수 있다.
+     try{active();await result(table('requests').delete().eq('school_id',sid).eq('author_id',actor).in('id',pack.requests.map(r=>r.id)))}catch{}
+     throw e
+    }
+    published={id:pack.id,itemIds:pack.itemIds};
+   }else{
+    const g=mine.find(p=>p.id===input.id);check(g,'conflict');
+    if(op==='stopProgress'){
+     check(input.confirm===true);
+     const removed=await result(table('requests').delete().eq('school_id',sid).eq('author_id',actor).in('id',g.ids).select('id'));
+     check(removed.length===g.ids.length,'conflict')
+    }else{
+     const ids=checkAudience(input.targets,members,actor);
+     const same=to=>to.length===ids.length&&ids.every(id=>to.includes(id));
+     check(same(g.to)&&Array.isArray(input.changes)&&input.changes.length<=40);
+     for(const change of input.changes){
+      active();
+      const item=g.items.find(i=>i.id===change.id);
+      check(item&&same(item.to)&&item.revision===change.revision&&typeof change.done==='boolean','conflict');
+      const title=casePrefix+g.id+' '+Number(change.done)+' '+item.label;
+      const rows=await result(table('requests').update({title}).eq('school_id',sid).eq('author_id',actor).eq('id',item.id).eq('revision',item.revision).select('id'));
+      check(rows.length===1,'conflict')
+     }
+    }
+   }
    const data=await refresh();
-   check(data.annotations.some(x=>x.id===c.id&&x.author_id===actor),'retry');
-   return {data,drafts:drafts(),queued:false};
+   if(published)check(data.progress.some(g=>g.id===published.id&&g.to.length===input.targets.length),'retry');
+   if(op==='stopProgress')check(!data.progress.some(g=>g.id===input.id),'retry');
+   return {data,published,drafts:drafts(),queued:false}
   }
   // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
   if(op==='deleteRequest'||op==='deleteEvent'){

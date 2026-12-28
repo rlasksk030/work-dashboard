@@ -2061,7 +2061,7 @@ body.booting>:not(#loginx){display:none!important}
 #smeta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0;overflow-wrap:anywhere;min-width:0}
 #smeta .gsst{white-space:normal;color:#365579;font-size:0.8125rem;line-height:1.45}
 #smeta .gsst[data-ok=true]::before{background:#277460}
-#smeta .gsst[data-wait=true]::before{background:#a4630b}
+#smeta .gsst[data-wait=true]::before{background:#7142bf}
 #smeta .swarn{flex:1 0 100%;font-size:0.875rem}
 @media(max-width:700px){
  [data-p="sheet"] .ph>h3{display:none}
@@ -2260,12 +2260,12 @@ body:not(.tb) .shell .panel button:is([data-btab],[data-dg],[data-aipk])[aria-pr
 :root{
  --date-ink:#29394b;
  --activity-ink:#566d84;
- --trip-ink:#536f69;
+ --trip-ink:#337836;
  --special-ink:#636b75;
  --my-work-ink:#345679;
- --my-trip-ink:#2f6059;
+ --my-trip-ink:#175824;
  --work-mark:#e3ebf3;
- --trip-mark:#deece8;
+ --trip-mark:#e2f2dd;
 }
 #wkedit .wktab .wed:not(.hol)>h4,
 #mapp .mday.dated>h3,#mapp .mdate,
@@ -2809,7 +2809,7 @@ body button.sheetText:focus-visible{outline:2px solid #43648c!important}
 @media(max-width:700px){#bookNav .sheetFilters summary{padding-block:12px}}
 #cands .sheetFeedback{color:#775021;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:700px){body button.sheetText,#bookNav button.sheetText,.nextSteps label{min-height:44px}}
-body .localbadge[data-connected=true]::before{background:#44695f;border-radius:1px}
+body .localbadge[data-connected=true]::before{background:#247037;border-radius:1px}
 body .plan-date .plan-weekday,body #side a.mn[aria-current=page] .mns,body .mnav button[aria-current=page]{color:#354f6c!important}
 body .plan-date .plan-weekday{opacity:1}
 body #side .mn .mns{font-size:max(12px,.8125rem)}
@@ -3344,9 +3344,39 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
 #files .file>a{color:#305477!important;text-underline-offset:4px;text-decoration:underline!important;font-weight:600}
 #sheetDialog #fuprel .relbox{display:grid;grid-template-columns:minmax(0,1fr);padding:12px 0 0;border-top:1px solid #c6d2df;gap:10px}
 #fuprel .relbox b span{font-weight:400;margin-left:6px}
-#caseDialog{box-sizing:border-box;width:min(32rem,96vw);max-height:92vh;overflow:auto;border:1px solid #b9cadb;border-radius:5px;padding:18px;color:#243b53;background:white}
+#caseDialog{box-sizing:border-box;width:min(38rem,96vw);max-height:94vh;overflow:auto;border:1px solid #b9cadb;border-radius:5px;padding:18px;color:#243b53;background:white}
 #caseDialog::backdrop{background:#1b304755}
 #caseForm{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+#caseDraft:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#caseForm [hidden]{display:none!important}
+#caseTasks{max-height:27vh;overflow:auto}
+#caseTasks summary{color:#244c71;cursor:pointer;padding:5px 0}
+#caseTasks label+label,.caseLine{border-top:1px solid #e2eaf1}
+#caseForm .caseEvent{background:#edf4fa;padding:9px}
+#caseForm #caseText{display:block;box-sizing:border-box;margin-top:5px;padding:6px 9px;border:1px solid #9fb2c5}
+#caseTasks label b,.caseLine b{margin-left:auto;flex:none;color:#315371;font-size:.9rem}
+.caseLine{display:flex;gap:8px;padding:7px 0;overflow-wrap:anywhere}
+#caseList,#caseLive{overflow-wrap:anywhere}
+#caseList .teamitem,#caseLive{max-width:48rem;line-height:1.55}
+#caseList .teamitem{padding:16px 0}
+#caseList h4{color:#496078;font-size:.94rem;letter-spacing:0}
+:is(#caseList,#caseLive,#caseDraft,#caseForm) .caseTitle{display:block;margin:0;padding:0;border:0;color:#1e4265!important;font-size:1.45rem!important;font-weight:750!important;line-height:1.32;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere}
+.caseHead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:0 0 12px}
+.caseHead>div{min-width:0;flex:1 1 16rem}
+:is(#caseLive,#caseList,#caseForm) .caseMeta{display:block;margin-top:5px;color:#50677b!important;font-size:.875rem!important;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+:is(#caseLive,#caseList) .caseCount{color:#2a5071;font-size:1rem;font-weight:600;white-space:nowrap}
+:is(#caseLive,#caseList) .caseLine{font-size:1rem;align-items:baseline;padding:9px 0}
+:is(#caseLive,#caseList) .caseLine span{min-width:0}
+:is(#caseLive,#caseList) .caseLine b{font-size:.94rem;color:#3b556b}
+:is(#caseLive,#caseList) .caseNote{display:flex;gap:12px;align-items:baseline;margin:0;padding:9px 0 0;border-top:1px solid #e2eaf1;font-size:.95rem;line-height:1.55;color:#374d60;background:transparent}
+.caseNote span:first-child{flex:none;color:#516579;font-weight:600}
+.caseNote span:last-child{min-width:0;overflow-wrap:anywhere}
+#caseTasks label>span{min-width:0}
+#caseForm fieldset{margin:0}
+#caseForm .tick span.small{min-width:0;overflow-wrap:anywhere}
+#caseForm .tick [data-recipient]+b{flex:none}
+#caseForm .caseEvent{padding:10px 12px}
+@media(max-width:490px){#caseForm label.tick:has([data-recipient]){display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 8px}#caseForm .tick span.small{grid-column:2}}
 #caseForm :is(h3,p){margin:0}
 #caseForm fieldset{min-width:0;border:1px solid #d4dee8;padding:10px}
 #caseForm .tick{display:flex;align-items:center;gap:8px;min-height:42px}
@@ -3614,7 +3644,7 @@ body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!im
  body:not(.tb) header .hbar :is(#sideSwitch,#menubtn,#pipTop,#pipbtn,#bell) svg{color:inherit!important}
  body:not(.tb) header .hbar :is(#deskDay,#deskSummary span,.localbadge){color:#dce9f7!important}
  body:not(.tb) header .hbar #newbtn{background:#48749f!important;border:1px solid #89accd!important;color:#fff!important}
- body:not(.tb) header .hbar .localbadge[data-connected=true]::before{background:#97dccc!important}
+ body:not(.tb) header .hbar .localbadge[data-connected=true]::before{background:#9fe99b!important}
  body:not(.tb) header .hbar #newbtn:hover{background:#315478!important}
  body:not(.tb) header .hbar :is(button,a):focus-visible{outline-color:#c3e0ff!important}
  body:not(.tb) header .hbar #gsearch{background:#f3f7fb!important;color:#193753!important;border-color:transparent!important}
@@ -3632,12 +3662,12 @@ body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!im
   --head-bg:#dae8f7;margin:-10px 0 5px!important;padding:9px 0!important;width:auto!important;
   background:var(--head-bg)!important;box-shadow:-10px 0 var(--head-bg),10px 0 var(--head-bg)!important
  }
- body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head{--head-bg:#daebe7;border-color:#bed7d2!important}
+ body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head{--head-bg:#e4f1df;border-color:#c6dfbe!important}
  body:not(.tb) #homeX#homeX .planner .plan-calendar .plan-head{--head-bg:#d9e5f0}
- body:not(.tb) #homeX#homeX .planner .plan-memo{background:#fff9e9!important;box-shadow:0 0 0 10px #fff9e9,0 0 0 11px #e4d9bb!important}
+ body:not(.tb) #homeX#homeX .planner .plan-memo{background:#f6f3fe!important;box-shadow:0 0 0 10px #f6f3fe,0 0 0 11px #ded7ed!important}
  body:not(.tb) #homeX#homeX .planner .plan-head :is(.hgrip,[data-planstep],[data-planview]:not([aria-pressed=true]),.eodBtn,.tog button){background:#fff!important;color:#345679!important}
  body:not(.tb) #homeX#homeX .planner .plan-date[aria-pressed=true]{background:#e2effb!important}
- body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head h2 span{color:#335953}
+ body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head h2 span{color:#24592b}
  body:not(.tb) main #works>.cd>.ph{min-height:67px}
  body:not(.tb) #homeX#homeX .planner{row-gap:30px}
  body:not(.tb) #homeX#homeX .planner .plan-paste{background:#f4f8fe;box-shadow:0 0 0 8px #f4f8fe,0 0 0 9px #c6d5e3}
@@ -3650,9 +3680,35 @@ body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!im
  body:not(.tb) #mapp .plan-head{background:#e2eef9!important}
  body:not(.tb) #mapp .mday>h3 .hn{color:#993141}
  body:not(.tb) #mapp#mapp .mday>h3{background:#e2eef9!important;padding:5px 10px!important;--symbol:var(--i-date)}
- body:not(.tb) #mapp#mapp .mday:has(>.mtodo)>h3{background:#daebe7!important;--symbol:var(--i-check)}
+ body:not(.tb) #mapp#mapp .mday:has(>.mtodo)>h3{background:#e4f1df!important;--symbol:var(--i-check)}
  body:not(.tb) #mapp#mapp .mday>h3::before{content:"";display:inline-block;width:1.1em;height:1.1em;flex:none;background:var(--symbol) center/contain no-repeat;margin-right:7px}
 }
+/* 색은 의미에 따라 쓴다. 동작·제목은 회청, 완료는 초록, 확인할 내용은 보라. */
+:root{
+ --wd-action:var(--my-work-ink);
+ --wd-complete:#157737;
+ --wd-attention:#7142bf;
+ --wd-overdue:#a3323f;
+}
+:is(#caseList,#caseLive) .caseCount{color:var(--wd-action)}
+:is(#caseList,#caseLive) .caseNote,
+:is(#caseList,#caseLive) .caseNote span,
+#caseForm .casePrompt,#dayview .personalRemark,#evdb .personalRemark{color:var(--wd-attention)!important}
+#caseForm #caseText{color:var(--ink)}
+:is(#caseList,#caseLive,#caseTasks) [data-progress="done"],
+#cks .ckl .big,#cks .ckl .finished,
+#teamState[data-connection="on"],#smeta .gsst[data-ok="true"],
+body .tk.done .dd{color:var(--wd-complete)!important}
+:is(#caseList,#caseLive,#caseTasks) [data-progress="todo"],
+#cks .ckl .waiting,#teamState[data-connection="wait"],
+#smeta .gsst[data-wait="true"],#smeta .swarn,
+body:not(.tb) :is(#homeX#homeX,#mapp,#todo) .tk .dd[data-due="soon"]{color:var(--wd-attention)!important}
+body:not(.tb) :is(#homeX#homeX,#mapp,#todo) .tk .dd[data-due="past"]{color:var(--wd-overdue)!important}
+#cks .ckl .bar i,#smeta .gsst[data-ok=true]::before{background:var(--wd-complete)!important}
+#smeta .gsst[data-wait=true]::before,.bar i.warn{background:var(--wd-attention)!important}
+#caseForm .casePrompt{font-weight:600}
+:is(#caseList,#caseLive,#caseTasks) [data-progress="done"]::before{content:"✓ ";font-weight:700}
+#caseForm .casePrompt input{font-weight:400}
 </style>
 </head>
 <body class="booting">
@@ -3968,7 +4024,7 @@ body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!im
    </div>
 <div data-v="info-works" class="panel full" data-p="works" data-name="업무별 정리">
     <div class="ph"><h3>담당·협조자</h3><span class="scope my">이 PC에만 저장</span></div>
-    <p class="small muted">담당·협조자 변경은 이 PC에만 저장돼요. 교장·교감 선생님께는 일정이나 마감을 한 건씩 골라 주석을 보낼 수 있어요.</p>
+    <p class="small muted">담당·협조자 변경은 이 PC에만 저장돼요. 교장·교감 선생님께 공유할 일정과 준비 항목은 따로 선택하세요.</p>
     <div class="cards" id="works" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"></div>
    </div>
 <div data-v="info-locks" class="panel" data-p="locks" data-name="잠금 정보">
@@ -5505,7 +5561,7 @@ if(previewMode){
 }
 let restorePreview=false;
 // 저장하고 나면 주간업무에서 바뀐 줄을 학교 서버와 맞춘다.
-const save=()=>{if(restorePreview)return true;const watched=mailWatch(),ok=Store.save(S);watched?.(ok);if(ok&&loginContext.team)queueWeek();return ok};
+const save=()=>{if(restorePreview)return true;const watched=mailWatch(),ok=Store.save(S);watched?.(ok);if(ok&&loginContext.team){queueWeek();setTimeout(queueProgress,0)}return ok};
 // 받는 사람은 업무분장표를 고친 순서와 상관없이 지금의 표와 아래 두 기록으로 정한다(WD-073). 직전 저장과 견주면 빈칸을 거치거나 처음 등록할 때 놓친다.
 // S.ui.mailOwn[주소]=[이름들]: 이 주소의 주인으로 알고 있는 이름. 이름 칸을 비우거나 줄을 지워도 남는다. 여기에 없는 이름이 그 주소를 쓰면 보내기 전에 한 번 확인받는다.
 // S.ui.mateBase[이름]=주소: 계정을 고를 때 업무분장표에 적혀 있던 이메일(없으면 ''). 표가 그 뒤에 달라졌으면 고른 계정보다 표를 따른다.
@@ -5611,7 +5667,7 @@ function workKeys(w){return Array.isArray(w.keys)?w.keys.filter(Boolean):[]}
 function workOf(e){const W=S.works||[];return W.find(w=>w.id===e.work)||W.find(w=>workKeys(w).some(k=>(e.title||'').includes(k)))||W.find(w=>e.owner&&w.owner===e.owner)}
 function evOwner(e){return e.owner||e.by||(e.from&&staff().some(x=>x.n===e.from)?e.from:'나')}
 function evCanShare(e){return e.cal==='school'&&e.kind!=='학사'&&!e.rep&&V===evOwner(e)}
-function canNotes(e){if(V===evOwner(e))return true;if((e.with||[]).includes(V))return true;if((V==='교감'&&e.vp)||(V==='교장'&&e.pr))return true;if(e.with)return false;const w=workOf(e);if(w)return w.members.includes(V);return false}
+function canNotes(e){if(V===evOwner(e))return true;if((e.with||[]).includes(V))return true;if(e.with)return false;const w=workOf(e);if(w)return w.members.includes(V);return false}
 function recentWith(){const c={};S.events.forEach(e=>{if(evOwner(e)===V)(e.with||[]).forEach(n=>c[n]=(c[n]||0)+1)});return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
 
 /* 공동 일정과 요청은 개인 자료, AI, 백업과 분리합니다. */
@@ -5635,7 +5691,8 @@ function syncWarning(){
 function teamBadge(){
  if(syncWarning()||!schoolChannel)return;
  const b=document.querySelector('.localbadge');
- if(b){b.dataset.connected=String(serverState==='연결됨');b.textContent='공동 업무 '+serverState;b.title=(teamData?.week?'주간업무와 공동 업무에서 보낸 일정·요청·건별 주석만':'공동 업무에서 보낸 일정·요청·건별 주석만')+' 서버에 저장돼요. 메모와 쪽지는 이 PC에 남아요.'}
+ $('teamState').dataset.connection=serverState==='연결됨'?'on':'wait';
+ if(b){b.dataset.connected=String(serverState==='연결됨');b.textContent='공동 업무 '+serverState;b.title=(teamData?.week?'주간업무와 공동 업무에서 보낸 일정·요청·일정별 진행 상황만':'공동 업무에서 보낸 일정·요청·일정별 진행 상황만')+' 서버에 저장돼요. 메모와 쪽지는 이 PC에 남아요.'}
 }
 const replyLabel={yes:'참여',no:'불참',maybe:'미정',done:'제출 완료',pending:'미제출'};
 // 취소 표시는 제목에 함께 저장해 구버전에서도 사유를 읽을 수 있도록 한다.
@@ -5683,125 +5740,196 @@ function casePeople(){
  const recipients=['교장','교감'].map(caseRecipient);
  return recipients[0]&&recipients[0].id===recipients[1]?.id?[null,null]:recipients
 }
-function openCaseNote(work,event){
+async function progressTag(id){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([teamData?.actor,id])));
+ return [...new Uint8Array(bytes).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join('')
+}
+function caseTask(c,i){
+ const reply=i.sent&&i.req&&teamData?.answers.find(a=>a.request_id===i.req&&a.respondent_id===i.to);
+ const done=reply?.answer==='pending'?false:!!i.done||reply?.answer==='done';
+ return {cid:c.id,iid:i.id,done,label:[i.who===V?'작성자':i.who,i.text].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()}
+}
+function liveTask(ref){
+ const c=S.checklists.find(c=>c.owner==='나'&&c.id===ref.cid),i=c?.items.find(i=>i.id===ref.iid);
+ return i?caseTask(c,i):null
+}
+function progressKey(id){return 'wd-progress:'+teamData.actor+':'+id}
+function caseBind(g){
+ try{return JSON.parse(localStorage.getItem(progressKey(g.id)))}catch{return null}
+}
+// 이 PC에서 직접 선택해 보낸 행의 완료 여부만 갱신한다. 바뀐 제목·담당자·계정은 이어 보내지 않는다.
+let progressTimer;
+function queueProgress(){
+ clearTimeout(progressTimer);progressTimer=setTimeout(pushProgress,600)
+}
+async function pushProgress(){
+ if(restorePreview||!teamData||teamOffline||V!=='나')return;
+ if(teamBusy||teamSending)return queueProgress();
+ for(const g of teamData.progress||[]){
+  if(g.author_id!==teamData.actor||!g.items.length)continue;
+  const link=caseBind(g);if(!link)continue;
+  const event=findEv(link.event);
+  if(!event||event.date!==g.date||event.title.trim()!==g.title)continue;
+  const people=casePeople(),to=link.to.map(k=>people.find(p=>p&&p.id===k.id&&p.position===k.position));
+  if(to.length!==g.to.length||to.some(p=>!p||!g.to.includes(p.id)))continue;
+  const changes=[];
+  for(const ref of link.rows){
+   const row=g.items.find(x=>x.id===ref.id),item=liveTask(ref);
+   if(row&&item&&item.label===row.label&&item.done!==row.done)
+    changes.push({id:row.id,revision:row.revision,done:item.done})
+  }
+  if(!changes.length)continue;
+  const ok=await teamSync('progressStatus',{id:g.id,changes,targets:to.map(({id,email})=>({id,email}))});
+  if(!ok||teamOffline)toastMsg('진행 상황을 갱신하지 못했어요. 공동 업무를 새로고침해 주세요.');
+  else queueProgress();
+  return
+ }
+}
+function caseSummary(g){
+ const done=g.items.filter(i=>i.done).length;
+ return '<div class="caseHead"><div><h5 class="caseTitle">'+esc(g.title)+'</h5><span class="caseMeta">'+esc(g.date.slice(0,4)+'년 '+md(pd(g.date))+' · '+teamWho(g.author_id))+'</span></div>'+
+  (g.items.length?'<span class="caseCount">'+done+' / '+g.items.length+' 완료</span>':'')+'</div>'+
+  g.items.slice().sort((a,b)=>a.label.localeCompare(b.label,'ko')).map(i=>'<div class="caseLine"><span>'+esc(i.label)+'</span><b data-progress="'+(i.done?'done':'todo')+'">'+(i.done?'완료':'미완료')+'</b></div>').join('')+
+  (g.note?'<p class="caseNote"><span>한마디</span><span>'+esc(g.note)+'</span></p>':'')
+}
+async function stopProgress(row){
+ if(!row||!teamData||teamData.actor!==row.author_id)return false;
+ if(teamBusy){toastMsg('저장 중이에요. 잠시 후 다시 눌러 주세요.');return false}
+ if(!confirm('「'+row.title+'」의 진행 상황과 한마디 공유를 중단할까요?\n상대가 새로고침하면 목록에서 사라져요. 이미 본 내용은 회수할 수 없어요.'))return false;
+ const ok=await teamSync('stopProgress',{id:row.id,confirm:true});
+ if(!ok||teamOffline){toastMsg('중단 여부를 확인하지 못했어요. 공동 업무를 새로고침해 주세요.');return false}
+ try{localStorage.removeItem(progressKey(row.id))}catch{}
+ toastMsg('이 일정의 공유를 중단했어요.');return true
+}
+function openCaseNote(work,event,checklist){
  const dialog=$('caseDialog');
  if(dialog.open)return;
  const actor=teamData?.actor,people=casePeople();
- let month=(event?.date||ymd(TODAY)).slice(0,7),item=null,busy=false;
- dialog.innerHTML='<form id="caseForm"><h3 id="caseHeading">한 건만 주석 보내기</h3>'+
-  (work?'<b>'+esc(work.name)+'</b><div class="relMonths"><button type="button" data-step="-1">‹ 이전 달</button><strong id="caseMonth" aria-live="polite"></strong><button type="button" data-step="1">다음 달 ›</button></div><select id="casePick" aria-label="주석을 보낼 일정이나 마감" required></select>':'<b>'+esc(evLabel(event))+'</b>')+
-  '<fieldset><legend>받는 분</legend>'+people.map((x,i)=>x?
-   '<label class="tick"><input type="checkbox" data-recipient="'+i+'"> '+esc(x.position+' '+x.n+' · '+x.email)+'</label>':
-   '<div class="small">'+(i?'교감':'교장')+' · '+(actor?'업무분장표의 직위와 승인된 학교 이메일을 확인하세요.':'학교 서버에 연결해야 보낼 수 있어요.')+'</div>').join('')+'</fieldset>'+
-  '<label>보낼 주석 <span class="small">최대 140자</span><input id="caseText" required maxlength="140" autocomplete="off" placeholder="예) 교육복지 협의 자료 검토 부탁드립니다."></label>'+
-  '<div class="row"><button type="button" id="caseTitle" hidden>일정 제목 넣기</button><button type="button" id="caseCopy" hidden>내 주석 가져오기</button></div>'+
-  '<p class="small">받는 분에게 날짜·주석·보낸 사람만 보여요. 제목이 필요하면 주석에 넣어 주세요.</p>'+
-  '<label class="tick"><input type="checkbox" id="caseSafe" required> 받는 분을 확인했고 학생 개인정보와 비공개 내용이 없어요.</label>'+
-  '<p id="caseMsg" role="status"></p><div class="row"><button type="button" id="caseBack">닫기</button><button type="submit" id="caseSend" class="pri">선택한 분께 보내기</button></div></form>';
+ let month=(event?.date||ymd(TODAY)).slice(0,7),item=null,busy=false,rows=[],tag='',session=0;
+ dialog.innerHTML='<form id="caseForm"><h3 id="caseHeading">일정별 진행 상황 공유</h3>'+
+  (!event?'<div class="relMonths"><button type="button" data-step="-1">‹ 이전 달</button><strong id="caseMonth" aria-live="polite"></strong><button type="button" data-step="1">다음 달 ›</button></div><select id="casePick" aria-label="공유할 일정" required></select>':'<div class="caseEvent"><strong class="caseTitle">'+esc(event.title)+'</strong><span class="caseMeta">'+esc(event.date.slice(0,4)+'년 '+md(pd(event.date))+(event.time?' · '+event.time:''))+'</span></div>')+
+  '<div id="caseLive"></div><div id="caseDraft">'+
+  '<fieldset><legend>이 일정만 보여 드릴 분</legend>'+people.map((x,i)=>x?
+   '<label class="tick"><input type="checkbox" data-recipient="'+i+'"> <b>'+esc(x.position+' '+x.n)+'</b> <span class="small">'+esc(x.email)+'</span></label>':
+   '<div class="small">'+(i?'교감':'교장')+' · '+(actor?'업무분장표의 직위와 승인된 학교 이메일을 확인하세요.':'학교 서버에 연결해야 공유할 수 있어요.')+'</div>').join('')+'</fieldset>'+
+  '<fieldset><legend>공유할 준비 항목</legend><div id="caseTasks"></div></fieldset>'+
+  '<label class="casePrompt">함께 보낼 한마디 (선택)<input id="caseText" maxlength="100" autocomplete="off" placeholder="예) 장소 확정 후 안내장을 발송합니다."></label>'+
+  '<p class="small">일정 제목과 날짜, 선택한 항목의 담당자·진행 상황, 여기 쓴 한마디만 보여요. 이 PC가 연결되면 선택한 항목의 완료 여부가 갱신돼요.</p>'+
+  '<label class="tick"><input type="checkbox" id="caseSafe" required> 받는 분과 공개할 내용을 확인했어요.</label></div>'+
+  '<p id="caseMsg" role="status"></p><div class="row"><button type="button" id="caseBack">닫기</button><button type="submit" id="caseSend" class="pri">이 일정만 공유</button></div></form>';
  const form=$('caseForm'),safe=$('caseSafe'),send=$('caseSend'),msg=$('caseMsg'),field=$('caseText');
- const checked=()=>[...form.querySelectorAll('[data-recipient]:checked')].map(c=>people[+c.dataset.recipient]);
- const refresh=()=>{
-  const long=field.value.length>140;
-  if(long)msg.textContent='주석을 140자 이내로 줄여 주세요.';
-  else if(msg.textContent.startsWith('주석을 140자'))msg.textContent='';
-  send.disabled=busy||!item||!checked().length||!field.value.trim()||!safe.checked||long
- };
- function select(e){
-  // 다른 건으로 바꾸면 앞 건의 글과 수신자를 이어 주지 않는다.
-  item=e?{id:e.id,date:e.date,title:e.title}:null;
-  field.value='';field.disabled=!item;safe.checked=false;msg.textContent='';
-  for(const c of form.querySelectorAll('[data-recipient]'))c.checked=false;
-  const title=$('caseTitle'),copy=$('caseCopy');
-  title.hidden=!item;copy.hidden=!(e?.note&&canNotes(e)&&!e.external);
-  title.onclick=()=>{
-   if(!item)return;
-   const prefix='['+item.title+'] ';
-   if(!field.value.startsWith(prefix))field.value=prefix+field.value;
-   safe.checked=false;refresh();field.focus()
-  };
-  copy.onclick=()=>{if(copy.hidden||field.value&&!confirm('지금 쓴 글을 내 주석으로 바꿀까요?'))return;
-   field.value=e.note;safe.checked=false;refresh();field.focus()};
+ const checked=()=>[...form.querySelectorAll('[data-recipient]:checked')].map(el=>people[+el.dataset.recipient]);
+ const chosen=()=>[...form.querySelectorAll('[data-case-row]:checked')].map(el=>rows[+el.dataset.caseRow]);
+ const discard=()=>!(field.value||chosen().length||checked().length)||confirm('저장하지 않은 공유 선택과 한마디를 지울까요?');
+ function refresh(){
+  const selected=chosen();
+  send.disabled=busy||!item||!actor||!tag||!checked().length||!safe.checked||(!selected.length&&!field.value.trim())||$('caseDraft').hidden;
+  if(!busy&&!$('caseDraft').hidden)send.textContent=selected.length?'선택한 '+selected.length+'건 공유':'이 일정만 공유'
+ }
+ async function select(e){
+  const seq=++session;
+  tag='';item=e?{id:e.id,title:e.title,date:e.date}:null;
+  field.value='';safe.checked=false;msg.textContent='';rows=[];
+  for(const input of form.querySelectorAll('[data-recipient]'))input.checked=false;
+  $('caseLive').innerHTML='';$('caseTasks').innerHTML='';$('caseDraft').hidden=!e;send.hidden=!e;refresh();
+  if(!e)return;
+  if(actor){
+   const key=await progressTag(e.id);
+   if(seq!==session||!dialog.open||form!==$('caseForm'))return;
+   tag=key;
+   const current=teamData?.progress?.find(g=>g.author_id===actor&&g.tag===tag);
+   if(current){
+    $('caseDraft').hidden=true;send.hidden=true;
+    $('caseLive').innerHTML=caseSummary(current)+'<p>공유 대상 · '+esc(current.to.map(teamWho).join(', ')||'전송 미완료')+'</p>'+
+     '<p class="small">받는 분이나 내용을 바꾸려면 공유를 중단하고 다시 선택하세요.</p><button type="button" id="caseStop">이 일정 공유 중단</button>';
+    $('caseStop').onclick=async()=>{if(busy)return;busy=true;form.inert=true;try{if(await stopProgress(current))await select(e)}finally{form.inert=false;busy=false;refresh()}};
+    return
+   }
+  }
+  const related=relItems(e).cks;
+  const list=S.checklists.filter(c=>c.owner==='나'&&c.items.length);
+  const rank=c=>c===checklist?0:related.includes(c)?1:2;
+  $('caseTasks').innerHTML=list.sort((a,b)=>rank(a)-rank(b)).map(c=>{
+   const body=c.items.map(i=>{
+    const ref=caseTask(c,i),index=rows.push(ref)-1;
+    return '<label class="tick"><input type="checkbox" data-case-row="'+index+'"><span>'+esc(ref.label)+'</span><b data-progress="'+(ref.done?'done':'todo')+'">'+(ref.done?'완료':'미완료')+'</b></label>'
+   }).join('');
+   return '<details '+(rank(c)<2?'open':'')+'><summary>'+esc(c.title)+'</summary>'+body+'</details>'
+  }).join('')||'<p class="small">요청·제출 → 제출에서 만든 체크리스트가 여기에 표시돼요. 한마디만 공유할 수도 있어요.</p>';
   refresh()
  }
  function monthList(){
   const pick=$('casePick'),all=uploadEvents(month).filter(e=>!e.draft&&e.kind!=='학사');
-  const related=e=>e.work===work.id||!e.work&&(workKeys(work).some(k=>e.title.includes(k))||e.title.includes(work.name));
+  const related=e=>work?(e.work===work.id||!e.work&&(workKeys(work).some(k=>e.title.includes(k))||e.title.includes(work.name))):relItems(e).cks.includes(checklist);
   $('caseMonth').textContent=month.replace('-','년 ')+'월';
   const options=list=>list.map(e=>'<option value="'+esc(e.id)+'">'+esc(evLabel(e))+'</option>').join('');
   pick.innerHTML='<option value="">'+(all.length?'일정이나 마감 한 건 고르기':'이달에 고를 일정이 없어요')+'</option>'+
    [true,false].map(v=>{const list=all.filter(e=>related(e)===v);return list.length?'<optgroup label="'+(v?'관련 일정':'다른 일정')+'">'+options(list)+'</optgroup>':''}).join('');
-  pick.onchange=()=>{if(field.value&&!confirm('작성한 주석을 비우고 다른 건을 고를까요?')){pick.value=item?.id||'';return}
-   select(all.find(e=>e.id===pick.value))};
+  pick.onchange=()=>{if(!discard()){pick.value=item?.id||'';return}select(all.find(e=>e.id===pick.value))};
   select(null)
  }
- if(work){
-  monthList();
-  for(const b of dialog.querySelectorAll('[data-step]'))b.onclick=()=>{
-   if(field.value&&!confirm('작성한 주석을 비우고 달을 바꿀까요?'))return;
-   const d=pd(month+'-01');d.setMonth(d.getMonth()+Number(b.dataset.step));month=ymd(d).slice(0,7);monthList()
-  }
- }else select(event);
  form.oninput=e=>{if(e.target!==safe)safe.checked=false;refresh()};
  dialog.onkeydown=e=>e.stopPropagation();
- dialog.oncancel=e=>{if(busy||field.value&&!confirm('작성한 주석을 지울까요?'))e.preventDefault()};
- $('caseBack').onclick=()=>{if(!busy&&(!field.value||confirm('작성한 주석을 지울까요?')))dialog.close()};
- dialog.onclose=()=>dialog.replaceChildren();
+ dialog.oncancel=e=>{if(busy||!discard())e.preventDefault()};
+ $('caseBack').onclick=()=>{if(!busy&&discard())dialog.close()};
  form.onsubmit=async e=>{
   e.preventDefault();if(busy||send.disabled)return;
-  const selected=checked(),current=casePeople(),live=findEv(item.id);
+  const selected=checked(),current=casePeople(),live=findEv(item.id),tasks=chosen(),note=field.value.trim();
   const fail=t=>{msg.textContent=t;safe.checked=false;refresh()};
   if(!live||live.date!==item.date||live.title!==item.title)return fail('일정이 바뀌었어요. 다시 열어 주세요.');
   if(!actor||teamData?.actor!==actor||!selected.length||selected.some(x=>!current.some(y=>y&&y.position===x.position&&y.id===x.id&&y.email===x.email&&y.n===x.n)))
    return fail('받는 분의 계정이 바뀌었어요. 다시 열어 확인하세요.');
   if(teamBusy||teamSending)return fail('학교 자료를 확인 중이에요. 잠시 후 다시 보내세요.');
-  const note=field.value.trim();
-  if(!note||field.value.length>140||!safe.checked)return fail('주석을 140자 이내로 쓰고 받는 분을 확인하세요.');
-  if(!confirm(selected.map(x=>x.position+' '+x.n+' ('+x.email+')').join('\n')+'\n\n'+item.date+'\n'+note+'\n\n이 주석만 보낼까요?'))return;
-  busy=true;for(const c of form.elements)c.disabled=true;
-  msg.textContent='학교 서버에서 확인 중이에요.';
+  if(!safe.checked||!tag||(!tasks.length&&!note))return;
+  if(item.title.length>110||tasks.length>40||tasks.some(t=>!t.label||t.label.length>100))return fail('제목은 110자, 준비 항목은 담당자 포함 각 100자, 최대 40건까지 공유할 수 있어요.');
+  if(tasks.some(t=>JSON.stringify(t)!==JSON.stringify(liveTask(t))))return fail('준비 항목이 바뀌었어요. 다시 열어 확인하세요.');
+  const targets=selected.map(({id,email})=>({id,email})),items=tasks.map(({label,done})=>({label,done}));
+  busy=true;form.inert=true;msg.textContent='학교 서버에서 확인 중이에요.';
   try{
-   if(await teamSync('sendAnnotation',{note,date:item.date,reviewed:true,targets:selected.map(({id,email})=>({id,email}))})&&!teamOffline){
-    dialog.close();toastMsg(selected.map(x=>x.position).join('·')+' 선생님께 주석을 보냈어요.');return
+   const sent=await teamSync('shareProgress',{tag,note,date:item.date,title:item.title,reviewed:true,targets,items});
+   if(sent?.id&&!teamOffline){
+    let saved=true;
+    if(tasks.length)try{
+     localStorage.setItem(progressKey(sent.id),JSON.stringify({event:item.id,to:selected.map(({id,position})=>({id,position})),rows:tasks.map(({cid,iid},i)=>({id:sent.itemIds[i],cid,iid}))}));
+    }catch{saved=false}
+    dialog.close();toastMsg(saved?selected.map(x=>x.position).join('·')+' 선생님께 이 일정만 공유했어요.':'공유했지만 이 PC에 연결 기록을 저장하지 못해 완료 여부가 갱신되지 않아요.');return
    }
-  }finally{busy=false;for(const c of form.elements)c.disabled=false;refresh()}
-  fail('전송을 확인하지 못했어요. 자동 재전송되지 않아요. 공동 업무의 보낸 주석을 확인하세요.')
+  }finally{busy=false;form.inert=false;refresh()}
+  fail('공유를 확인하지 못했어요. 자동 재전송되지 않아요. 공동 업무를 새로고침해 주세요.')
  };
- dialog.showModal()
+ dialog.showModal();
+ if(event)select(event);
+ else{
+  monthList();
+  for(const b of dialog.querySelectorAll('[data-step]'))b.onclick=()=>{
+   if(!discard())return;
+   const d=pd(month+'-01');d.setMonth(d.getMonth()+Number(b.dataset.step));month=ymd(d).slice(0,7);monthList()
+  }
+ }
 }
 function caseInbox(){
- const d=teamData;if(!d?.annotations?.length)return '';
- const waiting=new Set(d.answers.filter(a=>a.respondent_id===d.actor&&a.answer!=='done').map(a=>a.request_id));
- const count=d.annotations.filter(r=>r.author_id!==d.actor&&waiting.has(r.id)).length;
- return count?'<button type="button" class="sm" data-case-inbox>받은 주석 '+count+'건 확인하기</button>':''
+ const d=teamData,count=d?.progress?.filter(g=>g.author_id!==d.actor).length;
+ return count?'<button type="button" class="sm" data-case-inbox>공유받은 진행 상황 '+count+'건</button>':''
 }
 function caseList(){
- const d=teamData,groups=new Map();
- for(const a of d.answers){
-  if(!groups.has(a.request_id))groups.set(a.request_id,[]);
-  groups.get(a.request_id).push(a)
- }
- const rows=(d.annotations||[]).filter(r=>r.author_id===d.actor||groups.get(r.id)?.some(a=>a.respondent_id===d.actor));
- $('caseList').innerHTML=rows.length?'<h4>건별 주석</h4>'+rows.sort((a,b)=>b.due.localeCompare(a.due)).map(r=>{
-  const own=r.author_id===d.actor,answers=groups.get(r.id)||[];
-  const seen=answers.some(a=>a.respondent_id===d.actor&&a.answer==='done');
-  const who=own?'보낸 주석 · '+answers.map(a=>teamWho(a.respondent_id)+(a.answer==='done'?' (확인)':'')).join(', '):'받은 주석 · '+teamWho(r.author_id);
-  return '<div class="teamitem"><div><small>'+esc(r.due+' · '+who)+'</small><strong>'+esc(r.title)+'</strong></div>'+
-   (own?'<button type="button" data-case-remove="'+esc(r.id)+'">회수</button>':seen?'확인함':'<button type="button" data-reply="done" data-target="'+esc(r.id)+'">확인</button>')+'</div>'
- }).join(''):''
+ const d=teamData,groups=d.progress||[];
+ $('caseList').innerHTML=[false,true].map(own=>{
+  const list=groups.filter(g=>(g.author_id===d.actor)===own);
+  return list.length?'<h4>'+(own?'내가 공유한 진행 상황':'공유받은 진행 상황')+'</h4>'+list.sort((a,b)=>b.date.localeCompare(a.date)).map(g=>
+   '<div class="teamitem"><div>'+caseSummary(g)+(own?'<small>공유 대상 · '+esc(g.to.map(teamWho).join(', ')||'전송 미완료')+'</small>':'')+'</div>'+
+   (own?'<button type="button" data-case-remove="'+esc(g.id)+'">공유 중단</button>':'')+'</div>').join(''):''
+ }).join('')
 }
 document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-case-work],[data-case-event],[data-case-inbox],[data-case-remove]');
+ const b=e.target.closest('[data-case-work],[data-case-event],[data-case-ck],[data-case-inbox],[data-case-remove]');
  if(!b)return;
  if(b.hasAttribute('data-case-inbox')){
   goTeam();requestAnimationFrame(()=>{const el=$('caseList');el.scrollIntoView({block:'center'});el.focus({preventScroll:true})});return
  }
  if(b.dataset.caseWork){const w=S.works.find(w=>w.id===b.dataset.caseWork);if(w)openCaseNote(w);return}
+ if(b.dataset.caseCk){const c=S.checklists.find(c=>c.id===b.dataset.caseCk&&c.owner==='나');if(c)openCaseNote(null,null,c);return}
  if(b.dataset.caseEvent){const item=findEv(b.dataset.caseEvent);if(item)openCaseNote(null,item);return}
- const row=teamData?.annotations?.find(x=>x.id===b.dataset.caseRemove&&x.author_id===teamData.actor);
- if(!row||teamBusy||!confirm('보낸 주석과 확인 기록을 양쪽 목록에서 지울까요? 이미 읽은 내용은 회수할 수 없어요.'))return;
- b.disabled=true;
- const ok=await teamSync('deleteRequest',{id:row.id,revision:row.revision,confirm:true});
- b.disabled=false;toastMsg(ok&&!teamOffline?'주석을 회수했어요.':'공동 업무를 새로고침해 회수 여부를 확인하세요.')
+ await stopProgress(teamData?.progress?.find(x=>x.id===b.dataset.caseRemove))
 });
 function teamTodo(){
  const list=assignedRequests(true);
@@ -5848,7 +5976,7 @@ let teamOffline=false; // 방금 맞춘 것이 학교 서버에 닿지 않아 �
  S.ui.weekPc[일정 번호]: 1은 이 PC에만 두고 아직 묻지 않은 것, 2는 그대로 두기로 한 것. S.ui.weekGone: 서버에서 지워진 내 일정.
  보내는 중인 줄에는 s(보낸 내용)를 함께 적는다. S.ui.weekAsk[일정 번호]: 이 PC에서 지웠지만 그사이 다른 PC에서 고쳐, 지울지 다시 묻는 줄.
  S.ui.weekYes[일정 번호]: 확인하고 보내기로 한 고친 내용. 빈 묶음({})이면 두 PC가 다르게 고친 적이 있어 맞춰질 때까지 살필 줄이다. S.ui.weekAuto: 쪽지·계획서에서 찾은 줄을 1이면 바로 모두에게 보이고, 2면 고를 때만, 없으면 아직 묻지 않았다.
- 쪽지 원문·보낸 사람·주석·함께할 사람·내 업무는 보내지 않는다. */
+ 쪽지 원문·보낸 사람·한마디·함께할 사람·내 업무는 보내지 않는다. */
 const weekReady=()=>!!(schoolChannel&&teamData?.week&&!restorePreview);
 const weekCan=e=>e.cal==='school'&&e.kind!=='학사'&&!e.draft&&!e.rep&&!e.external&&/^20\d\d-\d\d-\d\d$/.test(e.date||'')&&ymd(pd(e.date))===e.date&&!!weekText(e.title,150);
 function weekText(v,max){
@@ -5891,7 +6019,7 @@ function weekSet(l,e){
 const WEEKNAME={title:'제목',date:'날짜',time:'시각',place:'장소',section:'구분',target:'대상',owner:'담당자',note:'비고',deadline:'마감 표시'};
 const WEEKHERE={title:['title'],date:['date'],time:['time','ttxt'],place:['place'],section:['sec'],target:['target'],owner:['owner'],note:['etc'],deadline:['kind']};
 const weekKeys=(a,b)=>Object.keys(WEEKNAME).filter(k=>a[k]!==b[k]||k==='time'&&a.time_text!==b.time_text);
-// 고른 칸만 학교 달력의 것으로 바꾼다. 나머지 칸과 이 PC에만 있는 주석은 그대로 둔다.
+// 고른 칸만 학교 달력의 것으로 바꾼다. 나머지 칸과 이 PC에만 있는 한마디는 그대로 둔다.
 function weekTake(e,l,keys){
  const all=weekSet(l,e);
  return {...e,...Object.fromEntries(keys.flatMap(k=>WEEKHERE[k]).map(k=>[k,all[k]]))}
@@ -6243,8 +6371,9 @@ async function teamSync(op='sync',input){
   }
   teamNotice(o);weekHints();
   document.querySelectorAll('a.teamhome').forEach(a=>{const n=document.createElement('div');n.innerHTML=teamHome();a.hidden=n.firstChild.hidden;a.replaceChildren(...n.firstChild.childNodes)});
-  if(op!=='sync'&&op!=='week'&&op!=='sendAnnotation')$('tfMessage').textContent=o.offline?'PC에 보관했어요. 연결되면 다시 보내요.':o.drafts.some(x=>x.conflict)?'저장 대기본을 확인해 주세요.':op==='discard'?'PC 대기본을 지웠어요.':'학교 서버에 저장했어요.';
-  return true;
+  if(op!=='sync'&&op!=='week'&&!['shareProgress','stopProgress','progressStatus'].includes(op))$('tfMessage').textContent=o.offline?'PC에 보관했어요. 연결되면 다시 보내요.':o.drafts.some(x=>x.conflict)?'저장 대기본을 확인해 주세요.':op==='discard'?'PC 대기본을 지웠어요.':'학교 서버에 저장했어요.';
+  if(got&&!teamOffline)queueProgress();
+  return op==='shareProgress'?o.published:true;
  }catch{$('teamState').textContent='공동 업무 연결을 확인해 주세요.';serverState='확인 필요';teamBadge();return false}
  finally{teamBusy=false;setTimeout(teamNext,0);if(resumeTeam)restoreTeamForm();if(teamAgain){teamAgain=false;queueTeam()}if(got)queueWeek(50)}
 }
@@ -7170,7 +7299,7 @@ function evRow(e){
  <button type="button" class="tt event-open" data-eid="${esc(e.id)}">${eventLines(e,{badge:kindTag+(e.changed?' <span class="tag chgt">바뀜</span>':'')+(e.rep?' <span class="tag">반복</span>':''),extra:e.cal==='school'?e.etc:[e.dept&&'요청 부서 '+e.dept,e.etc].filter(Boolean).join(' · ')})}</button>
  ${e.poll?`<a class="small" href="#polls" data-openpoll="${esc(e.poll)}">참여 조사 보기</a>`:''}
  ${fixed?'':`<button class="sm" data-move="${esc(e.id)}">${e.cal==='me'?'학교 달력으로':'내 업무로'}</button><button class="sm" data-del="${esc(e.id)}">지우기</button>`}</div>
- ${e.link==='training'?`<div class="meta"><a href="#data-training">연수 현황에서 체크하기</a></div>`:''}${e.cal==='school'&&!fixed&&canNotes(e)?`<div class="meta"><div class="wi" style="cursor:default"><div class="an">${notesFor(e).join('')}</div></div><input data-note="${esc(e.id)}" value="${esc(e.note||'')}" placeholder="주석 달기 (예: 자료는 공유 폴더에)" aria-label="주석" style="width:100%;margin-top:4px;min-height:36px;font-size:0.875rem"></div>`:''}
+ ${e.link==='training'?`<div class="meta"><a href="#data-training">연수 현황에서 체크하기</a></div>`:''}${e.cal==='school'&&!fixed&&canNotes(e)?`<div class="meta"><div class="wi" style="cursor:default"><div class="an">${notesFor(e).join('')}</div></div><input data-note="${esc(e.id)}" value="${esc(e.note||'')}" placeholder="나만 보는 한마디 (예: 자료는 공유 폴더에)" aria-label="나만 보는 한마디" style="width:100%;margin-top:4px;min-height:36px;font-size:0.875rem"></div>`:''}
  ${meta&&!e.poll&&e.from!=='주간업무계획'?`<div class="meta">${esc(meta)}</div>`:''}${e.src?`<details><summary>쪽지 원문 보기</summary><pre class="raw">${esc(e.src)}</pre></details>`:''}</div>`}
 function drawDay(){const d=pd(sel),EV=allEvents(d,d).filter(e=>curView!=='sched-cal'||!calWeekOnly||inWeekPlan(e));
  const previous=$('addev');
@@ -7201,7 +7330,7 @@ function overdueRows(list,draw){
  return first.map(draw).join('')+'<details class="olderDue"><summary>더 오래된 마감 '+more.length+'건</summary>'+more.map(draw).join('')+'</details>';
 }
 function drawTodo(){const from=addD(TODAY,-14),t=ymd(TODAY);
- const EV=V==='나'?taskWindow(from).filter(myAction):taskWindow(from).filter(e=>e.cal==='school'&&(e.owner===V||(e.with||[]).includes(V)||(V==='교감'&&e.vp)||(V==='교장'&&e.pr))&&e.kind!=='학사');
+ const EV=V==='나'?taskWindow(from).filter(myAction):taskWindow(from).filter(e=>e.cal==='school'&&(e.owner===V||(e.with||[]).includes(V))&&e.kind!=='학사');
  const myPolls=S.polls.filter(p=>p.targets.includes(V)&&!p.answers[V]&&p.date>=t);
  const myCk=S.checklists.flatMap(c=>c.items.filter(i=>i.who===V).map(i=>({c,i})));
  const late=EV.filter(e=>e.date<t&&!e.done&&e.kind==='마감').sort(byTime),today=EV.filter(e=>e.date===t).sort(taskPriority),wk=EV.filter(e=>e.date>t).sort(taskPriority);
@@ -8473,14 +8602,14 @@ function drawChecklists(){const mine=$('ckmine').checked;
   const groups=[...new Set(vis.map(i=>i.who))];const left=[...new Set(c.items.filter(i=>!i.done).map(i=>i.who))];
   const fold=c.needFile?driveFolder():S.folders.find(f=>f.id===c.folder);
   return`<div class="ckl ${c.id===ckSel?'on':''}"><div class="ph"><h3>${esc(c.title)}</h3><span class="row">${c.needFile?'<span class="tag">파일 제출</span>':''}${dd!=null?`<span class="tag">${dd<0?'마감 지남':dd===0?'오늘 마감':'D-'+dd}</span>`:''}</span></div>
-  ${own?`<div class="row" style="justify-content:space-between"><span><span class="big" style="font-size:1.625rem">${d}</span> / ${n} 완료</span><span class="small ${left.length&&dd<0?'miss':''}">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</span></div>
+  ${own?`<div class="row" style="justify-content:space-between"><span><span class="big" style="font-size:1.625rem">${d}</span> / ${n} 완료</span><span class="small ${left.length?(dd<0?'miss':'waiting'):'finished'}">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</span></div>
   <div class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></div>${!c.needFile&&c.items.some(i=>i.ext&&!i.done)?`<div class="row"><button type="button" class="sm" data-ckxall="${esc(c.id)}">교직원 아닌 사람 남은 일 모두 완료</button></div>`:''}`:`<div class="muted small">내게 온 일만 보여요. 전체 진행 상황은 요청한 ${esc(c.owner)} 선생님만 봐요.</div>`}
   ${sheetAction('c:'+c.id,c.title,true)}<div class="small muted">만든 사람 ${esc(c.owner)}${c.due?' · 마감 '+esc(md(pd(c.due))):''}${fold?` · 제출 폴더 ${esc(fold.name)}`:c.needFile?' · 학교 폴더 연결 전':''}</div>${own?dueEdit('ck',c):''}
   <details ${c.id===ckSel||mine?'open':''}><summary class="small">사람별로 보기·체크하기</summary>
   ${groups.filter(g=>!mine||g===V).map(g=>`<div class="who-grp"><b class="small">${esc(g)}</b>${c.items.some(i=>i.who===g&&i.ext)?' <span class="tag">교직원 아님 · 담당자가 체크</span>':''}${vis.filter(i=>i.who===g).map(i=>`<div class="ci ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} ${c.needFile&&!i.done?'disabled title="파일을 올리면 완료돼요"':''} aria-label="${esc(i.text)} 완료">
    <span class="tt">${esc(i.text)}</span>${i.sent&&!i.done?'<span class="by">보냈어요 · 답 기다리는 중</span>':''}${i.done?`<span class="by">${esc(i.by===i.who?'본인 체크':i.by+' 선생님이 체크')} · ${esc(whenTxt(i.at))}${i.file?' · '+esc(i.file)+(i.driveId?' · 저장 확인':' · 이전 기록, 원본 미확인'):''}</span>`:''}
    ${i.previous?.length?`<details class="small"><summary>이전 제출 ${i.previous.length}건</summary>${i.previous.map(p=>'<div>'+esc(p.file)+' · '+esc(p.at?whenTxt(p.at):'이전 기록')+(p.driveId?' · 학교 드라이브':'')+'</div>').join('')}</details>`:''}${c.needFile&&(!i.done||!i.driveId)?submitButton(c,i):''}</div>`).join('')}</div>`).join('')}</details>
-  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button>${schoolChannel&&assignLeft(c).length?`<button type="button" class="sm" data-ckassign="${esc(c.id)}">선생님께 보내기</button>`:''}<button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div>
+  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button><button type="button" class="sm" data-case-ck="${esc(c.id)}">일정별 진행 상황 공유</button>${schoolChannel&&assignLeft(c).length?`<button type="button" class="sm" data-ckassign="${esc(c.id)}">선생님께 보내기</button>`:''}<button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div>
   ${own&&left.length?`<div class="row small nudge"><button type="button" class="sm" data-nudge="${esc(c.id)}">미완료자 기록 · 이 PC</button><label>기록 시각 <input type="datetime-local" data-nat="${esc(c.id)}" aria-label="기록 시각 (비우면 지금)"></label>${(S.nudges||[]).filter(n=>n.ck===c.id).slice(0,3).map(n=>`<span class="muted">${new Date(n.at)>new Date()?'예정':'기록'} ${esc(whenTxt(n.at))} · ${n.to.length}명</span>`).join(' ')}</div>`:''}
   ${own&&c.needFile&&c.items.some(i=>i.file)?`<div class="row small"><button type="button" class="sm" data-bulk="${esc(c.id)}">제출 파일명 목록 받기</button></div>`:''}</div>`}).join(''):'<p class="muted">체크리스트가 없어요.</p>'}
 $('ckmine').onchange=()=>{drawChecklists();teamList()};
@@ -8803,7 +8932,7 @@ function drawWorks(){const W=S.works||[];const st=[...new Set([V,...staff().map(
   <div class="small">함께하는 선생님: ${esc(w.members.join(', '))}</div>
   ${mem?`<details><summary class="small">함께하는 선생님 고치기</summary><div class="picks">${st.map(n=>`<label><input type="checkbox" data-wm="${esc(w.id)}" value="${esc(n)}" ${w.members.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div></details>
 `:''}
-  <button type="button" class="sm" data-case-work="${esc(w.id)}">건별 주석 보내기</button></div>`}).join('')+`<form class="cd wknew" id="wknew"><div class="ph"><h3>＋ 업무 더하기</h3></div><div class="row"><input name="n" placeholder="업무 이름 (예: 졸업식)" required style="flex:1 1 180px" aria-label="업무 이름"><select name="o" aria-label="담당">${st.map(n=>`<option ${n===V?'selected':''}>${esc(n)}</option>`).join('')}</select><button class="sm pri">더하기</button></div></form>`}
+  <button type="button" class="sm" data-case-work="${esc(w.id)}">일정별 진행 상황 공유</button></div>`}).join('')+`<form class="cd wknew" id="wknew"><div class="ph"><h3>＋ 업무 더하기</h3></div><div class="row"><input name="n" placeholder="업무 이름 (예: 졸업식)" required style="flex:1 1 180px" aria-label="업무 이름"><select name="o" aria-label="담당">${st.map(n=>`<option ${n===V?'selected':''}>${esc(n)}</option>`).join('')}</select><button class="sm pri">더하기</button></div></form>`}
 document.addEventListener('submit',e=>{const f=e.target.closest('#wknew,[data-wkf]');if(!f)return;e.preventDefault();const n=f.n.value.trim(),o=f.o.value;if(!n)return;S.works=S.works||[];
  const add=f.id==='wknew';
  const works=add?[...S.works,{id:uid(),name:n,owner:o,by:V,members:[...new Set([o,V])],keys:[]}]:
@@ -8822,7 +8951,7 @@ $('works').addEventListener('change',e=>{const t=e.target;const w=(S.works||[]).
 const SECN={업무:'교육활동\n추진 업무',출장:'출장',참고:'주요\n참고사항'};
 
 const kw=t=>String(t||'').replace(/[()~:·,/]/g,' ').split(/\s+/).filter(w=>w.length>=3);
-function notesFor(e){const out=[],t=e.title||'';if(!canNotes(e))return out;const wk=e.with?null:workOf(e);if(e.with?.length||e.vp||e.pr)out.push(`<span class="n">${e.with?.length?'함께: '+esc(e.with.join(', ')):''}${[e.vp&&'교감',e.pr&&'교장'].filter(Boolean).length?(e.with?.length?' · ':'')+[e.vp&&'교감',e.pr&&'교장'].filter(Boolean).join('·')+' 표시 (이 PC)':''}</span>`);if(wk)out.push(`<span class="n">업무: ${esc(wk.name)} · 함께: ${esc(wk.members.join(', '))}</span>`);
+function notesFor(e){const out=[],t=e.title||'';if(!canNotes(e))return out;const wk=e.with?null:workOf(e);if(e.with?.length)out.push(`<span class="n">함께: ${esc(e.with.join(', '))}</span>`);if(wk)out.push(`<span class="n">업무: ${esc(wk.name)} · 함께: ${esc(wk.members.join(', '))}</span>`);
  if(e.poll){const p=S.polls.find(x=>x.id===e.poll);if(p){const y=p.targets.filter(n=>p.answers[n]==='가능').length,w=p.targets.filter(n=>!p.answers[n]).length;out.push(`<a href="#polls" data-openpoll="${esc(p.id)}">참여 조사: 가능 ${y}명 · 아직 ${w}명</a>`)}}
  const g=S.guides.find(x=>x.id===e.guide)||(e.sec==='출장'?S.guides.find(x=>/출장/.test(x.title)):S.guides.find(x=>kw(x.title).some(w=>t.includes(w))));
  if(g)out.push(`<a href="#guide" data-gopen="${esc(g.id)}">업무 안내: ${esc(g.title)}</a>`);
@@ -8831,7 +8960,7 @@ function notesFor(e){const out=[],t=e.title||'';if(!canNotes(e))return out;const
  if(/연수/.test(t)){const T=trainingData();const x=T&&T.list.find(l=>t.includes(l.name.split('·')[0]));if(x)out.push(`<a href="#training">연수 이수: ${esc(x.name)} ${x.done.length}/${x.done.length+x.miss.length}명</a>`)}
  const f=S.folders.find(x=>kw(x.name).some(w=>t.includes(w)));if(f)out.push(`<a href="#folders" data-fopen="${esc(f.id)}">공유 폴더: ${esc(f.name)}</a>`);
  if(!e.owner){const w=dutyWho(t);if(w)out.push(`<span>업무분장: ${esc(w.n)}${w.pos?' ('+esc(w.pos)+')':''}</span>`)}
- if(e.note)out.push(`<span class="n">주석: ${esc(e.note)}</span>`);
+ if(e.note)out.push(`<span class="n personalRemark">나만 보는 한마디 · ${esc(e.note)}</span>`);
  return out}
 function drawWeek(){const s=pd(sel),st=addD(s,-s.getDay()),ds=[...Array(7)].map((_,i)=>addD(st,i)),t=ymd(TODAY);
  const onS=$('showsch').checked,onM=$('showme').checked&&V==='나';const ALL=allEvents(ds[0],ds[6]);const EV=ALL.filter(e=>e.cal==='school');const ME=ALL.filter(e=>e.cal==='me');
@@ -12599,7 +12728,7 @@ function localAnswer(q){
  if(hitsL.length||hitsE.length||hitsM.length){let a='';if(hitsE.length)a+=`관련 일정이에요.\n${hitsE.sort(byTime).map(fmtE).join('\n')}\n`;if(hitsM.length)a+=`\n관련 메모예요.\n${hitsM.map(m=>'- '+m.text).join('\n')}\n`;if(hitsL.length)a+=`\n관련 메신저 기록이에요.\n${hitsL.slice(0,3).map(l=>`- ${l.from||'보낸 사람 모름'}${l.sent?' ('+l.sent+')':''}: ${l.text.replace(/\s+/g,' ').slice(0,120)}`).join('\n')}`;return a.trim()}
  return '대시보드에서 그 내용을 찾지 못했어요. 다른 말로 물어보시거나, 관련 시트나 쪽지를 먼저 등록해 주세요.'}
 function askSnap(){const span=allEvents(addD(TODAY,-30),addD(TODAY,60)).filter(e=>!e.external&&(e.cal==='school'||V==='나'));
-  const snap={오늘:`${ymd(TODAY)}(${WK[TODAY.getDay()]})`,일정:span.map(e=>({주석:canNotes(e)?(e.note||''):'',날짜:e.date,시각:e.time,제목:e.title,달력:CALN[e.cal],종류:e.kind,보낸사람:e.from,보낸시각:e.sent,완료:e.done})),
+  const snap={오늘:`${ymd(TODAY)}(${WK[TODAY.getDay()]})`,일정:span.map(e=>({날짜:e.date,시각:e.time,제목:e.title,달력:CALN[e.cal],종류:e.kind,보낸사람:e.from,보낸시각:e.sent,완료:e.done})),
    체크리스트:S.checklists.filter(c=>c.owner===V||c.items.some(i=>i.who===V)).map(c=>({이름:c.title,만든사람:c.owner,마감:c.due,할일:c.items.filter(i=>c.owner===V||i.who===V).map(i=>({담당:i.who,할일:i.text,완료:i.done,체크한사람:i.by,파일:i.file}))})),
    공유폴더:S.folders.map(f=>({폴더:f.name,파일:fAll(f,[]).map(o=>[...o.path,o.x.name].join('/'))})),
    참여조사:S.polls.filter(p=>p.owner===V||p.targets.includes(V)).map(p=>({제목:p.title,종류:p.type,날짜:p.date,시각:p.time,장소:p.place,응답마감:p.deadline,올린사람:p.owner,대상:p.owner===V?p.targets:[V],답:p.owner===V?p.answers:{[V]:p.answers[V]||''}})),
@@ -13035,8 +13164,8 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
  <label>장소<input id="edplace" value="${esc(e.place||'')}"></label>
  <label>담당자<input id="edowner" list="stafflist" value="${esc(e.owner||'')}"></label>
  <button class="sm pri" id="edgo">바꾸기</button></div><p class="muted small" id="edmsg" role="status" style="margin:4px 0 0"></p></details>`}
- ${!e.teamRequest&&e.kind!=='학사'?'<button type="button" class="sm" data-case-event="'+esc(e.id)+'">이 건만 교장·교감에게 주석 보내기</button>':''}
- ${notes?sec('주석 · 이 PC에만 저장',`<div class="an">${notesFor(e).join('')}</div><input data-note="${esc(e.id)}" value="${esc(e.note||'')}" placeholder="주석 달기" aria-label="주석" style="width:100%;margin-top:4px">`):''}
+ ${!e.teamRequest&&e.kind!=='학사'?'<button type="button" class="sm" data-case-event="'+esc(e.id)+'">교장·교감에게 이 일정의 진행 상황·한마디 공유</button>':''}
+ ${notes?sec('나만 보는 한마디 · 이 PC에만 저장',`<div class="an">${notesFor(e).join('')}</div><input data-note="${esc(e.id)}" value="${esc(e.note||'')}" placeholder="나만 보는 한마디" aria-label="나만 보는 한마디" style="width:100%;margin-top:4px">`):''}
  ${sec('업무 배정·체크리스트',ckHtml)}${sec('참여 조사',po)}${sec('관련 계획서',pl)}${sec('관련 파일',fl)}${sec('관련 시트',sh+(fixed?'':sheetAction('e:'+e.id,e.title,true)))}${sec('업무 안내',gd)}${sec('원래 쪽지',src)}${sec('작년 이맘때',ly)}
   ${evCanShare(e)?sec('함께할 사람 · 이 PC에만 저장',(()=>{const all=staff().map(x=>x.n).filter(n=>n&&n!==V),rc=recentWith().filter(n=>all.includes(n)),W=e.with||[];const first=[...new Set(W.concat(rc))].slice(0,8),rest=all.filter(n=>!first.includes(n));
   const chip=n=>`<button type="button" class="chipw" data-wtog="${esc(n)}" aria-pressed="${W.includes(n)}">${esc(n)}</button>`;
@@ -15567,9 +15696,9 @@ function taskCheck(e){
 function tkRow(e){
  const d=dleft(e.date),from=e.from&&!['반복 업무','주간업무계획','공동 업무'].includes(e.from)?e.from:'';
  const sub=[from==='직접 입력'?'':from,eventScope(e)==='이 PC'?'':eventScope(e)].filter(Boolean).join(' · ');
- return`<div class="tk ${e.done?'done':''}">${taskCheck(e)}<button type="button" class="tt taskOpen" data-eid="${esc(e.id)}" data-ink="${eventInk(e)}">${esc(e.title)}${sub?`<span class="sub2">${esc(sub)}</span>`:''}</button><span class="dd ${e.kind==='마감'&&d<=1&&!e.done?'hot':e.cal==='me'?'me':''}">${ddLab(e.date)}</span></div>`+sheetAction('e:'+e.id,e.title)
+ return`<div class="tk ${e.done?'done':''}">${taskCheck(e)}<button type="button" class="tt taskOpen" data-eid="${esc(e.id)}" data-ink="${eventInk(e)}">${esc(e.title)}${sub?`<span class="sub2">${esc(sub)}</span>`:''}</button><span data-due="${e.kind==='마감'&&d<=1&&!e.done?(d<0?'past':'soon'):''}" class="dd ${e.kind==='마감'&&d<=1&&!e.done?'hot':e.cal==='me'?'me':''}">${ddLab(e.date)}</span></div>`+sheetAction('e:'+e.id,e.title)
 }
-function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">이 PC · ${esc(c.title)} · ${esc(c.owner)} 선생님 요청</span></span>${c.due?`<span class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
+function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">이 PC · ${esc(c.title)} · ${esc(c.owner)} 선생님 요청</span></span>${c.due?`<span data-due="${dleft(c.due)<0?'past':dleft(c.due)<=1?'soon':''}" class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
 function pollRow(p){return`<div class="tk"><span class="tt">${esc(p.title)}<span class="sub2">${esc(md(pd(p.date)))} ${esc(p.time||'')} · 이 PC · 참여 여부 답하기</span></span><a href="#req-poll" data-openpoll="${esc(p.id)}" class="dd">답하기</a></div>`}
 // 오늘 화면에서 되풀이되는 '이 PC' 표시는 아래 안내 한 줄로 대신한다. '학교 공유'는 그대로 적는다.
 function tidyHome(html){return html.replace(/( · 학교 공유) · (?:참여 조사|제출 요청) · ([^·<]+?)(?: · [^<]*)?<\/small>/g,'$1 · $2</small>').replaceAll('<span class="sub2">이 PC</span>','').replaceAll(' · 이 PC</span>','</span>')}
