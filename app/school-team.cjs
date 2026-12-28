@@ -16,6 +16,20 @@ function text(value,max){
  check(typeof value==='string'&&value.length<=max&&!/[\x00-\x1f]/.test(value));
  return value.trim();
 }
+// 이미 운영 중인 학교에서도 대상자별 읽기 정책과 원자적 등록을 그대로 쓴다.
+// 구버전에는 이 머리말로 표시된다. 새 버전은 요청 목록에 넣기 전에 분리한다.
+const casePrefix='[건별 주석] ';
+function caseCommand(input,people,actor){
+ const {targets,date,reviewed}=input;
+ const note=text(input.note,140);
+ check(reviewed===true&&day(date)&&note&&Array.isArray(targets)&&targets.length>=1&&targets.length<=2);
+ const ids=targets.map(t=>{
+  check(uuid(t?.id)&&t.id!==actor&&people.has(t.id)&&people.get(t.id).email===t.email);
+  return t.id;
+ });
+ check(new Set(ids).size===ids.length);
+ return {op:'newRequest',id:randomUUID(),kind:'check',date,title:casePrefix+note,targets:ids};
+}
 // 전송 허용 목록입니다. 화면 상태나 로컬 일정 객체 전체를 받지 않습니다.
 function command(input,people){
  const {op,id,revision}=input;
@@ -31,6 +45,7 @@ function command(input,people){
  check(input.reviewed===true&&day(input.date));
  const title=text(input.title,150);
  check(title);
+ if(op==='newRequest'||op==='editRequest')check(!title.replace(/^\[취소\] /,'').startsWith(casePrefix));
  if(op==='editRequest'){
   check(uuid(id)&&Number.isSafeInteger(revision)&&revision>0);
   return {op,key,id,title,date:input.date,revision};
@@ -197,7 +212,13 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    list('requests','id,author_id,kind,title,due,revision','id'),
    list('answers','request_id,respondent_id,answer,revision','request_id')]);
   active();
-  return {actor,role,people:[...members.values()],events:events_,requests,answers,week:week===true};
+  const annotations=[],ordinary=[],received=new Set(answers.filter(a=>a.respondent_id===actor).map(a=>a.request_id));
+  for(const r of requests){
+   if(r.kind!=='check'||!r.title.startsWith(casePrefix)){ordinary.push(r);continue}
+   if(r.author_id===actor||received.has(r.id))
+    annotations.push({...r,title:r.title.slice(casePrefix.length)});
+  }
+  return {actor,role,people:[...members.values()],events:events_,requests:ordinary,answers,annotations,week:week===true};
  }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){
@@ -266,6 +287,15 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     if(e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError')return {offline:true,drafts:drafts(),queued:false};
     throw e;
    }
+  }
+  if(op==='sendAnnotation'){
+   // 주석은 오프라인으로 쌓아 두지 않는다. 전송 직전 승인 계정과 확인 화면의 주소를 다시 대조한다.
+   await verify();await directory();active();
+   const c=caseCommand(input,members,actor);
+   await write(c);kept=null;
+   const data=await refresh();
+   check(data.annotations.some(x=>x.id===c.id&&x.author_id===actor),'retry');
+   return {data,drafts:drafts(),queued:false};
   }
   // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
   if(op==='deleteRequest'||op==='deleteEvent'){

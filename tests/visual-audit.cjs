@@ -165,6 +165,12 @@ app.whenReady().then(async()=>{
    fs.writeFileSync(path.join(out,idw+'.png'),img.resize({width}).toPNG());
    if(id==='data-folder'){
     await js('('+function(){
+     const names=[...document.querySelectorAll('#files .file .tt')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect().left);
+     if(names.length<2||Math.max(...names)-Math.min(...names)>1)throw Error('폴더와 파일명 시작 위치 '+names.join(','));
+     for(const el of document.querySelectorAll('#side [aria-current=page],#folderTree .fnLine:has([aria-current])')){
+      const css=getComputedStyle(el);
+      if(el.offsetWidth&&(css.boxShadow.includes('inset')||parseFloat(css.borderLeftWidth)>1))throw Error('선택한 줄 왼쪽 강조선');
+     }
      const toggle=document.getElementById('folderNavToggle');
      if(toggle.offsetWidth)toggle.click();
      const child=document.querySelector('#folderTree ul ul .fnArrow');

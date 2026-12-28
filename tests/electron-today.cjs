@@ -30,7 +30,14 @@ async function exercise(width){
    const b=e=>e.getBoundingClientRect(),bad=[],vw=document.documentElement.clientWidth;
    const nodes=[...document.querySelectorAll('.hgrip,#drop,#memoin,.block-menu button,.plan-head button,.plan-grid button,.planner .ev2,.hbar button,.hbar input,.hbar time,#deskSummary,#deskCount,#deskNext,.hbar .brand,.plan-head h2,.plan-range strong,.plan-head .tog button,.mtop button,.mvsel button')].filter(e=>e.offsetWidth);
    for(const [i,a] of nodes.entries()){
+    if(a.matches('[data-planday][aria-pressed=true]')){
+     const css=getComputedStyle(a);
+     if(css.boxShadow!=='none'||parseFloat(css.borderBottomWidth)>0)bad.push('선택 날짜 하단선 '+css.boxShadow+' / '+css.borderBottomWidth);
+     if(css.backgroundColor==='rgba(0, 0, 0, 0)')bad.push('선택 날짜 바탕 없음');
+    }
     const r=b(a);
+    if(a.matches('#homeX .planner .hgrip')&&Number(getComputedStyle(a).opacity)===0)bad.push('숨은 이동 손잡이');
+    if(a.matches('.plan-range .hgrip')&&r.left<b(a.closest('.plan-head')).left-1)bad.push('달력 이동 손잡이 왼쪽 넘침');
     // 알림 수는 단추의 오른쪽 위에 걸쳐 있다. 단추와 숫자 모두 화면 안에 있어야 한다.
     const badge=a.id==='bell'&&b(document.getElementById('belln'));
     if(r.x< -1||r.right>vw+1||(badge?badge.top<0||badge.right>vw:a.scrollWidth>a.clientWidth+2||a.scrollHeight>a.clientHeight+2))bad.push('넘침 '+(a.id||a.className)+' '+a.textContent.slice(0,8));
@@ -248,6 +255,33 @@ async function exercise(width){
    await shot('legend');
   }
   console.log('INK',width,'교육활동, 출장, 내 업무, 내 출장, 구분 없는 옛 출장, 출장 신청서');
+ }
+ // 남은 시간이 있는 일정도 일반 일정과 같은 열에 놓이고 목록 안에서 끝나야 한다.
+ if(!phone){
+  await js('('+function(day){
+   const key='work-dash-v2',s=JSON.parse(localStorage.getItem(key));
+   s.events=['23:59',''].map((time,i)=>({id:'align-'+i,date:day,time,kind:'일정',title:'일정 정렬 확인',place:'회의실',sec:'업무',owner:'나래',cal:'school'}));
+   s.repeats=[];s.ui.design='P';s.ui.planMode='week';
+   localStorage.setItem(key,JSON.stringify(s));
+  }.toString()+')('+JSON.stringify(today)+')');
+  await load();
+  await plan('[data-planstep="0"]');
+  for(const scale of [100,120]){
+   await setFont(scale);await wait(160);
+   const layout=await js('('+function(){
+    const list=document.querySelector('#homeX .plan-events');
+    const box=e=>e.getBoundingClientRect();
+    const frame=box(list);
+    const next=list.querySelector('.nextEvent'),normal=list.querySelector('[data-eid="align-1"]');
+    const gap=sel=>box(next.querySelector(sel)).left-box(normal.querySelector(sel)).left;
+    const timer=box(next.querySelector('.nextIn'));
+    return {left:box(next).left-frame.left,right:frame.right-box(next).right,
+     time:gap('.evT'),title:gap('.event-name'),info:gap('.event-info'),timer:frame.right-timer.right};
+   }.toString()+')()');
+   console.log('AGENDA',width,scale,JSON.stringify(layout));
+   assert.ok(layout.left>=-1&&layout.right>=-1&&layout.timer>=-1,'다음 일정이 칸 밖으로 나감');
+   for(const col of ['time','title','info'])assert.ok(Math.abs(layout[col])<=1,'다음 일정의 열 어긋남 '+col);
+  }
  }
  w.destroy();console.log('PASS',width,'주간·월간, 날짜 이동, 글씨와 설정 복원',phone?'폰':'시계, 검색, 메뉴, 칸 조절, 입력 보존');
 }

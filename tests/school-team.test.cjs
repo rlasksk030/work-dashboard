@@ -40,7 +40,13 @@ function fixture(){
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
-   if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
+   if(name==='wd_new_request'){
+    if(state.captureNote){
+     state.requests.push({id:body.item,author_id:a,school_id:sid,title:body.heading,due:body.deadline,kind:body.category,revision:1});
+     for(const id of body.targets)state.answers.push({school_id:sid,request_id:body.item,respondent_id:id,revision:1,answer:null});
+    }else state.requests.push(body);
+    return ok(null)
+   }
    if(name==='wd_manage_staff'){
     state.commands.push(body);
     // 아직 한 번도 로그인하지 않은 선생님은 서버에 계정이 없다.
@@ -284,4 +290,21 @@ test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공�
  const w=await ana.dispatch('week',{puts:[weekRow()],dels:[{id:db.events[0].id,revision:1}]});
  assert.equal(w.data.week,false);assert.equal(db.events.length,1);
  db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
+});
+
+test('한 건의 주석만 확인한 승인 계정에 보내고 요청·일정·오프라인 대기에는 남기지 않는다',async t=>{
+ const {state,store,open}=fixture(),server=await open();t.after(()=>server.close());
+ state.captureNote=true;
+ const dest={id:b,email:other},note={date:'2027-03-04',targets:[dest],reviewed:true,note:'검토 부탁드립니다',title:'일정 제목',src:'원문',owner:'작성자'};
+ for(const patch of [{targets:[]},{targets:[dest,dest]},{targets:[{id:a,email:mail}]},{targets:[{id:b,email:mail}]},{note:'가'.repeat(141)},{note:' '},{reviewed:false},{date:'2027-02-30'}])
+  await assert.rejects(server.dispatch('sendAnnotation',{...note,...patch}),{message:'input'});
+ state.up=false;await assert.rejects(server.dispatch('sendAnnotation',note),{message:'offline'});
+ assert.equal(store.read(),undefined);assert.equal(state.requests.length,0);
+ state.up=true;
+ const {data}=await server.dispatch('sendAnnotation',note);
+ assert.equal(data.requests.length+data.events.length,0);
+ assert.equal(data.annotations[0].title,note.note);
+ assert.equal(state.requests[0].title,'[건별 주석] '+note.note);
+ assert.deepEqual(state.answers.map(x=>x.respondent_id),[b]);
+ assert.equal(store.read(),undefined);
 });
