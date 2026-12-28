@@ -3027,7 +3027,7 @@ body #planconf .ptab :is(input,select):is(:hover,:focus){border-color:#9fb0c2}
 #pipTop{border:0!important;background:none!important;color:#345679!important;font-weight:600;padding:0 4px!important;min-height:40px;white-space:nowrap}
 @media(max-width:1200px){#pipTop{display:none}}
 #wkMine[aria-pressed=true]{color:#fff!important;background:#4f6780!important}
-#wkedit.mineOnly .wer2:not(:has([data-personal])),#wkedit.mineOnly .wes:not(:has([data-personal])),#wkedit.mineOnly .wed:not(:has([data-personal])){display:none!important}
+#wkedit.mineOnly .wer2:not([data-my-duty]),#wkedit.mineOnly .wes:not(:has([data-my-duty])),#wkedit.mineOnly .wed:not(:has([data-my-duty])){display:none!important}
 .pastHead{font-size:.875rem;color:#526477;margin:14px 0 2px;padding-bottom:4px;border-bottom:1px solid #cfd8e1}
 #eod{border:0;border-top:3px solid #4f6780;padding:22px 26px;width:min(560px,94vw);max-height:88vh;box-shadow:0 0 0 1px #b9c7d5;color:#283e54}#eod::backdrop{background:#1b2a3a55}
 #eod h2{font-size:1.25rem;margin:0 0 4px}#eod p{margin:0 0 10px;color:#526477}#eod .eodEnd{display:flex;justify-content:flex-end;margin-top:16px}
@@ -3221,7 +3221,7 @@ body #mapp#mapp#mapp .mtodo .taskOpen{color:#1e2832!important}
 body:not(.tb) button.pri:not(:disabled,.mnew),body:not(.tb) #newbtn{background:#3a5f88!important;border-color:#3a5f88!important}
 @media(max-width:700px){body #wkedit .wkh .wktools.wktools{flex-wrap:wrap!important;gap:2px 8px!important}body #wkedit .wkh .wktools button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}}
 /* ‘인쇄’까지 여섯 개가 390 폭에서도 한 줄에 놓이게 좌우 여백만 줄인다(누르는 높이는 그대로) */
-@media(max-width:430px){body #wkedit .wkh .wktools.wktools{gap:2px 0!important}body #wkedit .wkh .wktools.wktools button{padding-inline:6px!important}}
+@media(max-width:430px){body #wkedit .wkh .wktools.wktools{gap:2px 0!important}body #wkedit .wkh .wktools.wktools button{padding-inline:3px!important}}
 /* 12. 새로 만들기: 단추는 글자 크기에 맞게, 날짜와 구분은 가까이 */
 #mform{grid-template-columns:minmax(0,1fr) auto!important;grid-auto-flow:dense}
 #mform>*{grid-column:1/-1}
@@ -13863,7 +13863,7 @@ $('wkedit').addEventListener('click',async e=>{
   const day=addD(wkMon,i);
   for(const [sec,label] of WSEC){
    for(const x of wkRows(ymd(day),sec,true)){
-    if(!x.draft&&x.title)rows.push([md(day),label,x.title,x.ttxt||x.time,x.place,x.owner,x.target]);
+    if(!x.draft&&x.title&&(!S.ui.weekMine||myDuty(x)))rows.push([md(day),label,x.title,x.ttxt||x.time,x.place,x.owner,x.target]);
    }
   }
  }
@@ -13954,7 +13954,7 @@ function weekClash(a,b){
 function wkWeekend(days){
  return days.map(d=>{
   const k=ymd(d),rows=WSEC.flatMap(([sec,nm])=>wkRows(k,sec,true).map(e=>
-   '<button type="button" class="wer2 ro" data-eid="'+esc(e.id)+'"><span class="wk-type">'+esc(nm)+'</span>'+eventLines(e)+'</button>'));
+   '<button type="button" class="wer2 ro" '+(myDuty(e)?'data-my-duty ':'')+'data-eid="'+esc(e.id)+'"><span class="wk-type">'+esc(nm)+'</span>'+eventLines(e)+'</button>'));
   return rows.length?'<section class="wed weekend"><h4>'+esc(md(d))+'</h4>'+rows.join('')+'</section>':''
  }).join('')
 }
@@ -13966,7 +13966,7 @@ function drawWeekEdit(){const el=$('wkedit');if(!el)return;keepWeekDraft();if(wk
   const edit=can&&!e.imp&&!e.external;
   const source=e.external?'공동':e.imp?'시트':'';
   const cls=edit?(e.id===wkEditId?' on':''):' ro';
-  return `<button type="button" class="wer2${cls}" ${edit?'data-wedit':'data-eid'}="${esc(e.id)}"><span class="wen">${i+1}.</span>${eventLines(e,{source,brief:true})}</button>`;
+  return `<button type="button" class="wer2${cls}" ${myDuty(e)?'data-my-duty':''} ${edit?'data-wedit':'data-eid'}="${esc(e.id)}"><span class="wen">${i+1}.</span>${eventLines(e,{source,brief:true})}</button>`;
  };
  const v=k=>ed?esc(ed[k]||''):'';
  const expanded=ed||el.querySelector('.weekEntry')?.open||weekCache().has(weekDraftKey(null));

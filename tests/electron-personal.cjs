@@ -30,6 +30,16 @@ exercise('personal',async({load,js,data,actor,today,wait,goto,click,c,until,widt
  const listed=await ids('#dayview','data-eid');
  for(const e of [...events.map(e=>e.id),...data.events.map(e=>'team-'+e.id)])assert.ok(listed.includes(e),e);
  assert.deepEqual(listed.filter(e=>e.startsWith('deadline-')),['deadline-mine']);
+ await goto('sched-week');
+ await click('#wkMine');
+ const shown=await js('Array.from(document.querySelectorAll("#wkedit .wer2")).filter(x=>x.offsetWidth).map(x=>x.dataset.eid||x.dataset.wedit).sort()');
+ assert.deepEqual(shown,['both','help','team-named']);
+ await js('window.tableCopy="";navigator.clipboard.writeText=async s=>{window.tableCopy=s};true');
+ await click('#wkexport');
+ const copied=await js('window.tableCopy');
+ assert.ok(copied.includes('공동 준비')&&copied.includes('공동 담당')&&copied.includes('내 이메일 담당'));
+ assert.doesNotMatch(copied,/다른 담당자|학교 계획|공용 회의|다른 작성자/);
+ await click('#wkMine');
  await goto('req-team');
  assert.deepEqual(await ids('#teamRequests','data-teamrow'),['mine','sent']);
  assert.equal(await js('document.getElementById("teamCalendar").open'),false);
