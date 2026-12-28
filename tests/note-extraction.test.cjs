@@ -1121,3 +1121,15 @@ test('주간업무 두 PC: 서로 다른 칸을 고쳤으면 합치고, 같은 �
  const mine={id:'a',title:'새 제목',date:'2027-03-02',time:'14:00',place:'도서실',note:'내 주석',src:'원문'},put=weekTake(mine,{...base,place:'강당'},['place']);
  assert.deepEqual([put.title,put.place,put.note,put.src],['새 제목','강당','내 주석','원문']);
 });
+
+test('품의일과 쉼표로 끝난 원화 품의액을 납품기한과 잔액에서 분리한다',()=>{
+ for(const comma of [',','，',';']){
+  const d=parseSpend('품의일 2026-12-22, 품의금액 123,000원'+comma+' 잔액 450,000원, 납품기한 2027-01-21');
+  assert.equal(d.amt,123000);assert.equal(d.date,'2026-12-22');assert.doesNotMatch(d.help,/원[,，;]원/)
+ }
+ assert.equal(parseSpend('품의금액 123,00원, 잔액 123,000원').amt,0)
+});
+test('시각 뒤 발신 표시는 쪽지 본문의 일정이 아니다',()=>{
+ const list=note('2026-12-20 09:15 발신\n> 이전 쪽지: 12월 21일 제출\n12월 28일 오후 3시 협의회\n첨부: 2026_12_25_계획안.hwp');
+ assert.equal(list.length,1);assert.equal(list[0].date,'2026-12-28');assert.equal(list[0].time,'15:00')
+});

@@ -94,6 +94,8 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,
     const params={supportsAllDrives:true};
     if(op==='folderFiles'||op==='makeFolder'){
       const creating=op==='makeFolder';
+      const validEvent=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
+      if(creating&&x.eventId!=null&&!validEvent(x.eventId))fail('confirm');
       const name=typeof x.name==='string'?x.name.trim():'';
       if(creating){
         if(x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -115,14 +117,14 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,
         if(pageToken&&++pages>=20)fail('tooMany');
       }while(pageToken);
       guard();
-      const describe=f=>({fid:f.id,name:f.name});
+      const describe=f=>({fid:f.id,name:f.name,...(validEvent(f.appProperties?.wdEvent)?{eventId:f.appProperties.wdEvent}:{})});
       if(!creating)return {files:list,folders:folders.map(describe)};
       const match=folders.find(f=>f.appProperties.wdKey===x.key);
-      if(match&&match.name!==name)fail('confirm');
+      if(match&&(match.name!==name||match.appProperties.wdEvent!==x.eventId))fail('confirm');
       if(!match&&folders.some(f=>f.name.trim()===name))fail('exists');
       const created=match||await api(base,{...params,fields},'POST',{name,mimeType:DIR,parents:[folder],
-        appProperties:{wdSchool:school,wdKind:'folder',wdKey:x.key}},undefined,guard);
-      if(!child(created,folder,driveId)||created.name!==name||created.appProperties.wdKey!==x.key)fail('unverified');
+        appProperties:{wdSchool:school,wdKind:'folder',wdKey:x.key,...(x.eventId?{wdEvent:x.eventId}:{})}},undefined,guard);
+      if(!child(created,folder,driveId)||created.name!==name||created.appProperties.wdKey!==x.key||created.appProperties.wdEvent!==x.eventId)fail('unverified');
       await teamAccess(created.id);guard();
       return {folder:describe(created)};
     }

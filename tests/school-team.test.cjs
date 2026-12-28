@@ -285,3 +285,57 @@ test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공�
  assert.equal(w.data.week,false);assert.equal(db.events.length,1);
  db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
 });
+
+test('일정 공유는 명시한 사람만 받고, 공개 범위를 바꾸거나 멈출 때 다른 일정은 유지된다',async()=>{
+ const db=createServer(),me=db.add('writer'),vice=db.add('vice'),boss=db.add('boss'),other=db.add('other','admin');
+ const [a,b,c,d]=await Promise.all(['writer','vice','boss','other'].map(n=>db.open(n)));
+ const v={id:vice.id,email:'vice@school.example'},p={id:boss.id,email:'boss@school.example'};
+ const input={tag:'d'.repeat(24),date:'2027-03-09',title:'준비 회의',reviewed:true,targets:[v],items:[{done:false,label:'안내문 작성',file:'첨부 제외'}],note:'',src:'원문 제외'};
+ for(const patch of [{reviewed:false},{targets:[]},{targets:[p,p]},{targets:[{id:me.id,email:'writer@school.example'}]},
+  {targets:[{...p,email:v.email}]},{date:'2027-02-30'},{note:'a\nb'},{items:[]},{items:[{label:'a'.repeat(101),done:true}]}])
+  await assert.rejects(a.dispatch('shareProgress',{...input,...patch}),{message:'input'});
+ db.up=false;assert.equal((await a.dispatch('shareProgress',input)).offline,true);db.up=true;
+ assert.equal((await a.dispatch('sync')).drafts.length,0);assert.equal(db.requests.length,0);
+ const {published,data}=await a.dispatch('shareProgress',input);
+ assert.equal(data.progress.length,1);assert.equal(data.requests.length,0);assert.equal(data.answers.length,0);
+ assert.doesNotMatch(JSON.stringify(db.requests),/제외/);
+ await assert.rejects(a.dispatch('shareProgress',input),{message:'conflict'});
+ const get=async pc=>(await pc.dispatch('sync')).data.progress;
+ assert.equal((await get(b)).length,1);for(const pc of [c,d])assert.deepEqual(await get(pc),[]);
+ const status={id:published.id,targets:[v],changes:[{id:published.itemIds[0],revision:1,done:true,label:'변경 금지'}]};
+ await assert.rejects(a.dispatch('progressStatus',{...status,targets:[p]}));
+ await assert.rejects(b.dispatch('progressStatus',status));
+ await a.dispatch('progressStatus',status);
+ const item=(await get(b))[0].items[0];assert.ok(item.done);assert.equal(item.label,'안내문 작성');
+ await assert.rejects(a.dispatch('progressStatus',status));
+ await a.dispatch('shareProgress',{...input,tag:'a'.repeat(24),title:'두 번째',targets:[v,p],items:[],note:'한 줄'});
+ assert.equal((await get(c))[0].note,'한 줄');assert.equal((await get(b)).length,2);
+ const stop={confirm:true,id:published.id};
+ await assert.rejects(d.dispatch('stopProgress',stop));await assert.rejects(b.dispatch('stopProgress',stop));
+ await a.dispatch('stopProgress',stop);assert.deepEqual((await get(b)).map(x=>x.title),['두 번째']);
+ for(const pc of [a,b,c,d])pc.close()
+});
+
+test('진행 공개 뒤 조회가 끊겨도 바인딩 정보를 보관하고 다시 연결하면 같은 항목을 갱신한다',async()=>{
+ const db=createServer(),v={id:db.add('vice').id,email:'vice@school.example'},a=await db.open('writer');
+ try{
+  db.dropAfterAnswers=true;
+  const out=await a.dispatch('shareProgress',{reviewed:true,date:'2027-01-05',title:'협의',tag:'b'.repeat(24),targets:[v],items:[{label:'자료',done:false}],note:''});
+  assert.equal(out.offline,true);assert.equal(out.published.itemIds.length,1);
+  db.up=true;
+  const ready=await a.dispatch('progressStatus',{id:out.published.id,targets:[v],changes:[{id:out.published.itemIds[0],revision:1,done:true}]});
+  assert.equal(ready.data.progress[0].items[0].done,true);assert.equal(db.requests.length,2)
+ }finally{a.close()}
+});
+
+test('제출을 철회하면 자동 완료만 되돌리고 직접 확인한 항목은 남긴다',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/index.html'),'utf8');
+ const start=src.indexOf('function linkAssign(){');
+ const rows=[1,2].map(id=>({sent:true,who:'가상',to:'colleague',req:id,done:false}));
+ const teamData={actor:'author',requests:rows.map(i=>({author_id:'author',id:i.req})),answers:rows.map(i=>({request_id:i.req,respondent_id:i.to,answer:'done'}))};
+ const check=require('node:vm').runInNewContext(src.slice(start,src.indexOf('document.addEventListener',start))+';linkAssign',{S:{checklists:[{items:rows}]},teamData,V:'나',save:()=>true,drawChecklists:()=>{}});
+ check();assert.ok(rows.every(i=>i.done));rows[1].by='나';
+ teamData.answers.forEach(a=>a.answer='pending');check();
+ assert.equal(rows[0].done,false);assert.equal(rows[1].done,true);
+ teamData.answers=[];check();assert.equal(rows[0].done,false)
+});

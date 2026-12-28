@@ -15,7 +15,9 @@ begin
   end loop;
   if (select count(*) from pg_policies where schemaname='public'
         and tablename in ('wd_members','wd_events','wd_requests','wd_answers')
-        and roles=array['authenticated']::name[])<>12
+        and roles=array['authenticated']::name[]
+        and not (permissive='RESTRICTIVE' and tablename='wd_requests'
+          and policyname='wd_progress_client' and cmd='SELECT'))<>12
     or has_any_column_privilege('authenticated','public.wd_members','INSERT,UPDATE')
     or has_table_privilege('authenticated','public.wd_members','DELETE')
     or has_column_privilege('authenticated','public.wd_answers','respondent_id','UPDATE')

@@ -231,6 +231,16 @@ test('지우기는 확인을 거친 휴지통 이동만 하고, 학교 공유 �
  assert.equal(x.saved.trashed,false);
 });
 
+test('평가 폴더의 주간업무 번호는 새로 불러와도 유지하고 재시도로 다른 일정에 덮어쓰지 않는다',async()=>{
+ const x=fixture(false),eventId=randomUUID(),input={folder,name:'평가',key:randomUUID(),confirmed:true,eventId};
+ assert.equal((await x.run('makeFolder',{...input,eventId:'평가'})).error,'confirm');
+ const made=await x.run('makeFolder',input);
+ assert.equal(made.folder.eventId,eventId);
+ assert.equal(x.made.appProperties.wdEvent,eventId);
+ assert.deepEqual((await x.run('folderFiles',{folder})).folders,[made.folder]);
+ assert.equal((await x.run('makeFolder',{...input,eventId:randomUUID()})).error,'confirm')
+});
+
 test('학교 공유 폴더가 일반 드라이브(내 드라이브)의 폴더여도 폴더를 만들고, 올리고, 이름을 바꾸고, 휴지통으로 옮긴다',async()=>{
  const x=fixture(false),d=data();
  // 폴더 만들기: 드라이브에 실제로 만들고 그 번호를 돌려준다. 다시 눌러도 하나만 만든다.

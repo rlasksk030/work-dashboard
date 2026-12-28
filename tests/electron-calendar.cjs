@@ -124,7 +124,10 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
   await seed();await click('#dayview [data-eid="case1"]');
   assert.equal(await js('document.activeElement.id'),'evdx');
   assert.ok(await js('document.getElementById("evdb").innerText.includes("이 PC에만")'));
-  await click('#wvp');assert.equal((await state()).events[0].vp,true);
+  assert.ok(!await visible('#wvp'));
+  await click('#evdb [data-case-event]');
+  assert.equal(await js('document.getElementById("caseSend").disabled'),true);
+  await click('#caseBack');
   await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
   assert.equal(await js('document.activeElement.dataset.eid'),'case1');
  });
