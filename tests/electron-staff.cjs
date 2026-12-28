@@ -103,6 +103,12 @@ async function check(width){
  await click('#sheetAccept');
  await until('!document.querySelector("#sheetDialog").open&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
  assert.ok(await js('document.getElementById("folderLink").hidden'));
+ // 실제 업로드 전 트리로 최상위와 하위 폴더를 오가도 승인할 위치가 일치해야 한다.
+ const openTree=async()=>{if(await js('!!document.querySelector("#folderNavToggle").offsetWidth'))await click('#folderNavToggle')};
+ await openTree();await click('#folderTree>ul>li:first-child>.fnLine>.fnName');
+ await until('!!document.querySelector("#files [data-fin]")&&!document.querySelector("#fcrumb [data-fup]")');
+ await openTree();await click('#folderTree ul ul .fnName');
+ await until('document.querySelector("#folderTree [aria-current]").textContent==="공동 연수 자료"&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
  await js('const dt=new DataTransfer();dt.items.add(new File(["test"],"연수.hwpx"));const picker=document.getElementById("fup");picker.files=dt.files;picker.dispatchEvent(new Event("change"));true');
  await click('#sheetAccept');await until('!document.querySelector("#sheetDialog").open');
  assert.equal(files.length,1);

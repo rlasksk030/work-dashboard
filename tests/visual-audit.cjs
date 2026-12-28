@@ -161,6 +161,45 @@ app.whenReady().then(async()=>{
    report[idw]=await js('('+audit.toString()+')()');
    const img=await w.webContents.capturePage();
    fs.writeFileSync(path.join(out,idw+'.png'),img.resize({width}).toPNG());
+   if(id==='data-folder'){
+    await js('('+function(){
+     const toggle=document.getElementById('folderNavToggle');
+     if(toggle.offsetWidth)toggle.click();
+     const child=document.querySelector('#folderTree ul ul .fnArrow');
+     if(!child?.offsetWidth)throw Error('폴더 펼치기 없음');
+     child.focus();child.click();
+     if(!document.activeElement.matches('.fnArrow[aria-expanded=true]'))throw Error('펼친 뒤 초점');
+     if(!document.querySelector('#fcrumb').innerText.includes('2026 업무 공유 폴더')||document.querySelector('#fcrumb [data-fup]'))throw Error('펼치기만 했는데 폴더 이동');
+    }+')()');
+    await wait(120);
+    const key=idw+'-tree';
+    report[key]=await js('('+audit.toString()+')()');
+    fs.writeFileSync(path.join(out,key+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+    await js('('+function(){
+     const $=s=>document.querySelector(s),toggle=$('#folderNavToggle');
+     const open=()=>{if(toggle.offsetWidth&&toggle.getAttribute('aria-expanded')==='false')toggle.click()};
+     const go=name=>{
+      open();
+      const item=[...document.querySelectorAll('#folderTree .fnName')].find(b=>b.textContent===name);
+      if(!item?.offsetWidth)throw Error(name+' 폴더 없음');
+      item.click();
+      if($('#folderTree [aria-current]').textContent!==name||$('#fcrumb [aria-current]').textContent!==name||$('#fq').value)throw Error(name+' 선택·경로·검색 초기화');
+      if(toggle.offsetWidth&&$('#folderTree').offsetWidth)throw Error('좁은 창의 폴더 목록 닫기');
+     };
+     $('#folderTree ul ul .fnArrow').click();
+     if($('#folderTree ul ul ul'))throw Error('접기 실패');
+     $('#folderTree ul ul .fnArrow').click();
+     $('#fq').value='검색어';$('#fq').dispatchEvent(new Event('input'));
+     go('영상·사진');
+     if(document.querySelectorAll('#fcrumb [data-fup]').length!==2)throw Error('세 단계 경로');
+     $('#files [data-fup]').click();
+     if($('#folderTree [aria-current]').textContent!=='졸업식'||!$('#files').innerText.includes('좌석 배치'))throw Error('위 폴더로 이동');
+     go('학년말 업무');
+     if(!$('#files').innerText.includes('성적 처리')||$('#files').innerText.includes('좌석 배치'))throw Error('다른 폴더의 파일');
+     go('2학기 평가 파일 제출');
+     if($('#fcrumb [data-fup]'))throw Error('다른 등록 위치로 이동');
+    }+')()');
+   }
   }
   if(width!==1366){
    await js("document.querySelector('#mback').click();true");

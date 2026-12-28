@@ -1984,7 +1984,6 @@ body.booting>:not(#loginx){display:none!important}
 <style>
 /* 업무 시트는 편집 영역 안에서만 가로로 이동합니다. */
 #sheetDialog{width:min(460px,calc(100vw - 24px));max-width:100%;max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:22px;color:var(--ink);background:#fff;border:1px solid #adbfd2;border-radius:12px;box-shadow:0 14px 48px #24395224}
-#ftabs{width:100%;min-width:0;max-width:100%;min-height:44px}
 #fcrumb,#files .tt,#sheetDialog #sheetError{overflow-wrap:anywhere}
 #files .file:has(>a:only-of-type):not(:has(button)){display:grid;grid-template-columns:34px minmax(0,1fr) 44px}
 #files .file>a,[data-pickfile]{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important}
@@ -3100,7 +3099,7 @@ body header #newbtn small{display:none}
  body #homeX#homeX .planner{row-gap:26px}
  body #homeX#homeX .planner .plan-head{border:0!important;min-height:36px;padding:0!important;margin-bottom:4px}
  body #homeX#homeX .planner .plan-head h2{font-size:1.1875rem!important}
- body #homeX#homeX .planner :is(.ev2,.evRow,.tk,.grp,.moveDue,.plan-later,.plan-calendar,.plan-grid,.teamrequest,.linkedwork,.memo,#memos){border:0!important;box-shadow:none!important}
+ body #homeX#homeX .planner :is(.ev2,.evRow,.tk,.grp,.moveDue,.plan-later,.plan-grid,.teamrequest,.linkedwork,.memo,#memos){border:0!important;box-shadow:none!important}
  body #homeX#homeX .planner [data-split]{opacity:0}body #homeX#homeX .planner [data-split]:is(:hover,:focus-visible){opacity:1}
  /* 달력: 글자만 */
  body #homeX#homeX .planner .plan-calendar .plan-range strong{font-size:1rem!important;font-weight:600!important;color:#455f7a}
@@ -3347,9 +3346,6 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
 #sheetDialog #fuprel label{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
 #sheetDialog #fuprel input[type=checkbox]{margin:0}
 #sheetDialog:has(#fuprel){width:min(540px,calc(100vw - 20px))}
-@media(min-width:1400px){
- .folderDesk{grid-template-columns:minmax(0,1fr) minmax(17rem,26%);gap:32px}
-}
 @media(min-width:1800px){
  /* 넓은 모니터에서 상단과 본문 기준선을 맞춘다. 시트는 전체 너비를 유지한다. */
  body:not(.tb):not(:has([data-p=sheet]:not(.off,[hidden]))) :is(.shell,header .hbar){max-width:var(--page-limit,1840px);margin-inline:auto}
@@ -3418,7 +3414,6 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
  body:not(.tb) main #files .file .tt .small{font-size:.875rem!important;line-height:1.45}
  body:not(.tb) main #files .file.fdir .fopen{padding:7px 10px!important;border-color:#c8d6e3!important;background:#f5f8fb!important;border-radius:4px!important}
  body:not(.tb) main #files .file.fdir .fopen .tt b{color:var(--action-ink)}
- body:not(.tb) main #files .file .ficon.fd{background:#c7d8e7!important}
  body:not(.tb) .folderHelp{border-left:3px solid #b0c4d6}
  body:not(.tb) :is(#wkedit,#g-one,.plan-grid) button:focus-visible{outline-offset:-2px}
  body:not(.tb) #homeX .planner .plan-grid .plan-date[aria-pressed=true]{background:#e6eff8!important;box-shadow:inset 0 -3px var(--action-fill)!important}
@@ -3469,7 +3464,6 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
  body:not(.tb) #bview#bview .bpart .cd{padding:8px 0!important;border-bottom-color:var(--paper-line)!important}
  body:not(.tb) main .panel[data-p=budget] #balanceTop+.box{padding:16px!important;border-left:3px solid #b0c4d6!important;gap:10px!important}
  body:not(.tb) .folderList .folderLocation{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
- body:not(.tb) .folderLocation #ftabs{max-width:100%;min-width:0;width:min(24rem,100%);flex:0 1 24rem}
  body:not(.tb) .folderLocation #fmeta{min-width:0;overflow-wrap:anywhere}
  body:not(.tb) .folderList #fq{width:100%;max-width:100%}
 }
@@ -3494,6 +3488,135 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
 @media screen and (hover:hover){
  body:not(.tb) #side#side :is(a.mn,.sideend a,.sidelinks button):not([aria-current=page]):hover,
  body:not(.tb) main :is(#files .file,#dlist .dp,#wkedit .wer2,.planner .tk,.planner .ev2,#tabs2 a:not([aria-current=page])):hover{background:#edf3f9!important}
+}
+/* 폴더 탐색은 등록한 위치에서 시작한다. 좁은 창에서는 목록 위에서 열고 닫는다. */
+.folderDesk{gap:16px}
+.folderDesk .folderHelp{grid-column:1/-1}
+.folderDesk .folderLocation{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;justify-content:space-between}
+.folderDesk #fcrumb{flex:1 1 16rem;min-width:0;min-height:40px}
+.folderDesk #fmeta{overflow-wrap:anywhere;min-width:0}
+.folderDesk #fcrumb>*{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.folderDesk .folderList{gap:10px}
+.folderDesk .folderNav{min-width:0;align-self:start}
+.folderDesk .folderNav h4{margin:0!important;padding:12px 14px!important;font-size:1rem!important;color:#293f57;border-bottom:1px solid #d4dee8}
+.folderDesk #folderTree{max-height:calc(100dvh - 17rem);min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px;scroll-padding:6px}
+.folderDesk #folderTree ul{list-style:none;margin:0!important;padding:0!important;min-width:0}
+.folderDesk #folderTree li{margin:0!important;padding:0!important;min-width:0}
+.folderDesk #folderTree ul ul{margin-left:14px!important;border-left:1px solid #cbd6e1}
+.folderDesk #folderTree ul ul ul ul ul ul{margin-left:4px!important}
+.folderDesk #folderTree .fnLine{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;border-radius:3px}
+body main #folderTree#folderTree .fnLine button{
+ border:0!important;box-shadow:none!important;background:transparent!important;color:#345877!important;
+ display:flex!important;align-items:center;justify-content:flex-start!important;gap:8px;line-height:1.42!important;
+ min-width:0!important;width:100%;min-height:40px!important;height:auto!important;padding:6px 5px!important;
+ font-size:.94rem!important;font-weight:500!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left!important
+}
+body main #folderTree#folderTree .fnLine button:focus-visible{outline-offset:-2px!important}
+body main #folderTree#folderTree button.fnArrow{justify-content:center!important;padding:0!important}
+#folderTree .fnArrow svg{width:17px;height:17px}
+#folderTree .fnArrow[aria-expanded=true] svg{transform:rotate(90deg)}
+#folderTree .fnLine:hover{background:#ebf1f7}
+#folderTree .fnLine:has([aria-current]){background:#dfeaf5;box-shadow:inset 3px 0 #365e86}
+body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!important;color:#1f476e!important}
+#folderTree .fnName{grid-column:2}
+#folderTree .fnName span{min-width:0;overflow-wrap:anywhere;text-align:left!important}
+.folderMark{width:1.35rem;height:1.2rem;display:block;flex:none;color:#55799b}
+#folderTree [aria-current] .folderMark{color:#245981}
+#files .fopen .folderMark{width:2.1rem;height:1.9rem}
+@media(min-width:1150px){
+ .folderDesk:has(.folderNav:not([hidden])){grid-template-columns:clamp(15rem,24%,22rem) minmax(0,1fr);gap:22px}
+ .folderDesk .folderNav{position:sticky;top:calc(var(--hh,64px) + 12px);background:#f6f8fa;border:1px solid #d4dee8;border-radius:4px}
+ #folderNavToggle{display:none!important}
+}
+@media(max-width:1149px){
+ .folderDesk .folderNav h4,#folderNavToggle[aria-expanded=false]+#folderTree{display:none!important}
+ #folderNavToggle{display:flex;width:100%;min-height:44px;justify-content:space-between!important;align-items:center;gap:8px}
+ #folderNavToggle:after{content:"⌄";margin-left:auto;font-size:1.25rem}
+ #folderNavToggle[aria-expanded=true]:after{transform:rotate(180deg)}
+ .folderDesk #folderTree{max-height:45dvh;margin-top:6px;background:#f6f8fa;border:1px solid #d4dee8}
+ body main #folderTree#folderTree .fnLine button{min-height:44px!important}
+ .folderDesk #folderTree .fnLine{grid-template-columns:40px minmax(0,1fr)}
+}
+/* 화면의 고정 영역과 읽는 종이를 구분한다. 제목 아이콘은 글자와 같이 표시한다. */
+@media screen{
+ body:not(.tb){--i-page:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22%23e2f0ff%22%3E%3Cpath%20d%3D%22M4%203h10l5%205v13H4Z%20M13%203v6h6%20M8%2013h7m-7%204h5%22%2F%3E%3C%2Fsvg%3E");
+  --i-date:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22%23e2f0ff%22%3E%3Cpath%20d%3D%22M3%205h18v16H3z%20M3%2010h18M7%203v4M17%203v4M7%2014h2m3%200h2m-7%203h2%22%2F%3E%3C%2Fsvg%3E");
+  --i-check:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%2337645e%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22%23eaf6f1%22%3E%3Cpath%20d%3D%22M3%204h18v16H3Z%20M7%2012l3%203%207-7%22%2F%3E%3C%2Fsvg%3E");
+  --i-folder:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22%23e2f0ff%22%3E%3Cpath%20d%3D%22M2%2020V4h8l3%203h8v3%20M2%2020l3-10h18l-3%2010H2Z%22%2F%3E%3C%2Fsvg%3E");
+  --i-chart:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%204v16h18M7%2015v-4m5%204V5m5%2010V8%22%2F%3E%3C%2Fsvg%3E");
+  --i-staff:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M3%2020c0-8%2013-8%2013%200M13%208a3.5%203.5%200%201%201-7%200%203.5%203.5%200%200%201%207%200M16%205q6%203%200%206m1%203q4%200%204%205%22%2F%3E%3C%2Fsvg%3E");
+  --i-pen:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23365f83%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M4%2015L16%203l5%205L9%2020l-6%201Z%20M13%206l5%205%20M13%2020h8%22%2F%3E%3C%2Fsvg%3E");
+  --wd-top-fill:#273f59;--wd-canvas:#e9eff5;--wd-side-fill:#dce6f0}
+ body:not(.tb) .shell #side#side{background:var(--wd-side-fill)!important;border-color:#c3d1df!important}
+ body:not(.tb) #side#side :is(a.mn,.sideend>a)[aria-current=page]{background:#fff!important}
+ body:not(.tb) #side#side a.mn svg{width:20px;height:20px;opacity:1;color:#395e80}
+ body:not(.tb) #side#side :is(.sideend,.sidelinks){border-color:#b9cadb!important}
+ body:not(.tb) #side#side :is(a.mn,.sideend>a,.sidelinks a){color:#294765!important}
+ body:not(.tb) #side#side :is(a.mn,.sideend>a,.sidelinks a):hover{background:#f6faff!important}
+ body:not(.tb) main #tabs2#tabs2 a[aria-current=page]{background:#d5e5f6!important}
+ body:not(.tb) main #tabs2#tabs2{border-color:#c1cfdf!important}
+ body:not(.tb) main .panel>.ph>h3,body:not(.tb) #homeX .planner .plan-head h2{--symbol:var(--i-page)}
+ body:not(.tb) main .panel>.ph>h3:not(:empty)::before,body:not(.tb) #homeX .planner .plan-head h2::before{
+  content:""!important;font-size:1em;display:inline-block;vertical-align:-.2em;width:1.2em;height:1.2em;margin-right:.48em;flex:none;align-self:center;background:var(--symbol) center/contain no-repeat
+ }
+ body:not(.tb) main .panel:is([data-p=wkedit],[data-p=week],[data-p=calbar],[data-p=repeat])>.ph>h3,body:not(.tb) #homeX .planner .plan-agenda h2{--symbol:var(--i-date)}
+ body:not(.tb) main .panel:is([data-p=cklist],[data-p=cknew],[data-p=polllist],[data-p=pollnew],[data-p=todo])>.ph>h3,body:not(.tb) #homeX .planner .plan-tasks h2{--symbol:var(--i-check)}
+ body:not(.tb) main .panel:is([data-p=fview],[data-p=fadd])>.ph>h3{--symbol:var(--i-folder)}
+ body:not(.tb) main .panel[data-p=budget]>.ph>h3{--symbol:var(--i-chart)}
+ body:not(.tb) main .panel:is([data-p=duty],[data-p=works])>.ph>h3{--symbol:var(--i-staff)}
+ body:not(.tb) main #files .file.fdir .fopen{background:#e9f1f9!important}
+ body:not(.tb) main #files .file.fdir .fopen:hover{background:#dae9f8!important}
+ body:not(.tb) main #folderNav{background:#edf3f9}
+ body:not(.tb) main #folderTree .fnLine:has([aria-current]){background:#cfe1f3}
+ body:not(.tb) main #balanceTop .amount{padding:10px 16px;background:#e3eef9;border-left:4px solid #577999}
+ body:not(.tb) main #balanceTop .amount+.amount{background:#e1efec;border-color:#59827b}
+ body:not(.tb) main #balanceTop{gap:8px 14px}
+ body:not(.tb) main #wkedit .wktab .wed.today{background:#f0f6fc}
+ body:not(.tb) main :is(#cks,#polls,#works)>:is(.ckl,.poll,.cd)>.ph{background:#edf4fb!important}
+}
+@media screen and (min-width:900px){
+ body:not(.tb) header:has(#deskClock),body:not(.tb) header:has(#deskClock) .hbar{background:var(--wd-top-fill)!important;border-bottom-color:var(--wd-top-fill)!important}
+ body:not(.tb) header .hbar :is(.brand h1,#sideSwitch,#menubtn,#bell,#pipTop,#pipbtn,#deskTime,#deskDay,#nextev,#nextev b,.localbadge,#deskSummary span,.next-title){
+  color:white!important;background:transparent!important
+ }
+ body:not(.tb) header .hbar :is(#sideSwitch,#menubtn,#pipTop,#pipbtn,#bell) svg{color:inherit!important}
+ body:not(.tb) header .hbar :is(#deskDay,#deskSummary span,.localbadge){color:#dce9f7!important}
+ body:not(.tb) header .hbar #newbtn{background:#48749f!important;border:1px solid #89accd!important;color:#fff!important}
+ body:not(.tb) header .hbar .localbadge[data-connected=true]::before{background:#97dccc!important}
+ body:not(.tb) header .hbar #newbtn:hover{background:#315478!important}
+ body:not(.tb) header .hbar :is(button,a):focus-visible{outline-color:#c3e0ff!important}
+ body:not(.tb) header .hbar #gsearch{background:#f3f7fb!important;color:#193753!important;border-color:transparent!important}
+ body:not(.tb) header .hbar #gsearch:focus{background:#fff!important;outline:2px solid #9dcaf5!important}
+ body:not(.tb):has(#side) :is(.shell,main,main>.wrap),body:not(.tb):has(#side){background:var(--wd-canvas)!important}
+ body:not(.tb) main .pgrid>.panel:not(.bare,[data-p=sheet]),body:not(.tb) main [data-p=moretiles]>.panel{
+  background:white!important;box-shadow:0 0 0 12px white!important;border-radius:2px!important
+ }
+ body:not(.tb) main :is(#cks,#polls,#works)>:is(.ckl,.poll,.cd)>.ph{margin:-16px -18px 10px!important;padding:12px 18px!important}
+ body:not(.tb) #homeX#homeX .planner :is(.plan-calendar,.plan-tasks,.plan-agenda,.plan-memo){
+  background:#fff!important;box-shadow:0 0 0 10px #fff,0 0 0 11px #d3dfe9!important;border-radius:2px!important
+ }
+ body:not(.tb) #homeX#homeX .planner .plan-head{
+  margin:-10px -10px 5px!important;padding:9px 10px!important;width:auto!important;background:#dae8f7!important;border-radius:5px 5px 0 0
+ }
+ body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head{background:#daebe7!important;border-color:#bed7d2!important}
+ body:not(.tb) #homeX#homeX .planner .plan-calendar .plan-head{background:#d9e5f0!important}
+ body:not(.tb) #homeX#homeX .planner .plan-memo{background:#fff9e9!important;box-shadow:0 0 0 10px #fff9e9,0 0 0 11px #e4d9bb!important}
+ body:not(.tb) #homeX#homeX .planner .plan-head :is(.hgrip,[data-planstep],[data-planview]:not([aria-pressed=true]),.eodBtn,.tog button){background:#fff!important;color:#345679!important}
+ body:not(.tb) #homeX#homeX .planner .plan-date[aria-pressed=true]{background:#e2effb!important}
+ body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head h2 span{color:#335953}
+ body:not(.tb) #homeX#homeX .planner .plan-range .hgrip{margin-left:0!important}
+ body:not(.tb) #homeX#homeX .planner .plan-paste{background:#f4f8fe;box-shadow:0 0 0 8px #f4f8fe,0 0 0 9px #c6d5e3}
+ body:not(.tb) #homeX#homeX .planner .plan-memo #memoin{background:white var(--i-pen) 10px center/20px 20px no-repeat!important;padding-inline-start:38px!important}
+}
+@media screen and (max-width:700px){
+ body:not(.tb) #mapp .mtop{background:var(--wd-top-fill)!important}
+ body:not(.tb) #mapp .mtop :is(b,button){color:white!important;background:transparent!important}
+ body:not(.tb) #mapp .mtop .mtr [data-mnew]{color:#24496b!important;background:#fff!important;border-radius:4px!important}
+ body:not(.tb) #mapp .plan-head{background:#e2eef9!important}
+ body:not(.tb) #mapp .mday>h3 .hn{color:#993141}
+ body:not(.tb) #mapp#mapp .mday>h3{background:#e2eef9!important;padding:5px 10px!important;--symbol:var(--i-date)}
+ body:not(.tb) #mapp#mapp .mday:has(>.mtodo)>h3{background:#daebe7!important;--symbol:var(--i-check)}
+ body:not(.tb) #mapp#mapp .mday>h3::before{content:"";display:inline-block;width:1.1em;height:1.1em;flex:none;background:var(--symbol) center/contain no-repeat;margin-right:7px}
 }
 </style>
 </head>
@@ -3766,12 +3889,17 @@ body :is(a,button,input,select,summary):focus-visible{outline:2px solid #345f8b!
    </div>
 <div data-v="data-folder" class="panel full" data-p="fview" data-name="폴더 보기">
     <div class="ph"><h3>등록한 폴더</h3><span class="row"><a class="sm btnlike" href="#data-folderadd">＋ 폴더 등록</a><span class="scope sh">함께 보는 칸</span></span></div>
-    <div class="folderDesk"><div class="folderList">
+    <div class="folderDesk">
+    <nav id="folderNav" class="folderNav" aria-label="폴더 탐색" hidden>
+     <h4>폴더 목록</h4>
+     <button id="folderNavToggle" type="button" aria-expanded="false" aria-controls="folderTree">폴더 목록</button>
+     <div id="folderTree"></div>
+    </nav>
+    <div class="folderList">
     <div class="folderLocation">
-     <select id="ftabs" aria-label="등록한 폴더 선택"></select>
+     <nav id="fcrumb" class="fcrumb" aria-label="폴더 위치"></nav>
      <div id="fmeta" class="sheetmeta"></div>
     </div>
-    <nav id="fcrumb" class="fcrumb" aria-label="폴더 위치"></nav>
     <input id="fq" type="search" placeholder="이 폴더와 안쪽 폴더에서 파일 찾기" aria-label="파일 찾기">
     <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm pri" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><button class="sm" type="button" id="folderSetup" hidden>설정에서 공유 폴더 정하기</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
     <div id="files"></div>
@@ -7008,7 +7136,7 @@ $('gsearch').oninput=()=>{if(window.scrollY)window.scrollTo(0,0);const q=$('gsea
   ${G.map(g=>`<div class="rp"><span class="tt">${esc(g.title)} <span class="tag">업무 안내</span></span><a class="small" href="#guide" data-gopen="${esc(g.id)}">안내 보기</a></div>`).join('')}
   ${M.map(m=>`<div class="rp"><span class="tt">${esc(m.text)} <span class="tag">메모</span></span><a class="small" href="#calendar">메모 보기</a></div>`).join('')}
   ${L.slice(0,6).map(l=>`<div class="rp"><span class="tt small">${esc(l.from||'보낸 사람 모름')}: ${esc(l.text.replace(/\s+/g,' ').slice(0,90))}</span><a class="small" href="#log">기록 보기</a></div>`).join('')}</div>`};
-document.addEventListener('click',e=>{const fo=e.target.closest('[data-fopen]');if(fo){fSel=fo.dataset.fopen;drawFolders()}if(e.target.id==='sclose'||e.target.closest('#sres a')){const close=e.target.id==='sclose';$('gsearch').value='';$('sres').innerHTML='';if(close)$('gsearch').focus()}});
+document.addEventListener('click',e=>{const fo=e.target.closest('[data-fopen]');if(fo){fSel=fo.dataset.fopen;fPath=[];$('fq').value='';drawFolders()}if(e.target.id==='sclose'||e.target.closest('#sres a')){const close=e.target.id==='sclose';$('gsearch').value='';$('sres').innerHTML='';if(close)$('gsearch').focus()}});
 
 /* ---------- paste ---------- */
 // 한 건짜리 제출 안내에서만, 교사가 직접 고른 동작으로 처리한다.
@@ -8219,6 +8347,68 @@ function fFlat(n){return fAll(n,[]).map(o=>o.x)}
 function fAll(n,path){return[...(n.files||[]).map(x=>({x,path})),...(n.subs||[]).flatMap(c=>fAll(c,[...path,c.name]))]}
 function fId(x){if(!x.id){x.id=uid()}return x.id}
 function fFind(id){for(const o of folderList()){const x=(o.node.files||[]).find(y=>y.id===id);if(x)return{x,o}}return null}
+// 트리는 현재 화면에서만 펼침 상태를 기억한다. 드라이브는 고른 위치만 기존 경로 검사를 거쳐 읽는다.
+const folderMark='<svg class="folderMark" aria-hidden="true" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 20V5Q2 3 4 3H11L14 6H23Q25 6 25 8V20Z" fill="#b7cde2"/><path d="M2 20L4 10H27L25 20Q25 21 23 21H4Q2 21 2 20Z" fill="#dae8f5"/></svg>';
+const treeOpened=new WeakSet(),treeClosed=new WeakSet();
+let treeRows=[],treeCurrent=null;
+function drawFolderTree(root,node){
+ const nav=$('folderNav'),box=$('folderTree'),active=document.activeElement;
+ const focused=box.contains(active)?treeRows[active.dataset.folderRow]?.item:null;
+ const fold=active.classList.contains('fnArrow'),y=box.scrollTop,changed=treeCurrent!==node;
+ treeRows=[];treeCurrent=node;nav.hidden=!root;
+ if(!root){box.replaceChildren();return}
+ if(changed){
+  let p=root;
+  for(const id of fPath){treeClosed.delete(p);treeOpened.add(p);p=p.subs.find(x=>x.id===id)}
+  treeClosed.delete(node);treeOpened.add(node);
+ }
+ const shared=driveFolder();
+ function branch(item,base,path){
+  const i=treeRows.push({item,base,path})-1,subs=item.subs||[];
+  const unread=base===shared&&item.fid&&!item.live&&!subs.length;
+  const open=subs.length>0&&!treeClosed.has(item)&&(treeOpened.has(item)||item===root);
+  const label=esc(item.name),verb=unread?'열어 확인하기':open?'접기':'펼치기';
+  const arrow=subs.length||unread?`<button type="button" class="fnArrow" data-folder-row="${i}" aria-expanded="${!!open}" aria-label="${label} ${verb}" title="${verb}"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" stroke="currentColor" fill="none" stroke-width="1.8"/></svg></button>`:'';
+  return `<li><div class="fnLine">${arrow}<button type="button" class="fnName" data-folder-row="${i}" ${item===node?'aria-current="location"':''}>${folderMark}<span>${label}</span></button></div>${open?'<ul>'+subs.map(c=>branch(c,base,[...path,c.id])).join('')+'</ul>':''}</li>`;
+ }
+ box.innerHTML='<ul>'+S.folders.map(f=>branch(f,f,[])).join('')+'</ul>';
+ box.scrollTop=y;
+ if(focused){
+  const i=treeRows.findIndex(x=>x.item===focused);
+  (box.querySelector((fold?'.fnArrow':'.fnName')+'[data-folder-row="'+i+'"]')||box.querySelector('[aria-current]'))?.focus({preventScroll:true})
+ }
+ const selected=box.querySelector('[aria-current]');
+ if(changed&&selected&&box.clientHeight){
+  const r=selected.getBoundingClientRect(),b=box.getBoundingClientRect();
+  if(r.bottom>b.bottom||r.top<b.top)box.scrollTop+=r.top-b.top-12
+ }
+}
+$('folderNavToggle').onclick=e=>{
+ const btn=e.currentTarget,open=btn.getAttribute('aria-expanded')!=='true';
+ btn.setAttribute('aria-expanded',String(open));
+ if(open)$('folderTree').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+};
+$('folderTree').onclick=e=>{
+ const b=e.target.closest('[data-folder-row]');if(!b)return;
+ const row=treeRows[b.dataset.folderRow];if(!row)return;
+ const {item,base,path}=row;
+ if(!S.folders.includes(base))return;
+ let target=base;
+ for(const id of path){target=target.subs?.find(x=>x.id===id);if(!target)return}
+ if(target!==item)return;
+ if(b.classList.contains('fnArrow')&&item.subs?.length){
+  if(b.getAttribute('aria-expanded')==='true'){treeClosed.add(item);treeOpened.delete(item)}
+  else{treeOpened.add(item);treeClosed.delete(item)}
+  drawFolderTree(fRoot(),fNode());return;
+ }
+ treeOpened.add(item);treeClosed.delete(item);
+ fSel=base.id;fPath=[...path];$('fq').value='';
+ const toggle=$('folderNavToggle');
+ if(toggle.offsetWidth){toggle.setAttribute('aria-expanded','false');toggle.focus({preventScroll:true})}
+ drawFolders();refreshFolder();
+ const top=$('fcrumb').getBoundingClientRect().top;
+ if(top<(document.querySelector('header')?.offsetHeight||64))$('fcrumb').scrollIntoView({block:'center'})
+};
 function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const shared=driveFolder(),here=shared&&f===shared&&!!currentShared();
  $('pickFolderFiles').hidden=!here&&!(drive.enabled&&!drive.connected);
@@ -8230,7 +8420,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  const missing=!schoolMode||shared?'':!drive.enabled||!drive.folderId?'setup':!drive.connected?'connect':'';
  $('folderSetup').hidden=missing!=='setup'||!isAdmin();
  $('folderNote').textContent=undo?`'${undo.name}'을 휴지통으로 옮겼어요.`:here?'승인된 교직원 전체 공유 · 500MB까지 · 학생 정보와 비공개 자료 제외':
-   shared?'공유 폴더는 위 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
+   shared?'공유 폴더는 폴더 목록에서 ‘학교 공유 폴더’를 고르면 만들 수 있어요. 파일도 그곳에만 올릴 수 있어요.':
    missing==='setup'?(isAdmin()?'학교 공유 폴더가 아직 정해지지 않아 공유 폴더를 만들 수 없어요. 구글 드라이브에 만든 학교 업무 폴더의 주소를 설정에 넣어 주세요. 그 뒤로는 여기에서 바로 폴더를 만들고 지울 수 있어요.':'관리자가 학교 공유 폴더를 정하면 여기에서 폴더를 만들고 파일을 올릴 수 있어요.'):
    missing==='connect'?drive.waiting?WAITING:(drive.managerMode?'관리자가 설정에서 학교 공용 계정을 연결하면 공유 폴더를 만들 수 있어요.':'‘학교 드라이브 연결’을 누르면 공유 폴더를 만들 수 있어요.'):
    '학교 공유 폴더 연결 전에는 파일이 전송되지 않아요.';
@@ -8242,11 +8432,8 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  $('fdel').hidden=!f||f===shared;
  if(fdArm&&fdArm!==f){fdArm=null;$('fdel').textContent='이 폴더 목록에서 빼기'}
  $('freload').hidden=!here;
- $('ftabs').hidden=S.folders.length<2;
- $('ftabs').innerHTML=S.folders.map(x=>`<option value="${esc(x.id)}" ${x.id===fSel?'selected':''}>${esc(x.name)}</option>`).join('');
- $('fcrumb').hidden=!!here&&!fPath.length&&S.folders.length>1;
+ const n=fNode();drawFolderTree(f,n);
  if(!f){$('fmeta').textContent='등록된 폴더가 없어요.';$('files').innerHTML='';$('fcrumb').innerHTML='';return}
- const n=fNode();
  const link=here?'<a href="https://drive.google.com/drive/folders/'+esc(n.fid)+'" target="_blank" rel="noopener">드라이브에서 열기</a>':/^https:\/\/drive\.google\.com\//.test(f.url)?`<a href="${esc(f.url)}" target="_blank" rel="noopener">드라이브에서 열기</a>`:'';
  $('fmeta').innerHTML=`${here?'학교 구글 계정':f.fid?'주소 등록':'PC 폴더'}${link}<span id="fsmsg" class="muted"></span>`;
  let cur=f;const crumbs=[{name:f.name,i:0}];fPath.forEach((id,k)=>{cur=cur.subs.find(x=>x.id===id);crumbs.push({name:cur.name,i:k+1})});
@@ -8256,7 +8443,7 @@ function drawFolders(){const f=fRoot();if(f)fSel=f.id;
  if(q){const L=(here?(n.files||[]).map(x=>({x})):fAll(n,[])).filter(o=>o.x.name.includes(q));$('files').innerHTML=L.length?L.map(o=>fileRow(o.x,o.path)).join(''):'<p class="muted">찾는 파일이 없어요.</p>';return}
  const subs=(n.subs||[]),files=(n.files||[]);const cnt=c=>fAll(c,[]).length;
  $('files').innerHTML=(fPath.length?`<button type="button" class="file fdir fback" data-fup="${fPath.length-1}"><span class="ficon">↑</span><span class="tt">위 폴더로</span></button>`:'')+
-  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}"><span class="ficon fd" aria-hidden="true"></span><span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?(here?`<button type="button" class="sm" data-sedit="${esc(c.fid)}" data-dir="1">이름 바꾸기</button><button type="button" class="sm" data-strash="${esc(c.fid)}" data-dir="1">지우기</button>`:''):`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
+  subs.map(c=>`<div class="file fdir"><button type="button" class="fopen" data-fin="${esc(c.id)}">${folderMark}<span class="tt"><b>${esc(c.name)}</b><br><span class="muted small">${c.fid?'공유 폴더':'폴더 · 안쪽 폴더 '+(c.subs||[]).length+'개 · 파일 '+cnt(c)+'개'}</span></span></button>${c.fid?(here?`<button type="button" class="sm" data-sedit="${esc(c.fid)}" data-dir="1">이름 바꾸기</button><button type="button" class="sm" data-strash="${esc(c.fid)}" data-dir="1">지우기</button>`:''):`<button type="button" class="sm" data-fren="${esc(c.id)}">이름 바꾸기</button><button type="button" class="sm" data-fdel2="${esc(c.id)}">지우기</button>`}</div>`).join('')+
   (files.length?files.map(x=>fileRow(x)).join(''):(subs.length?'':'<p class="muted">'+(here?'파일이 없어요. 파일을 여기로 끌어다 놓거나 ‘파일 올리기’를 눌러 주세요.':'파일이 없어요.')+'</p>'))}
 document.addEventListener('click',e=>{const mv=e.target.closest('[data-fmv]');if(mv){const hit=fFind(mv.dataset.fmv);if(!hit)return;const row=mv.closest('.file');const nx=row.nextElementSibling;if(nx&&nx.classList.contains('fmvbox')){nx.remove();return}document.querySelectorAll('.fmvbox').forEach(b=>b.remove());
   const FA=folderList(),FL=FA.map((o,k)=>({...o,k})).filter(o=>o.node!==hit.o.node&&o.root!==driveFolder());if(!FL.length){toastMsg('옮길 다른 폴더가 없어요. 먼저 새 폴더를 만들어 주세요.');return}
@@ -8281,7 +8468,6 @@ $('fnewf').onsubmit=e=>{e.preventDefault();const v=$('fnewn').value.trim();if(!v
  if(currentShared())return createSharedFolder(v);
  if(schoolMode)return noUpload();
  const n=fNode();n.subs=n.subs||[];if(n.subs.some(x=>x.name===v)){toastMsg('같은 이름의 폴더가 이미 있어요.');return}if(!saveFields([n,'subs',n.subs.concat({id:uid(),name:v,files:[],subs:[]})]))return;$('fnewf').reset();$('fnewf').hidden=true;$('fnewbtn').setAttribute('aria-expanded','false');drawFolders();toastMsg(`'${v}' 폴더를 만들었어요.${fRoot().live?'':' 미리보기라 이 컴퓨터에만 만들어져요.'}`)};
-$('ftabs').onchange=()=>{fSel=$('ftabs').value;fPath=[];$('fq').value='';drawFolders();refreshFolder()};
 // 관리자를 공유 폴더 주소 칸으로 바로 데려간다.
 $('folderSetup').onclick=()=>{
  location.hash=isAdmin()?'set-accounts':'more';
