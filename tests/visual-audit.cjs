@@ -82,6 +82,8 @@ function audit(){
  const key=e=>e.tagName+'#'+(e.id||'')+'.'+e.className.toString().slice(0,32);
  const lum=s=>s.split(/[^0-9.]+/).filter(Boolean).slice(0,3).reduce((a,x,i)=>a+[.2126,.7152,.0722][i]*(x<=10?x/3294.6:((x/255+.055)/1.055)**2.4),0);
  // 내부 목록을 벗어난 행은 실제로 보이는 구간만 비교한다. 스크롤 영역 자체와 다음 버튼의 경계도 별도로 검사한다.
+ const home=document.getElementById('homeX');
+ if(home?.clientWidth&&home.scrollWidth>home.clientWidth+2)result.clip.push('homeX');
  const tasks=document.querySelector('#homeX .taskScroll'),more=tasks?.nextElementSibling;
  if(tasks?.offsetHeight&&more?.offsetHeight&&px(tasks).bottom>px(more).top+1)result.overlap.push('taskScroll taskBelow');
  const bounds=b=>{

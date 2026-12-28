@@ -3596,10 +3596,12 @@ body main #folderTree#folderTree .fnLine button[aria-current]{font-weight:700!im
   background:#fff!important;box-shadow:0 0 0 10px #fff,0 0 0 11px #d3dfe9!important;border-radius:2px!important
  }
  body:not(.tb) #homeX#homeX .planner .plan-head{
-  margin:-10px -10px 5px!important;padding:9px 10px!important;width:auto!important;background:#dae8f7!important;border-radius:5px 5px 0 0
+  /* 배경만 좌우 여백까지 칠한다. 제목줄 자체를 늘리면 오늘 화면의 스크롤 폭이 커진다. */
+  --head-bg:#dae8f7;margin:-10px 0 5px!important;padding:9px 0!important;width:auto!important;
+  background:var(--head-bg)!important;box-shadow:-10px 0 var(--head-bg),10px 0 var(--head-bg)!important
  }
- body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head{background:#daebe7!important;border-color:#bed7d2!important}
- body:not(.tb) #homeX#homeX .planner .plan-calendar .plan-head{background:#d9e5f0!important}
+ body:not(.tb) #homeX#homeX .planner .plan-tasks .plan-head{--head-bg:#daebe7;border-color:#bed7d2!important}
+ body:not(.tb) #homeX#homeX .planner .plan-calendar .plan-head{--head-bg:#d9e5f0}
  body:not(.tb) #homeX#homeX .planner .plan-memo{background:#fff9e9!important;box-shadow:0 0 0 10px #fff9e9,0 0 0 11px #e4d9bb!important}
  body:not(.tb) #homeX#homeX .planner .plan-head :is(.hgrip,[data-planstep],[data-planview]:not([aria-pressed=true]),.eodBtn,.tog button){background:#fff!important;color:#345679!important}
  body:not(.tb) #homeX#homeX .planner .plan-date[aria-pressed=true]{background:#e2effb!important}
