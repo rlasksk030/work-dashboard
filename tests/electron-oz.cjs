@@ -35,7 +35,8 @@ exercise('oz',async({js,c,load,wait,until,click,goto,gate,shot})=>{
  let request;
  c.session.setDisplayMediaRequestHandler((req,done)=>{
   request={main:req.frame===c.mainFrame,hash:new URL(req.frame.url).hash,gesture:req.userGesture,video:req.videoRequested,audio:req.audioRequested};
-  done({})
+  // Electron은 거절 응답에 영상이 없다는 예외를 던질 수 있다. 앱과 같은 방식으로 거절한다.
+  try{done({})}catch(e){assert.match(e.message,/no video stream was provided/i)}
  });
  await c.executeJavaScript('document.getElementById("ozRead").click();true',true);
  await until('!document.getElementById("ozRead").disabled');
@@ -46,9 +47,14 @@ exercise('oz',async({js,c,load,wait,until,click,goto,gate,shot})=>{
   navigator.mediaDevices.getDisplayMedia=async opts=>{
    if(window.failCapture||opts.audio!==false)throw Error();
    const can=document.createElement('canvas');can.width=600;can.height=440;
-   const ctx=can.getContext('2d');ctx.fillStyle='#ccc';ctx.fillRect(0,0,600,440);ctx.fillStyle='white';ctx.fillRect(100,50,400,300);
+   const ctx=can.getContext('2d'),ready=performance.now()+350;
+   function paint(){
+    const loaded=performance.now()>=ready;ctx.fillStyle=loaded?'#ccc':'#000';ctx.fillRect(0,0,600,440);
+    if(loaded){ctx.fillStyle='white';ctx.fillRect(100,50,400,300)}
+   }
+   paint();
    const stream=can.captureStream(15);
-   const timer=setInterval(()=>{if(!stream.active)clearInterval(timer);else ctx.fillRect(100,50,400,300)},25);
+   const timer=setInterval(()=>{if(!stream.active)clearInterval(timer);else paint()},25);
    window.streams.push(stream);return stream
   }
  }.toString()+')();true');

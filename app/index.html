@@ -14461,26 +14461,37 @@ function ozPage(frame){
  page.getContext('2d').drawImage(frame,left,top,width,height,0,0,width,height);
  return page
 }
-async function ozFrame(){
+async function ozFrame(live){
  const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
  const v=document.createElement('video');
- let timer;
+ let timer,callback;
  try{
+  if(!live())throw Error();
   v.muted=true;v.srcObject=stream;
-  await Promise.race([
-   new Promise((resolve,reject)=>{
-    v.requestVideoFrameCallback(resolve);
-    v.play().catch(reject)
-   }),
-   new Promise((_,reject)=>{timer=setTimeout(reject,6000)})
-  ]);
-  if(!v.videoWidth||!v.videoHeight||v.videoWidth*v.videoHeight>51000000)throw Error();
-  const c=document.createElement('canvas');
-  c.width=v.videoWidth;c.height=v.videoHeight;
-  c.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0);
-  return c
+  // 창이 뜨는 동안 검은 화면이 먼저 들어올 수 있다. 밝은 부분이 있는 첫 장만 읽는다.
+  const probe=document.createElement('canvas');probe.width=probe.height=16;
+  const ctx=probe.getContext('2d',{willReadFrequently:true});
+  return await new Promise((resolve,reject)=>{
+   timer=setTimeout(reject,6000);
+   function check(){
+    try{
+     if(!live()||!v.videoWidth||!v.videoHeight||v.videoWidth*v.videoHeight>51000000)throw Error();
+     ctx.clearRect(0,0,16,16);ctx.drawImage(v,0,0,16,16);
+     if(!ctx.getImageData(0,0,16,16).data.some((x,j)=>j%4!==3&&x>32)){
+      callback=v.requestVideoFrameCallback(check);return
+     }
+     const c=document.createElement('canvas');
+     c.width=v.videoWidth;c.height=v.videoHeight;
+     c.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0);
+     resolve(c)
+    }catch(e){reject(e)}
+   }
+   callback=v.requestVideoFrameCallback(check);
+   v.play().catch(reject)
+  })
  }finally{
-  clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());v.srcObject=null
+  clearTimeout(timer);if(callback!==undefined)v.cancelVideoFrameCallback(callback);
+  stream.getTracks().forEach(t=>t.stop());v.srcObject=null
  }
 }
 // 읽는 중 기존 내용을 손봤다면 나중에 도착한 결과로 덮어쓰지 않는다.
@@ -14498,7 +14509,7 @@ $('ozRead').onclick=async()=>{
  const n=++spRead,msg=$('spmsg'),live=()=>n===spRead&&curView==='data-budget';
  $('ozRead').disabled=true;msg.textContent='읽을 OZ 창을 확인해 주세요.';
  try{
-  const c=await ozFrame();if(!live())return;
+  const c=await ozFrame(live);if(!live())return;
   msg.textContent='선택한 창의 품의일자와 금액을 이 PC에서 읽고 있어요.';
   const page=ozPage(c);
   const blob=await new Promise(r=>page.toBlob(r));
