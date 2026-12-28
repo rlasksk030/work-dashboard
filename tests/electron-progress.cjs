@@ -117,7 +117,7 @@ app.whenReady().then(async()=>{
  assert.ok(sizes[0]>=Math.max(...sizes.slice(1))*1.22);
  assert.ok(await v.js(`(()=>{const n=document.querySelector('#caseList .caseNote');return n.textContent.startsWith('한마디')&&getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)'})()`));
  const colors=await v.js(`['.caseTitle','[data-progress=done]','[data-progress=todo]','.caseNote span:last-child'].map(k=>getComputedStyle(document.querySelector('#caseList '+k)).color)`);
- assert.deepEqual(colors,['rgb(30, 66, 101)','rgb(21, 119, 55)','rgb(113, 66, 191)','rgb(113, 66, 191)']);
+ assert.deepEqual(colors,['rgb(30, 66, 101)','rgb(21, 119, 55)','rgb(112, 91, 135)','rgb(112, 91, 135)']);
  console.log('일정 제목, 완료, 미완료, 한마디',colors);
  await v.shot('detail','#caseList');
  console.log('PASS default private, reset on change, vice only, no unchecked text, no calendar entry');
