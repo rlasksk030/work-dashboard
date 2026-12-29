@@ -55,8 +55,9 @@ lkp.identify=async io=>{
 };
 let packet,roster=members;
 lkp.submit=async(io,identity,input)=>{
- requests++;if(fail)throw Error('directory');
- packet=input;return {registered:input.addresses.length};
+ requests++;packet=input;assert.equal(input.op,'merge');
+ if(fail)throw Error('directory');
+ return {registered:input.addresses.length,total:input.addresses.length,withdrawn:0};
 };
 require('electron').dialog.showMessageBox=async()=>{confirms++;return {response:cancel?1:0}};
 require('../app/school-team.cjs').schoolTeam=async()=>({role:'admin',watch(){},close(){},verify:async()=>{if(offline)throw Error('offline');return 'admin'},
@@ -122,6 +123,7 @@ async function check(){
  await waitFor(()=>run(w,'document.getElementById("roleList").textContent.includes("new@school.example")'),'관리자 화면에 새 교원 표시');
  assert.equal(confirms,prior+1);assert.equal(requests,1);
  assert.deepEqual(packet.addresses,eight.split('\n'));
+ assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['new@school.example',true]]);
  assert.equal(packet.doc.members.length,1);assert.equal(read().members.length,9);
  await edit(eight.split('\n').reverse().join('\n').toUpperCase());
  await run(w,'window.confirm=()=>true;true');
@@ -129,15 +131,23 @@ async function check(){
  await edit(eight+'\nnine@school.example');
  fail=true;await save('이 PC에만 저장');fail=false;
  assert.equal(requests,2);assert.equal(read().members.length,10);
+ const retry=packet.edits;
+ assert.deepEqual(retry.map(x=>[x.mail,x.adding]),[['nine@school.example',true]]);
  assert.equal((await run(w,'window.dashApp.setup("fields")')).pending,true);
  w.webContents.reload();await wait(300);
  await waitFor(()=>!w.webContents.isLoading(),'새로 열기');
  await open();
  await save('등록 완료 · 9명');
- assert.equal(requests,3);assert.equal(packet.addresses.length,9);
+ assert.equal(requests,3);assert.equal(packet.addresses.length,9);assert.deepEqual(packet.edits,retry);
  assert.equal((await run(w,'window.dashApp.setup("fields")')).pending,false);
  await edit(eight);await save('등록 완료 · 8명','sfEnroll');
  assert.deepEqual(packet.addresses,eight.split('\n'));
+ assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['nine@school.example',false]]);
+ await edit(original);fail=true;await save('이 PC에만 저장');fail=false;
+ const removal=packet.edits[0];
+ await edit(original+'\nthird@school.example');await save('등록 완료 · 8명');
+ assert.deepEqual(packet.edits[0],removal);
+ assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['new@school.example',false],['third@school.example',true]]);
  console.log('PASS 명단 저장 → 7+1, 취소·다른 계정 차단, 정렬만 변경, 실패 후 새로 열고 재시도, 기존 교원 유지');
 }
 app.on('window-all-closed',()=>{});

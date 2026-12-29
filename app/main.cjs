@@ -453,7 +453,16 @@ ipcMain.handle('school:setup-fields',async e=>{
 const SETUP_IDS=['sfName','sfId','sfDomain','sfClient','sfAdmin','sfStaff','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
 const setupDraft=()=>privateFile(path.join(app.getPath('userData'),'school-setup-draft.bin'),safeStorage);
 // 저장 뒤 등록 결과를 받기 전에 앱이 닫혀도 다음 저장에서 다시 시도한다.
-// 주소 원문이나 인증 증명은 남기지 않는다. 계정과 학교, 명단이 같을 때만 적용한다.
+// 아직 확인받지 못한 변경만 OS 보호 저장소에 보관한다. 인증 증명은 보관하지 않는다.
+function rosterEdits(before,addresses,last){
+  const old=new Set(before.members.filter(m=>m.role==='teacher').map(m=>m.email.toLowerCase()));
+  const next=new Set(addresses),changes=new Map((last?.edits||[]).map(edit=>[edit.mail,edit]));
+  for(const mail of new Set([...old,...next])){
+    if(old.has(mail)===next.has(mail))continue;
+    changes.set(mail,{id:require('node:crypto').randomUUID(),mail,adding:next.has(mail)});
+  }
+  return [...changes.values()];
+}
 const rosterPending=()=>privateFile(path.join(app.getPath('userData'),'school-roster-pending.bin'),safeStorage);
 function rosterStamp(owner,doc){
   return require('node:crypto').createHash('sha256').update(JSON.stringify([owner,doc.schoolId,doc.server?.project,doc.server?.schoolId,
@@ -529,14 +538,16 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         doc.server.schoolId!==prev.server.schoolId||doc.domain!==prev.domain||doc.members[0].email!==user.email||
         input.members.some(m=>m.email.includes('*')))return {error:'setup'};
       const addresses=input.members.filter(m=>m.role==='teacher').map(m=>m.email.toLowerCase());
-      if(existing&&!addresses.length)return {error:'empty'};
+      const pending=rosterPending(),last=pending.read(),prior=JSON.parse(before);
+      const edits=rosterEdits(prior,addresses,last?.stamp===rosterStamp(owner,prior)?last:null);
+      if(existing&&!addresses.length&&!edits.length)return {error:'empty'};
       const request=attempt=new AbortController();
       const current=()=>attempt===request&&!request.signal.aborted&&canUse(e)&&account===user&&user.role==='admin'&&user.expires>Date.now();
       let saved=false;
       try{
         const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:[existing?'등록하기':'저장하기','취소'],cancelId:1,defaultId:1,
-          message:doc.name+' · 교직원 '+addresses.length+'명에게 새 PC 로그인을 허용할까요?',
-          detail:(existing?'이 PC에 이미 저장된 교직원 명단을 학교 서버에 등록합니다. ':'이 PC의 명단을 저장하고 학교 서버에 등록합니다. ')+'학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n이전 자동 연결 명단을 교체합니다. 빠진 분의 기존 학교 사용 권한은 별도로 중지하세요.'});
+          message:doc.name+' · 이 PC의 교직원 '+addresses.length+'명 명단을 학교 로그인에 반영할까요?',
+          detail:(existing?'이 PC에 이미 저장된 교직원 명단을 학교 서버에 등록합니다. ':'이 PC의 명단을 저장하고 학교 서버에 등록합니다. ')+'학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n다른 PC에서 추가한 분은 유지합니다. 이 PC에서 뺀 '+edits.filter(x=>!x.adding).length+'명만 자동 연결에서 제외합니다. 기존 학교 사용 권한은 별도로 중지하세요.'});
         if(confirm.response!==0||!current())return {cancel:true};
         const lookup=require('./school-lookup.cjs');
         const io={signal:request.signal,open:url=>shell.openExternal(url),loginHint:user.email};
@@ -545,10 +556,11 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         if(await user.team.verify()!=='admin'||!current()||JSON.stringify(store.current().doc)!==before)return {error:'changed'};
         const stamp=rosterStamp(owner,input);
         if(!existing&&store.check(input,user).handover)return {error:'changed'};
-        const pending=rosterPending();
-        pending.write({stamp});
+        pending.write({stamp,edits});
         if(!existing){
-          const done=store.apply(input,user);saved=true;
+          let done;
+          try{done=store.apply(input,user);saved=true}
+          catch(err){if(last)pending.write(last);else pending.clear();throw err}
           try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
           if(done.reload){setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});return {saved,error:'changed'}}
         }
@@ -557,7 +569,10 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         const same=()=>current()&&snapshot===JSON.stringify(store.current().doc);
         const result=await user.team.registerRoster(addresses,same,(allowed,session)=>{
           if(!same())throw Error('changed');
-          return lookup.submit(io,proof,{op:'register',doc,client,session,addresses:allowed});
+          const accepted=new Set(allowed);
+          // 구형 공통 서버가 전체 교체로 처리할 수 없는 별도 동작을 사용한다.
+          return lookup.submit(io,proof,{op:'merge',doc,client,session,addresses:allowed,
+            edits:edits.filter(edit=>!edit.adding||accepted.has(edit.mail))});
         });
         if(!same())return {saved,error:'changed'};
         // 서버가 확인한 성공을 로컬 표식 정리 실패로 뒤집지 않는다.

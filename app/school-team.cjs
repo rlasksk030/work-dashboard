@@ -201,8 +201,9 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   check(session?.access_token&&session.user?.id===actor&&stillCurrent(),'denied');
   const accepted=addresses.filter(x=>eligible.has(x));
   const r=await publish(accepted,session.access_token);
-  check(r?.registered===accepted.length,'directory');
-  return {registered:accepted.length,excluded:addresses.length-accepted.length};
+  check(Number.isInteger(r?.registered)&&r.registered>=0&&Number.isInteger(r.withdrawn)&&r.withdrawn>=0&&
+    r.registered+r.withdrawn===accepted.length&&Number.isInteger(r.total)&&r.total>=r.registered&&r.total<=2000,'directory');
+  return {registered:r.registered,total:r.total,withdrawn:r.withdrawn,excluded:addresses.length-accepted.length};
  }
  // 실행 중 저장한 명단을 반영한다. 서버가 승인하기 전에는 공동 업무 수신자로 올리지 않는다.
  function updateRoster(next){

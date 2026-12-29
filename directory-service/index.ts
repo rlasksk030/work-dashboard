@@ -10,7 +10,8 @@ async function identity(token:string){
 }
 async function rpc(args:object){
  const url=Deno.env.get('SUPABASE_URL'), key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
- const res=await fetch(url+'/rest/v1/rpc/wd_lookup_v1',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+ const fn='edits' in args?'wd_lookup_v2':'wd_lookup_v1';
+ const res=await fetch(url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
   redirect:'error',signal:AbortSignal.timeout(12000),body:JSON.stringify(args)});
  if(!res.ok)throw Error('db');
  return res.json();
@@ -21,7 +22,7 @@ Deno.serve(async req=>{
  try{
   let bytes=0;
   const text=await new Response(req.body?.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){
-   bytes+=chunk.byteLength;if(bytes>580000)throw Error('size');controller.enqueue(chunk);
+   bytes+=chunk.byteLength;if(bytes>1900000)throw Error('size');controller.enqueue(chunk);
   }}))).text();
   return response(await directory(JSON.parse(text),identity,rpc));
  }catch{return response({error:'denied'},403)}

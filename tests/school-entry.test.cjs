@@ -121,6 +121,15 @@ test('인증된 주소만 조회한다. 교사·다른 학교·다른 사람은 
    [{active:true,staff_role:role,school_id:school}]};
  };
  for(const bad of [api('teacher'),api('admin','else'),api('admin',undefined,'else')])await assert.rejects(directory(input,leader,echo,bad));
+ const change={id,mail:teacher,adding:true};
+ const merge={...input,op:'merge',edits:[change]};
+ const merged=await directory(merge,leader,echo,api('admin'));
+ assert.deepEqual(merged.edits,[change]);assert.equal(merged.bundle.edits,undefined);
+ for(const bad of [[{...change,id:'bad'}],[change,change],[{...change,adding:false}],
+   [{...change,adding:false,mail:'other@other.example'}]]){
+  await assert.rejects(directory({...merge,edits:bad},leader,echo,api('admin')));
+ }
+ await assert.rejects(directory(merge,leader,echo,api('teacher')));
  const sent=await directory(input,leader,echo,api('admin'));
  assert.deepEqual(sent.mailboxes,[teacher]);assert.equal(sent.session,undefined);assert.deepEqual(sent.bundle.doc.members,doc.members.slice(0,1));
  await assert.rejects(directory({...input,addresses:[manager]},leader,echo,api('admin')));

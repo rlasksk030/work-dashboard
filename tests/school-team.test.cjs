@@ -350,9 +350,12 @@ test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용
  state.admit=[{state:'allow',email:add},{state:'denied',email:deny},{state:'pending',email:wait}];
  const addresses=[other,add,deny,wait];
  const out=await team.registerRoster(addresses,()=>true,async (xs,token)=>{
-  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2}
+  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2,total:3,withdrawn:0}
  });
- assert.deepEqual(out,{registered:2,excluded:2});
+ assert.deepEqual(out,{registered:2,total:3,withdrawn:0,excluded:2});
+ await assert.rejects(team.registerRoster(addresses,()=>true,async()=>({registered:2})),/directory/);
+ const merged=await team.registerRoster(addresses,()=>true,async()=>({registered:1,withdrawn:1,total:2}));
+ assert.deepEqual(merged,{registered:1,withdrawn:1,total:2,excluded:2});
  assert.equal(state.commands[0].op,'allow');
  state.role='teacher';
  await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/denied/);
