@@ -476,6 +476,9 @@ function rosterEdits(before,addresses,last){
   return [...changes.values()];
 }
 const rosterPending=()=>privateFile(path.join(app.getPath('userData'),'school-roster-pending.bin'),safeStorage);
+// 이 PC에서 학교 로그인 연결을 마지막으로 확인받은 명단의 표식. 설치 마법사에서 넣은 명단처럼
+// 한 번도 연결하지 않은 명단이 있으면 관리자에게 알려 주는 데만 쓴다. 주소는 담지 않는다.
+const rosterLinked=()=>privateFile(path.join(app.getPath('userData'),'school-roster-linked.bin'),safeStorage);
 function rosterStamp(owner,doc){
   return require('node:crypto').createHash('sha256').update(JSON.stringify([owner,doc.schoolId,doc.server?.project,doc.server?.schoolId,
     doc.clientId,doc.members.map(m=>m.role+':'+m.email.toLowerCase()).sort()])).digest('hex');
@@ -521,12 +524,15 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       const now=store.current();
       let draft=null;
       try{const saved=setupDraft().read();if(saved?.owner===owner)draft=saved.values}catch{}
-      let pending=false,excluded=0;
+      let pending=false,excluded=0,unlinked=0;
       try{
         const state=user.team&&now.doc&&rosterPending().read();
         if(state&&state.stamp===rosterStamp(owner,now.doc)){excluded=state.excluded||0;pending=!excluded}
       }catch{}
-      return {pending,excluded,fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
+      try{
+        if(user.team&&user.role==='admin'&&now.doc?.server&&rosterLinked().read()?.stamp!==rosterStamp(owner,now.doc))unlinked=rosterTeachers(now.doc).length;
+      }catch{}
+      return {pending,excluded,unlinked,fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
         previous:!!store.previous(),draft};
     }
     if(op==='draft'){
@@ -594,6 +600,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         if(!same())return {saved,error:'changed'};
         // 서버가 확인한 성공을 로컬 표식 정리 실패로 뒤집지 않는다.
         registered=result;
+        try{rosterLinked().write({stamp})}catch{}
         try{
           if(pending.read()?.stamp===stamp){
             if(result.excluded)pending.write({...change,excluded:result.excluded,settings:false});

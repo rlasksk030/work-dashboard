@@ -3885,6 +3885,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 @media screen and (min-width:900px){body:not(.tb) #staffEntry:not([hidden]){margin:0 -12px 24px}}
 .staffWelcome [data-staff-note]{line-height:1.55;flex-basis:100%}
 .staffWelcome [data-staff-login]{margin-left:auto;white-space:normal;background:#345679!important;color:white!important}
+.staffWelcome [data-link-go]{margin-left:auto;white-space:normal}.staffWelcome [data-link-note]{color:#50677b;flex:1 1 220px;min-width:0;line-height:1.5}
 #staffEntry>div{flex:1 1 210px;min-width:0;overflow-wrap:anywhere}
 #staffEntry #staffAddress{color:#50677b;margin-left:6px}
 #staffEntry>p{margin:0;flex-basis:100%;line-height:1.6}
@@ -7207,6 +7208,7 @@ let setupState={source:'',used:false,previous:false},setupDirty=false,setupTimer
 const setupApi=()=>window.dashApp?.setup;
 function paintSetup(restored){
  const st=setupState,has=!!st.source;
+ refreshLink();
  $('roleEnroll').hidden=!isAdmin()||!schoolChannel||!!st.handover;
  $('sfId').readOnly=$('sfDomain').readOnly=has&&st.used;
  $('sfClient').readOnly=$('sfAdmin').readOnly=has&&schoolMode;
@@ -7230,7 +7232,7 @@ async function loadSetup(force){
  if(!r||r.error||!isAdmin()||(setupDirty&&!force))return;
  // 관리자 권한을 넘겨받은 사람에게는 관리자 칸에 그 사람 주소를 채운 설정을 보여 준다(적다 만 예전 내용으로 덮지 않는다).
  const kept=r.fields&&!r.fields.custom?r.fields:null,draft=force||r.fields?.handover?null:r.draft;
- setupState={shared:sharedSetup(kept||{}),excluded:r.excluded||0,roster:rosterKey(kept?.sfStaff||''),pending:!!r.pending,source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom,handover:!!r.fields?.handover};
+ setupState={shared:sharedSetup(kept||{}),excluded:r.excluded||0,roster:rosterKey(kept?.sfStaff||''),pending:!!r.pending,unlinked:r.unlinked||0,source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom,handover:!!r.fields?.handover};
  const vals=draft?{...kept,...draft}:kept;
  if(vals){
   for(const el of setupInputs())if(Object.hasOwn(vals,el.id)){if(el.type==='checkbox')el.checked=!!vals[el.id];else el.value=vals[el.id]}
@@ -7367,6 +7369,20 @@ async function staffLogin(){
 }
 $('sfToLogin').onclick=staffLogin;
 document.addEventListener('click',e=>{if(e.target.closest('[data-staff-login]'))staffLogin()});
+// 설치 마법사에서 넣은 명단처럼 아직 학교 로그인에 연결하지 않은 명단이 있으면 관리자에게 오늘 화면에서 한 줄로 알린다.
+function linkBanner(){
+ const n=isAdmin()&&schoolChannel&&!setupState.handover?setupState.unlinked||0:0;
+ return '<section class="staffWelcome" data-staff-link'+(n?'':' hidden')+'><strong>교직원 로그인 연결이 남았어요</strong>'+
+  '<span data-link-note>명단의 선생님 '+n+'명이 자기 PC에서 로그인하려면 한 번 연결해야 해요.</span>'+
+  '<button type="button" data-link-go>지금 연결</button></section>'
+}
+function refreshLink(){for(const el of document.querySelectorAll('[data-staff-link]'))el.outerHTML=linkBanner()}
+document.addEventListener('click',e=>{
+ if(!e.target.closest('[data-link-go]')||!isAdmin())return;
+ // 관리자 설정으로 옮겨 바로 연결을 시작한다. 학교와 인원은 확인 창에서 한 번 더 보여 준다.
+ const begin=()=>requestAnimationFrame(()=>{const b=$('roleEnroll');if(!b||b.hidden||!isAdmin())return;b.scrollIntoView({block:'center'});b.focus();b.click()});
+ if(location.hash==='#set-accounts')begin();else{addEventListener('hashchange',begin,{once:true});location.hash='set-accounts'}
+});
 // 임시공휴일이 나이스에 있을 수 있어, 아침 알림은 이 확인이 끝난 뒤에 울린다.
 let neisSeen=false;
 async function neisRefresh(force=false){
@@ -16349,6 +16365,7 @@ $('roleEnroll').onclick=async()=>{
  const b=$('roleEnroll'),out=$('roleConnectResult');
  if(b.disabled||$('sfApply').disabled||$('sfUndo').disabled||!isAdmin()||!schoolChannel)return;
  if(setupState.handover||(setupDirty&&(rosterKey($('sfStaff').value)!==setupState.roster||sharedSetup()!==setupState.shared))){out.textContent='편집 중인 명단을 먼저 저장하세요. 저장하면 로그인도 함께 연결돼요.';return}
+ const focused=document.activeElement===b;
  b.disabled=true;
  out.textContent='저장된 명단을 확인하고 있어요. 확인창에서 인원과 학교를 확인한 뒤 등록하기를 누르세요.';
  try{
@@ -16356,12 +16373,12 @@ $('roleEnroll').onclick=async()=>{
   if(isAdmin()){
    out.textContent=registrationResult(r);
    if(Number.isInteger(r?.registered)){
-    setupState.pending=false;setupState.excluded=r.excluded||0;
+    setupState.pending=false;setupState.excluded=r.excluded||0;setupState.unlinked=0;refreshLink();
     $('sfConnectResult').textContent=$('sfStatus').textContent=out.textContent;
    }
   }
  }catch{if(isAdmin())out.textContent='로그인 연결을 확인하지 못했어요. 다시 로그인하세요.'}
- finally{b.disabled=false}
+ finally{b.disabled=false;if(focused&&isAdmin()&&location.hash==='#set-accounts')b.focus()}
 };
 function askRole(op,email,expected){
  if(roleBusy||!isAdmin())return;
@@ -16440,7 +16457,7 @@ function drawLogin(){
  $('adminGuide').hidden=$('introAdmin').hidden=!isAdmin();
  $('sfExisting').hidden=!isAdmin();
  $('roleEnroll').hidden=!isAdmin()||!schoolChannel||!!setupState.handover;
- if(!isAdmin()){$('roleConnectResult').textContent='';setupState={source:'',used:false,previous:false}}
+ if(!isAdmin()){$('roleConnectResult').textContent='';setupState={source:'',used:false,previous:false};refreshLink()}
  if(!isAdmin()){$('schoolSetup').open=false;$('roleEnroll').hidden=$('sfConnect').hidden=true;$('sfConnectResult').textContent='';$('sfKeep').textContent='';$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent='';setupDirty=false;clearTimeout(setupTimer)}
  else loadSetup();
  $('clipsim').closest('.exrow').hidden=!previewMode;
@@ -16992,7 +17009,7 @@ function earlyBanner(){
   queueMicrotask(entryFeedback);
   return '<section class="staffWelcome"><strong>학교 업무 시작하기</strong><button type="button" class="pri" data-staff-login>교직원 로그인 · 본인 AIEP 계정</button><span data-staff-note hidden role="status"></span></section>'
  }
- return earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':''
+ return linkBanner()+(earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':'')
 }
 function refreshEarly(error=''){
  const ok=earlyTeacher(),m=ok?earlyMonth(TODAY):null;

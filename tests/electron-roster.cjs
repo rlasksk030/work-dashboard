@@ -107,6 +107,16 @@ async function check(){
   await click(w,id);
   await waitFor(()=>run(w,'!document.getElementById("sfApply").disabled && document.getElementById("sfStatus").textContent.includes('+JSON.stringify(expected)+')'),expected);
  };
+ // 설치 마법사에서 넣은 명단처럼 한 번도 연결하지 않은 명단: 오늘 화면에서 관리자에게 알리고, 누르면 확인 창까지 바로 간다.
+ await waitFor(()=>run(w,'!!document.querySelector("#homeX [data-staff-link]:not([hidden])")'),'미연결 명단 안내');
+ assert.equal((await run(w,'window.dashApp.setup("fields")')).unlinked,7);
+ assert.ok((await run(w,'document.querySelector("#homeX [data-staff-link]").textContent')).includes('7명'));
+ cancel=true;const asked=confirms;
+ await run(w,'document.querySelector("#homeX [data-link-go]").click();true');
+ await waitFor(()=>confirms===asked+1,'안내에서 바로 확인 창');
+ await waitFor(()=>run(w,'location.hash==="#set-accounts"&&!document.getElementById("roleEnroll").disabled&&document.activeElement.id==="roleEnroll"'),'관리자 설정으로 이동');
+ cancel=false;assert.equal(requests,0);
+ assert.equal((await run(w,'window.dashApp.setup("fields")')).unlinked,7,'취소하면 안내 유지');
  await open();
  const original=await run(w,'document.getElementById("sfStaff").value');
  assert.equal(original.split('\n').length,7);
@@ -122,6 +132,10 @@ async function check(){
  await save('등록 완료 · 8명');
  await waitFor(()=>run(w,'document.getElementById("roleList").textContent.includes("new@school.example")'),'관리자 화면에 새 교원 표시');
  assert.equal(confirms,prior+1);assert.equal(requests,1);
+ assert.equal((await run(w,'window.dashApp.setup("fields")')).unlinked,0,'연결 뒤 안내 없음');
+ await go(w,'home');
+ assert.ok(await run(w,'!document.querySelector("[data-staff-link]:not([hidden])")'),'연결 뒤 오늘 화면 안내 숨김');
+ await open();
  assert.deepEqual(packet.addresses,eight.split('\n'));
  assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['new@school.example',true]]);
  assert.equal(packet.doc.members.length,1);assert.equal(read().members.length,9);
