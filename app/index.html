@@ -3843,6 +3843,40 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
 #cands .noteDest{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#345679;font-size:.925rem}
 #cands .noteDest select{width:auto;max-width:100%;min-height:38px}
 
+
+.earlyBar{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;padding:6px 12px;margin:0 0 10px;background:#fff;color:#203d5c;border-radius:5px;font-size:.96rem}
+.earlyTitle{font-weight:650;white-space:nowrap}
+.earlyTitle strong{font-size:1.17em;color:#624f7d;margin-left:4px;font-variant-numeric:tabular-nums}
+.earlyInfo{font-size:.88rem;color:#50677b}
+.earlyBar .earlyWarn{color:#705b87;font-size:.9rem}
+.earlyBar button,#earlyDialog button{min-height:34px;padding:5px 11px;border:1px solid #abc0d3;border-radius:4px;background:#f5f8fc;color:#284d76;white-space:nowrap;box-shadow:none}
+.earlyBar [data-early-open],#earlyDialog [data-early-close]{margin-left:auto}
+.earlyBar [data-early-now]:not(:disabled),#earlyDialog [data-early-type][aria-pressed=true]{background:#345679!important;border-color:#345679;color:white!important;font-weight:650}
+.earlyBar [data-early-now][aria-pressed=true]:not(:disabled){background:#f0edf6!important;border-color:#cfc3dd;color:#604e77!important}
+#earlyDialog{width:min(26rem,calc(100vw - 16px));max-width:calc(100vw - 16px);padding:clamp(10px,3vw,20px);background:#fff;color:#203d5c;max-height:92vh;overflow:auto}
+#earlyDialog .row{display:flex;align-items:center;gap:6px}
+#earlyDialog h3{margin:0;font-size:1.2rem}
+#earlyDialog p{line-height:1.55;margin:10px 0}
+#earlyDialog .small{color:#50677b;font-size:.88rem}
+.earlyDates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#earlyDialog .earlyDates button[data-early-day]{display:flex!important;flex-direction:column;align-items:center!important;justify-content:center!important;gap:1px!important;text-align:center!important;font-size:15px!important;padding:2px 0!important;min-width:0;min-height:43px;line-height:1.12;font-variant-numeric:tabular-nums}
+#earlyDialog .earlyDates button:disabled{background:#f4f6f9;border-color:transparent;color:#798695}
+#earlyDialog .earlyDates [data-type=early]{background:#e3eefa!important;border-color:#7696b9;color:#183d65!important}
+#earlyDialog .earlyDates [data-type=other]{background:#f1edf6!important;border-color:#b4a5c7;color:#604e77!important}
+#earlyDialog .earlyDates [aria-current=date]{font-weight:750;text-decoration:underline;text-underline-offset:2px}
+#earlyDialog .earlyDates small{display:block;font-size:12px!important;line-height:1!important}
+#earlyDialog button:not(:disabled):hover,.earlyBar button:not(:disabled):hover{border-color:#345679;filter:brightness(.95)}
+@container home (max-width:760px){.earlyBar .earlyInfo{display:none}}
+@media(max-width:900px){.earlyBar{gap:5px;padding:6px 7px;font-size:14px}.earlyBar .earlyInfo{display:none}.earlyBar button{min-height:38px;padding:5px 7px;font-size:14px}.earlyBar .earlyWarn{order:5;width:100%}}
+@media screen and (min-width:900px){
+ body:not(.tb) #homeX:has(>.planner)>.earlyBar{margin:0 -10px 22px}
+}
+@media(max-width:380px){
+ #mapp .earlyBar{padding:6px 3px;gap:4px}
+ #mapp .earlyBar [data-early-open] span{display:none}
+ #mapp .earlyBar button{padding:5px!important;font-size:14px!important}
+}
+@media print{.earlyBar,#earlyDialog{display:none!important}}
 </style></head>
 <body class="booting">
 <div id="mapp" hidden></div>
@@ -6673,7 +6707,7 @@ async function teamSync(op='sync',input){
     teamData=o.data;
     for(const id of o.newSchoolIds||[])queueWeekOriginal(teamData.events.find(x=>x.id===id));
     if(currentRole!==teamData.role){
-     currentRole=teamData.role;drawViewer();drawTiles();clearRoster();drawLocks();drawLogin();sheetStatus();
+     currentRole=teamData.role;refreshEarly();drawViewer();drawTiles();clearRoster();drawLocks();drawLogin();sheetStatus();
      if(roleDialog.open)roleDialog.close();if(curView==='set-accounts'&&!isAdmin())location.hash='more';
     }
     if(!weekMeet())shareOthers();
@@ -15065,6 +15099,7 @@ function deskTick(){
   TODAY.setFullYear(now.getFullYear(),now.getMonth(),now.getDate());
   if(follow)planDate=new Date(TODAY);
   if(curView==='home'&&!mAdd)renderTop();
+  if($('earlyDialog')?.open)refreshEarly();
  }
 }
 function tickMinute(){
@@ -16742,6 +16777,105 @@ function resumeTasks(pos){
  tasksResize.observe(box.parentElement);
  tasksResize.observe(box.firstElementChild)
 }
+
+// 월 정액분을 가늠하기 위한 개인 표시. 업무 자료(S), 공유, AI 입력, 업무 백업에 넣지 않는다.
+function earlyTeacher(){
+ if(!schoolMode||currentRole!=='teacher'||loginContext.sharedAccount||!loginContext.email||restorePreview)return false;
+ const mail=loginContext.email.toLowerCase(),rows=findSheet(/업무\s*분장/)?.rows||[],col=mailCol(rows[0]||[]);
+ const positions=dutyRows(),direct=col>0?positions.filter(x=>String(rows[x.ri]?.[col]||'').trim().toLowerCase()===mail):[];
+ const who=direct.length||!positions.length?'':myName();
+ const matches=direct.length?direct:who?positions.filter(x=>nameKey(x.n)===who):[];
+ // teacher 권한에는 일반 직원도 포함된다. 내 명단에서 교사임을 확인한 경우에만 표시한다.
+ if(!matches.length||(!direct.length&&(matches.length!==1||col>0&&String(rows[matches[0].ri]?.[col]||'').trim())))return false;
+ return matches.every(x=>{
+  const pos=x.pos.replace(/\s/g,'');
+  if(!pos)return /^(교사|교원|담임교사|전담교사)$/.test(x.g);
+  return !/교장|교감|전담사|실무|공무직|강사|행정|주무관|보조|지도사/.test(pos)&&
+   /교사|담임|교과전담|^전담$|부장$|^[1-6][-–~]\d+반?$/.test(pos)
+ })
+}
+function earlyMonth(now){
+ const first=new Date(now.getFullYear(),now.getMonth(),1),month=ymd(first).slice(0,7),today=ymd(now);
+ const key='wd-early-v1:'+JSON.stringify([loginContext.place||'',loginContext.email.toLowerCase(),month]);
+ const days=[],work=new Set();
+ for(let d=first;d.getMonth()===first.getMonth();d=addD(d,1)){
+  const date=ymd(d);days.push(date);if(!morningRest(d,date))work.add(date)
+ }
+ let marks;
+ try{
+  marks=JSON.parse(localStorage.getItem(key)??'{}');
+  if(!marks||Array.isArray(marks)||typeof marks!=='object'||Object.entries(marks).some(([d,v])=>!days.includes(d)||!['early','other'].includes(v)))return null
+ }catch{return null}
+ const count=type=>days.filter(d=>work.has(d)&&marks[d]===type).length;
+ const used=count('early'),other=count('other'),credited=work.size-used-other,limit=15;
+ return {key,month,today,first,days,work,marks,used,other,credited,limit,left:Math.max(0,credited-limit),short:Math.max(0,limit-credited)}
+}
+function earlyLine(m){
+ if(!m)return '<span>개인 기록을 읽지 못했어요. 이 PC의 저장 공간을 확인해 주세요.</span>';
+ const on=m.marks[m.today]==='early',blocked=!m.work.has(m.today)||m.marks[m.today]==='other';
+ return '<span class="earlyTitle" aria-live="polite">'+(m.first.getMonth()+1)+'월 조퇴 여유 <strong>'+m.left+'일</strong></span>'+
+  '<span class="earlyInfo">근무일 '+m.work.size+'일 · 조퇴 '+m.used+'일'+(m.other?' · 기타 제외 '+m.other+'일':'')+' · 정액분 기준 '+m.limit+'일</span>'+
+  (m.short?'<span class="earlyWarn">기준까지 '+m.short+'일 부족</span>':'')+
+  '<button type="button" data-early-open aria-haspopup="dialog">날짜<span> 확인</span></button>'+
+  '<button type="button" data-early-now data-on="'+on+'" data-date="'+m.today+'" aria-pressed="'+on+'" '+(blocked?'disabled':'')+'>'+(blocked?(m.work.has(m.today)?'오늘 제외됨':'오늘은 휴일'):on?'오늘 조퇴 취소':'오늘 조퇴')+'</button>'
+}
+function earlyBanner(){
+ return earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':''
+}
+function refreshEarly(error=''){
+ const ok=earlyTeacher(),m=ok?earlyMonth(TODAY):null;
+ for(const bar of document.querySelectorAll('.earlyBar')){
+  if(!ok){bar.remove();continue}
+  bar.innerHTML=earlyLine(m)+(error?'<span role="alert">'+error+'</span>':'')
+ }
+ const dlg=$('earlyDialog');
+ if(dlg?.open){
+  if(!ok||!m)dlg.close();else earlyDates(dlg,m,error)
+ }
+}
+function earlyDates(dlg,m,error=''){
+ const mode=dlg.dataset.mark||'early';
+ const dayButtons=m.days.map((date,i)=>{
+  const enabled=m.work.has(date),type=enabled?m.marks[date]:'',title=!enabled?'휴일':type==='early'?'조퇴':type==='other'?'기타 제외':'근무';
+  return '<button type="button" data-early-day="'+date+'" data-type="'+(type||'')+'" aria-label="'+md(pd(date))+' '+title+'" aria-pressed="'+(type===mode)+'" '+(!enabled?'disabled ':'')+(date===m.today?'aria-current="date"':'')+'>'+(i+1)+'<small>'+(type==='early'?'조퇴':type==='other'?'제외':'')+'</small></button>'
+ }).join('');
+ dlg.innerHTML='<div class="row"><h3 id="earlyHeading">'+(m.first.getMonth()+1)+'월 조퇴 기록</h3><button type="button" data-early-close>닫기</button></div>'+
+  '<p aria-live="polite">조퇴 '+m.used+'일 · 기타 제외 '+m.other+'일 · 예상 인정 '+m.credited+'일<br><b>'+(m.short?'정액분 기준까지 '+m.short+'일 부족':'조퇴 여유 '+m.left+'일')+'</b></p>'+
+  '<div class="row">'+['early','other'].map(t=>'<button type="button" data-early-type="'+t+'" aria-pressed="'+(mode===t)+'">'+(t==='early'?'조퇴':'기타 제외')+'</button>').join('')+'</div>'+
+  '<p class="small">'+(mode==='early'?'조퇴한 날짜를 누르세요.':'연가 등으로 인정되지 않는 날을 누르세요.')+' 다시 누르면 해제돼요.</p>'+
+  '<div class="earlyDates">'+WK.map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(m.first.getDay())+dayButtons+'</div>'+
+  '<p class="small">주말·공휴일을 뺀 '+m.work.size+'일 중 하루 8시간 근무한 날이 '+m.limit+'일 이상일 때를 기준으로 계산해요. 정상 출장은 포함하고, 방학 중 미출근일 등은 기타 제외로 표시하세요.</p>'+
+  '<p class="small">급여 확인용 예상치예요. 이 PC의 내 계정에만 기록되며 학교 복무 신청과는 별개예요.</p>'+(error?'<p role="alert">'+error+'</p>':'')
+}
+document.addEventListener('click',e=>{
+ const btn=e.target.closest('.earlyBar button,#earlyDialog button');if(!btn||btn.disabled)return;
+ let dlg=$('earlyDialog');
+ if(btn.hasAttribute('data-early-close')){dlg?.close();return}
+ if(!earlyTeacher())return refreshEarly();
+ const now=new Date();
+ if(ymd(now)!==ymd(TODAY)){deskTick();refreshEarly();return}
+ const m=earlyMonth(now);if(!m)return refreshEarly();
+ if(btn.hasAttribute('data-early-open')){
+  if(!dlg){dlg=document.createElement('dialog');dlg.id='earlyDialog';dlg.setAttribute('aria-labelledby','earlyHeading');document.body.append(dlg);
+   dlg.onclose=()=>{dlg.replaceChildren();document.querySelector(mOn()?'#mapp [data-early-open]':'#homeX [data-early-open]')?.focus({preventScroll:true})}
+  }
+  dlg.dataset.mark='early';earlyDates(dlg,m);dlg.showModal();return
+ }
+ if(btn.dataset.earlyType){
+  dlg.dataset.mark=btn.dataset.earlyType;earlyDates(dlg,m);dlg.querySelector('[data-early-type="'+dlg.dataset.mark+'"]').focus({preventScroll:true});return
+ }
+ const quick=btn.hasAttribute('data-early-now'),day=quick?btn.dataset.date:btn.dataset.earlyDay;
+ if(!m.work.has(day)||quick&&(day!==m.today||m.marks[day]==='other'))return refreshEarly();
+ const mode=quick?'early':dlg.dataset.mark;
+ if(quick&&btn.dataset.on!==String(m.marks[day]==='early'))return refreshEarly();
+ if(m.marks[day]===mode)delete m.marks[day];else m.marks[day]=mode;
+ let error='';
+ try{if(Object.keys(m.marks).length)localStorage.setItem(m.key,JSON.stringify(m.marks));else localStorage.removeItem(m.key)}
+ catch{error='저장하지 못했어요. 이 PC의 저장 공간을 확인해 주세요.'}
+ const box=btn.closest('.earlyBar');refreshEarly(error);
+ (quick?box.querySelector('[data-early-now]'):dlg.querySelector('[data-early-day="'+day+'"]'))?.focus({preventScroll:true})
+});
+
 function renderHome(){const pos=taskPosition(),on=curView==='home';
  if(!on){$('deskCount').textContent='';$('deskNext').textContent='';$('deskSummary').removeAttribute('title')}
  const grid=document.querySelector('[data-grid="home"]');const editing=grid.classList.contains('editing');
@@ -16751,7 +16885,7 @@ function renderHome(){const pos=taskPosition(),on=curView==='home';
  $('drop').placeholder=ds==='P'?'쪽지·캡처 붙여넣기 (Ctrl+V) · 계획서 놓기':$('drop').dataset.fullHint;
  $('memoin').placeholder=ds==='P'?'빠른 메모':'빠른 메모를 적어 주세요. (Shift+Enter로 줄바꿈)';
  $('memof').querySelector('button').textContent=ds==='P'?'적기':'메모 적기';
- const D=hd();$('homeX').innerHTML=(ds==='P'&&!document.body.classList.contains('tb')?'':teamHome())+(hpickOpen?pickHtml():'')+(document.body.classList.contains('tb')?homeTW:ds==='P'?homePlanner:ds==='C'?homeC:homeB)(D);$('homeX').hidden=false;grid.hidden=true;$('vtitle').parentElement.parentElement.hidden=true;
+ const D=hd();$('homeX').innerHTML=earlyBanner()+(ds==='P'&&!document.body.classList.contains('tb')?'':teamHome())+(hpickOpen?pickHtml():'')+(document.body.classList.contains('tb')?homeTW:ds==='P'?homePlanner:ds==='C'?homeC:homeB)(D);$('homeX').hidden=false;grid.hidden=true;$('vtitle').parentElement.parentElement.hidden=true;
  const root=$('homeX').querySelector('.hx');if(root)setupBlocks(root,ds);
  mountCap(true);bindWidths(root,ds);resumeTasks(pos)}
 function drawBand(h,sub){const el=$('aband');if(!el)return;sub=sub||SUBS.find(x=>x.id===h)||SUBS[0];const m=(h==='sched-cal'&&view==='month'?cur:TODAY).getMonth()+1;
@@ -16776,7 +16910,7 @@ function mEv(e){return`<button type="button" class="mev ${e.cal==='me'?'m':''} $
 function mDay(d,label,tasks=[]){const L=mDayList(d).filter(e=>e.kind!=='마감'||e.time||e.ttxt||!tasks.some(x=>x.id===e.id));return`<section class="mday dated${ymd(d)===ymd(TODAY)?' today':''}"><h3>${label||`${d.getMonth()+1}월 ${d.getDate()}일 ${WK[d.getDay()]}요일`}${holOf(d)?` <span class="hn">${holOf(d)}</span>`:''}${ymd(d)===ymd(TODAY)&&label!=='오늘'?' <span class="mtd">오늘</span>':''}</h3>${L.length?groupedDay(L,mEv):'<p class="mnone">일정 없음</p>'}</section>`}
 function drawMapp(){const el=$('mapp');if(!el)return;const on=mOn();el.hidden=!on;document.body.classList.toggle('mobapp',on);$('mback').hidden=true;mShell();if(!on)return;
  const D=hd();const nT=planCount(D);let body='';
- if(mTab==='today')body=planCalendar(true)+'<section class="mday"><h3>챙길 일</h3><div class="mtodo">'+tidyHome(todoHtml(D,true))+'</div></section>'+mDay(planDate,'',[...D.today,...D.team.map(r=>({id:'deadline-'+r.id}))]);
+ if(mTab==='today')body=earlyBanner()+planCalendar(true)+'<section class="mday"><h3>챙길 일</h3><div class="mtodo">'+tidyHome(todoHtml(D,true))+'</div></section>'+mDay(planDate,'',[...D.today,...D.team.map(r=>({id:'deadline-'+r.id}))]);
  else if(mTab==='sched'){const seg=`<div class="mseg"><button type="button" data-mv="week" aria-pressed="${mView==='week'}">주간</button><button type="button" data-mv="month" aria-pressed="${mView==='month'}">월간</button></div>`;
   if(mView==='week'){const bs=TODAY.getDay()===6?addD(TODAY,2):TODAY.getDay()===0?addD(TODAY,1):TODAY;const mon=addD(bs,-((bs.getDay()+6)%7)+mOff*7);const ds=[0,1,2,3,4,5,6].map(i=>addD(mon,i)).filter(d=>d.getDay()%6!==0||mDayList(d).length);
    body=`${seg}<div class="mwk"><button type="button" data-mw="-1" aria-label="지난주">‹</button><b aria-label="${esc(md(mon))}부터 ${esc(md(addD(mon,4)))}까지">${ymd(mon).slice(5).replace('-','.')} ~ ${ymd(addD(mon,4)).slice(5).replace('-','.')}</b><button type="button" data-mw="1" aria-label="다음 주">›</button>${mOff?'<button type="button" data-mw="0">이번 주</button>':''}</div>${ds.map(d=>mDay(d)).join('')}`}
