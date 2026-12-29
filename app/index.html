@@ -3885,6 +3885,14 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 #staffEntry:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:white;color:#203d5c;padding:12px 14px;margin:0 0 24px}
 @media screen and (min-width:900px){body:not(.tb) #staffEntry:not([hidden]){margin:0 -12px 24px}}
 .staffWelcome [data-staff-note]{line-height:1.55;flex-basis:100%}
+.startGuide ol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;flex:1 1 20rem;min-width:0;margin:0;padding:0;list-style:none;counter-reset:start}
+.startGuide li{display:flex;align-items:center;gap:8px;counter-increment:start;white-space:nowrap}
+.startGuide li>span::before{content:counter(start) ". "}
+.startGuide li[data-done=true]{color:#5c6b7a}
+.startGuide li em{font-style:normal;font-weight:600}
+.startGuide li a{color:#284d76;text-underline-offset:3px}
+.startGuide .staffWelcome [data-staff-login],.startGuide [data-staff-login]{margin-left:0}
+.startGuide [data-guide-off]{margin-left:auto;border:0;background:none;color:#50677b;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
 .staffWelcome [data-staff-login]{margin-left:auto;white-space:normal;background:#345679!important;color:white!important}
 .staffWelcome [data-link-go]{margin-left:auto;white-space:normal}.staffWelcome [data-link-note]{color:#50677b;flex:1 1 220px;min-width:0;line-height:1.5}
 #staffEntry>div{flex:1 1 210px;min-width:0;overflow-wrap:anywhere}
@@ -17025,12 +17033,30 @@ function earlyLine(m){
   '<button type="button" data-early-open aria-haspopup="dialog">날짜<span> 확인</span></button>'+
   '<button type="button" data-early-now data-on="'+on+'" data-date="'+m.today+'" aria-pressed="'+on+'" '+(blocked?'disabled':'')+'>'+(blocked?(m.work.has(m.today)?'오늘 제외됨':'오늘은 휴일'):on?'오늘 조퇴 취소':'오늘 조퇴')+'</button>'
 }
+// 처음 쓰는 선생님께 할 일 세 가지를 한 줄로 보여 준다: 학교 로그인 → 내 이름 확인 → 주간업무 보기.
+// 로그인과 이름이 끝났거나 ‘닫기’를 누르면 다시 보이지 않는다. 로그인 전이면 로그인 단추 한 줄은 그대로 남는다.
+function startGuide(entry){
+ const login='<button type="button" class="pri" data-staff-login>교직원 로그인 · 본인 AIEP 계정</button>',note='<span data-staff-note hidden role="status"></span>';
+ const named=!!myName();
+ if(S.ui.guideOff||schoolMode&&named)return entry?'<section class="staffWelcome"><strong>학교 업무 시작하기</strong>'+login+note+'</section>':'';
+ const step=(done,name,act)=>'<li data-done="'+done+'"><span>'+name+'</span>'+(done?'<em>완료</em>':act)+'</li>';
+ return '<section class="staffWelcome startGuide" aria-label="처음 세 걸음"><strong>학교 업무 시작하기</strong><ol>'+
+  step(schoolMode,'학교 로그인',login)+
+  step(named,'내 이름 확인','<button type="button" data-guide-name>내 이름 등록</button>')+
+  step(!!S.ui.guideWeek,'주간업무 보기','<a href="#sched-week" data-guide-week>주간업무 열기</a>')+
+  '</ol><button type="button" data-guide-off aria-label="시작 안내 닫기">닫기</button>'+note+'</section>'
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-guide-name]')){$('weekSetName').click();return}
+ const week=e.target.closest('[data-guide-week]'),off=e.target.closest('[data-guide-off]');
+ if(!week&&!off)return;
+ if(week)S.ui.guideWeek=true;else S.ui.guideOff=true;
+ save();if(off&&typeof renderHome==='function')renderHome()
+});
 function earlyBanner(){
- if(loginContext.mode==='local'&&window.dashApp?.isDesktop&&setupApi()){
-  queueMicrotask(entryFeedback);
-  return '<section class="staffWelcome"><strong>학교 업무 시작하기</strong><button type="button" class="pri" data-staff-login>교직원 로그인 · 본인 AIEP 계정</button><span data-staff-note hidden role="status"></span></section>'
- }
- return linkBanner()+(earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':'')
+ const entry=loginContext.mode==='local'&&window.dashApp?.isDesktop&&setupApi();
+ if(entry){queueMicrotask(entryFeedback);return startGuide(true)}
+ return (schoolMode?startGuide(false):'')+linkBanner()+(earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':'')
 }
 function refreshEarly(error=''){
  const ok=earlyTeacher(),m=ok?earlyMonth(TODAY):null;
