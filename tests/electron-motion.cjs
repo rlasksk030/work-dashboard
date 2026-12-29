@@ -2,6 +2,8 @@
 // 얹은 움직임(app/plain-motion.js)이 자료와 화면을 바꾸지 않고, 끌 수 있는지 본다. 가상 자료만 쓴다.
 const assert=require('node:assert/strict');
 const {exercise}=require('./electron-teacher.cjs');
+// 검사하는 PC가 '동작 줄이기'를 켜 두었어도 움직임을 확인할 수 있게 한다.
+require('electron').app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
 exercise('motion',async({width,js,c,load,wait,until,value,click,goto})=>{
  const phone=width<700;
  const start=async()=>{await load();await wait(500);await js('(()=>{const d=document.querySelector("#intro");if(d.open)d.close();return true})()')};
