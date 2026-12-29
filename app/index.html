@@ -7380,7 +7380,7 @@ function refreshLink(){for(const el of document.querySelectorAll('[data-staff-li
 document.addEventListener('click',e=>{
  if(!e.target.closest('[data-link-go]')||!isAdmin())return;
  // 관리자 설정으로 옮겨 바로 연결을 시작한다. 학교와 인원은 확인 창에서 한 번 더 보여 준다.
- const begin=()=>requestAnimationFrame(()=>{const b=$('roleEnroll');if(!b||b.hidden||!isAdmin())return;b.scrollIntoView({block:'center'});b.focus();b.click()});
+ const begin=()=>setTimeout(()=>{const b=$('roleEnroll');if(!b||b.hidden||!isAdmin())return;b.scrollIntoView({block:'center'});b.focus();b.click()},0);
  if(location.hash==='#set-accounts')begin();else{addEventListener('hashchange',begin,{once:true});location.hash='set-accounts'}
 });
 // 임시공휴일이 나이스에 있을 수 있어, 아침 알림은 이 확인이 끝난 뒤에 울린다.
