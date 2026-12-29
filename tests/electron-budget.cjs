@@ -95,12 +95,25 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  const help=await js('document.querySelector("#spconf p.small").textContent');
  assert.match(help,/예산현액 2,000,000원/);assert.match(help,/예산잔액 1,864,600원/);
  await shot('proposal','#spconf');
+ const checkFields=async title=>assert.deepEqual([tight(await field('title')),await field('biz'),await field('amt'),await field('date')],
+  [title,'work|과학교육운영','135,400','2027-04-12']);
+ const apply=async(title)=>{
+  await click('#spimg summary');
+  if(title!==undefined)await js(`(()=>{const e=document.querySelector('#spans');e.value=e.value.replace(/^건명: .*/,${JSON.stringify('건명: '+title)});e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await click('#spansgo');
+ };
+ const originalTitle=await field('title');
+ await apply();await checkFields(tight(originalTitle));
+ await apply('수정 / 재료');await checkFields('수정/재료');
+ await apply(originalTitle);await checkFields(tight(originalTitle));
  const before=(await state()).spends.length;
  await click('#spgo');await wait(250);
  const kept=await state();assert.equal(kept.spends.length,before+1);
  assert.deepEqual([tight(kept.spends[0].title),kept.spends[0].biz,kept.spends[0].amt,kept.spends[0].date,kept.spends[0].how],
   ['2027학년도과학실험재료구입(4학년)','과학교육운영',135400,'2027-04-12','캡처']);
  assert.equal(kept.ui.spBiz['과학교육운영'],'work|과학교육운영');
+ assert.match(await js('document.querySelector(".splog tbody tr").textContent'),/135,400/);
+ await shot('registered','.splog');
  console.log('PASS',width,'품의 화면 캡처 → 건명·사업·금액·날짜 → 넣기');
  // 2. 예산세부항목 명세서. 선생님이 전에 고른 사업 짝을 기억해 다음에는 미리 골라 준다.
  await feed(shots.statement);
