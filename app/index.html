@@ -4133,6 +4133,9 @@ html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(-
   & #homeX .planner .plan-events .nextIn{flex:0 0 auto;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-link)!important;background:none!important;padding:0!important}
   & #homeX .planner .plan-events .nextEvent .event-name{font-weight:600!important}
   /* 오른쪽 칸: 할 일 */
+  /* '아래 더' 단추 자리는 늘 비워 둔다. 단추가 나타나고 사라질 때 칸 높이가 바뀌면 크기 감시가 되풀이된다. */
+  & #homeX .planner .taskBelow[hidden]{display:block!important;visibility:hidden}
+  & :is(main,dialog) .small.miss,& :is(main,dialog) .miss{color:var(--pl-due)!important}
   & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:max(calc(220*var(--u)),calc(100vh - 22rem))!important;overflow:hidden auto!important;scrollbar-width:thin}
   & #homeX .planner .grp{margin:0!important;border:0!important;background:none!important;padding:0!important}
   & #homeX .planner .tk{display:flex!important;align-items:center;gap:calc(14*var(--u));min-height:calc(48*var(--u))!important;margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(7*var(--u)) 0!important}
@@ -17386,7 +17389,7 @@ function homePlanner(D){
  </div>`;
 }
 /* 오늘 화면 이름 옆: 전날·다음 날, 화면 구성 */
-function plEdit(on){document.body.classList.toggle('pl-edit',on);$('pedit').setAttribute('aria-pressed',on);$('pedit').textContent=on?'구성 마치기':'화면 구성';$('peditNote').hidden=!on}
+function plEdit(on){document.body.classList.toggle('pl-edit',on);$('pedit').setAttribute('aria-pressed',on);$('pedit').textContent=on?'구성 마치기':'화면 구성';const note=$('peditNote');if(window.PlainKit&&note.hidden===on)PlainKit.fold(note,on);else note.hidden=!on}
 document.addEventListener('click',e=>{
  const d=e.target.closest('[data-plday]');
  if(d){planDate=addD(planDate,Number(d.dataset.plday));renderHome();return}

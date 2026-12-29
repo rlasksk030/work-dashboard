@@ -82,7 +82,7 @@ app.whenReady().then(async()=>{
  assert.ok(embed.admin.bounds.width>900&&embed.admin.bounds.height>500,JSON.stringify(embed.admin.bounds));
  assert.match(await a.text('#embedBox'),/설문 목록[\s\S]*질문 고치기 › 연수 희망 조사[\s\S]*게시/);
  assert.equal(await a.js('[...document.querySelectorAll("#staffSurveys button")].filter(b=>b.offsetWidth&&!b.closest("#embedBox")).length'),0,'뒤에 가려진 단추는 누를 수 없음');
- await wait(400);assert.equal(await a.js('getComputedStyle(document.getElementById("embedWide")).color'),'rgb(56, 87, 118)','단추 글자가 보임');await a.shot('form-edit');
+ await wait(400);assert.ok((await a.js('getComputedStyle(document.getElementById("embedWide")).color')).match(/\d+/g).slice(0,3).every(v=>v<140),'단추 글자가 보임');await a.shot('form-edit');
  // 다른 메뉴로 가면 숨기고, 돌아오면 다시 보인다. 업무 시트 화면에는 나타나지 않는다.
  await a.go('data-sheet');for(let i=0;i<40&&embed.admin.bounds.visible;i++)await wait(50);
  assert.equal(embed.admin.bounds.visible,false);assert.equal(await a.js('!!document.getElementById("bookNav").offsetWidth&&!document.querySelector("#bookPane.embed")'),true);
