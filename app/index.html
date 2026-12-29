@@ -3995,13 +3995,13 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & header:has(#deskClock) #gsearch:focus-visible{outline:0!important}
 
   /* 화면 이름 */
-  & main :is(#tabs2,#hgtip){order:-3}
-  & main .th{order:-2;display:flex!important;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:calc(8*var(--u)) var(--pl-gut);margin:0 0 var(--pl-gap)!important;padding:0!important;border:0!important;background:none!important}
-  & main .th>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 calc(10*var(--u));min-width:0}
-  & main #vtitle{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;clip:auto!important;clip-path:none!important;white-space:normal!important;margin:0!important;padding:0!important;border:0!important;background:none!important;font-size:var(--pl-t0)!important;line-height:1.35!important;font-weight:700!important;letter-spacing:-.03em!important;color:var(--pl-ink)!important}
-  & main #vtitle::before,& main #vtitle::after{content:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(#tabs2,#hgtip){order:-3}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .th{order:-2;display:flex!important;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:calc(8*var(--u)) var(--pl-gut);margin:0 0 var(--pl-gap)!important;padding:0!important;border:0!important;background:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .th>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 calc(10*var(--u));min-width:0}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #vtitle{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;clip:auto!important;clip-path:none!important;white-space:normal!important;margin:0!important;padding:0!important;border:0!important;background:none!important;font-size:var(--pl-t0)!important;line-height:1.35!important;font-weight:700!important;letter-spacing:-.03em!important;color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #vtitle::before,& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #vtitle::after{content:none!important}
   &.v-today main #ptime{display:inline;font-size:var(--pl-t1);font-weight:400;color:var(--pl-sub)}
-  & main #vdesc:empty{display:none}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #vdesc:empty{display:none}
   /* 하위 메뉴는 왼쪽에 있다. 메뉴를 접었을 때와 ‘← 돌아가기’만 본문 위에 남긴다. */
   &:not(.sideoff) main #tabs2:not(.backonly){display:none!important}
 
@@ -4009,47 +4009,47 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 
   /* ===== 본문의 바탕 모양: 상자 없이, 선은 가늘고 옅게 ===== */
   & main{font-size:var(--pl-t2);line-height:1.5;color:var(--pl-ink)}
-  & main .pgrid:not(.v-home){display:block!important}
-  & main .pgrid{gap:0!important;margin:0!important;padding:0!important;background:none!important}
-  & main .panel{box-sizing:border-box;margin:0 0 var(--pl-gap)!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;color:var(--pl-ink)!important;overflow:visible!important}
-  & main .panel::before,& main .panel::after{content:none!important}
-  & main .panel.off{display:none!important}
-  & main .panel>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(20*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
-  & main .panel>.ph::before,& main .panel>.ph::after{content:none!important}
-  & main :is(.ph h3,.ph h2,h3,h4){margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t1)!important;line-height:1.4!important;font-weight:600!important;letter-spacing:-.01em!important;color:var(--pl-ink)!important}
-  & main :is(.ph h3,.ph h2,h3,h4)::before,& main :is(.ph h3,.ph h2,h3,h4)::after{content:none!important}
-  & main :is(p,li,td,th,label,span,div,small,summary,dd,dt){letter-spacing:0}
-  & main :is(.muted,.small,small){color:var(--pl-sub)!important}
-  & main :is(.small,small){font-size:var(--pl-t4)!important}
-  & main a{color:var(--pl-link);text-underline-offset:3px}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .pgrid:not(.v-home){display:block!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .pgrid{gap:0!important;margin:0!important;padding:0!important;background:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel{box-sizing:border-box;margin:0 0 var(--pl-gap)!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;color:var(--pl-ink)!important;overflow:visible!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel::before,& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel::after{content:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel.off{display:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(20*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel>.ph::before,& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .panel>.ph::after{content:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.ph h3,.ph h2,h3,h4){margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t1)!important;line-height:1.4!important;font-weight:600!important;letter-spacing:-.01em!important;color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.ph h3,.ph h2,h3,h4)::before,& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.ph h3,.ph h2,h3,h4)::after{content:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(p,li,td,th,label,span,div,small,summary,dd,dt){letter-spacing:0}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.muted,.small,small){color:var(--pl-sub)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.small,small){font-size:var(--pl-t4)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) a{color:var(--pl-link);text-underline-offset:3px}
 
   /* 단추: 글씨만. 테두리 있는 단추(.pri)는 한 묶음에 하나 */
-  & main :is(button,.filebtn,a.sm,summary.sm){box-sizing:border-box;min-height:calc(34*var(--u))!important;margin:0;border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important;padding:0!important;
-   font-family:inherit!important;font-size:var(--pl-t3)!important;font-weight:400!important;letter-spacing:0!important;line-height:1.3!important;color:var(--pl-sub)!important;text-decoration:none!important;white-space:nowrap;cursor:pointer}
-  & main :is(button,.filebtn,a.sm,summary.sm):hover{color:var(--pl-ink)!important}
-  & main :is(button,.filebtn,a.sm,summary.sm)::before,& main :is(button,.filebtn,a.sm)::after{content:none!important}
-  & main :is(button,.filebtn,a.sm):disabled{opacity:.5;cursor:default}
-  & main :is(button.pri,.filebtn.pri,a.pri){min-height:calc(38*var(--u))!important;border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;padding:0 calc(14*var(--u))!important;font-weight:500!important;color:var(--pl-link)!important}
-  & main :is(button.pri,.filebtn.pri,a.pri):hover{border-color:var(--pl-link)!important;color:var(--pl-link)!important}
-  & main :is(button,[role=tab],a.sm):is([aria-pressed=true],[aria-selected=true],[aria-current],.on,.sel,.active){background:var(--pl-pick)!important;padding:0 calc(10*var(--u))!important;font-weight:600!important;color:var(--pl-ink)!important}
-  & main .row{display:flex;flex-wrap:wrap;align-items:center;gap:calc(6*var(--u)) calc(18*var(--u))}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,.filebtn,a.sm,summary.sm){box-sizing:border-box;min-height:calc(34*var(--u))!important;margin:0;border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important;padding:0!important;
+   font-family:inherit!important;font-size:var(--pl-t3)!important;font-weight:400!important;letter-spacing:0!important;line-height:1.3!important;color:var(--pl-sub)!important;text-decoration:none!important;cursor:pointer}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,.filebtn,a.sm,summary.sm):hover{color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,.filebtn,a.sm,summary.sm)::before,& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,.filebtn,a.sm)::after{content:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,.filebtn,a.sm):disabled{opacity:.5;cursor:default}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button.pri,.filebtn.pri,a.pri){min-height:calc(38*var(--u))!important;border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;padding:0 calc(14*var(--u))!important;font-weight:500!important;color:var(--pl-link)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button.pri,.filebtn.pri,a.pri):hover{border-color:var(--pl-link)!important;color:var(--pl-link)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,[role=tab],a.sm):is([aria-pressed=true],[aria-selected=true],[aria-current],.on,.sel,.active){background:var(--pl-pick)!important;padding:0 calc(10*var(--u))!important;font-weight:600!important;color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .row{display:flex;flex-wrap:wrap;align-items:center;gap:calc(6*var(--u)) calc(18*var(--u))}
 
   /* 넣는 칸 */
-  & main :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea){box-sizing:border-box;min-height:calc(42*var(--u))!important;border:1px solid var(--pl-field)!important;border-radius:calc(6*var(--u))!important;background:var(--pl-bg)!important;box-shadow:none!important;
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea){box-sizing:border-box;min-height:calc(42*var(--u))!important;border:1px solid var(--pl-field)!important;border-radius:calc(6*var(--u))!important;background:var(--pl-bg)!important;box-shadow:none!important;
    padding:calc(8*var(--u)) calc(12*var(--u))!important;font-family:inherit!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important}
-  & main :is(input,textarea)::placeholder{color:var(--pl-dim)!important;opacity:1}
-  & main :is(input,select,textarea):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:1px}
-  & main :is(button,a,summary,[tabindex]):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
-  & main :is(input[type=checkbox],input[type=radio]){accent-color:var(--pl-link);width:calc(18*var(--u));height:calc(18*var(--u))}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(input,textarea)::placeholder{color:var(--pl-dim)!important;opacity:1}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(input,select,textarea):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:1px}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(button,a,summary,[tabindex]):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(input[type=checkbox],input[type=radio]){accent-color:var(--pl-link);width:calc(18*var(--u));height:calc(18*var(--u))}
 
   /* 표와 목록 */
-  & main table{border-collapse:collapse!important;border:0!important;background:none!important;box-shadow:none!important;border-radius:0!important}
-  & main :is(th,td){border:0!important;border-bottom:1px solid var(--pl-row)!important;background:none!important;padding:calc(10*var(--u)) calc(14*var(--u)) calc(10*var(--u)) 0!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important;text-align:left}
-  & main th{font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
-  & main .tag{border:0!important;border-radius:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
-  & main :is(.empty,.snotice){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(12*var(--u)) 0!important;color:var(--pl-sub)!important;font-size:var(--pl-t3)!important;text-align:left!important}
-  & main :is(details,fieldset){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
-  & main hr{border:0;border-top:1px solid var(--pl-row)}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) table{border-collapse:collapse!important;border:0!important;background:none!important;box-shadow:none!important;border-radius:0!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(th,td){border:0!important;border-bottom:1px solid var(--pl-row)!important;background:none!important;padding:calc(10*var(--u)) calc(14*var(--u)) calc(10*var(--u)) 0!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important;text-align:left}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) th{font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .tag{border:0!important;border-radius:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.empty,.snotice){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(12*var(--u)) 0!important;color:var(--pl-sub)!important;font-size:var(--pl-t3)!important;text-align:left!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(details,fieldset){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) hr{border:0;border-top:1px solid var(--pl-row)}
 
   /* ===== 오늘 화면 ===== */
   & #homeX{display:block}
@@ -4160,41 +4160,61 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   /* 처음 안내와 알림 띠 */
   & #homeX>:is(section,div):not(.hx){margin:0 0 var(--pl-gap)!important;border:0!important;border-left:2px solid var(--pl-edge)!important;border-radius:0!important;background:var(--pl-soft)!important;box-shadow:none!important;padding:calc(12*var(--u)) calc(20*var(--u))!important;color:var(--pl-ink)!important}
   & #homeX>:is(section,div):not(.hx) button{min-height:calc(34*var(--u))!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t3)!important;color:var(--pl-link)!important}
-  & main #pday:not([hidden]){display:inline-flex;align-items:center;gap:calc(20*var(--u))}
-  & main #pday [data-plday]{font-size:calc(22*var(--u))!important;line-height:1!important}
-  & main #pday #pedit[aria-pressed=true]{background:none!important;padding:0!important;color:var(--pl-link)!important}
-  & main #peditNote{order:-1;margin:calc(-12*var(--u)) 0 var(--pl-gap);font-size:var(--pl-t4);color:var(--pl-sub)}
-  & main #peditNote button{margin-left:calc(16*var(--u));color:var(--pl-link)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #pday:not([hidden]){display:inline-flex;align-items:center;gap:calc(20*var(--u))}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #pday [data-plday]{font-size:calc(22*var(--u))!important;line-height:1!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #pday #pedit[aria-pressed=true]{background:none!important;padding:0!important;color:var(--pl-link)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #peditNote{order:-1;margin:calc(-12*var(--u)) 0 var(--pl-gap);font-size:var(--pl-t4);color:var(--pl-sub)}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #peditNote button{margin-left:calc(16*var(--u));color:var(--pl-link)!important}
 
   /* ===== 화면마다 남아 있던 상자·색 바탕을 걷어 낸다 ===== */
-  & main .cards{gap:var(--pl-gap) calc(var(--pl-gut)*2)!important}
-  & main :is(.cd,.ckl,.poll,.pqst,.dcont,#ans,.wkf1,.lock){box-sizing:border-box;border:0!important;border-top:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(6*var(--u)) 0 calc(14*var(--u))!important}
-  & main :is(.pqst,.dcont,#ans){border-top-color:var(--pl-row)!important}
-  & main :is(.cd,.ckl,.poll)>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(16*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-radius:0!important;background:none!important;padding:0!important}
-  & main :is(.bar,.pqtrack){border:0!important;border-radius:calc(2*var(--u))!important;background:var(--pl-barbg)!important;box-shadow:none!important;height:calc(4*var(--u))!important;overflow:hidden}
-  & main :is(.bar,.pqtrack)>i{border-radius:0!important;background:var(--pl-bar)!important;box-shadow:none!important}
-  & main .bar>i.warn{background:var(--pl-due)!important}
-  & main :is(.omc,.wed).today{background:var(--pl-pick)!important;border-radius:0!important;box-shadow:none!important}
-  & main :is(.bookLine,.fnLine){border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important}
-  & main :is(.bookLine,.fnLine):is(.on,.sel,[aria-current],[aria-selected=true]),& main :is(.bookLine,.fnLine):has(>[aria-current],>[aria-pressed=true]){background:var(--pl-pick)!important}
-  & main .folderNav{border:0!important;border-right:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
-  & main :is(.folderHelp,.box,#sheetNote,pre.raw,.lock code){border:0!important;border-radius:calc(6*var(--u))!important;background:var(--pl-soft)!important;box-shadow:none!important;color:var(--pl-ink)!important}
-  & main :is(.box,#sheetNote,.folderHelp){padding:calc(12*var(--u)) calc(16*var(--u))!important}
-  & main summary{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important;cursor:pointer}
-  & main summary:hover{color:var(--pl-ink)!important}
-  & main .amount{border:0!important;background:none!important;padding:0!important;font-weight:600;color:var(--pl-ink)!important}
-  & main .kbd{border:1px solid var(--pl-field)!important;border-radius:calc(4*var(--u))!important;background:none!important;color:var(--pl-sub)!important}
-  & main :is(.seg,.seg2,.chips,.tog){display:inline-flex;flex-wrap:wrap;align-items:center;gap:calc(4*var(--u)) calc(16*var(--u));border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
-  & main :is(.scope,.dot){border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
-  & main .dot{display:none!important}
-  & main :is(.my,.me):is(.tag,.scope,b,span){color:var(--pl-mine)}
-  & main [data-ink=my-work]{color:var(--pl-mine)!important}
-  & main [data-ink=my-trip]{color:var(--pl-trip)!important}
-  & main :is(.late,.over,.hot,.due):is(span,b,td,.dd){color:var(--pl-due)!important}
-  & main table :is(input:not([type=checkbox],[type=radio]),textarea,select){min-height:calc(34*var(--u))!important;border-color:transparent!important;background:none!important;padding:calc(5*var(--u)) calc(6*var(--u))!important;resize:none}
-  & main table :is(input,textarea,select):is(:hover,:focus){border-color:var(--pl-field)!important}
-  & main :is(td,th) :is(span,b,i,em){border-radius:0!important;background:none!important;box-shadow:none!important}
-  & main #balanceTop :is(b,strong,span){color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .cards{gap:var(--pl-gap) calc(var(--pl-gut)*2)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.cd,.ckl,.poll,.pqst,.dcont,#ans,.wkf1,.lock){box-sizing:border-box;border:0!important;border-top:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(6*var(--u)) 0 calc(14*var(--u))!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.pqst,.dcont,#ans){border-top-color:var(--pl-row)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.cd,.ckl,.poll)>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(16*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-radius:0!important;background:none!important;padding:0!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.bar,.pqtrack){border:0!important;border-radius:calc(2*var(--u))!important;background:var(--pl-barbg)!important;box-shadow:none!important;height:calc(4*var(--u))!important;overflow:hidden}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.bar,.pqtrack)>i{border-radius:0!important;background:var(--pl-bar)!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .bar>i.warn{background:var(--pl-due)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.omc,.wed).today{background:var(--pl-pick)!important;border-radius:0!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.bookLine,.fnLine){border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.bookLine,.fnLine):is(.on,.sel,[aria-current],[aria-selected=true]),& :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.bookLine,.fnLine):has(>[aria-current],>[aria-pressed=true]){background:var(--pl-pick)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .folderNav{border:0!important;border-right:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.folderHelp,.box,#sheetNote,pre.raw,.lock code){border:0!important;border-radius:calc(6*var(--u))!important;background:var(--pl-soft)!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.box,#sheetNote,.folderHelp){padding:calc(12*var(--u)) calc(16*var(--u))!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) summary{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important;cursor:pointer}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) summary:hover{color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .amount{border:0!important;background:none!important;padding:0!important;font-weight:600;color:var(--pl-ink)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .kbd{border:1px solid var(--pl-field)!important;border-radius:calc(4*var(--u))!important;background:none!important;color:var(--pl-sub)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.seg,.seg2,.chips,.tog){display:inline-flex;flex-wrap:wrap;align-items:center;gap:calc(4*var(--u)) calc(16*var(--u));border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.scope,.dot){border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .dot{display:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.my,.me):is(.tag,.scope,b,span){color:var(--pl-mine)}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) [data-ink=my-work]{color:var(--pl-mine)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) [data-ink=my-trip]{color:var(--pl-trip)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(.late,.over,.hot,.due):is(span,b,td,.dd){color:var(--pl-due)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) table :is(input:not([type=checkbox],[type=radio]),textarea,select){min-height:calc(34*var(--u))!important;border-color:transparent!important;background:none!important;padding:calc(5*var(--u)) calc(6*var(--u))!important;resize:none}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) table :is(input,textarea,select):is(:hover,:focus){border-color:var(--pl-field)!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) :is(td,th) :is(span,b,i,em){border-radius:0!important;background:none!important;box-shadow:none!important}
+  & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) #balanceTop :is(b,strong,span){color:var(--pl-ink)!important}
+
+  /* ===== 떠 있는 창과 목록: 그림자는 여기에만 ===== */
+  & :is(dialog,#npanel,#evd,#newmenu,#qadd>*,#gsr,.sug){box-sizing:border-box;border:1px solid var(--pl-pop)!important;border-radius:calc(8*var(--u))!important;background:var(--pl-bg)!important;box-shadow:0 8px 22px rgba(20,30,45,.1)!important;color:var(--pl-ink)!important}
+  & dialog{padding:calc(24*var(--u)) calc(28*var(--u))!important;font-size:var(--pl-t2)}
+  & dialog::backdrop{background:rgba(20,30,45,.28)!important;backdrop-filter:none!important}
+  & #evd{border-radius:0!important;border-width:0 0 0 1px!important;padding:calc(24*var(--u)) calc(28*var(--u))!important;font-size:var(--pl-t2)}
+  & :is(dialog,#npanel,#evd) :is(header,footer,.dh,.df,.ph,.head){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & :is(dialog,#npanel,#evd) :is(h2,h3,h4){margin:0 0 calc(10*var(--u))!important;font-size:var(--pl-t1)!important;font-weight:700!important;color:var(--pl-ink)!important;background:none!important;border:0!important;padding:0!important}
+  & #newmenu{padding:calc(8*var(--u)) calc(16*var(--u))!important;min-width:calc(210*var(--u))}
+  & #newmenu :is(a,button){display:flex!important;align-items:center;min-height:calc(36*var(--u))!important;border:0!important;border-radius:0!important;background:none!important;padding:0!important;font-size:var(--pl-t3)!important;font-weight:400!important;color:var(--pl-sub)!important;text-decoration:none!important}
+  & #newmenu :is(a,button):is(:hover,:focus-visible){color:var(--pl-ink)!important}
+  & #newmenu :is(svg,.ic,i){display:none!important}
+  & #npanel{padding:calc(12*var(--u)) calc(20*var(--u))!important}
+  & #npanel :is(li,.ni,.nrow,a){border-radius:0!important;background:none!important;box-shadow:none!important}
+  & #toast{border:0!important;border-radius:calc(8*var(--u))!important;background:var(--pl-ink)!important;color:var(--pl-bg)!important;box-shadow:0 8px 22px rgba(20,30,45,.18)!important;font-size:var(--pl-t3)!important}
+  & :is(#upStrip,#carryBar){border:0!important;border-bottom:1px solid var(--pl-col)!important;border-radius:0!important;background:var(--pl-soft)!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & footer{margin-left:var(--pl-rail);border:0!important;background:none!important;color:var(--pl-sub)!important}
+  &.sideoff footer{margin-left:0}
+  & #qadd{background:rgba(20,30,45,.28)!important}
+  & #npanel :is(button,a){white-space:normal!important;text-align:left}
  }
 }
 </style>
