@@ -4,7 +4,8 @@
 // 지운 항목은 '지웠다'는 표시와 시각만 남겨, 다른 PC의 옛 사본 때문에 되살아나지 않게 한다.
 const {createHash}=require('node:crypto');
 const VERSION=1,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
-const KEY=/^[emrd]:[^\s\u0000-\u001f]{1,160}$/;
+// e 내 일정·할 일, m 메모, r 반복 업무, d 반복 업무 완료, s 쓴 돈, b 직접 넣은 예산, u 하나뿐인 묶음(바로가기·화면 배치·숨긴 예산).
+const KEY=/^[emrdsbu]:[^\s\u0000-\u001f]{1,160}$/;
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const time=t=>Number.isSafeInteger(t)&&t>0;
 function stable(v){
@@ -99,7 +100,10 @@ function merge(led,data,there,now,held=[]){
       if(there[k])items[k]=there[k].g?{t:there[k].t,d:null}:{t:there[k].t,d:there[k].d};
       continue;
     }
-    const mine=here[k],theirs=there[k],local=mine&&(!theirs||!newer(theirs,mine)),win=local?mine:theirs;
+    const mine=here[k],theirs=there[k];
+    // 하나뿐인 묶음(바로가기·화면 배치)은 처음 켠 PC가 드라이브의 것을 덮지 않는다. 드라이브 것을 받아 화면이 합친 뒤 다시 올린다.
+    const adopt=k[0]==='u'&&mine&&!mine.g&&!mine.u&&theirs&&!theirs.g;
+    const local=!adopt&&mine&&(!theirs||!newer(theirs,mine)),win=local?mine:theirs;
     if(win.g&&now-win.t>KEEP_GONE){if(theirs)write=true;continue}
     if(local){
       items[k]=mine.g?{t:mine.t,d:null}:{t:mine.t,d:data[k]};

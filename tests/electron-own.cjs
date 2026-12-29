@@ -102,7 +102,7 @@ app.whenReady().then(async()=>{
  const ask=asked.at(-1);
  assert.equal(ask.scope,'openid email '+fileScope);assert.equal(ask.login_hint,email);assert.equal(ask.prompt,'consent');
  const firstKeys=Object.keys(doc().items);
- assert.equal(firstKeys.length,4);assert.ok(firstKeys.includes('e:t1')&&firstKeys.includes('m:m1'));
+ assert.equal(firstKeys.filter(k=>k[0]!=='u').length,4);assert.ok(firstKeys.includes('u:links')&&firstKeys.includes('u:layout'),'바로가기와 화면 배치도 올린다');assert.ok(firstKeys.includes('e:t1')&&firstKeys.includes('m:m1'));
  assert.ok(!JSON.stringify(doc()).includes('학교 달력 일정'),'학교 달력 일정은 올리지 않는다');
  assert.match(await note(),/켜져 있어요.*마지막으로 맞춘 때 · 오늘/);
  console.log('PASS 켜면 허용 한 번으로 내 할 일·메모만 드라이브에 올라감');
@@ -194,6 +194,30 @@ app.whenReady().then(async()=>{
  assert.ok(Object.values(doc().items).some(x=>x.d?.text==='백업 뒤에 적은 메모'),'드라이브에서는 지워지지 않는다');
  assert.equal((await titles()).length,9);
  console.log('PASS 백업을 되살려도 다른 PC의 내 자료를 지우지 않고 다시 더해짐');
+
+ // 8-1. 다른 PC에서 넣은 쓴 돈·예산·바로가기·화면 배치가 이 PC에 생기고, 이 PC의 폴더 바로가기는 남는다.
+ await js(`(()=>{document.getElementById('laddb').click();
+  const set=(k,v)=>{const el=[...document.querySelectorAll('#ledit [data-k='+k+']')].at(-1);el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+  set('name','이 PC 폴더');set('url','C:\\\\work\\\\folder');set('kind','local');return true})()`);
+ assert.equal((await state()).links.at(-1).kind,'local');
+ await until('바로가기가 올라감',async()=>doc().items['u:links']?.d?.list?.length>=0);await idle();
+ assert.ok(!JSON.stringify(doc().items['u:links']).includes('이 PC 폴더'),'이 PC의 폴더 바로가기는 올리지 않는다');
+ const far=Date.now()+180000;
+ put(items=>{
+  items['s:sp1']={t:far,d:{id:'sp1',kind:'work',biz:'가상 사업',title:'노트북에서 적은 지출',amt:12000,date:day,file:'',how:'직접'}};
+  items['b:bg1']={t:far,d:{id:'bg1',kind:'work',name:'가상 사업',b:60000,x0:0}};
+  items['u:links']={t:far,d:{id:'links',list:[{name:'노트북에서 더한 누리집',url:'https://example.test/'}]}};
+  items['u:layout']={t:far,d:{id:'layout',hcards:['todo','week']}};
+  items['s:bad']={t:far,d:{id:'bad',biz:'가상 사업',title:'금액이 글자',amt:'많이',date:day}};
+ });
+ await press('now');await idle();
+ now=await state();
+ assert.deepEqual([now.spends.filter(x=>x.id==='sp1').map(x=>x.amt),now.bud.items.filter(x=>x.id==='bg1').map(x=>x.b)],[[12000],[60000]]);
+ assert.ok(!now.spends.some(x=>x.id==='bad'),'모양이 맞지 않는 지출은 넣지 않는다');
+ assert.deepEqual(now.links.map(l=>l.name),['노트북에서 더한 누리집','이 PC 폴더']);
+ assert.deepEqual(now.ui.hcards,['todo','week']);
+ assert.ok(await js('document.getElementById("links").textContent.includes("노트북에서 더한 누리집")'),'바로가기 줄에 바로 보인다');
+ console.log('PASS 다른 PC의 예산 기록·바로가기·화면 배치가 이 PC에 반영되고 이 PC의 폴더 바로가기는 남음');
 
  // 9. 끄면 이 PC의 자료와 드라이브의 파일은 그대로 두고 더 보내지 않는다.
  now=await state();

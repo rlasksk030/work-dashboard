@@ -138,3 +138,28 @@ test('같은 이름의 파일이 둘이면 내용을 모아 하나로 본다',()
  assert.equal(all['e:a'].d.title,'새');assert.deepEqual(Object.keys(all).sort(),['e:a','e:b','e:c']);
  assert.deepEqual(M.fold([two,one]),all);
 });
+
+test('쓴 돈과 직접 넣은 예산도 다른 PC에 그대로 생기고, 지우면 함께 지워진다',()=>{
+ const a=pc(),b=pc(),drive={};
+ a.items['s:p1']={id:'p1',kind:'work',biz:'가상 사업',title:'색연필',amt:12000,date:'2031-03-04'};
+ a.items['b:g1']={id:'g1',kind:'work',name:'가상 사업',b:60000,x0:0};
+ sync(a,drive,1000);const r=sync(b,drive,1100);
+ assert.deepEqual(Object.keys(r.put).sort(),['b:g1','s:p1']);assert.deepEqual(a.items,b.items);
+ delete b.items['s:p1'];sync(b,drive,1200);const back=sync(a,drive,1300);
+ assert.deepEqual(back.drop,['s:p1']);assert.deepEqual(Object.keys(a.items),['b:g1']);
+});
+
+test('바로가기 같은 하나뿐인 묶음은 나중에 켠 PC가 드라이브의 것을 덮지 않고 받는다',()=>{
+ const a=pc(),b=pc(),drive={};
+ a.items['u:links']={id:'links',list:[{name:'가상 누리집',url:'https://example.test/'}]};
+ sync(a,drive,1000);
+ // 노트북에는 처음 깔 때의 바로가기만 있다. 더 나중에 켰어도 학교 PC의 바로가기를 지우지 않는다.
+ b.items['u:links']={id:'links',list:[{name:'처음 바로가기',url:'https://start.example.test/'}]};
+ const r=sync(b,drive,5000);
+ assert.deepEqual(r.put['u:links'].list.map(l=>l.name),['가상 누리집']);
+ assert.equal(drive.doc.items['u:links'].d.list[0].name,'가상 누리집');
+ // 받은 뒤 이 PC에서 고치면 그때부터는 나중에 고친 쪽이 남는다.
+ b.items['u:links']={id:'links',list:[...b.items['u:links'].list,{name:'처음 바로가기',url:'https://start.example.test/'}]};
+ sync(b,drive,6000);sync(a,drive,7000);
+ assert.deepEqual(a.items['u:links'].list.map(l=>l.name),['가상 누리집','처음 바로가기']);assert.deepEqual(a.items,b.items);
+});
