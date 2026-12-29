@@ -41,7 +41,7 @@ ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';expo
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
 let applied=null,drafted=null,enrolled=null;
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
-  op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
+  op==='enrollSaved'&&input===undefined?{registered:7}:op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -271,6 +271,10 @@ async function check(width){
  assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),[]);
  assert.ok(!await js('!!document.querySelector("[data-op=approve],[data-op=unreserve]")'));
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
+ await until('!!document.getElementById("roleEnroll").offsetWidth');
+ await click('#roleEnroll');
+ await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');
+ assert.ok(await js('!document.getElementById("schoolSetup").open'));
  await click('#schoolSetup summary');
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
