@@ -19,12 +19,13 @@ function rights(user) {
 }
 async function schoolAccount(user,signal) {
   const cfg=login.readConfig();
-  if(!cfg.server)return { ...user, mode:'school', role:rights(user).role };
+  const sharedAccount=!!cfg.sharedDriveManager&&cfg.sharedDriveManager===user.email?.toLowerCase();
+  if(!cfg.server)return { ...user, mode:'school', sharedAccount, role:rights(user).role };
   const file=path.join(app.getPath('userData'),'outbox-'+cfg.server.project+'-'+cfg.server.schoolId+'-'+user.id+'.bin');
   const team=await schoolTeam({cfg,user,signal,store:privateFile(file,safeStorage),
     createClient:require('@supabase/supabase-js').createClient});
   delete user.proof;
-  return Object.assign(user,{mode:'school',team,role:team.role,serverKey:cfg.server.project+'-'+cfg.server.schoolId});
+  return Object.assign(user,{mode:'school',sharedAccount,team,role:team.role,serverKey:cfg.server.project+'-'+cfg.server.schoolId});
 }
 const sheetsFor=next=>schoolSheets({
   login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
@@ -289,7 +290,7 @@ ipcMain.handle('dash:read-budget',async(e,pixels,width,height,work)=>{
 const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};
 ipcMain.on('school:state', e => {
   e.returnValue = senderOK(e) ? {
-    mode:account.mode, role:account.role, email:account.email, message:account.message,
+    mode:account.mode, role:account.role, email:account.email, sharedAccount:!!account.sharedAccount, message:account.message,
     readUntil:account.mode==='offline'?account.expires:undefined,
     // 백업이 어느 학교에서 만들어졌는지 견줄 짧은 값. 학교 이름이나 식별자 자체는 화면과 백업에 넣지 않습니다.
     place:typeof account.school==='string'&&account.school?require('node:crypto').createHash('sha256').update('backup-place|'+account.school).digest('hex').slice(0,8):undefined,
