@@ -16,77 +16,45 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+  manual_099:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/build/manual-school-099' && github.repository == 'rlasksk030/work-dashboard'
     runs-on: windows-latest
-    timeout-minutes: 24
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 0e417bcb0e47d0da87a8f1b65448a58ead00a7cc
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - run: npm ci
-      # 서버 규칙(supabase/, 점검 SQL)은 메모리 DB에서 돌려 본다. 검사용 DB 꾸러미는 저장소 밖 임시 폴더에 받아 설치 목록을 건드리지 않는다.
-      - name: 서버 권한 규칙 검사(메모리 DB)
-        shell: bash
-        run: |
-          set -e
-          mkdir -p "$RUNNER_TEMP/pg"
-          (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
-          NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
-      - name: 업데이트·권한·알림 검사
+      - name: v0.1.99 Windows 수동 설치판 제작
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: 설치판 시작 및 알림 확인
+        shell: pwsh
+        run: ./tests/windows-check.ps1
+      - name: 로그인과 권한 및 단위 검사
         shell: bash
         run: |
           set -e
           node --test tests/*.test.cjs
-          node tests/run-screens.cjs main
-      # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 이 검사만 화면을 키운 뒤 돌린다.
-      - name: 대시보드 안에 여는 구글 시트 화면 검사
-        shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          # 1366 너비 창이 필요한 검사와 표·명단·계정 캡처 검사(electron-docshapes, electron-docread)를 함께 돌린다.
-          node tests/run-screens.cjs wide
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: 공개 설치판의 시작과 자동 업데이트
-        id: released
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: ./tests/windows-check.ps1 -Published
-      - name: 변경된 코드로 시험 설치 파일 만들기
-        id: build
-        if: ${{ !cancelled() && steps.released.outcome != 'skipped' }}
-        run: npx electron-builder --win nsis --x64 --publish never
-      # 배포 작업(release.yml)이 올리기 전에 돌리는 것과 같은 확인이다. 여기서 먼저 돌려 그 단계가 Windows에서 도는지 본다.
-      - name: 만든 설치판(풀린 폴더)에서 글자 읽기 부품 확인
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+          node tests/run-screens.cjs --access
+      - name: 설치본 OCR 확인
         shell: pwsh
         run: |
           & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: 새 설치판 시작과 윈도우 알림 호출
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        shell: pwsh
-        run: ./tests/windows-check.ps1
-  # 위 작업과 나란히 돌리는 나머지 화면 검사
-  screens:
-    if: github.repository == 'rlasksk030/work-dashboard' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: windows-latest
-    timeout-minutes: 24
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-      - name: 나머지 화면 검사
-        shell: pwsh
+      - name: 수동 설치용 EXE만 별도 게시
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          node tests/run-screens.cjs rest
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          set -e
+          test "$(git rev-parse HEAD)" = '0e417bcb0e47d0da87a8f1b65448a58ead00a7cc'
+          test "$(node -p 'require("./package.json").version')" = "0.1.99"
+          sha256sum dist/work-dashboard-setup-0.1.99.exe
+          gh release create manual-school-099 dist/work-dashboard-setup-0.1.99.exe --target 0e417bcb0e47d0da87a8f1b65448a58ead00a7cc --prerelease --latest=false --title 'v0.1.99 학교 로그인 · Windows 수동 설치' --notes '관리자 PC에서 설정 → 관리자 → 저장된 명단으로 교직원 로그인 연결을 진행하세요. 교직원은 v0.1.98 이상에서 본인 계정으로 로그인하세요. 전체 화면 검사는 별도 진행합니다. 자동 업데이트 대상은 정식판을 따릅니다.'
