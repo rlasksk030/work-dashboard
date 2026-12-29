@@ -319,3 +319,24 @@ test('집행표는 제목이 잘려도 합계와 상위 사업을 빼고 세부 
  assert.equal(extra.ledger[0].b,null,'서로 다른 두 합이 모두 맞으면 보류');
  rows.splice(1,2);assert.equal((await read()).ledger,undefined);
 });
+test('집행표의 세로 선을 1로 읽은 줄은 두 번 재판독해 대조하고 감액은 보류',async()=>{
+ const rows=['100,000','-100,000'].map((b,i)=>[cell(0,'운영비',40*i),cell(255,'인쇄비',40*i),
+  ...[b,'100,0001','100','0','0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y:40*i,t}))]);
+ const run=async(last,mixed=false)=>{
+  const r=await readBudget(null,1000,200,{readTable:async()=>({rows}),readBudgetCells:async(p,w,h,boxes)=>{
+   if(boxes.length===20){
+    const words=Array(20).fill('');
+    // 서로 다른 판독에서 10,000과 100,000이 섞이면 잔액 0과 두 가지 합이 가능하다.
+    if(mixed){words[1]='10,000';words[9]='10,000';words[15]='100,000'}
+    return words.map(text=>({text}))
+   }
+   assert.equal(boxes.length,6);
+   return ['100,000','100,000','0',...last].map(text=>({text}))
+  }});
+  return r.ledger.map(row=>row.x)
+ };
+ assert.deepEqual(await run(['100,000','100,000','0']),[100000,null]);
+ assert.deepEqual(await run(['100,000','100,000','0'],true),[100000,null]);
+ assert.deepEqual(await run(['100,000','100,0001','0']),[null,null]);
+ assert.deepEqual(await run(['100,000','','0']),[null,null]);
+});

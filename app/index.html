@@ -15062,23 +15062,30 @@ function spendFromCapture(fields){
   help:(fields.help||'')+(today?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
 }
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,...parts]=String(D.biz||'').split('|'),dn=parts.join('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
+ const first=!P.work.items.length&&!P.cls.items.length;
+ const adding=D.biz==='new'||first&&!D.biz;
  const opt=k=>P[k].items.length?`<optgroup label="${BK[k]}">${P[k].items.map(i=>`<option value="${esc(k+'|'+i.name)}" ${k+'|'+i.name===D.biz?'selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`:'';
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'이렇게 넣을까요? 고칠 게 있으면 고쳐 주세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
-  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${opt('work')}${opt('cls')}</select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizTxt)}</small>`:''}</label>
+  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizTxt)}</small>`:''}</label>
   <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
   <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>
  </div>
+ ${adding?`<div class="row"><label>새 업무 사업명<input data-new-biz maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.</small></div>`:''}
+ <p id="spProblem" role="alert" class="small" style="margin:0"></p>
  ${it?`<p class="small spbalance" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b data-balance="${it.b-it.x}">${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
- <div class="row"><button type="button" class="sm pri" id="spgo">넣기</button><button type="button" class="sm" id="spno">취소</button></div>`;if(D.how!=='직접')checkSpendFields()}
+ <div class="row"><button type="button" class="sm pri" id="spgo">품의 등록</button><button type="button" class="sm" id="spno">취소</button></div>`;if(D.how!=='직접')checkSpendFields()}
 function checkSpendFields(){
  if(!spDraft)return;
  for(const el of $('spconf').querySelectorAll('[data-sp]')){
   const k=el.dataset.sp;
-  el.setAttribute('aria-invalid',String(!String(spDraft[k]||'').trim()));
+  el.setAttribute('aria-invalid',String(!el.value.trim()||k==='amt'&&!spDraft.amt));
  }
 }
-$('spconf').addEventListener('input',e=>{const k=e.target.dataset.sp;if(!k||!spDraft)return;spDraft[k]=k==='amt'?spendWon(e.target.value):e.target.value;checkSpendFields();if(k==='amt'){
+$('spconf').addEventListener('input',e=>{
+ if(spDraft&&e.target.matches('[data-new-biz]'))spDraft.newName=e.target.value;
+ if(spDraft&&e.target.matches('[data-new-limit]'))spDraft.newLimit=e.target.value;
+ const k=e.target.dataset.sp;if(!k||!spDraft)return;spDraft[k]=k==='amt'?spendWon(e.target.value):e.target.value;checkSpendFields();if(k==='amt'){
  spDraft.amtText=e.target.value;
  const tip=$('spconf').querySelector('[data-balance]');
  if(tip){tip.closest('.spbalance').hidden=!spDraft.amt;tip.textContent=won(Number(tip.dataset.balance)-spDraft.amt)}
@@ -15088,19 +15095,46 @@ $('spconf').addEventListener('change',e=>{
   spDraft.date=e.target.value;const date=$('spconf').querySelector('input[data-sp=date]');date.value=spDraft.date;
   checkSpendFields();if(!date.value)date.focus();return
  }
- const k=e.target.dataset.sp;if(k==='biz'||k==='date'){spDraft[k]=e.target.value;drawSpConf()}});
+ const k=e.target.dataset.sp;if(k==='biz'){spDraft.biz=e.target.value;drawSpConf()}else if(k==='date'){spDraft.date=e.target.value;checkSpendFields()}});
 $('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spRead++;$('spmsg').textContent='입력을 취소했어요.';spDraft=null;drawSpConf();$('spimg').innerHTML='';return}
  // 금액이 두 가지로 읽혔을 때 원본과 맞는 쪽을 한 번 눌러 고른다.
  const pick=e.target.closest('[data-spamt]');if(pick&&spDraft){spDraft.amt=Number(pick.dataset.spamt);delete spDraft.amtText;spDraft.choices=[];drawSpConf();return}
- if(e.target.id!=='spgo')return;const D=spDraft,sh=budgetSheet();if(!D.amt||!D.biz||!D.date||!D.title.trim()||!spNames().includes(D.biz)){
- checkSpendFields();$('spconf').querySelector('[aria-invalid=true]')?.focus();$('spmsg').textContent='건명, 사업, 금액과 날짜를 확인해 주세요. 예산이 없으면 아래에서 먼저 적어 주세요.';return}
- const [k,...names]=D.biz.split('|'),n=names.join('|');
+ if(e.target.id!=='spgo'||!spDraft)return;
+ const D=spDraft,sh=budgetSheet(),form=$('spconf'),field=k=>form.querySelector('[data-sp="'+k+'"]');
+ const issue=(why,node)=>{$('spProblem').textContent=why;node.focus();node.scrollIntoView({block:'nearest'})};
+ if($('spans')?.dataset.dirty){
+  $('spans').closest('details').open=true;
+  $('spmsg').textContent='수정한 글을 아래 표에 먼저 반영해 주세요.';
+  return issue('읽은 글을 수정했어요. 먼저 아래 표에 반영해 주세요.',$('spansgo'))
+ }
+ D.amt=spendWon(field('amt').value);D.title=field('title').value.trim();D.date=field('date').value;
+ D.biz=field('biz').value;
+ checkSpendFields();
+ if(!D.title)return issue('건명이 비어 있어요. 품목이나 사용 목적을 적어 주세요.',field('title'));
+ if(!D.amt)return issue('품의금액을 확인해 주세요. 예) 135,000원',field('amt'));
+ if(!D.date)return issue('품의일을 선택해 주세요.',field('date'));
+ const adding=D.biz==='new',name=form.querySelector('[data-new-biz]'),limit=form.querySelector('[data-new-limit]');
+ if(!adding&&!spNames().includes(D.biz))return issue('품의를 등록할 사업을 선택하거나 새 업무 예산을 추가하세요.',field('biz'));
+ if(adding){
+  if(!name?.value.trim()||name.value.includes('|'))return issue('새 사업명을 입력해 주세요.',name||field('biz'));
+  if(!spendWon(limit.value))return issue('이 사업에 배정된 전체 예산을 적어 주세요.',limit);
+  const key=spKey(name.value);
+  if([...spNames(),...(S.bud.hide||[]).map(n=>'work|'+n)].some(v=>v.startsWith('work|')&&spKey(v.slice(5))===key))
+   return issue('같은 업무 예산이 있어요. 기존 사업을 선택하거나 숨긴 사업을 다시 표시해 주세요.',field('biz'));
+ }
+ const biz=adding?'work|'+name.value.trim():D.biz;
+ const [k,...names]=biz.split('|'),n=names.join('|');
  if(duplicateSpend({kind:k,biz:n,title:D.title,amt:D.amt,date:D.date}))return;
+ const oldBud=S.bud;
+ if(adding)S.bud={...oldBud,items:[...oldBud.items,{id:uid(),kind:k,name:n,b:spendWon(limit.value)}]};
  S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});
  // 캡처에 적힌 사업 이름과 선생님이 고른 사업을 짝지어 기억한다. 다음에는 사업 칸이 미리 골라진다.
  const learned=D.how!=='직접'&&spKey(D.bizTxt)&&S.ui?{k:spKey(D.bizTxt),old:S.ui.spBiz?.[spKey(D.bizTxt)]}:null;
- if(learned)(S.ui.spBiz??={})[learned.k]=D.biz;
- if(!save()){S.spends.shift();if(learned){if(learned.old)S.ui.spBiz[learned.k]=learned.old;else delete S.ui.spBiz[learned.k]}$('spmsg').textContent='저장 공간을 확인하고 다시 시도해 주세요.';return}spRead++;spDraft=null;drawSpConf();$('spimg').innerHTML='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`});
+ if(learned)(S.ui.spBiz??={})[learned.k]=biz;
+ if(!save()){S.bud=oldBud;S.spends.shift();if(learned){if(learned.old)S.ui.spBiz[learned.k]=learned.old;else delete S.ui.spBiz[learned.k]}return issue('저장하지 못했어요. 저장 공간을 확인한 뒤 다시 등록해 주세요.',$('spgo'))}spRead++;spDraft=null;drawSpConf();$('spimg').innerHTML='';bTab='';spLog='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`;
+ const row=$('bview').querySelector('[data-sp-hit="'+S.spends[0].id+'"]');
+ if(row){row.scrollIntoView({block:'center'});row.focus({preventScroll:true})}
+ toastMsg($('spmsg').textContent)});
 function duplicateSpend(entry,ignore){
  const same=x=>x!==ignore&&(x.kind||'work')===(entry.kind||'work')&&x.biz===entry.biz&&x.date===entry.date&&x.amt===entry.amt&&
   x.title.replace(/\s/g,'')===entry.title.replace(/\s/g,'');
@@ -15375,13 +15409,48 @@ $('spfile').onchange=async e=>{
   $('spmsg').textContent=found?(found.kind==='품의'?'에듀파인 품의 화면':'예산세부항목 명세서')+'에서 내용을 뽑았어요. 원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':
    t?'원본과 건명·사업·금액·날짜를 꼭 대조해 주세요.':'글자를 읽지 못했어요. 선명한 캡처로 다시 시도하거나 아래에 직접 입력해 주세요.';
   $('spimg').innerHTML='<details><summary>읽은 글 확인·수정</summary><textarea id="spans" rows="5" aria-label="캡처에서 읽은 글"></textarea><button type="button" class="sm" id="spansgo">수정한 글로 다시 채우기</button></details>';
-  $('spans').value=t;
-  const apply=()=>{
-   spDraft={...parseSpend($('spans').value),how:'캡처'};
-   drawSpConf();
+  // 표의 칸 위치로 읽은 값은 원문을 일반 문장으로 다시 해석하면 사라진다.
+  const edit=$('spans'),apply=$('spansgo');
+  const original=found?spendFromCapture(found):{...parseSpend(t),how:'캡처'};
+  const initial=found?['건명: '+original.title,'세부사업: '+original.bizTxt,'품의금액: '+(original.amt||''),'품의일: '+original.date].join('\n'):t;
+  if(found){
+   const raw=document.createElement('pre');raw.className='raw';raw.textContent=t;
+   const more=document.createElement('details'),caption=document.createElement('summary');
+   caption.textContent='인식한 원문 보기';more.append(caption,raw);$('spimg').append(more)
+  }
+  edit.value=initial;
+  let applied=initial;
+  edit.oninput=()=>{if(edit.value===applied)delete edit.dataset.dirty;else edit.dataset.dirty='1'};
+  apply.textContent='아래 표에 반영하기';
+  apply.onclick=()=>{
+   const text=edit.value;
+   if(text!==applied){
+    // 네 줄 중 고친 칸만 갱신한다. 표에서 따로 선택한 금액·날짜와 사업을 보존한다.
+    const fields=s=>found&&s.match(/^건명[:：][ \t]*(.*)\n세부사업[:：][ \t]*(.*)\n품의금액[:：][ \t]*(.*)\n품의일[:：][ \t]*(.*)$/);
+    const before=fields(applied),after=fields(text);
+    let next;
+    if(before&&after&&spDraft){
+     next={...spDraft};
+     if(before[1]!==after[1])next.title=after[1].trim();
+     if(before[2]!==after[2]){
+      next.bizTxt=after[2].trim();next.biz=matchSpendBiz([next.bizTxt]);
+      delete next.newName;delete next.newLimit
+     }
+     if(before[3]!==after[3]){
+      next.amt=spendWon(after[3]);delete next.amtText;next.choices=[]
+     }
+     if(before[4]!==after[4])next.date=parseSpend('품의일: '+after[4]).date;
+     if(before[3]!==after[3]||before[4]!==after[4])next.help='고친 금액과 날짜를 원본과 대조해 주세요.'
+    }else next=text===initial?{...original}:{...parseSpend(text),how:'캡처'};
+    if(spDraft&&spKey(next.bizTxt)===spKey(spDraft.bizTxt)){
+     next.biz=spDraft.biz||next.biz;next.newName=spDraft.newName;next.newLimit=spDraft.newLimit
+    }
+    spDraft=next;applied=text;delete edit.dataset.dirty;drawSpConf();
+   }
+   edit.closest('details').open=false;
+   $('spconf').scrollIntoView({block:'nearest'});$('spmsg').textContent='아래 표를 확인한 뒤 품의 등록을 눌러 주세요.'
   };
-  $('spansgo').onclick=apply;
-  if(found){spDraft=spendFromCapture(found);drawSpConf()}else apply();return
+  spDraft={...original};drawSpConf();$('spconf').scrollIntoView({block:'nearest'});return
  }
  try{
   const rows=await readPlanFile(f);if(n!==spRead)return;

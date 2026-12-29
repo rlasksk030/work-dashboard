@@ -28,10 +28,15 @@ exercise('display',async({width,js,load,wait,until,value,click,goto,shot,today})
  assert.ok(box.inputWidth>=8.2*box.size,JSON.stringify(box));
  if(width===320)assert.equal(box.stacked,true);
  await click('#evdx');
- const msg='보낸 시각: 2026. 12. 21. 09:00\n다음 주 수요일 2시 반 강당에서 협의, 자료는 화요일까지 제출';
+ // 오늘 또는 지난 기한은 확인이 필요하다. 두 건 모두 기본 선택되는 검사에는
+ // 실행일과 관계없이 앞으로 오는 4월 첫 월요일에 보낸 쪽지를 사용한다.
+ const year=Number(today.slice(0,4))+(today.slice(5)>='04-01'?1:0);
+ const monday=1+(8-new Date(year,3,1).getDay())%7;
+ const april=day=>year+'-04-'+String(day).padStart(2,'0');
+ const msg='보낸 시각: '+april(monday).replaceAll('-', '. ')+'. 09:00\n다음 주 수요일 2시 반 강당에서 협의, 자료는 화요일까지 제출';
  await value('#drop',msg);await click('#extract');await wait(250);
  await click('#reg');await wait(180);await load();await wait(240);
  const added=(await state()).events.filter(x=>x.id!=='case1');
- assert.deepEqual(added.map(x=>[x.kind,x.date,x.time]),[['일정','2026-12-30','14:30'],['마감','2026-12-29','']]);
+ assert.deepEqual(added.map(x=>[x.kind,x.date,x.time]),[['일정',april(monday+9),'14:30'],['마감',april(monday+8),'']]);
  console.log('PASS',width,JSON.stringify(box),'한 쪽지의 협의와 제출 기한 재실행 확인');
 },[1920,1366,768,390,320]);

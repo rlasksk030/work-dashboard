@@ -299,6 +299,7 @@ async function readLedger(table,pixels,width,height,reader){
  // 가는 숫자와 테두리가 붙을 때는 여백을 바꾼 결과와 대조한다.
  const alt=boxes.filter((_,i)=>i%4).map(c=>({...c,h:c.h*1.08,w:Math.max(4,c.w-normal*.2)}));
  const extra=reader?await reader(pixels,width,height,boxes.concat(alt,uncropped)):null;
+ const retry=[];
  const rows=list.slice(0,80).map(({name,cells,other},i)=>{
   const read=k=>extra?.[i*4+k]?.text||'';
   const second=k=>extra?.[boxes.length+i*3+k-1]?.text||'';
@@ -311,10 +312,27 @@ async function readLedger(table,pixels,width,height,reader){
   // 서로 다른 판독에서 숫자를 섞어 두 가지 합이 만들어지면, 한 번에 세 칸이 맞은 경우만 제안한다.
   const together=matches.filter(([b,x])=>[read,second,original].some(get=>
    [b,x,b-x].every((v,j)=>amountOf(get(j+1))===v)));
+  // 한 번에 완성된 서로 다른 두 합이 있으면 그대로 보류한다.
+  if(extra&&!together.length&&fits.length!==1&&!negative(0,1)&&!negative(1,2)&&!negative(3,3))
+   retry.push({i,values:[bs,xs,ls],fits});
   const only=fits.length===1?fits[0]:together.length===1?together[0]:[];
   return {n:close(hangul(read(0))>=2?read(0):name.t),b:only[0]??null,x:only[1]??null,
    left:only.length?only[0]-only[1]:ls.length===1?ls[0]:null,top:Math.max(0,(name.y-name.h*.5)/height),bottom:Math.min(1,(name.y+name.h*1.5)/height)};
  });
+ // 세로 표 선이 1로 붙은 경우, 맞지 않은 줄만 여백을 두 가지로 바꿔 다시 읽는다.
+ // 두 판독의 세 금액이 모두 같고 기존 두 칸 이상과 일치할 때만 제안한다. 빈칸을 역산하지 않는다.
+ if(retry.length){
+  const crops=retry.flatMap(({i})=>[.85,1].flatMap(m=>boxes.slice(i*4+1,i*4+4).map(c=>({...c,h:c.h*m,w:c.w*1.12}))));
+  const again=await reader(pixels,width,height,crops);
+  if(again?.length===crops.length)retry.forEach(({i,values,fits},k)=>{
+   const v=again.slice(6*k,6*k+6).map(c=>/^[₩￦]?\s*[\d,. ]+$/.test(c?.text)?amountOf(c.text):null);
+   const [b,x,left]=v;
+   if(v.includes(null)||b-x!==left||!v.slice(3).every((n,j)=>n===v[j]))return;
+   if(values.filter((a,j)=>a.includes(v[j])).length<2)return;
+   if(fits.length&&!fits.some(([a,c])=>a===b&&c===x))return;
+   Object.assign(rows[i],{b,x,left});
+  })
+ }
  return {ledger:rows,more:list.length>rows.length}
 }
 
