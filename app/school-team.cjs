@@ -186,6 +186,22 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    channel=null;
   }
  }
+ // 학교 서버 승인 대상과 공통 찾기 명단을 구별한다. 거절·중지·대기 상태는 자동 승인하지 않는다.
+ async function registerRoster(addresses,stillCurrent,publish){
+  check(await verify()==='admin'&&stillCurrent(),'denied');
+  const list=await result(api.rpc('wd_admit',{sid,op:'allow',items:addresses,drive:null}));
+  check(Array.isArray(list),'setup');
+  const people=await result(api.rpc('wd_people'));
+  const eligible=new Set([...list.filter(x=>x.state==='allow').map(x=>x.email),
+    ...people.filter(x=>x.member_role==='teacher').map(x=>x.mail.toLowerCase())]);
+  check(await verify()==='admin'&&stillCurrent(),'denied');
+  const session=(await api.auth.getSession()).data?.session;
+  check(session?.access_token&&session.user?.id===actor&&stillCurrent(),'denied');
+  const accepted=addresses.filter(x=>eligible.has(x));
+  const r=await publish(accepted,session.access_token);
+  check(r?.registered===accepted.length,'directory');
+  return {registered:accepted.length,excluded:addresses.length-accepted.length};
+ }
  async function manage(op,email,expected){
   check(await verify()==='admin','denied');
   let notYet='';
@@ -471,6 +487,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     const [event]=await result(table('events').select(WEEK).eq('school_id',sid).eq('author_id',actor).eq('id',id).range(0,0));
     active();return event?.author_id===actor&&event.id===id?event:null
    }),
+   registerRoster:(...args)=>serial(()=>registerRoster(...args)),
    approved:()=>new Set([...members.values()].map(m=>m.email)),
    renew:proof=>serial(async()=>{await authenticate(proof);return verify()}),
    manage:(...args)=>serial(()=>manage(...args)),dispatch:(...args)=>serial(()=>run(...args))};

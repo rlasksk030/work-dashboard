@@ -79,3 +79,68 @@ test('학교 일괄 준비, 취소, 학교 변경 및 기존 설정 덮어쓰기
  fs.writeFileSync(f,JSON.stringify(doc));fs.writeFileSync(config,'existing');
  await assert.rejects(join(),/changed/);assert.equal(fs.readFileSync(config,'utf8'),'existing');
 });
+
+test('빈 PC에서 학교를 찾고 Google 두 단계가 같은 교원일 때만 설정을 받는다',async t=>{
+ const {join,file}=env(t);
+ const lookup=async()=>({doc,client,email:teacher,sub:'fixture'});
+ for(const mismatch of [{email:'alias@school.example'},{sub:'other'}]){
+  const io=cloud('teacher',{claims:mismatch});
+  await assert.rejects(join({lookup,...io}),/account/);assert.deepEqual(io.seen,[]);
+ }
+ await assert.rejects(join({lookup,...cloud('teacher',{row:{active:false}})}),/pending/);
+ await assert.rejects(join({lookup,confirm:async()=>false}),/cancel/);
+ assert.equal(file('school-setup').read(),null);
+ assert.equal(await join({lookup,confirm:async(name,p,who)=>who===admin&&name===doc.name}),'installed');
+ assert.equal(file('school-session').read().refresh,'test-refresh');
+ assert.equal(file('school-setup').read().doc.server.schoolId,doc.server.schoolId);
+});
+test('최초 학교 찾기 · 기존 마법사 우선, 미등록·복수 학교는 아무 설정도 쓰지 않는다',async t=>{
+ const {join,file,prepare}=env(t);
+ for(const error of ['multiple','unlisted','directory']){
+  await assert.rejects(join({lookup:async()=>{throw Error(error)}}),new RegExp(error));
+  assert.equal(file('desktop-registration').read(),null);
+ }
+ prepare();assert.equal(await join({lookup:()=>assert.fail()}),'installed');
+});
+test('인증된 주소만 조회한다. 교사·다른 학교·다른 사람은 명단 갱신 불가',async()=>{
+ const {directory}=await import('../directory-service/directory.mjs');
+ const nonce='n'.repeat(43),proof='test-id',who={nonce,sub:'sample',hd:doc.domain,email_verified:true,email:teacher};
+ const read={op:'find',nonce,proof,actor:admin};
+ const echo=async x=>x;
+ assert.deepEqual(await directory(read,async()=>who,echo),{actor:teacher,proof_id:nonce});
+ for(const bad of [{hd:''},{nonce:'no'},{email_verified:false}]){
+  await assert.rejects(directory(read,async()=>({...who,...bad}),echo));
+ }
+ const input={op:'register',nonce,proof,doc:{...doc,members:doc.members.slice(0,1)},client,session:'fixture',addresses:[teacher]};
+ const leader=async()=>({...who,email:admin});
+ const api=(role,school=doc.server.schoolId,sub='sample')=>async(url,options)=>{
+  assert.equal(new URL(url).hostname,doc.server.project+'.supabase.co');
+  assert.equal(options.redirect,'error');
+  return {ok:true,json:async()=>url.endsWith('/user')?
+   {email:admin,id,email_confirmed_at:'yes',app_metadata:{provider:'google'},identities:[{provider:'google',identity_data:{sub}}]}:
+   [{active:true,staff_role:role,school_id:school}]};
+ };
+ for(const bad of [api('teacher'),api('admin','else'),api('admin',undefined,'else')])await assert.rejects(directory(input,leader,echo,bad));
+ const sent=await directory(input,leader,echo,api('admin'));
+ assert.deepEqual(sent.mailboxes,[teacher]);assert.equal(sent.session,undefined);assert.deepEqual(sent.bundle.doc.members,doc.members.slice(0,1));
+ await assert.rejects(directory({...input,addresses:[manager]},leader,echo,api('admin')));
+});
+test('로그인 창은 로컬 주소에서만 회신받고 잘못된 요청 뒤에도 올바른 응답을 받는다',async()=>{
+ const {receive}=require('../app/school-lookup.cjs');
+ let finish;
+ const opened=new Promise(r=>{finish=r});
+ const controller=new AbortController();
+ const p=receive({signal:controller.signal,open:async url=>finish(new URL(url))});
+ try{
+  const url=await Promise.race([opened,p]);
+  assert.equal(url.hostname,'accounts.google.com');assert.equal(url.searchParams.get('scope'),'openid email');
+  const callback=url.searchParams.get('redirect_uri'),origin=new URL(callback).origin;
+  const send=(state,site=origin)=>fetch(origin+'/finish',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify({state,token:'fixture'})});
+  assert.equal((await fetch(callback)).status,200);
+  const state=url.searchParams.get('state');
+  assert.equal((await send('bad')).status,403);
+  assert.equal((await send(state,'https://example.invalid')).status,403);
+  assert.equal((await send(state)).status,200);
+  assert.deepEqual(await p,{proof:'fixture',nonce:url.searchParams.get('nonce')});
+ }finally{controller.abort()}
+});

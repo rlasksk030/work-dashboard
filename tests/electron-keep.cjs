@@ -18,6 +18,8 @@ mod.createLogin=options=>create({...options,storage});
 const errors=[];
 app.on('browser-window-created',(_,w)=>w.webContents.on('console-message',d=>{
   if(d.level==='error'&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,160))}));
+let lookupCalls=0;
+require('../app/school-lookup.cjs').find=async()=>{lookupCalls++;throw Error('unlisted')};
 require('../app/main.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const run=(w,code)=>w.webContents.executeJavaScript(code);
@@ -38,7 +40,8 @@ async function test(){
   let w=await view('local');
   await waitFor(()=>run(w,'!!document.querySelector("#homeX [data-staff-login]")'),'첫 화면 교직원 로그인');
   await run(w,'document.querySelector("#homeX [data-staff-login]").click();true');
-  await waitFor(()=>run(w,'document.querySelector("#homeX [data-staff-note]").textContent.includes("교직원 로그인 준비")'),'준비 전 안내');
+  await waitFor(()=>run(w,'document.querySelector("#homeX [data-staff-note]").textContent.includes("자동 연결 명단")'),'미등록 계정 안내');
+  assert.equal(lookupCalls,1);
   await open(w);
   await waitFor(()=>text(w,'sfKeep').then(t=>t.includes('아직 학교 설정이 없어요')),'설정 없음 안내');
   assert.equal(await run(w,'document.getElementById("sfImport").hidden||document.getElementById("sfToLogin").hidden'),false);

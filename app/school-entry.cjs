@@ -120,8 +120,9 @@ async function google(cfg,io,files=false){
 async function enter({doc,client},io){
  const cfg=policy(doc),s=cfg.server;
  check(s&&client.id===cfg.clientId);
- const {claims,tokens,nonce}=await (io.google||google)({...cfg,clientSecret:client.secret},io);
+ const {claims,tokens,nonce}=await (io.google||google)({...cfg,clientSecret:client.secret,loginHint:io.verified?.email},io);
  const expected=claims.email?.toLowerCase();
+ if(io.verified)check(expected===io.verified.email&&claims.sub===io.verified.sub,'account');
  check(expected&&expected!==cfg.sharedDriveManager&&!cfg.members.has(expected),'account');
  cfg.members.set(expected,{role:'teacher'});
  const user=authorize(cfg,claims);
@@ -174,11 +175,18 @@ function entry(home,globalFile,storage){
   return preparation(read(path.join(folder,'school.json')),desktop(path.join(folder,'desktop.json')));
  }
  async function join(io){
-  const chosen=prepared();
-  check(chosen,'missing');
+  const original=prepared();
+  let chosen=original;
+  if(!original){
+   check(io.lookup,'missing');
+   const remote=await io.lookup(io);
+   chosen=preparation(JSON.stringify(remote.doc),credential(remote.client));
+   check(remote.email&&remote.sub&&remote.email.endsWith('@'+chosen.doc.domain),'account');
+   io={...io,verified:{email:remote.email,sub:remote.sub}};
+  }
   const {doc}=chosen;
-  check(await io.confirm(doc.name,doc.server.project),'cancel');
-  const unchanged=()=>{io.signal.throwIfAborted();check(io.active()&&JSON.stringify(prepared())===JSON.stringify(chosen),'changed')};
+  check(await io.confirm(doc.name,doc.server.project,io.verified&&doc.members[0].email),'cancel');
+  const unchanged=()=>{io.signal.throwIfAborted();check(io.active()&&JSON.stringify(prepared())===JSON.stringify(original),'changed')};
   unchanged();
   return enter(chosen,{...io,install:(text,client,fresh)=>{
    unchanged();
@@ -187,4 +195,4 @@ function entry(home,globalFile,storage){
  }
  return {join};
 }
-module.exports={entry};
+module.exports={entry,preparation};
