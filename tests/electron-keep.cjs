@@ -81,8 +81,8 @@ async function test(){
   assert.equal(await run(w,'document.getElementById("loginx").hidden&&!document.querySelector(".shell").inert&&localStorage.getItem("work-dash-entry-v1")'),'1');
   await waitFor(()=>run(w,'!!document.querySelector("#homeX [data-staff-login]")'),'첫 화면 교직원 로그인');
   // 처음 쓰는 PC의 오늘 화면에는 할 일 세 가지가 한 줄로 보인다: 학교 로그인 → 내 이름 확인 → 주간업무 보기.
-  assert.deepEqual(await run(w,'[...document.querySelectorAll("#homeX .startGuide li")].map(l=>[l.querySelector("span").textContent,l.dataset.done,(l.querySelector("button,a")||{}).textContent||""])'),
-   [['학교 로그인','false','교직원 로그인 · 본인 AIEP 계정'],['내 이름 확인','false','내 이름 등록'],['주간업무 보기','false','주간업무 열기']]);
+  assert.deepEqual(await run(w,'[...document.querySelectorAll("#homeX .startGuide li")].map(l=>[l.querySelector("span").textContent,l.dataset.step,(l.querySelector("button,a")||{}).textContent||""])'),
+   [['학교 로그인','todo','교직원 로그인 · 본인 AIEP 계정'],['내 이름 확인','todo','내 이름 등록'],['주간업무 보기','todo','주간업무 열기']]);
   await run(w,'document.querySelector("#homeX [data-guide-name]").click();true');
   await waitFor(()=>run(w,'!!document.getElementById("weekSetInput")'),'안내에서 내 이름 등록 열기');
   await run(w,'document.getElementById("weekSetInput").closest("dialog,form,.modal")?.querySelector("[data-close],.x,button[value=cancel]")?.click();true');
@@ -101,7 +101,7 @@ async function test(){
   w=await view('school',gate);
   // 로그인한 뒤에는 첫 걸음이 ‘완료’로 바뀌고, 닫기를 누르면 다시 보이지 않는다.
   await show(w,'home');await waitFor(()=>run(w,'!!document.querySelector("#homeX .startGuide")'),'로그인 뒤 시작 안내');
-  assert.deepEqual(await run(w,'[...document.querySelectorAll("#homeX .startGuide li")].map(l=>l.dataset.done)'),['true','false','false']);
+  assert.deepEqual(await run(w,'[...document.querySelectorAll("#homeX .startGuide li")].map(l=>l.dataset.step)'),['done','todo','todo']);
   await run(w,'document.querySelector("#homeX [data-guide-off]").click();true');
   assert.equal(await run(w,'document.querySelector("#homeX .startGuide")===null&&JSON.parse(localStorage.getItem("work-dash-v2")).ui.guideOff'),true);
   await show(w,'more');

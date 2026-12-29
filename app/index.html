@@ -3888,7 +3888,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 .startGuide ol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;flex:1 1 20rem;min-width:0;margin:0;padding:0;list-style:none;counter-reset:start}
 .startGuide li{display:flex;align-items:center;gap:8px;counter-increment:start;white-space:nowrap}
 .startGuide li>span::before{content:counter(start) ". "}
-.startGuide li[data-done=true]{color:#5c6b7a}
+.startGuide li[data-step=done]{color:#5c6b7a}
 .startGuide li em{font-style:normal;font-weight:600}
 .startGuide li a{color:#284d76;text-underline-offset:3px}
 .startGuide .staffWelcome [data-staff-login],.startGuide [data-staff-login]{margin-left:0}
@@ -17039,7 +17039,7 @@ function startGuide(entry){
  const login='<button type="button" class="pri" data-staff-login>교직원 로그인 · 본인 AIEP 계정</button>',note='<span data-staff-note hidden role="status"></span>';
  const named=!!myName();
  if(S.ui.guideOff||schoolMode&&named)return entry?'<section class="staffWelcome"><strong>학교 업무 시작하기</strong>'+login+note+'</section>':'';
- const step=(done,name,act)=>'<li data-done="'+done+'"><span>'+name+'</span>'+(done?'<em>완료</em>':act)+'</li>';
+ const step=(done,name,act)=>'<li data-step="'+(done?'done':'todo')+'"><span>'+name+'</span>'+(done?'<em>완료</em>':act)+'</li>';
  return '<section class="staffWelcome startGuide" aria-label="처음 세 걸음"><strong>학교 업무 시작하기</strong><ol>'+
   step(schoolMode,'학교 로그인',login)+
   step(named,'내 이름 확인','<button type="button" data-guide-name>내 이름 등록</button>')+
