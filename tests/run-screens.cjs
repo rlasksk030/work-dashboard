@@ -22,6 +22,11 @@ function run(names){
 module.exports={groups};
 if(require.main===module){
  const pick=process.argv.slice(2);
+ if(pick.length===1&&pick[0]==='--access'){
+  const required=['login','keep','team'];
+  if(!required.every(x=>Object.values(groups).flat().includes(x)))throw Error('로그인 필수 검사 누락');
+  process.exit(run(required).length?1:0);
+ }
  if(!pick.length||pick.some(g=>!Object.hasOwn(groups,g))){console.error('쓸 수 있는 묶음: '+Object.keys(groups).join(' '));process.exit(2)}
  const bad=run(pick.flatMap(g=>groups[g]));
  if(bad.length){console.error('실패: '+bad.join(', '));process.exit(1)}

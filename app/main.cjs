@@ -130,7 +130,7 @@ ipcMain.handle('sheet:embed',async(e,op,input)=>{
   if(!canUse(e)||typeof op!=='string')return {error:'account'};
   try{return await sheetEmbed.handle(op,input&&typeof input==='object'?input:{})}catch{return {error:'failed'}}
 });
-let login, account, attempt, renewal, sheetSession, sheetAbort;
+let login, staffEntry, account, attempt, renewal, sheetSession, sheetAbort;
 function senderOK(e) {
   return win && !win.isDestroyed() && e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
@@ -294,7 +294,7 @@ ipcMain.on('school:state', e => {
     readUntil:account.mode==='offline'?account.expires:undefined,
     // 백업이 어느 학교에서 만들어졌는지 견줄 짧은 값. 학교 이름이나 식별자 자체는 화면과 백업에 넣지 않습니다.
     place:typeof account.school==='string'&&account.school?require('node:crypto').createHash('sha256').update('backup-place|'+account.school).digest('hex').slice(0,8):undefined,
-    retry:account.retry, team:!!account.team, kept:account.mode==='gate'&&keptSetup(), resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
+    chooseAccount:account.mode==='gate'&&account.chooseAccount===true, retry:account.retry, team:!!account.team, kept:account.mode==='gate'&&keptSetup(), resume:account.mode==='school'&&!!validDraft(account), windows:process.platform==='win32'
   } : { mode:'gate' };
 });
 ipcMain.handle('school:desktop-settings',async e=>{
@@ -350,7 +350,7 @@ ipcMain.handle('school:login', async (e, restore) => {
 ipcMain.on('school:cancel', e => {
   if (senderOK(e) && account.mode === 'gate') attempt?.abort();
 });
-ipcMain.handle('school:logout', (e, wipe) => {
+ipcMain.handle('school:logout', (e, wipe, chooseAccount) => {
   if (!canUse(e) || account.mode !== 'school') return false;
   attempt?.abort();
   // 창 안 구글 화면의 로그인은 로그아웃해도 이 PC에 남깁니다(나나 결정 2026-12-24: 한 번 로그인하면 풀리지 않게).
@@ -367,7 +367,7 @@ ipcMain.handle('school:logout', (e, wipe) => {
     if(wipe===true)kept.clearStorageData().catch(()=>{});
     else kept.cookies.flushStore().catch(()=>{});
   }
-  createWindow({mode:'gate', retry:false});
+  createWindow({mode:'gate', retry:false,chooseAccount:chooseAccount===true&&wipe!==true});
   return true;
 });
 // 잠금 정보와 학교 기본 자료는 같은 보관함 묶음을 씁니다. 관리자가 함께 보기로 두면 학교 공유 폴더를 거쳐 다른 PC와 맞춥니다.
@@ -506,8 +506,22 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
     }
     if(op==='login'){
       // 로그인 없이 쓰던 화면에서 학교 로그인 화면으로 갑니다.
-      if(user||!login.readConfig())return {error:'denied'};
-      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:true})});
+      if(user||attempt||account.mode!=='local')return {error:'denied'};
+      if(!login.readConfig()){
+        const request=attempt=new AbortController();
+        const active=()=>attempt===request&&account.mode==='local'&&canUse(e)&&!login.readConfig();
+        try{
+          await staffEntry.join({signal:request.signal,active,open:url=>shell.openExternal(url),
+            confirm:async(name,project)=>{
+              const result=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['본인 AIEP로 로그인','취소'],cancelId:1,defaultId:0,
+                message:name+'에 로그인할까요?',detail:'학교 서버 '+project+'.supabase.co\n학교가 맞을 때만 진행하세요. 미등록 계정은 관리자에게 이메일과 함께 승인 요청을 보내요. 로그인은 이 PC에 유지됩니다.'});
+              return result.response===0
+            }});
+        }catch(err){
+          return {error:['cancel','pending','missing','waiting','account','blocked','changed'].includes(err.message)?err.message:'failed'};
+        }finally{if(attempt===request)attempt=null}
+      }
+      setImmediate(()=>{if(account.mode==='local'&&canUse(e))createWindow({mode:'gate',retry:true})});
       return {ok:true};
     }
     return {error:'failed'};
@@ -760,6 +774,7 @@ app.whenReady().then(() => {
     ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'WorkDashboard') : userData;
   login = createLogin({ configFile:path.join(configDir, 'school-login.json'), userData,
     storage:safeStorage, openExternal:url => shell.openExternal(url) });
+  staffEntry=require('./school-entry.cjs').entry(userData,path.join(configDir,'school-login.json'),safeStorage);
   findSchool=schoolFinder({dir:configDir});
   neis=neisService({dir:configDir,readConfig:login.readConfig,
     cache:privateFile(path.join(userData,'school-calendar.bin'),safeStorage)});

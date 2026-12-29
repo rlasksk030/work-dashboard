@@ -3877,6 +3877,19 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
  #mapp .earlyBar button{padding:5px!important;font-size:14px!important}
 }
 @media print{.earlyBar,#earlyDialog{display:none!important}}
+
+/* 역할 동기화와 메뉴 갱신 사이에도 관리자 메뉴가 잠깐 나타나지 않게 한다. */
+body:not(.admin) :is([href="#set-accounts"],[data-mgo="set-accounts"],[data-v="set-accounts"],#adminGuide,#adminDrive,#introAdmin),
+body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
+#staffEntry:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:white;color:#203d5c;padding:12px 14px;margin:0 0 24px}
+@media screen and (min-width:900px){body:not(.tb) #staffEntry:not([hidden]){margin:0 -12px 24px}}
+.staffWelcome [data-staff-note]{line-height:1.55;flex-basis:100%}
+.staffWelcome [data-staff-login]{margin-left:auto;white-space:normal;background:#345679!important;color:white!important}
+#staffEntry>div{flex:1 1 210px;min-width:0;overflow-wrap:anywhere}
+#staffEntry #staffAddress{color:#50677b;margin-left:6px}
+#staffEntry>p{margin:0;flex-basis:100%;line-height:1.6}
+#staffEntry button{min-height:40px;white-space:normal}
+
 </style></head>
 <body class="booting">
 <div id="mapp" hidden></div>
@@ -3907,7 +3920,7 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
   <h1 id="lgtitle">업무 대시보드</h1>
   <p>브라우저에서 학교 계정을 선택한 뒤 이 창에서 결과를 확인해 주세요.</p>
   <div class="lgrow">
-   <button type="button" class="pri" id="lgbtn">학교 구글 계정으로 로그인</button>
+   <button type="button" class="pri" id="lgbtn">교직원 로그인 · 본인 AIEP 계정</button>
    <button type="button" id="lgretry" hidden>다시 연결</button>
    <button type="button" id="lgread" hidden>이 PC 일정 보기</button>
    <button type="button" id="lgcancel" hidden>로그인 취소</button>
@@ -4201,7 +4214,14 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
     <div class="row small safeShare" id="lockShare" hidden></div><div id="lockDocs"></div><div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
-<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기"><div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><button type="button" id="showGuide" class="sm">메뉴 사용법</button><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>보통 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><label class="row small" style="min-height:44px"><input id="autoPref" type="checkbox"> 쪽지·캡처·계획서의 분명한 일정을 이 PC에 자동 등록</label>
+<div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기">
+<section id="staffEntry" aria-label="교직원 로그인" hidden>
+ <div><strong id="staffRole"></strong> <span id="staffAddress"></span></div>
+ <button type="button" class="pri" id="switchStaff" hidden>다른 교직원으로 로그인</button>
+ <button type="button" class="pri" id="sfToLogin" hidden>교직원 로그인 · 본인 AIEP 계정</button>
+ <p id="staffEntryNote" role="status" hidden></p>
+</section>
+<div class="panel" style="margin-bottom:12px"><div class="ph"><h3>화면 설정</h3><span class="muted small onlypc">단축키: <span class="kbd">/</span> 찾기 <span class="kbd">N</span> 새로 만들기 <span class="kbd">H</span> 홈 <span class="kbd">T</span> 오늘 달력 <span class="kbd">J</span>·<span class="kbd">K</span> 달력 넘기기 <span class="kbd">Esc</span> 옆 칸 닫기</span></div><div class="row" id="viewPrefs"><button type="button" id="showGuide" class="sm">메뉴 사용법</button><label>글씨 크기 <select id="fontScale"><option value="90">작게 (90%)</option><option value="100" selected>보통 (100%)</option><option value="110">크게 (110%)</option><option value="120">더 크게 (120%)</option></select></label><label>홈 모양 <select id="homesel"><option value="P">간결형</option><option value="B">카드형</option><option value="C">달력 중심</option></select></label><a href="#home-layout" id="editCards" class="sm" style="align-self:center">홈 꾸미기</a><select id="sheetsel" hidden><option value="a">a</option><option value="b">b</option></select><label hidden>화면 색 <select id="palette"><option value="">기본 (남색)</option><option value="mint">민트·갈색</option><option value="plum">보라·장밋빛</option><option value="ink">먹색·주황</option></select></label><label hidden>밝기 <select id="themesel"><option value="">컴퓨터 설정 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></label><label class="onlypc">작은 창에 보일 화면 <select id="pipsel"><option value="todo">할 일</option><option value="week">이번 주 일정</option><option value="paste">쪽지 붙여넣기</option><option value="ck">제출 현황</option><option value="memo">빠른 메모</option></select></label></div><label class="row small" style="min-height:44px"><input id="autoPref" type="checkbox"> 쪽지·캡처·계획서의 분명한 일정을 이 PC에 자동 등록</label>
 <details id="datePrefs"><summary>고친 내용과 고른 답 배우기</summary>
 <label class="row small" style="min-height:44px"><input id="learnDates" type="checkbox"> 이 PC에서 고친 내용과 고른 답으로 배우기</label>
 <p class="small">쪽지·캡처·계획서에서 행사와 함께 요일만 적은 기한을 고칠 때 배워요. 비슷한 수정이 3번 이상 쌓이고 방향이 뚜렷하면 행사 전후 중 더 알맞은 날짜를 먼저 보여 줘요. 적힌 날짜는 바꾸지 않아요.</p>
@@ -4216,12 +4236,12 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
  <p class="small">2월 15일부터 다음 학년도를 준비하고 3월 1일에 기본 학년도가 바뀌어요. 원본은 남아요. 내 미완료 할 일은 제목만, 이 PC에서 만든 표는 첫 줄만 복사해요. 첫 줄에 개인정보가 없는지 확인해 주세요.</p>
  <p id="yearSource" class="small"></p><div id="yearTasks"></div>
  <button type="button" id="yearCopy" hidden>선택한 항목 미리 확인</button><p class="small" id="yearResult" role="status"></p></details>
-<p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>로그인</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span> <button type="button" id="taskPrefs" class="sheetText">내 담당 설정</button></p><details class="wdteam" id="schoolSetup">
+<p id="planHint" class="onlypc">⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 칸 사이 선을 끌거나 방향키로 너비를 바꿀 수 있어요. <button type="button" class="sm" id="resetPlan">칸 너비 초기화</button></p></div><div class="tiles" id="tiles"></div><div class="panel" style="margin-top:12px"><div class="ph"><h3>계정과 자료</h3><span class="muted small" id="loginfo"></span></div><p class="muted small keep" style="margin:0"><span id="accountHelp"></span> <button type="button" id="taskPrefs" class="sheetText">내 담당 설정</button></p><details class="wdteam" id="schoolSetup">
  <summary>학교 담당자용 초기 설정</summary>
  <div id="sfExisting" hidden><button type="button" id="sfLoad">현재 설정 불러오기</button><p role="status" id="sfLoadNote">이 PC의 설정 파일에서 학교 정보와 명단을 채워요. 비밀번호와 인증값은 불러오지 않아요.</p></div>
  <p id="sfKeep" role="status"></p>
  <p>저장하면 이 PC의 프로그램 안에 보관해요. 다시 켜거나 업데이트해도 지워지지 않아요. 서버 연결은 선택 사항이에요. 다른 PC에는 ‘다른 PC용 파일로 저장’으로 만든 파일을 옮겨 ‘설정 파일 가져오기’로 넣어요. 설정 파일은 학교 안에서만 관리하고 공개 저장소에 올리지 마세요.</p>
- <div class="row"><button type="button" id="sfImport" hidden>설정 파일 가져오기</button><button type="button" id="sfToLogin" hidden>학교 계정으로 로그인</button></div>
+ <div class="row"><button type="button" id="sfImport" hidden>설정 파일 가져오기</button></div>
  <form id="schoolForm" class="wdform" autocomplete="off">
   <label>학교 이름<input id="sfName" required maxlength="60"></label>
   <label>학교 식별자<input id="sfId" pattern="[A-Za-z0-9_]{1,64}" required placeholder="고정 영문·숫자"></label>
@@ -4493,7 +4513,8 @@ if(loginContext.mode==='offline'){
    const version=document.createElement('span');version.className='lgversion';version.textContent='v'+v;
    box.querySelector('.lgnote').append(version);
  }).catch(()=>{});
- if(loginContext.retry)setTimeout(()=>signIn(true),0);else enter.focus();
+ if(loginContext.chooseAccount)setTimeout(()=>signIn(false),0);
+ else if(loginContext.retry)setTimeout(()=>signIn(true),0);else enter.focus();
 }else{
 document.body.classList.remove('booting');
 const schoolMode=loginContext.mode==='school';
@@ -6708,7 +6729,14 @@ async function teamSync(op='sync',input){
     for(const id of o.newSchoolIds||[])queueWeekOriginal(teamData.events.find(x=>x.id===id));
     if(currentRole!==teamData.role){
      currentRole=teamData.role;refreshEarly();drawViewer();drawTiles();clearRoster();drawLocks();drawLogin();sheetStatus();
-     if(roleDialog.open)roleDialog.close();if(curView==='set-accounts'&&!isAdmin())location.hash='more';
+     if(roleDialog.open)roleDialog.close();
+     if(!isAdmin()){
+      document.querySelectorAll('[href="#set-accounts"],[data-mgo="set-accounts"]').forEach(a=>a.remove());
+      if(fromView==='set-accounts')fromView='';
+      if(prevView==='set-accounts')prevView='';
+      if(curView==='set-accounts'){history.replaceState(null,'','#more');curView='more'}
+     }
+     if(SUBS.some(x=>x.grp==='more'&&x.id===curView))showTab();
     }
     if(!weekMeet())shareOthers();
     weekRedraw();morningAlert();desktopNotices();
@@ -7174,7 +7202,7 @@ function paintSetup(restored){
  $('sfClient').readOnly=$('sfAdmin').readOnly=has&&schoolMode;
  $('sfUndo').hidden=!st.previous;
  $('sfImport').hidden=schoolMode||st.source==='file'||!setupApi();
- $('sfToLogin').hidden=schoolMode||!has;
+ drawStaffEntry();
  $('sfKeep').textContent=!setupApi()?'':(st.custom?SETUP_ERR.custom:st.handover?HANDOVER:
   st.source==='file'?'이 PC에 설치된 학교 설정 파일을 쓰고 있어요. 저장하면 그 파일을 고쳐요.':
   st.source==='app'?'학교 설정을 이 프로그램 안에 보관하고 있어요. 다시 켜거나 업데이트해도 그대로예요.':
@@ -7264,10 +7292,34 @@ $('sfImport').onclick=async()=>{
   status.textContent=r?.ok?'학교 설정을 이 PC에 저장했어요. 로그인 화면을 열어요.':SETUP_ERR[r?.error]||SETUP_ERR.read;
  }catch{status.textContent=SETUP_ERR.read}
 };
-$('sfToLogin').onclick=async()=>{
- const r=await setupApi()?.('login').catch(()=>null);
- if(!r?.ok)$('sfStatus').textContent='로그인 화면을 열지 못했어요. 프로그램을 다시 열어 주세요.';
-};
+let staffBusy=false,staffMessage='',staffHelp=false;
+function entryFeedback(){
+ for(const note of document.querySelectorAll('[data-staff-note],#staffEntryNote')){
+  note.hidden=!staffMessage;note.textContent=staffMessage;
+  if(staffHelp){
+   const a=document.createElement('a');a.href='https://github.com/rlasksk030/work-dashboard/releases/download/school-wizard-v0.7.3-preview.1/work-dashboard-school-wizard-0.7.3.exe';
+   a.textContent='학교 설치 마법사 받기';a.target='_blank';a.rel='noopener';note.append(' ',a)
+  }
+ }
+ for(const b of document.querySelectorAll('[data-staff-login],#sfToLogin'))b.disabled=staffBusy
+}
+async function staffLogin(){
+ if(staffBusy||schoolMode||!setupApi())return;
+ staffBusy=true;staffHelp=false;staffMessage='학교 연결을 확인하고 있어요. 브라우저가 열리면 본인 AIEP 계정을 선택하세요.';entryFeedback();
+ const r=await setupApi()('login').catch(()=>null);
+ staffBusy=false;staffHelp=r?.error==='missing';
+ staffMessage=r?.ok?'학교 로그인 화면을 여는 중이에요.':({
+  missing:'아직 이 PC에 학교가 연결되지 않았어요. 학교 관리자가 학교 설치 마법사에서 ‘교직원 로그인 준비’를 마치면 여기서 다시 로그인하세요.',
+  waiting:'승인 요청을 보냈어요. 학교 관리자가 승인한 뒤 같은 계정으로 다시 로그인하세요.',
+  cancel:'로그인을 취소했어요.',account:'공용 계정이나 관리자 계정 대신 본인의 교직원 AIEP를 선택하세요.',
+  blocked:'학교 승인을 확인할 수 없어요. 학교 관리자에게 문의하세요.',
+  pending:'이 계정의 교직원 등록과 권한을 학교 관리자에게 확인해 주세요.',
+  changed:'학교 설정이 바뀌었어요. 프로그램을 다시 열고 확인하세요.'
+ })[r?.error]||'로그인에 실패했어요. 인터넷 연결과 교직원 계정을 확인하고 다시 시도하세요.';
+ entryFeedback()
+}
+$('sfToLogin').onclick=staffLogin;
+document.addEventListener('click',e=>{if(e.target.closest('[data-staff-login]'))staffLogin()});
 // 임시공휴일이 나이스에 있을 수 있어, 아침 알림은 이 확인이 끝난 뒤에 울린다.
 let neisSeen=false;
 async function neisRefresh(force=false){
@@ -16265,28 +16317,44 @@ $('roleConfirm').onclick=async()=>{
 };
 
 /* ---------- 학교 로그인과 PC별 저장 ---------- */
+function drawStaffEntry(){
+ const local=!schoolMode;
+ $('staffEntry').hidden=!window.dashApp?.isDesktop;
+ $('staffRole').textContent=local?'교직원 로그인':isAdmin()?'학교 관리자':'교직원';
+ $('staffAddress').textContent=local?'':loginContext.email;
+ $('switchStaff').hidden=local;
+ $('sfToLogin').hidden=!local;
+ if(local)entryFeedback();
+}
+$('switchStaff').onclick=async()=>{
+ const btn=$('switchStaff');
+ if(!schoolMode||btn.disabled||!confirm('현재 계정에서 로그아웃하고 다른 교직원의 학교 계정을 선택할까요? 저장하지 않은 입력은 사라질 수 있어요. 열린 시트와 브라우저의 구글 계정은 별도로 로그아웃해 주세요.'))return;
+ btn.disabled=true;
+ try{await signOut(false,true)}finally{btn.disabled=false}
+};
 function drawLogin(){
+ drawStaffEntry();
  $('adminDrive').hidden=!isAdmin();
- $('loginfo').textContent=schoolMode?loginContext.email:'이 PC에서 혼자 쓰기';
+ $('loginfo').textContent=schoolMode?'':'이 PC에서 혼자 쓰기';
  $('schoolSetup').hidden=!window.dashApp?.isDesktop||(schoolMode&&!isAdmin());
  $('accountHelp').textContent=schoolChannel?(teamData?.week?'주간업무와 공동 업무에':'공동 업무에')+' 등록한 일정·요청·응답만 학교 서버에 저장해요. 개인 자료는 이 PC에 남아요.':schoolMode?'연결한 구글 시트를 제외한 업무 자료는 이 PC에만 저장해요. 로그아웃해도 PC 자료는 남아요.':'학교 계정 설정 전이에요. 이 PC의 기존 자료는 그대로 유지돼요.';
  $('logout').hidden=!schoolMode;$('reset').hidden=!previewMode;
  $('adminGuide').hidden=$('introAdmin').hidden=!isAdmin();
  $('sfExisting').hidden=!isAdmin();
- if(schoolMode&&!isAdmin()){$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent='';setupDirty=false;clearTimeout(setupTimer)}
+ if(schoolMode&&!isAdmin()){$('schoolSetup').open=false;$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent='';setupDirty=false;clearTimeout(setupTimer)}
  else loadSetup();
  $('clipsim').closest('.exrow').hidden=!previewMode;
  $('plansample').hidden=!previewMode;
  $('exsel').closest('.exrow').hidden=!previewMode;
  if(!previewMode)$('exsel').closest('details').querySelector('summary').textContent='넣는 방법과 달력 선택';
 }
-async function signOut(wipe){
+async function signOut(wipe,chooseAccount=false){
  wipe=wipe===true;
- if((!$('googleLogout').hidden||drive.connected&&drive.managerMode)&&!wipeArm&&!confirm('대시보드에서 로그아웃할까요? 열린 구글 시트 창은 별도로 닫고 브라우저에서도 구글 로그아웃을 해 주세요.'))return;
- try{if(await window.dashApp.logout(wipe)){quickDraft=null;clearYearDrafts();stopTabSearch();return}}catch{}
+ if(!chooseAccount&&(!$('googleLogout').hidden||drive.connected&&drive.managerMode)&&!wipeArm&&!confirm('대시보드에서 로그아웃할까요? 열린 구글 시트 창은 별도로 닫고 브라우저에서도 구글 로그아웃을 해 주세요.'))return;
+ try{if(await window.dashApp.logout(wipe,chooseAccount)){quickDraft=null;clearYearDrafts();stopTabSearch();return}}catch{}
  toastMsg('로그아웃하지 못했어요. 다시 시도해 주세요.');
 }
-$('logout').onclick=signOut;
+$('logout').onclick=()=>signOut(false);
 let wipeArm=false;
 $('wipeme').onclick=async()=>{
  const m=$('wipemsg'),reason=replacementBlock(true);
@@ -16820,6 +16888,10 @@ function earlyLine(m){
   '<button type="button" data-early-now data-on="'+on+'" data-date="'+m.today+'" aria-pressed="'+on+'" '+(blocked?'disabled':'')+'>'+(blocked?(m.work.has(m.today)?'오늘 제외됨':'오늘은 휴일'):on?'오늘 조퇴 취소':'오늘 조퇴')+'</button>'
 }
 function earlyBanner(){
+ if(loginContext.mode==='local'&&window.dashApp?.isDesktop&&setupApi()){
+  queueMicrotask(entryFeedback);
+  return '<section class="earlyBar staffWelcome"><strong>학교 업무 시작하기</strong><button type="button" class="pri" data-staff-login>교직원 로그인 · 본인 AIEP 계정</button><span data-staff-note hidden role="status"></span></section>'
+ }
  return earlyTeacher()?'<section class="earlyBar" aria-label="이번 달 조퇴 기록">'+earlyLine(earlyMonth(TODAY))+'</section>':''
 }
 function refreshEarly(error=''){
