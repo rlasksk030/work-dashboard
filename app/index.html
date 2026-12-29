@@ -4007,6 +4007,10 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 
   & header:has(#deskClock) #links .ed .edt{display:none}
 
+ }
+}
+@media screen and (min-width:701px){
+ html:not(#_):not(#_) body:not(.tb){
   /* ===== 본문의 바탕 모양: 상자 없이, 선은 가늘고 옅게 ===== */
   & main{font-size:var(--pl-t2);line-height:1.5;color:var(--pl-ink)}
   & :is(main,dialog,:where(#npanel,#evd,#sumx,#loginx,#qadd)) .pgrid:not(.v-home){display:block!important}
@@ -4057,7 +4061,10 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #homeX .planner>:is(section,div)[data-hk]{box-sizing:border-box;min-width:0;margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;max-height:none!important;overflow:visible!important}
   & #homeX .planner>[data-hk]::before,& #homeX .planner>[data-hk]::after{content:none!important}
   @container home (min-width:42rem){& #homeX .planner{grid-template-areas:"paste paste paste" "cal pair tasks" "day pair tasks" "day pair memo"!important;grid-template-columns:minmax(0,1fr) calc(57*var(--u)) var(--pair-width)!important;grid-template-rows:auto auto auto 1fr!important}}
-  @container home (min-width:82rem){& #homeX .planner{grid-template-areas:"paste paste paste paste paste" "cal left day right tasks" "cal left day right memo"!important;grid-template-columns:var(--calendar-width) calc(57*var(--u)) minmax(0,1fr) calc(57*var(--u)) var(--tasks-width)!important;grid-template-rows:auto auto 1fr!important}}
+  @container home (min-width:62rem){& #homeX .planner [data-split=pair]{display:none!important}
+   & #homeX .planner [data-split=calendar]{display:block!important;grid-area:left!important}
+   & #homeX .planner [data-split=tasks]{display:block!important;grid-area:right!important}}
+  @container home (min-width:62rem){& #homeX .planner{grid-template-areas:"paste paste paste paste paste" "cal left day right tasks" "cal left day right memo"!important;grid-template-columns:var(--calendar-width) calc(57*var(--u)) minmax(0,1fr) calc(57*var(--u)) var(--tasks-width)!important;grid-template-rows:auto auto 1fr!important}}
   /* 단 사이 세로선. 끌면 너비가 바뀐다 */
   & #homeX .planner [data-split]{background:none!important;border:0!important;box-shadow:none!important;color:transparent!important;font-size:0!important}
   & #homeX .planner [data-split]::before{content:""!important;position:absolute;left:50%;top:0;bottom:0;width:1px;height:auto;background:var(--pl-col)!important;border:0!important;transform:none!important;opacity:1!important}
@@ -4215,6 +4222,42 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   &.sideoff footer{margin-left:0}
   & #qadd{background:rgba(20,30,45,.28)!important}
   & #npanel :is(button,a){white-space:normal!important;text-align:left}
+ }
+}
+/* ===== 폰(700px 이하): 같은 색과 선으로. 배치는 폰 화면 그대로 둔다 ===== */
+@media screen and (max-width:700px){
+ html:not(#_):not(#_) body:not(.tb){
+  &,& #mapp{background:var(--pl-bg)!important;color:var(--pl-ink)!important}
+  & #mapp .mtop{border-bottom:1px solid var(--pl-col)!important;background:var(--pl-bg)!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & #mapp .mtop :is(b,button){border:0!important;background:none!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & #mapp .mtop button{font-weight:400!important;color:var(--pl-sub)!important}
+  & #mapp .mtop .mnew{border:1px solid var(--pl-edge)!important;border-radius:6px!important;background:var(--pl-bg)!important;font-weight:500!important;color:var(--pl-link)!important}
+  & #mapp :is(.mtop #mbell i,.mnav i){background:var(--pl-due)!important;color:#fff!important}
+  & #mapp .mvsel{border:0!important;background:none!important}
+  & #mapp .mvsel button{border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #mapp .mvsel button[aria-pressed=true]{background:var(--pl-pick)!important;font-weight:600!important;color:var(--pl-ink)!important}
+  & #mapp .mpaste{border:1px solid var(--pl-col)!important;border-radius:8px!important;background:var(--pl-note)!important;box-shadow:none!important;font-weight:400!important;color:var(--pl-dim)!important}
+  & #mapp :is(.plan-head,.mday>h3,.mh,h3){border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & #mapp :is(.plan-head,.mday>h3)>svg,& #mapp .plan-head h2>svg,& #mapp :is(.mday>h3,.plan-head h2)::before{display:none!important}
+  & #mapp .plan-head button{border:0!important;background:none!important;box-shadow:none!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #mapp .plan-head button[aria-pressed=true]{font-weight:600!important;color:var(--pl-ink)!important;text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:7px!important}
+  & #mapp .plan-date{border-radius:6px!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & #mapp .plan-date[aria-pressed=true]{background:var(--pl-pick)!important}
+  & #mapp .plan-date :is(.plan-num,.plan-count){color:inherit!important}
+  & #mapp .plan-date .plan-count{color:var(--pl-sub)!important}
+  & #mapp .plan-date.holiday .plan-num,& #mapp .plan-label:last-of-type{color:var(--pl-holi)!important}
+  & #mapp :is(.mev,.tk,.mrow,.mday,.mtodo,.grp,section){border-radius:0!important;background:none!important;box-shadow:none!important}
+  & #mapp :is(.mev,.tk,.mrow){border:0!important;border-bottom:1px solid var(--pl-row)!important}
+  & #mapp [data-ink=my-work],& #mapp [data-ink=my-work] :is(b,.event-name){color:var(--pl-mine)!important}
+  & #mapp [data-ink=my-trip],& #mapp [data-ink=my-trip] :is(b,.event-name){color:var(--pl-trip)!important}
+  & #mapp .hgrip{border:0!important;background:none!important;color:var(--pl-dim)!important}
+  & #mapp :is(a,.linkish,[data-answer]){color:var(--pl-link)!important}
+  & #mapp button.pri{border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;box-shadow:none!important;color:var(--pl-link)!important}
+  & #mapp .mnav{border-top:1px solid var(--pl-col)!important;background:var(--pl-bg)!important;box-shadow:none!important}
+  & #mapp .mnav button{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important}
+  & #mapp .mnav button:is([aria-current],[aria-pressed=true],[aria-selected=true],.on){font-weight:600!important;color:var(--pl-ink)!important}
+  & #mapp :is(.mfab,#mfab){border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;box-shadow:0 8px 22px rgba(20,30,45,.1)!important;color:var(--pl-link)!important}
+  & :is(#mtop2,#msheet>*){border-color:var(--pl-col)!important;background:var(--pl-bg)!important;color:var(--pl-ink)!important}
  }
 }
 </style>
