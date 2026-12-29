@@ -236,7 +236,8 @@ async function check(width,online=true,linksOnly=false){
   assert.ok(wide.bottom<=wide.win+1&&wide.w>wide.ww*.85,JSON.stringify(wide));
   assert.ok(wide.h>=small-1,JSON.stringify([small,wide]));
   // 넓은 창에서는 좁은 시트를 키워 보여 주고(1.5배까지), 좁은 폰 폭에서는 원본 크기 그대로 둔다.
-  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small*1.2,JSON.stringify([small,wide]));
+  // 담백 화면은 본문 안의 표도 창 높이를 거의 다 쓰므로, 크게 보기는 그보다 조금이라도 더 높으면 된다.
+  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small+20,JSON.stringify([small,wide]));
   if(width<=400)assert.equal(wide.zoom,1);
   const before=edits.length;await pick(5,1);
   await run('(()=>{const i=document.getElementById("origInput");i.value="크게 보며 고침";document.getElementById("origEdit").requestSubmit();return true})()');

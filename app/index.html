@@ -4135,6 +4135,8 @@ html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(-
   /* 오른쪽 칸: 할 일 */
   /* '아래 더' 단추 자리는 늘 비워 둔다. 단추가 나타나고 사라질 때 칸 높이가 바뀌면 크기 감시가 되풀이된다. */
   & #homeX .planner .taskBelow[hidden]{display:block!important;visibility:hidden}
+  /* 로그인 단추는 누르기 쉬운 높이를 지킨다 */
+  & #loginx #lgbtn{min-height:max(44px,calc(44*var(--u)))!important;padding:0 calc(20*var(--u))!important}
   & :is(main,dialog) .small.miss,& :is(main,dialog) .miss{color:var(--pl-due)!important}
   & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:max(calc(220*var(--u)),calc(100vh - 22rem))!important;overflow:hidden auto!important;scrollbar-width:thin}
   & #homeX .planner .grp{margin:0!important;border:0!important;background:none!important;padding:0!important}
@@ -4176,6 +4178,8 @@ html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(-
   & #homeX .plan-paste details.more>summary::-webkit-details-marker{display:none}
   & #homeX .plan-paste details.more>summary::after{content:"더 하기";font-size:var(--pl-t3)}
   & #homeX .plan-paste details.more>summary:hover{color:var(--pl-ink)!important}
+  /* 닫힌 ‘더 하기’의 속은 자리를 차지하지 않는다(아래 칸의 단추와 겹치지 않게) */
+  & #homeX .plan-paste details.more:not([open])::details-content{display:none}
   & #homeX .plan-paste details.more[open]::details-content{position:absolute;right:0;top:calc(100% - 4*var(--u));z-index:7;box-sizing:border-box;width:calc(380*var(--u));border:1px solid var(--pl-pop);border-radius:calc(8*var(--u));background:var(--pl-bg);box-shadow:0 8px 22px rgba(20,30,45,.1);padding:calc(8*var(--u)) calc(16*var(--u))}
   & #homeX .plan-paste details.more .row{display:flex!important;flex-wrap:wrap;gap:calc(6*var(--u)) calc(12*var(--u));padding:calc(6*var(--u)) 0}
   & #homeX .plan-paste :is(#handsrc,#cands,#candbtns){order:6;flex:1 1 100%}
