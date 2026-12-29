@@ -3921,12 +3921,17 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
  --pl-rail:calc(196*var(--u));--pl-pad:calc(40*var(--u));--pl-gut:calc(32*var(--u));--pl-gap:calc(28*var(--u));
 }
 #pside,#ptime{display:none}
+/* 구분색은 둘만 쓴다: 내 업무 초록, 내 출장 보라. 나머지 구분은 회색 글씨다. */
+html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(--pl-sub);--special-ink:var(--pl-sub);--my-work-ink:var(--pl-mine);--my-trip-ink:var(--pl-trip)}
 @media screen and (min-width:900px){
  html:not(#_):not(#_) body:not(.tb){
   &{background:var(--pl-bg)!important;color:var(--pl-ink)!important;font-family:Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
   & #side{display:none!important}
   & .shell{display:block!important;margin:0!important;padding:0!important;max-width:none!important;background:none!important}
   & :is(header,.shell>main){margin-left:var(--pl-rail)!important}
+  /* 맨 위 줄의 오른쪽 끝을 본문(가장 넓어도 2200)의 오른쪽 끝에 맞춘다 */
+  &{--pl-railnow:var(--pl-rail)}
+  &.sideoff{--pl-railnow:0px}
   &.sideoff :is(header,.shell>main){margin-left:0!important}
   & .shell>main{background:var(--pl-bg)!important;padding:0!important;min-width:0}
   & .shell>main>.wrap{display:flex!important;flex-direction:column;background:none!important;box-sizing:border-box;width:100%;max-width:calc(2200*var(--u))!important;margin:0!important;padding:var(--pl-gap) var(--pl-pad) calc(48*var(--u))!important}
@@ -3962,8 +3967,8 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #pside :is(a,button):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
 
   /* 맨 위 줄: 왼쪽에 바로가기, 오른쪽에 업무 찾기·새로 만들기·알림 */
-  & header:has(#deskClock){position:sticky!important;top:0!important;z-index:20;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 calc(20*var(--u));
-   box-sizing:border-box;min-height:0!important;height:auto!important;padding:calc(9*var(--u)) var(--pl-pad)!important;background:var(--pl-bg)!important;border:0!important;border-bottom:1px solid var(--pl-col)!important;
+  & header:has(#deskClock){position:sticky!important;top:0!important;z-index:20;display:flex!important;flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;gap:0 calc(20*var(--u));
+   box-sizing:border-box;min-height:0!important;height:auto!important;padding:calc(9*var(--u)) var(--pl-pad)!important;padding-right:max(var(--pl-pad),calc(100% - var(--pl-railnow) - 2200*var(--u) + var(--pl-pad)))!important;background:var(--pl-bg)!important;border:0!important;border-bottom:1px solid var(--pl-col)!important;
    box-shadow:none!important;backdrop-filter:none!important;color:var(--pl-sub)!important}
   & header:has(#deskClock) :is(.hbar,.hright,.newwrap){display:contents!important}
   & header:has(#deskClock) :is(.brand,#tabsnav,#deskClock,#deskSummary,#aband,.subnav,#pipTop,#menubtn){display:none!important}
@@ -3985,7 +3990,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & header:has(#deskClock) #newbtn{order:3;position:relative}
   & header:has(#deskClock) #newbtn .nbi,& header:has(#deskClock) #newbtn .newkey{display:none!important}
   & header:has(#deskClock) #newbtn .nbt{color:inherit!important;font:inherit!important}
-  & header:has(#deskClock) .localbadge{order:4;display:inline-flex!important;align-items:center;min-height:calc(34*var(--u));margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-dim)!important}
+  & header:has(#deskClock) .localbadge{order:4;display:inline-flex!important;flex:none;width:auto!important;min-width:0!important;overflow:visible!important;white-space:nowrap;align-items:center;min-height:calc(34*var(--u));margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-dim)!important}
   & header:has(#deskClock) .localbadge::before{content:none!important}
   & header:has(#deskClock) #bell{order:5;position:relative}
   & header:has(#deskClock) #bell svg{display:none!important}
@@ -4081,6 +4086,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #homeX .planner .plan-head .plan-range{gap:calc(10*var(--u))!important}
   & #homeX .planner button{box-sizing:border-box;min-width:0!important;width:auto;min-height:calc(34*var(--u))!important;height:auto!important;border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important;padding:0!important;font-size:var(--pl-t3)!important;font-weight:400!important;color:var(--pl-sub)!important}
   & #homeX .planner button:hover{color:var(--pl-ink)!important}
+  & #homeX .planner .plan-head [data-htog=hm].pl-x,& #homeX .planner .plan-head button[data-htog=hm][data-htog=hm]{color:var(--pl-mine)!important}
   & #homeX .planner .plan-head button[aria-pressed=true]{background:none!important;padding:0!important;font-weight:600!important;color:var(--pl-ink)!important;text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:calc(7*var(--u))!important}
   & #homeX .planner [data-planstep="-1"],& #homeX .planner [data-planstep="1"]{font-size:calc(22*var(--u))!important;line-height:1!important}
   /* 옮기는 손잡이: 마우스를 올리거나 키보드로 갔을 때만 */
@@ -4088,15 +4094,22 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #homeX .planner [data-hk]:hover .hgrip,& #homeX .planner .hgrip:is(:focus-visible,[aria-expanded=true]),&.pl-edit #homeX .planner .hgrip{opacity:1!important}
   &.pl-edit #homeX .planner>[data-hk]{outline:1px dashed var(--pl-edge);outline-offset:calc(8*var(--u))}
   &.pl-edit #homeX .planner [data-split]::after{opacity:1}
-  @media (hover:none){& #homeX .planner .hgrip{opacity:1!important;margin-left:0!important}}
+  @media (hover:none){& #homeX .planner .hgrip{opacity:1!important}}
   & #homeX .planner .grip-edge{position:relative}
-  & #homeX .planner .grip-edge>.hgrip{position:absolute;left:calc(-2*var(--u));top:calc(10*var(--u));margin:0!important}
+  /* 손잡이는 모두 칸 왼쪽 바깥 여백에 둔다. 칸 안의 단추를 덮지 않는다. */
+  & #homeX .planner>[data-hk]{position:relative}
+  & #homeX .planner .hgrip{position:absolute!important;left:calc(-22*var(--u))!important;right:auto!important;top:calc(10*var(--u))!important;margin:0!important}
+  & #homeX .planner :is(.plan-head,.plan-range){position:static!important}
   /* 왼쪽 칸: 이번 주(또는 한 달) */
   & #homeX .planner .plan-grid.weeks{display:block!important}
   & #homeX .planner .plan-grid{margin:0!important;border:0!important;background:none!important;padding:0!important;gap:0!important}
   & #homeX .planner .weeks .plan-label{display:none!important}
   & #homeX .planner .weeks .plan-date{display:grid!important;grid-template-columns:calc(34*var(--u)) calc(30*var(--u)) minmax(0,1fr) auto;align-items:baseline;gap:0 calc(10*var(--u));width:100%!important;min-height:calc(48*var(--u))!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;padding:calc(11*var(--u)) calc(8*var(--u)) calc(11*var(--u)) 0!important;text-align:left;color:var(--pl-ink)!important}
   & #homeX .planner .weeks .plan-date:is([aria-pressed=true],[aria-current],.sel,.on){background:var(--pl-pick)!important}
+  /* 내 일정은 시각 글자의 색으로도 구별한다: 내 업무 초록, 내 출장 보라 */
+  & :is(#homeX .planner,#mapp) .event-lines.event-lines[data-personal] :is(.evT,.event-name){color:var(--pl-mine)!important}
+  & :is(#homeX .planner,#mapp) .event-lines.event-lines[data-personal="내 출장"] :is(.evT,.event-name){color:var(--pl-trip)!important}
+  & #homeX .planner .plan-date[aria-pressed=true]{background-color:var(--pl-pick)!important}
   & #homeX .planner .weeks .plan-date .plan-num{grid-column:1;padding-left:calc(8*var(--u));font-size:var(--pl-t2)!important;font-weight:600!important;color:var(--pl-ink)!important;font-variant-numeric:tabular-nums;background:none!important}
   & #homeX .planner .weeks .plan-date .plan-weekday{grid-column:2;font-size:var(--pl-t4)!important;color:var(--pl-sub)!important}
   & #homeX .planner .weeks .plan-date .plan-preview{grid-column:3;display:flex!important;gap:calc(10*var(--u));min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important;font-size:var(--pl-t3)!important;line-height:1.5!important;color:var(--pl-ink)!important}
@@ -4120,7 +4133,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #homeX .planner .plan-events .nextIn{flex:0 0 auto;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-link)!important;background:none!important;padding:0!important}
   & #homeX .planner .plan-events .nextEvent .event-name{font-weight:600!important}
   /* 오른쪽 칸: 할 일 */
-  & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:none!important;overflow:visible!important}
+  & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:max(calc(220*var(--u)),calc(100vh - 22rem))!important;overflow:hidden auto!important;scrollbar-width:thin}
   & #homeX .planner .grp{margin:0!important;border:0!important;background:none!important;padding:0!important}
   & #homeX .planner .tk{display:flex!important;align-items:center;gap:calc(14*var(--u));min-height:calc(48*var(--u))!important;margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(7*var(--u)) 0!important}
   & #homeX .planner .tk .tt{flex:1 1 auto;min-width:0;margin:0!important;font-size:var(--pl-t2)!important;font-weight:400!important;color:var(--pl-ink)!important}
@@ -4244,6 +4257,9 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 /* ===== 폰(700px 이하): 같은 색과 선으로. 배치는 폰 화면 그대로 둔다 ===== */
 @media screen and (max-width:700px){
  html:not(#_):not(#_) body:not(.tb){
+  /* 내 일정은 시각 글자의 색으로도 구별한다: 내 업무 초록, 내 출장 보라 */
+  & :is(#homeX .planner,#mapp) .event-lines.event-lines[data-personal] :is(.evT,.event-name){color:var(--pl-mine)!important}
+  & :is(#homeX .planner,#mapp) .event-lines.event-lines[data-personal="내 출장"] :is(.evT,.event-name){color:var(--pl-trip)!important}
   &,& #mapp{background:var(--pl-bg)!important;color:var(--pl-ink)!important}
   & #mapp .mtop{border-bottom:1px solid var(--pl-col)!important;background:var(--pl-bg)!important;box-shadow:none!important;color:var(--pl-ink)!important}
   & #mapp .mtop :is(b,button){border:0!important;background:none!important;box-shadow:none!important;color:var(--pl-ink)!important}
@@ -4266,6 +4282,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #mapp :is(.mev,.tk,.mrow,.mday,.mtodo,.grp,section){border-radius:0!important;background:none!important;box-shadow:none!important}
   & #mapp :is(.mev,.tk,.mrow){border:0!important;border-bottom:1px solid var(--pl-row)!important}
   & #mapp [data-ink=my-work],& #mapp [data-ink=my-work] :is(b,.event-name){color:var(--pl-mine)!important}
+  & #mapp .personal-note.personal-note{background:none!important;border:0!important;padding:0!important}
   & #mapp [data-ink=my-trip],& #mapp [data-ink=my-trip] :is(b,.event-name){color:var(--pl-trip)!important}
   & #mapp .hgrip{border:0!important;background:none!important;color:var(--pl-dim)!important}
   & #mapp :is(a,.linkish,[data-answer]){color:var(--pl-link)!important}
