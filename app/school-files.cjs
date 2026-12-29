@@ -62,7 +62,7 @@ async function sendPart(request,state,meta,x,guard){
   state.offset=next;state.pending=null;
   return {next};
 }
-function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,base}){
+function schoolFiles({api,driveRequest,saveDownload,check,checkDestination,teamAccess,within,base}){
   const attempts=new Map();
   return async function files(op,x){
     const {school,sharedFolder:root}=check();
@@ -92,6 +92,33 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,
     const entry=f=>({driveId:f.id,name:f.name,mod:String(f.modifiedTime||'').slice(0,10),
       url:'https://drive.google.com/file/d/'+f.id+'/view'});
     const params={supportsAllDrives:true};
+    if(op==='downloadFile'){
+      if(x.confirmed!==true||!valid(x.id)||typeof saveDownload!=='function')fail('confirm');
+      async function inspect(){
+        const driveId=await destination();
+        const f=await api(base+'/'+x.id,{...params,fields:fields+',capabilities(canDownload)'});
+        if(!visible(f)||f.id!==x.id||(f.driveId||'')!==driveId)fail('missing');
+        if(f.capabilities?.canDownload!==true||f.mimeType?.startsWith('application/vnd.google-apps.'))fail('permission');
+        if(!Number.isSafeInteger(+f.size)||+f.size<1||+f.size>MAX_FILE)fail('fileSize');
+        await teamAccess(x.id);guard();return f
+      }
+      const f=await inspect();
+      return saveDownload(f.name,async write=>{
+        const current=await inspect();
+        if(current.name!==f.name||current.modifiedTime!==f.modifiedTime||current.size!==f.size||current.sha256Checksum!==f.sha256Checksum)fail('changed');
+        const url=new URL(base+'/'+x.id);url.search='alt=media&supportsAllDrives=true';
+        const res=await driveRequest(url,'GET',undefined,{},guard,true);
+        if(!res.ok||!res.body)fail('network');
+        let size=0;const hash=createHash('sha256');
+        for await(const chunk of res.body){
+          guard();size+=chunk.byteLength;if(size>+f.size)fail('fileSize');
+          hash.update(chunk);await write(chunk)
+        }
+        if(size!==+f.size||f.sha256Checksum&&hash.digest('hex')!==f.sha256Checksum)fail('unverified');
+        const end=await inspect();
+        if(end.modifiedTime!==f.modifiedTime||end.sha256Checksum!==f.sha256Checksum)fail('changed')
+      })
+    }
     if(op==='folderFiles'||op==='makeFolder'){
       const creating=op==='makeFolder';
       const validEvent=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);

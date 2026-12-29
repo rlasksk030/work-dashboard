@@ -122,6 +122,7 @@ function mock(options={}){
   if(path.endsWith(':getByDataFilter')){
     assert.equal(opt.method,'POST');assert.equal(body.includeGridData,true);
     const g=body.dataFilters[0].gridRange;
+    if(options.weekGrid)return ok({sheets:options.grid});
     // 탭 크기(1000줄·26칸)를 넘지 않게 맞춘 범위만 청한다.
     assert.deepEqual([g.startRowIndex,g.startColumnIndex,g.endRowIndex,g.endColumnIndex],[0,0,400,26]);
     assert.ok(url.searchParams.get('fields').startsWith('sheets(properties('));
@@ -141,7 +142,7 @@ function mock(options={}){
   if(path.endsWith('/values:batchGetByDataFilter')){
     // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
     const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
-    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:options.weekGrid||[['구분','4'],['교육활동','시작']]}}]});
   }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
@@ -851,4 +852,37 @@ test('주간업무 탭 이름에 작은따옴표나 느낌표가 있어도 읽�
   const got=await m.run('weekly',{...choose,tab:7,month:5,year:2026,chosen:true});
   assert.equal(got.error,undefined,title);assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
  }
+});
+
+test('연결된 주간업무 원본에는 승인된 내 일정만 해당 날짜에 한 번 추가한다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example',eventId=randomUUID();
+ const tabs=[{properties:{sheetId:7,title:'12월',sheetType:'GRID'}}];
+ const event={event_date:'2026-12-29',title:'협의회',owner:'가온',place:'서관',section:'업무',revision:1};
+ const team={role:'admin',dispatch:async()=>({links:[{id}]}),publishedWeek:async key=>key===eventId?event:null};
+ const rows=[['구분','28(월)','29(화)'],['교육활동','','기존'],['출장','','']];
+ const grid=[{...tabs[0],data:[{rowData:rows.map(row=>({values:row.map(t=>({formattedValue:t,userEnteredValue:{stringValue:t}}))}))}]}];
+ const o=mock({folder,manager,tabs,grid,weekGrid:rows,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),
+   file:{name:'2026학년도 주간업무계획',driveId:'teamDrive01',ownedByMe:false,parents:[folder]}});
+ o.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+ await o.run('connect',{managerMode:true});
+ const x={...choose,month:12,year:2026,tab:7,eventId,revision:1};
+ const send=more=>o.run('weeklyAppend',{...x,...more});
+ const writes=()=>o.calls.filter(c=>c.path.endsWith('batchUpdateByDataFilter'));
+ for(const change of [{confirmed:false},{eventId:randomUUID()},{revision:2},{month:1},{year:2025}])assert.ok((await send(change)).error);
+ const cell=grid[0].data[0].rowData[1].values[2];
+ cell.userEnteredValue={formulaValue:'=B2'};assert.equal((await send()).error,'formula');
+ cell.userEnteredValue={stringValue:'다른 글'};assert.equal((await send()).error,'changed');
+ cell.userEnteredValue={stringValue:'기존'};assert.equal(writes().length,0);
+ assert.deepEqual(await send({title:'다른 내용'}),{saved:true});
+ assert.equal(grid[0].data[0].rowData[1].values[2].formattedValue,'기존\n협의회 / 서관 / 가온');
+ assert.equal((await send()).already,true);
+ assert.equal(writes().length,1);
+ assert.equal(writes()[0].body.valueInputOption,'RAW');
+ const teacher=mock({folder,manager,tabs,grid,weekGrid:rows,namedTabs:true,
+    user:{team:{...team,role:'teacher'}},approved:()=>new Set([emails[0]]),file:o.file});
+ teacher.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[0]});
+ event.section='출장';
+ assert.deepEqual(await teacher.run('weeklyAppend',{...x,managerMode:false}),{saved:true});
+ assert.equal(grid[0].data[0].rowData[2].values[2].formattedValue,'협의회 / 서관 / 가온');
+ assert.ok((await teacher.run('weeklyAppend',{...x,id:'notAssigned001',chosen:true})).error);
 });

@@ -30,6 +30,9 @@ function fixture(shared=true,extra={}){
    if(x.lose)throw Error('lost response');
    return ok({id});
   }
+  if(route.endsWith('/'+id)&&url.searchParams.get('alt')==='media'){
+   x.reads=(x.reads||0)+1;return {ok:true,status:200,body:[x.corrupt||x.binary]}
+  }
   if(route.endsWith('/'+id)){if(opts.method==='PATCH')Object.assign(x.saved,JSON.parse(opts.body));return ok(x.saved)}
   if(route.endsWith('/files')&&opts.method==='POST'){
    // 폴더 만들기: 구글이 번호를 붙여 돌려준다.
@@ -45,7 +48,8 @@ function fixture(shared=true,extra={}){
   throw Error('unknown');
  }
  const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+5000})};
- x.run=schoolSheets({login,user,active:()=>!x.inactive,signal:new AbortController().signal,send});
+ x.run=schoolSheets({login,user,active:()=>!x.inactive,signal:new AbortController().signal,send,
+  saveDownload:async(name,read)=>{if(x.cancel)return {cancel:true};const chunks=[];await read(c=>chunks.push(c));x.download=Buffer.concat(chunks);return {saved:true}}});
  x.upload=d=>x.run('uploadFile',d);
  return x;
 }
@@ -285,4 +289,15 @@ test('일반 드라이브의 학교 폴더도 명단 밖 사람·전체 공개�
  assert.equal((await z.run('folderFiles',{folder})).error,'manager');
  z.acl.pop();z.acl.push({type:'user',role:'organizer',emailAddress:manager});
  assert.equal((await z.run('folderFiles',{folder})).error,undefined);
+});
+
+test('다운로드는 허용된 학교 파일만, 취소·잘린 파일·권한 변경은 저장하지 않음',async()=>{
+ const x=fixture(),d=data(),req={id,folder,confirmed:true};await x.upload(d);
+ x.saved.capabilities.canDownload=true;
+ x.cancel=true;assert.deepEqual(await x.run('downloadFile',req),{cancel:true});assert.equal(x.reads,undefined);
+ x.cancel=false;assert.deepEqual(await x.run('downloadFile',req),{saved:true});assert.deepEqual(x.download,Buffer.from(d.bytes));
+ x.corrupt=Buffer.of(1,2,3,4);assert.equal((await x.run('downloadFile',req)).error,'unverified');
+ x.saved.capabilities.canDownload=false;assert.equal((await x.run('downloadFile',req)).error,'permission');
+ x.saved.parents=['otherFolderId'];assert.equal((await x.run('downloadFile',req)).error,'missing');
+ assert.equal(x.reads,2);
 });

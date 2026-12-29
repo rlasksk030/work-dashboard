@@ -317,6 +317,8 @@ test('집행표는 제목이 잘려도 합계와 상위 사업을 빼고 세부 
   return words.map(text=>({text}))
  }});
  assert.equal(extra.ledger[0].b,null,'서로 다른 두 합이 모두 맞으면 보류');
+ const single=await readBudget(null,1000,200,{readTable:async()=>({rows:[rows[1]]})},true);
+ assert.equal(single.ledger[0].b,20000);
  rows.splice(1,2);assert.equal((await read()).ledger,undefined);
 });
 test('집행표의 세로 선을 1로 읽은 줄은 두 번 재판독해 대조하고 감액은 보류',async()=>{
@@ -339,4 +341,23 @@ test('집행표의 세로 선을 1로 읽은 줄은 두 번 재판독해 대조�
  assert.deepEqual(await run(['100,000','100,000','0'],true),[100000,null]);
  assert.deepEqual(await run(['100,000','100,0001','0']),[null,null]);
  assert.deepEqual(await run(['100,000','','0']),[null,null]);
+});
+
+test('집행 현황에서 초과 지출은 실제 음수 잔액과 일치할 때만 제안한다',async()=>{
+ const rows=['-46,000','−46,000','46,000','-4,600','△46,000'].map((left,i)=>[
+  cell(0,'운영비',i*40),cell(255,'연수비',i*40),
+  ...['240,000','286,000','119.17',left,'0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y:i*40,t}))]);
+ const out=await readBudget(null,1000,220,{readTable:async()=>({rows})});
+ assert.deepEqual(out.ledger.map(r=>[r.b,r.x]),[[240000,286000],[240000,286000],[null,null],[null,null],[null,null]]);
+ assert.equal(out.ledger[0].left,-46000)
+});
+
+test('제목이 잘린 요구금액 화면은 품목 합계와 사업별 합계까지 맞아야 한다',()=>{
+ const rows=[['세부사업','예산현액','예산잔액','요구금액'],['가상 사업','100,000','항목','운영비','재료비','60,000','-390','12,000'],
+ ['합계','60,000','-390','12,000'],['품목','수량','단가','금액'],['1','연필','2','5,000','10,000'],['2','공책','1','2,000','2,000']]
+ .map((r,i)=>r.map((t,j)=>({x:j*100,x2:j*100+60,y:i*20,h:15,t})));
+ const read=()=>budgetFromTable({rows}).fields;
+ assert.equal(read().amt,12000);assert.equal(read().allocation,60000);assert.equal(read().date,'');assert.match(read().help,/-390원/);
+ rows[5].at(-1).t='8,000';assert.equal(read().amt,0);
+ rows[5].at(-1).t='2,000';rows[1].at(-1).t='-12,000';assert.equal(read().amt,0);
 });

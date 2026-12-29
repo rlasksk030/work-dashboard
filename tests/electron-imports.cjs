@@ -195,4 +195,15 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  await click('#plantextgo');await wait(150);
  await setTime('16:30');assert.equal(await hint(),'끝 시각 16:00은 뺐어요.');
  await click('#plancancel');await js('document.getElementById("auto").checked=true;true');log('계획서 확인표의 시작 시각 수정');
+ await value('#plantext','가상 연수 운영 계획\n별도 안내');await click('#plantextgo');await wait(100);
+ await js(`(()=>{for(const [sel,v] of [['.planEv [data-pk=date]','2029-06-21'],['.planEv [data-pk=title]','직접 만든 협의회'],['.planIt [data-pk=text]','가상 회의실 준비']]){
+  const f=document.querySelector(sel);f.value=v;f.dispatchEvent(new Event('change',{bubbles:true}))
+ }return true})()`);
+ await click('[data-plan-add=events]');
+ assert.equal(await js('document.querySelectorAll("#planconf [data-pk=on]:checked").length'),2);
+ await click('#planreg');await wait(100);
+ const manual=await state();
+ assert.equal(manual.events.filter(x=>x.date==='2029-06-21'&&x.title==='직접 만든 협의회').length,1);
+ assert.ok(manual.checklists.some(r=>r.items.some(x=>x.text==='가상 회의실 준비')));
+ log('빈 계획서 직접 기입과 빈 줄 제외');
 },[1366,390,320]);
