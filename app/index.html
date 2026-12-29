@@ -4050,6 +4050,121 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & main :is(.empty,.snotice){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(12*var(--u)) 0!important;color:var(--pl-sub)!important;font-size:var(--pl-t3)!important;text-align:left!important}
   & main :is(details,fieldset){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
   & main hr{border:0;border-top:1px solid var(--pl-row)}
+
+  /* ===== 오늘 화면 ===== */
+  & #homeX{display:block}
+  & #homeX .planner{row-gap:var(--pl-gap)!important;column-gap:0!important;align-items:stretch}
+  & #homeX .planner>:is(section,div)[data-hk]{box-sizing:border-box;min-width:0;margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;max-height:none!important;overflow:visible!important}
+  & #homeX .planner>[data-hk]::before,& #homeX .planner>[data-hk]::after{content:none!important}
+  @container home (min-width:42rem){& #homeX .planner{grid-template-areas:"paste paste paste" "cal pair tasks" "day pair tasks" "day pair memo"!important;grid-template-columns:minmax(0,1fr) calc(57*var(--u)) var(--pair-width)!important;grid-template-rows:auto auto auto 1fr!important}}
+  @container home (min-width:82rem){& #homeX .planner{grid-template-areas:"paste paste paste paste paste" "cal left day right tasks" "cal left day right memo"!important;grid-template-columns:var(--calendar-width) calc(57*var(--u)) minmax(0,1fr) calc(57*var(--u)) var(--tasks-width)!important;grid-template-rows:auto auto 1fr!important}}
+  /* 단 사이 세로선. 끌면 너비가 바뀐다 */
+  & #homeX .planner [data-split]{background:none!important;border:0!important;box-shadow:none!important;color:transparent!important;font-size:0!important}
+  & #homeX .planner [data-split]::before{content:""!important;position:absolute;left:50%;top:0;bottom:0;width:1px;height:auto;background:var(--pl-col)!important;border:0!important;transform:none!important;opacity:1!important}
+  & #homeX .planner [data-split]::after{content:""!important;position:absolute;left:calc(50% - 1px);top:calc(60*var(--u));width:3px;height:calc(36*var(--u));border:0!important;border-radius:2px;background:var(--pl-edge)!important;opacity:0;transform:none!important}
+  & #homeX .planner [data-split]:is(:hover,:focus-visible,:active)::after{opacity:1}
+  & #homeX .planner [data-split]:is(:hover,:focus-visible,:active)::before{background:var(--pl-edge)!important}
+  /* 칸 머리 */
+  & #homeX .planner .plan-head{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 calc(14*var(--u));min-height:calc(44*var(--u))!important;margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+  & #homeX .planner .plan-head :is(h2,strong){display:inline-flex;align-items:center;gap:calc(8*var(--u));margin:0!important;background:none!important;padding:0!important;font-size:var(--pl-t1)!important;font-weight:700!important;letter-spacing:-.01em!important;color:var(--pl-ink)!important}
+  & #homeX .planner .plan-head :is(h2,.plan-range)>svg,& #homeX .planner .plan-head h2::before{display:none!important}
+  & #homeX .planner .plan-head h2>span{font-size:var(--pl-t4)!important;font-weight:600!important;color:var(--pl-link)!important;background:none!important;padding:0!important}
+  & #homeX .planner .plan-head :is(.plan-range,.plan-mode,.tog){display:inline-flex!important;align-items:center;gap:calc(16*var(--u))!important;margin:0!important;border:0!important;background:none!important;padding:0!important}
+  & #homeX .planner .plan-head .plan-range{gap:calc(10*var(--u))!important}
+  & #homeX .planner button{box-sizing:border-box;min-width:0!important;width:auto;min-height:calc(34*var(--u))!important;height:auto!important;border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important;padding:0!important;font-size:var(--pl-t3)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #homeX .planner button:hover{color:var(--pl-ink)!important}
+  & #homeX .planner .plan-head button[aria-pressed=true]{background:none!important;padding:0!important;font-weight:600!important;color:var(--pl-ink)!important;text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:calc(7*var(--u))!important}
+  & #homeX .planner [data-planstep="-1"],& #homeX .planner [data-planstep="1"]{font-size:calc(22*var(--u))!important;line-height:1!important}
+  /* 옮기는 손잡이: 마우스를 올리거나 키보드로 갔을 때만 */
+  & #homeX .planner .hgrip{flex:0 0 auto;width:calc(18*var(--u))!important;min-height:calc(28*var(--u))!important;margin:0 0 0 calc(-22*var(--u))!important;font-size:calc(13*var(--u))!important;color:var(--pl-dim)!important;opacity:0!important;cursor:grab}
+  & #homeX .planner [data-hk]:hover .hgrip,& #homeX .planner .hgrip:is(:focus-visible,[aria-expanded=true]),&.pl-edit #homeX .planner .hgrip{opacity:1!important}
+  &.pl-edit #homeX .planner>[data-hk]{outline:1px dashed var(--pl-edge);outline-offset:calc(8*var(--u))}
+  &.pl-edit #homeX .planner [data-split]::after{opacity:1}
+  @media (hover:none){& #homeX .planner .hgrip{opacity:1!important;margin-left:0!important}}
+  & #homeX .planner .grip-edge{position:relative}
+  & #homeX .planner .grip-edge>.hgrip{position:absolute;left:calc(-2*var(--u));top:calc(10*var(--u));margin:0!important}
+  /* 왼쪽 칸: 이번 주(또는 한 달) */
+  & #homeX .planner .plan-grid.weeks{display:block!important}
+  & #homeX .planner .plan-grid{margin:0!important;border:0!important;background:none!important;padding:0!important;gap:0!important}
+  & #homeX .planner .weeks .plan-label{display:none!important}
+  & #homeX .planner .weeks .plan-date{display:grid!important;grid-template-columns:calc(34*var(--u)) calc(30*var(--u)) minmax(0,1fr) auto;align-items:baseline;gap:0 calc(10*var(--u));width:100%!important;min-height:calc(48*var(--u))!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;padding:calc(11*var(--u)) calc(8*var(--u)) calc(11*var(--u)) 0!important;text-align:left;color:var(--pl-ink)!important}
+  & #homeX .planner .weeks .plan-date:is([aria-pressed=true],[aria-current],.sel,.on){background:var(--pl-pick)!important}
+  & #homeX .planner .weeks .plan-date .plan-num{grid-column:1;padding-left:calc(8*var(--u));font-size:var(--pl-t2)!important;font-weight:600!important;color:var(--pl-ink)!important;font-variant-numeric:tabular-nums;background:none!important}
+  & #homeX .planner .weeks .plan-date .plan-weekday{grid-column:2;font-size:var(--pl-t4)!important;color:var(--pl-sub)!important}
+  & #homeX .planner .weeks .plan-date .plan-preview{grid-column:3;display:flex!important;gap:calc(10*var(--u));min-width:0;margin:0!important;padding:0!important;background:none!important;border:0!important;font-size:var(--pl-t3)!important;line-height:1.5!important;color:var(--pl-ink)!important}
+  & #homeX .planner .weeks .plan-date .plan-preview>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & #homeX .planner .weeks .plan-date .preview-tag{flex:0 0 auto;min-width:calc(58*var(--u));border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #homeX .planner .weeks .plan-date .plan-count{grid-column:4;grid-row:1;margin:0!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #homeX .planner .weeks .plan-date.today .plan-num,& #homeX .planner .plan-date.holiday :is(.plan-num,.plan-weekday){color:var(--pl-holi)!important}
+  & #homeX .planner [data-ink=my-work],& #homeX .planner [data-ink=my-work] :is(.preview-tag,.event-name,b){color:var(--pl-mine)!important;font-weight:500!important}
+  & #homeX .planner [data-ink=my-trip],& #homeX .planner [data-ink=my-trip] :is(.preview-tag,.event-name,b){color:var(--pl-trip)!important;font-weight:500!important}
+  & #homeX .planner .weeks .plan-date [data-ink=my-work] .preview-tag{color:var(--pl-mine)!important;font-weight:500!important}
+  & #homeX .planner .weeks .plan-date [data-ink=my-trip] .preview-tag{color:var(--pl-trip)!important;font-weight:500!important}
+  & #homeX .planner .personal-note{background:none!important;border:0!important;padding:0!important;text-decoration:none!important}
+  /* 가운데 칸: 고른 날의 일정 */
+  & #homeX .planner .plan-events{margin:0!important;padding:0!important;gap:0!important;background:none!important;max-height:none!important;overflow:visible!important}
+  & #homeX .planner .plan-events>button{display:flex!important;align-items:center;gap:calc(20*var(--u));width:100%!important;min-height:calc(52*var(--u))!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;padding:calc(8*var(--u)) 0!important;text-align:left;color:var(--pl-ink)!important}
+  & #homeX .planner .plan-events .event-lines{flex:1 1 auto;display:grid!important;grid-template-columns:calc(64*var(--u)) minmax(0,1fr);gap:0 calc(16*var(--u));align-items:baseline;min-width:0;border:0!important;background:none!important;padding:0!important}
+  & #homeX .planner .plan-events .evT{grid-row:1/3;font-size:var(--pl-t3)!important;font-weight:400!important;color:var(--pl-sub)!important;font-variant-numeric:tabular-nums;white-space:pre-line}
+  & #homeX .planner .plan-events .event-name{grid-column:2;font-size:var(--pl-t2)!important;font-weight:400!important;color:inherit}
+  & #homeX .planner .plan-events .event-info{grid-column:2;font-size:var(--pl-t4)!important;color:var(--pl-sub)!important}
+  & #homeX .planner .plan-events .event-info:empty{display:none}
+  & #homeX .planner .plan-events .nextIn{flex:0 0 auto;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-link)!important;background:none!important;padding:0!important}
+  & #homeX .planner .plan-events .nextEvent .event-name{font-weight:600!important}
+  /* 오른쪽 칸: 할 일 */
+  & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:none!important;overflow:visible!important}
+  & #homeX .planner .grp{margin:0!important;border:0!important;background:none!important;padding:0!important}
+  & #homeX .planner .tk{display:flex!important;align-items:center;gap:calc(14*var(--u));min-height:calc(48*var(--u))!important;margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(7*var(--u)) 0!important}
+  & #homeX .planner .tk .tt{flex:1 1 auto;min-width:0;margin:0!important;font-size:var(--pl-t2)!important;font-weight:400!important;color:var(--pl-ink)!important}
+  & #homeX .planner .tk .sub2{display:block;font-size:var(--pl-t4)!important;color:var(--pl-sub)!important}
+  & #homeX .planner .tk .dd{flex:0 0 auto;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #homeX .planner :is(.moveDue .dd.hot,.late .dd){color:var(--pl-due)!important;font-weight:600!important}
+  & #homeX .planner .tk :is(a,button.linkish,[data-answer]){font-size:var(--pl-t3)!important;color:var(--pl-link)!important;text-decoration:none!important}
+  & #homeX .planner :is(.taskLinks,.plan-later){margin:0!important;border:0!important;background:none!important;padding:0!important}
+  & #homeX .planner .taskLinks{display:flex!important;flex-wrap:wrap;gap:0 calc(20*var(--u));min-height:calc(44*var(--u));align-items:center}
+  & #homeX .planner :is(.taskLinks a,.plan-later>summary){min-height:calc(34*var(--u));display:inline-flex;align-items:center;font-size:var(--pl-t3)!important;font-weight:400!important;color:var(--pl-sub)!important;text-decoration:none!important;cursor:pointer}
+  & #homeX .planner :is(.taskLinks a,.plan-later>summary):hover{color:var(--pl-ink)!important}
+  & #homeX .planner .eodBtn{color:var(--pl-sub)!important}
+  /* 메모 */
+  & #homeX .planner .plan-memo{align-self:start}
+  & #homeX .planner #memof{display:flex!important;flex-wrap:nowrap;align-items:center;gap:calc(16*var(--u));margin:0!important;border:0!important;border-bottom:1px solid var(--pl-field)!important;background:none!important;padding:0!important}
+  & #homeX .planner #memoin{flex:1 1 0!important;min-width:0;min-height:calc(44*var(--u))!important;border:0!important;border-radius:0!important;background:none!important;padding:calc(11*var(--u)) 0!important;font-size:var(--pl-t2)!important;resize:none;field-sizing:content}
+  & #homeX .planner #memof svg{display:none!important}
+  & #homeX .planner #memof button{border:0!important;padding:0!important;font-weight:600!important;color:var(--pl-link)!important}
+  & #homeX .planner .memo{display:flex!important;align-items:center;gap:calc(12*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;padding:calc(6*var(--u)) 0!important}
+  & #homeX .planner .memo .tt{flex:1 1 auto;margin:0!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important}
+  /* 맨 위 쪽지 넣기 한 줄 */
+  & #homeX .planner>.plan-paste.plan-paste.plan-paste{border:1px solid var(--pl-col)!important;border-radius:calc(8*var(--u))!important;background:var(--pl-note)!important;padding:calc(6*var(--u)) calc(20*var(--u))!important}
+  & #homeX .plan-paste #capslot{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:center;gap:0 calc(20*var(--u));margin:0!important;padding:0!important;border:0!important;background:none!important}
+  & #homeX .plan-paste :is(.cap,.cap>.row){display:contents!important}
+  & #homeX .plan-paste #drop{order:1;flex:1 1 calc(260*var(--u));width:auto!important;height:auto!important;min-width:0;min-height:calc(48*var(--u))!important;max-height:40vh;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(12*var(--u)) 0!important;font-size:var(--pl-t2)!important;line-height:1.4!important;resize:none;field-sizing:content;outline-offset:4px}
+  & #homeX .plan-paste .cap>.row>*{order:2;flex:0 0 auto;min-height:calc(44*var(--u))!important;display:inline-flex!important;align-items:center;border:0!important;background:none!important;padding:0!important;font-size:0!important;color:var(--pl-sub)!important;cursor:pointer}
+  & #homeX .plan-paste .cap>.row>*::after{font-size:var(--pl-t3)}
+  & #homeX .plan-paste .cap>.row>.filebtn:nth-of-type(1)::after{content:"캡처"!important}
+  & #homeX .plan-paste .cap>.row>.filebtn:nth-of-type(2)::after{content:"계획서"!important}
+  & #homeX .plan-paste #aiextract{display:none!important}
+  & #homeX .plan-paste .cap:has(#drop:not(:placeholder-shown)) #aiextract{display:inline-flex!important}
+  & #homeX .plan-paste #aiextract::after{content:"내 AI로 뽑기"!important}
+  & #homeX .plan-paste #extract{order:4!important}
+  & #homeX .plan-paste #extract::after{content:"넣기"!important;font-size:var(--pl-t2);font-weight:600;color:var(--pl-link)}
+  & #homeX .plan-paste details.more{order:3;position:relative;display:block!important;margin:0!important;padding:0!important}
+  & #homeX .plan-paste details.more>summary{list-style:none;min-height:calc(44*var(--u));display:inline-flex!important;align-items:center;font-size:0!important;color:var(--pl-sub)!important;cursor:pointer}
+  & #homeX .plan-paste details.more>summary::-webkit-details-marker{display:none}
+  & #homeX .plan-paste details.more>summary::after{content:"더 하기";font-size:var(--pl-t3)}
+  & #homeX .plan-paste details.more>summary:hover{color:var(--pl-ink)!important}
+  & #homeX .plan-paste details.more[open]::details-content{position:absolute;right:0;top:calc(100% - 4*var(--u));z-index:7;box-sizing:border-box;width:calc(380*var(--u));border:1px solid var(--pl-pop);border-radius:calc(8*var(--u));background:var(--pl-bg);box-shadow:0 8px 22px rgba(20,30,45,.1);padding:calc(8*var(--u)) calc(16*var(--u))}
+  & #homeX .plan-paste details.more .row{display:flex!important;flex-wrap:wrap;gap:calc(6*var(--u)) calc(12*var(--u));padding:calc(6*var(--u)) 0}
+  & #homeX .plan-paste :is(#handsrc,#cands,#candbtns){order:6;flex:1 1 100%}
+  & #homeX .plan-paste #candbtns:not([hidden]){display:flex!important;gap:calc(20*var(--u));padding:calc(8*var(--u)) 0}
+  & #homeX .plan-paste .snipHere{display:none!important}
+  /* 처음 안내와 알림 띠 */
+  & #homeX>:is(section,div):not(.hx){margin:0 0 var(--pl-gap)!important;border:0!important;border-left:2px solid var(--pl-edge)!important;border-radius:0!important;background:var(--pl-soft)!important;box-shadow:none!important;padding:calc(12*var(--u)) calc(20*var(--u))!important;color:var(--pl-ink)!important}
+  & #homeX>:is(section,div):not(.hx) button{min-height:calc(34*var(--u))!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t3)!important;color:var(--pl-link)!important}
+  & main #pday:not([hidden]){display:inline-flex;align-items:center;gap:calc(20*var(--u))}
+  & main #pday [data-plday]{font-size:calc(22*var(--u))!important;line-height:1!important}
+  & main #pday #pedit[aria-pressed=true]{background:none!important;padding:0!important;color:var(--pl-link)!important}
+  & main #peditNote{order:-1;margin:calc(-12*var(--u)) 0 var(--pl-gap);font-size:var(--pl-t4);color:var(--pl-sub)}
+  & main #peditNote button{margin-left:calc(16*var(--u));color:var(--pl-link)!important}
  }
 }
 </style>
@@ -4102,7 +4217,8 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
  <div id="dsbar" hidden></div>
  <div id="homeX" hidden></div>
  <div id="nbar"></div>
- <div class="th"><div><h2 id="vtitle"></h2><time id="ptime" aria-hidden="true"></time><p id="vdesc"></p></div><button class="lay" data-lay="home" id="laybtn" hidden>칸 배치 바꾸기</button></div>
+ <div class="th"><div><h2 id="vtitle"></h2><time id="ptime" aria-hidden="true"></time><p id="vdesc"></p></div><span id="pday" hidden><button type="button" data-plday="-1" aria-label="전날 일정 보기">‹</button><button type="button" data-plday="1" aria-label="다음 날 일정 보기">›</button><button type="button" id="pedit" aria-pressed="false">화면 구성</button></span><button class="lay" data-lay="home" id="laybtn" hidden>칸 배치 바꾸기</button></div>
+ <p id="peditNote" hidden>⠿ 손잡이를 끌거나 눌러 칸을 옮기고, 칸 사이 세로선을 끌어 너비를 바꿔요. <button type="button" data-plreset>처음 배치로</button> <button type="button" data-pldone>다 했어요</button></p>
  <div class="hid" data-hid="home"></div>
  <div class="pgrid" data-grid="home">
 <div data-v="home sched-cal" class="panel" data-p="paste" data-own="1" data-name="쪽지·계획서 넣기">
@@ -7818,7 +7934,7 @@ function showTab(){
  $('subnav').innerHTML=sub.hid?`<a class="back" href="#${g[2][0][0]}">‹ ${esc(g[1])}</a><a href="#${h}" aria-current="page">${esc(sub.name)}</a>`:vis.length>1?vis.map(x=>`<a href="#${x[0]}" ${x[0]===h?'aria-current="page"':''}>${esc(x[1])}</a>`).join(''):'';
  $('subnav').parentElement.hidden=!$('subnav').innerHTML;
  
- $('vtitle').textContent=h==='home'?dayTitle(TODAY):sub.name;document.body.classList.toggle('v-today',h==='home');$('vdesc').textContent='';$('laybtn').hidden=h!=='home'||!document.querySelector('[data-grid="home"]').classList.contains('editing');
+ $('vtitle').textContent=h==='home'?dayTitle(TODAY):sub.name;document.body.classList.toggle('v-today',h==='home');$('pday').hidden=h!=='home';if(h!=='home')plEdit(false);$('vdesc').textContent='';$('laybtn').hidden=h!=='home'||!document.querySelector('[data-grid="home"]').classList.contains('editing');
  document.querySelector('[data-grid="home"]').classList.toggle('v-home',h==='home');
  const grid=document.querySelector('[data-grid="home"]');grid.classList.toggle('single',h!=='home');if(h!=='home'&&grid.classList.contains('editing')){grid.classList.remove('editing');$('laybtn').textContent='칸 배치 바꾸기'}
  document.body.classList.toggle('v-sched',sub.grp==='sched');
@@ -17140,6 +17256,21 @@ function homePlanner(D){
  <div class="plan-memo"><div id="memoslot"></div></div>
  </div>`;
 }
+/* 오늘 화면 이름 옆: 전날·다음 날, 화면 구성 */
+function plEdit(on){document.body.classList.toggle('pl-edit',on);$('pedit').setAttribute('aria-pressed',on);$('pedit').textContent=on?'구성 마치기':'화면 구성';$('peditNote').hidden=!on}
+document.addEventListener('click',e=>{
+ const d=e.target.closest('[data-plday]');
+ if(d){planDate=addD(planDate,Number(d.dataset.plday));renderHome();return}
+ if(e.target.closest('#pedit')){plEdit(!document.body.classList.contains('pl-edit'));return}
+ if(e.target.closest('[data-pldone]')){plEdit(false);$('pedit').focus();return}
+ if(e.target.closest('[data-plreset]')){
+  const ds=homeDesign(),old=[S.ui.blockLayout,S.ui.planWidths];
+  if(S.ui.blockLayout)delete S.ui.blockLayout[ds];
+  delete S.ui.planWidths;
+  if(!save()){[S.ui.blockLayout,S.ui.planWidths]=old;return}
+  renderHome();toastMsg('기본 배치로 복원했어요.')
+ }
+});
 function changePlan(b){
  const date=planDate,step=Number(b.dataset.planstep);
  if(b.dataset.planview){
