@@ -53,11 +53,11 @@ lkp.identify=async io=>{
  assert.equal(io.loginHint,sample.email);
  return wrong?{...sample,sub:'other'}:sample;
 };
-let packet,roster=members;
+let packet,roster=members,excluded=0;
 lkp.submit=async(io,identity,input)=>{
  requests++;packet=input;assert.equal(input.op,'merge');
  if(fail)throw Error('directory');
- return {registered:input.addresses.length,total:input.addresses.length,withdrawn:0};
+ return {registered:input.addresses.length,total:input.addresses.length,withdrawn:0,excluded};
 };
 require('electron').dialog.showMessageBox=async()=>{confirms++;return {response:cancel?1:0}};
 require('../app/school-team.cjs').schoolTeam=async()=>({role:'admin',watch(){},close(){},verify:async()=>{if(offline)throw Error('offline');return 'admin'},
@@ -148,6 +148,31 @@ async function check(){
  await edit(original+'\nthird@school.example');await save('등록 완료 · 8명');
  assert.deepEqual(packet.edits[0],removal);
  assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['new@school.example',false],['third@school.example',true]]);
+ await click(w,'sfUndo');
+ await waitFor(()=>run(w,'!document.getElementById("sfUndo").disabled'),'되돌리기');
+ assert.equal((await run(w,'window.dashApp.setup("fields")')).pending,true,'되돌리기 후 연결 변경 보관');
+ await save('등록 완료 · 7명');
+ assert.deepEqual(packet.edits.map(x=>[x.mail,x.adding]),[['third@school.example',false]]);
+ await run(w,'document.getElementById("sfName").value="새 가상초등학교";true');
+ await save('등록 완료 · 7명');assert.equal(packet.doc.name,'새 가상초등학교');
+ await edit(original+'\nki***@school.example');await save('가려진');
+ assert.ok(!packet.addresses.some(x=>x.includes('*')));
+ assert.ok(read().members.some(x=>x.email.includes('*')));
+ await edit(original);await save('등록 완료 · 7명');
+ excluded=1;await save('승인함','sfEnroll');
+ const partial=await run(w,'window.dashApp.setup("fields")');
+ assert.equal(partial.pending,false);assert.equal(partial.excluded,1);
+ excluded=0;await save('등록 완료 · 7명','sfEnroll');
+ await edit('');await save('자동 연결 명단이 비어');
+ assert.equal(packet.edits.filter(x=>!x.adding).length,7);
+ await edit(eight);
+ await run(w,'document.getElementById("sfFolder").value="newFolder000001";true');
+ await click(w,'sfApply');
+ await waitFor(()=>w.isDestroyed(),'연결 설정 변경 뒤 창 전환');
+ assert.equal(read().sheets.sharedFolderId,'newFolder000001');
+ assert.equal(packet.doc.sheets.sharedFolderId,'newFolder000001');
+ assert.deepEqual(packet.addresses,eight.split('\n'));
+ console.log('PASS 되돌리기 후 설정 저장, 학교명, 가려진 주소, 공유 폴더와 명단 동시 변경');
  console.log('PASS 명단 저장 → 7+1, 취소·다른 계정 차단, 정렬만 변경, 실패 후 새로 열고 재시도, 기존 교원 유지');
 }
 app.on('window-all-closed',()=>{});

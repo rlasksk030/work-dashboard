@@ -57,8 +57,10 @@ begin
   end if;
  end loop;
  -- Bootstrap previously saved lists. An unchanged stale address cannot undo a withdrawal.
- insert into wd_lookup.schools(slot,packet) values(s,extensions.pgp_sym_encrypt(bundle::text,k,'cipher-algo=aes256'))
- on conflict(slot) do update set packet=excluded.packet,changed=now();
+ -- A roster-only save from an old PC must not roll back another PC's folder or school settings.
+ insert into wd_lookup.schools(slot,packet) values(s,extensions.pgp_sym_encrypt((bundle-'keepSettings')::text,k,'cipher-algo=aes256'))
+ on conflict(slot) do update set packet=excluded.packet,changed=now()
+  where edits is not null and (bundle->>'keepSettings') is distinct from 'true';
  insert into wd_lookup.links(slot,address)
   select s,h from unnest(wanted) h where not exists(select from wd_lookup.withdrawn where slot=s and address=h)
   on conflict do nothing;

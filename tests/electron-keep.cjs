@@ -44,8 +44,15 @@ async function show(w,hash){
  await run(w,'document.getElementById("intro")?.close();window.confirm=()=>true;location.hash='+JSON.stringify(hash)+';true');
  await wait(180);
 }
+async function captureSettings(w,name){
+ if(!process.env.WD_SHOTS)return;
+ const shot=await w.webContents.capturePage();
+ fs.writeFileSync(path.join(process.env.WD_SHOTS,'settings-'+name+'.png'),shot.resize({width:1260}).toPNG());
+}
 async function hidden(w){
  await show(w,'more');
+ await captureSettings(w,await run(w,'window.dashApp.account.mode==="school"?"teacher":"local"'));
+ assert.ok(await run(w,'document.getElementById("adminEntry").hidden && !document.getElementById("adminEntry").getClientRects().length'));
  assert.equal(await run(w,`document.querySelectorAll('#tabs2 a[href="#set-accounts"], #tiles a[href="#set-accounts"]').length`),0);
  assert.equal(await run(w,`document.querySelector('#schoolSetup').hidden && !document.querySelector('#schoolSetup').getClientRects().length && !document.querySelector('#sfStaff').value`),true);
  assert.doesNotMatch(await run(w,'document.body.innerText'),/학교 담당자용 초기 설정|관리자 설정|최초 관리자 이메일|권한 주기·회수/);
@@ -74,7 +81,9 @@ async function test(){
   const gate=await view('gate',w);
   await waitFor(()=>run(gate,'!document.getElementById("lgbtn").hidden'),'관리자 로그인');
   await run(gate,'document.getElementById("lgbtn").click();true');
-  w=await view('school',gate);await open(w);
+  w=await view('school',gate);await show(w,'more');
+  assert.ok(await run(w,`!!document.getElementById("adminEntry").offsetWidth && !document.querySelector('#tabs2 a[href="#set-accounts"]')`));
+  await captureSettings(w,'admin');await open(w);
   await waitFor(()=>val(w,'sfName').then(v=>v==='처음학교'),'관리자 설정 채움');
   // 1. 적다 만 칸: 저장하지 않고 창을 다시 열어도 남는다.
   await run(w,`(()=>{const set=(id,v)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))};

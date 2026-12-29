@@ -441,9 +441,10 @@ async function check(width){
  assert.equal(enrolled.members[1].email,people[1].email);
  // 설정을 연 채로 학교에서 일반 교원으로 전환되어도 이전 관리 메뉴가 남지 않아야 한다.
  await nav('more');
- assert.ok(await js(`!!document.querySelector('#tabs2 a[href="#set-accounts"]')`));
+ assert.ok(await js(`!document.querySelector('#tabs2 a[href="#set-accounts"]')&&!document.getElementById('adminEntry').hidden`));
  data.role='teacher';w.webContents.send('school:changed');
  await until('document.getElementById("staffRole").textContent==="교직원"');
+ assert.ok(await js('document.getElementById("adminEntry").hidden'));
  assert.equal(await js(`document.querySelectorAll('#tabs2 a[href="#set-accounts"],#subnav a[href="#set-accounts"],#mapp [data-mgo="set-accounts"]').length`),0);
  assert.ok(await js('document.getElementById("schoolSetup").hidden&&document.getElementById("adminDrive").hidden'));
  assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 공동 업무, 응답, 등록, 대기, 달력, 승인, 설정 · '+width);

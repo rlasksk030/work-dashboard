@@ -150,8 +150,9 @@ async function test() {
   await waitFor(()=>run(admin,'!!document.querySelector("[data-lshow]")'),'관리자 등록');
   assert.equal(await run(admin,'document.querySelector("[data-lv]").textContent'),'●●●●●●');
   await go(admin,'more');
-  assert.ok(await run(admin,`!!document.querySelector('#tabs2 a[href="#set-accounts"]').offsetWidth`));
-  await go(admin,'set-accounts');
+  assert.ok(await run(admin,`!document.querySelector('#tabs2 a[href="#set-accounts"]')&&!!document.getElementById('adminEntry').offsetWidth`));
+  await run(admin,'document.getElementById("adminEntry").click();true');
+  await waitFor(()=>run(admin,'location.hash==="#set-accounts"'),'상단 관리자 설정');
   const {dialog}=require('electron');
   const saveDialog=dialog.showSaveDialog,initialConfig=fs.readFileSync(file,'utf8');
   dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
@@ -253,7 +254,7 @@ async function test() {
   assert.equal((await run(heir,'window.dashApp.sheets("status")')).managerMode,false);
   await go(heir,'set-accounts');
   await waitFor(()=>run(heir,'document.getElementById("sfAdmin").value==="demo0@school.example"'),'넘겨받은 관리자 주소 채움');
-  assert.ok(await run(heir,'document.getElementById("sfKeep").textContent.includes("넘겨받았어요")'));
+  assert.ok(await run(heir,'document.getElementById("sfKeep").textContent.includes("관리자 칸을 선생님 주소로")'));
   assert.ok(await run(heir,'document.getElementById("sfStaff").value.split("\\n").includes("demo2@school.example")'));
   // 남을 관리자로 적은 설정은 받지 않는다.
   const stored=JSON.parse(fs.readFileSync(file,'utf8'));

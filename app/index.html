@@ -3879,7 +3879,7 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
 @media print{.staffWelcome,.earlyBar,#earlyDialog{display:none!important}}
 
 /* 역할 동기화와 메뉴 갱신 사이에도 관리자 메뉴가 잠깐 나타나지 않게 한다. */
-body:not(.admin) :is([href="#set-accounts"],[data-mgo="set-accounts"],[data-v="set-accounts"],#adminGuide,#adminDrive,#introAdmin,#schoolSetup,#roleDialog),
+body:not(.admin) :is(#adminEntry,[href="#set-accounts"],[data-mgo="set-accounts"],[data-v="set-accounts"],#adminGuide,#adminDrive,#introAdmin,#schoolSetup,#roleDialog),
 body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 #staffEntry:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;background:white;color:#203d5c;padding:12px 14px;margin:0 0 24px}
 @media screen and (min-width:900px){body:not(.tb) #staffEntry:not([hidden]){margin:0 -12px 24px}}
@@ -4217,6 +4217,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 <div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기">
 <section id="staffEntry" aria-label="교직원 로그인" hidden>
  <div><strong id="staffRole"></strong> <span id="staffAddress"></span></div>
+ <button type="button" class="pri" id="adminEntry" hidden>관리자 설정</button>
  <button type="button" class="pri" id="switchStaff" hidden>다른 교직원으로 로그인</button>
  <button type="button" class="pri" id="sfToLogin" hidden>교직원 로그인 · 본인 AIEP 계정</button>
  <p id="staffEntryNote" role="status" hidden></p>
@@ -4416,7 +4417,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
    <dt>업무 정보</dt><dd>업무분장에서 담당자를 찾고 업무 안내에서 절차를 확인해요. 잠금 정보를 볼 때마다 기록돼요.</dd>
    <dt>설정</dt><dd>글씨와 홈 모양을 바꾸고 자료를 백업해요. ‘메뉴 사용법’에서 이 안내를 다시 볼 수 있어요.</dd>
   </dl>
-  <p id="introAdmin" hidden><b>관리자</b>　설정 → 관리자 설정에서 ‘관리자 설정 안내서’를 먼저 읽어 주세요.</p>
+  <p id="introAdmin" hidden><b>관리자</b>　설정 상단의 관리자 설정에서 ‘관리자 설정 안내서’를 먼저 읽어 주세요.</p>
   <p>학생 개인정보와 비공개 자료는 넣지 마세요.</p>
   <button type="button" id="introClean" hidden>기존 자료를 남기고 예시 없이 시작</button>
  </section>
@@ -7198,18 +7199,24 @@ const SETUP_ERR={denied:'관리자만 학교 설정을 바꿀 수 있어요.',sh
  storage:'이 PC에 안전하게 저장하지 못했어요. 다시 시도해 주세요.',none:'되돌릴 앞 설정이 없어요.',
  read:'설정 파일을 읽지 못했어요. 학교에서 받은 school-login.json 파일인지 확인해 주세요.'};
 // 학교 설정은 프로그램 안에 보관한다. 열 때마다 보관된 설정을 칸에 채우고, 적다 만 칸도 따로 보관해 되살린다.
-const HANDOVER='관리자 권한을 넘겨받았어요. 관리자 칸을 선생님 주소로 바꿔 두었어요. ‘이 PC에 저장’을 누르면 이 PC의 학교 설정에 반영되고, 다시 로그인한 뒤 학교 공용 계정을 한 번 승인하면 돼요.';
+const HANDOVER='관리자 권한이 확인되어 관리자 칸을 선생님 주소로 바꿨어요. 설정을 저장하고 다시 로그인한 뒤 학교 공용 계정을 한 번 승인해 주세요.';
+const sharedSetup=v=>JSON.stringify(['sfName','sfSheets','sfFolder','sfDriveManager','sfOffice','sfCode'].map(k=>
+ v?(v[k]??(k==='sfSheets'?false:'')):(k==='sfSheets'?$(k).checked:$(k).value.trim())));
 const rosterKey=value=>value.toLowerCase().split(/\s+/).filter(Boolean).sort().join('\n');
 let setupState={source:'',used:false,previous:false},setupDirty=false,setupTimer=0;
 const setupApi=()=>window.dashApp?.setup;
 function paintSetup(restored){
  const st=setupState,has=!!st.source;
+ $('roleEnroll').hidden=!isAdmin()||!schoolChannel||!!st.handover;
  $('sfId').readOnly=$('sfDomain').readOnly=has&&st.used;
  $('sfClient').readOnly=$('sfAdmin').readOnly=has&&schoolMode;
  $('sfUndo').hidden=!st.previous;
- $('sfConnect').hidden=!(schoolMode&&isAdmin()&&window.dashApp?.account?.team&&setupApi())||st.handover;
+ $('sfConnect').hidden=!(schoolMode&&isAdmin()&&window.dashApp?.account?.team&&setupApi());
  $('sfApply').textContent=$('sfConnect').hidden?'이 PC에 저장':'설정 저장';
- if(st.pending&&!$('sfConnectResult').textContent)$('sfConnectResult').textContent='저장된 명단의 로그인 연결을 확인하지 못했어요. 명단을 다시 저장하세요.';
+ if(!$('sfConnectResult').textContent){
+  if(st.excluded)$('sfConnectResult').textContent=st.excluded+'명은 로그인 연결에서 제외됐어요. 교직원 승인함을 확인하세요.';
+  else if(st.pending)$('sfConnectResult').textContent='학교 로그인에 반영할 변경이 남아 있어요. 설정 저장을 눌러 주세요.';
+ }
  drawStaffEntry();
  $('sfKeep').textContent=!setupApi()?'':(st.custom?SETUP_ERR.custom:st.handover?HANDOVER:
   st.source==='file'?'이 PC에 설치된 학교 설정 파일을 쓰고 있어요. 저장하면 그 파일을 고쳐요.':
@@ -7223,7 +7230,7 @@ async function loadSetup(force){
  if(!r||r.error||!isAdmin()||(setupDirty&&!force))return;
  // 관리자 권한을 넘겨받은 사람에게는 관리자 칸에 그 사람 주소를 채운 설정을 보여 준다(적다 만 예전 내용으로 덮지 않는다).
  const kept=r.fields&&!r.fields.custom?r.fields:null,draft=force||r.fields?.handover?null:r.draft;
- setupState={roster:rosterKey(kept?.sfStaff||''),pending:!!r.pending,source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom,handover:!!r.fields?.handover};
+ setupState={shared:sharedSetup(kept||{}),excluded:r.excluded||0,roster:rosterKey(kept?.sfStaff||''),pending:!!r.pending,source:r.source||'',used:!!r.used,previous:!!r.previous,custom:!!r.fields?.custom,handover:!!r.fields?.handover};
  const vals=draft?{...kept,...draft}:kept;
  if(vals){
   for(const el of setupInputs())if(Object.hasOwn(vals,el.id)){if(el.type==='checkbox')el.checked=!!vals[el.id];else el.value=vals[el.id]}
@@ -7265,8 +7272,8 @@ async function saveSchoolForm(fromRoster){
  const b=$('sfApply'),other=$('sfEnroll');
  if(b.disabled||$('sfUndo').disabled||$('roleEnroll').disabled||!isAdmin())return;
  const changed=rosterKey($('sfStaff').value)!==setupState.roster;
- const connected=!!window.dashApp?.account?.team&&!setupState.handover;
- const enroll=connected&&(fromRoster||($('sfServer').checked&&(changed||setupState.pending)));
+ const connected=!!window.dashApp?.account?.team;
+ const enroll=connected&&(fromRoster||($('sfServer').checked&&(changed||setupState.pending||setupState.handover||sharedSetup()!==setupState.shared)));
  if(fromRoster&&!enroll)return;
  const info=$('sfConnectResult');info.textContent='';$('roleConnectResult').textContent='';
  const report=t=>{info.textContent=$('sfStatus').textContent=t};
@@ -7276,9 +7283,7 @@ async function saveSchoolForm(fromRoster){
  let built;
  try{built=buildSetup()}catch{info.textContent=status.textContent='학교 설정 입력을 확인하지 못했어요. 관리자 권한에서 저장된 명단으로 연결하세요.';return}
  if(!built){if(enroll)info.textContent=status.textContent||'학교 설정을 확인하세요.';return}
- if(enroll&&(!built.serverOn||built.cfg.members.some(m=>m.email.includes('*')))){
-  report('학교 서버 연결과 가려진 이메일 주소를 확인해 주세요.');return
- }
+ if(enroll&&!built.serverOn){report('학교 서버 연결을 확인해 주세요.');return}
  if(!enroll&&!confirm((built.dropped?'이번 설정에는 입력한 서버 설정이 빠집니다.\n':'')+'관리자와 교직원 '+built.count+'명의 업무용 이메일'+(built.manager?'과 학교 공용 이메일':'')+'이 담긴 학교 설정을 이 PC에 저장할까요? '+
    '바로 앞 설정은 되돌리기로 살릴 수 있어요.'+
    (built.serverOn?' 서버 연결을 켜면 승인 전에는 로그인이 중단될 수 있어요.':'')))return;
@@ -7292,7 +7297,7 @@ async function saveSchoolForm(fromRoster){
    if(!isAdmin())return;
    let result=registrationResult(r);
    if(r?.saved||Number.isInteger(r?.registered)){
-    setupState.pending=!!r?.error||!!r?.excluded;
+    setupState.pending=!!r?.error;
     if(!keepMates(built.cfg))result+=' '+MATEFAIL;
     setupDirty=false;clearTimeout(setupTimer);await loadSetup(true);
     if(r?.saved&&r.error)result+=' 해결 후 명단을 다시 저장하세요.';
@@ -7604,7 +7609,7 @@ function showTab(){
  inputDrop.placeholder=h==='sched-cal'?'쪽지·캡처 붙여넣기 (Ctrl+V) · 계획서 놓기':inputDrop.dataset.fullHint;
  if(h==='data-sheet')queueMicrotask(scheduleFiles);const sub=SUBS.find(x=>x.id===h);
  $('tabsnav').innerHTML=MENU.filter(m=>m[0]!=='more').map(m=>`<a href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''}>${esc(m[1])}</a>`).join('');
- drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]&&(x[0]!=='set-accounts'||isAdmin()));
+ drawSide(h);const g=MENU.find(m=>m[0]===sub.grp);const vis=g[2].filter(x=>!x[3]&&x[0]!=='set-accounts');
  $('subnav').innerHTML=sub.hid?`<a class="back" href="#${g[2][0][0]}">‹ ${esc(g[1])}</a><a href="#${h}" aria-current="page">${esc(sub.name)}</a>`:vis.length>1?vis.map(x=>`<a href="#${x[0]}" ${x[0]===h?'aria-current="page"':''}>${esc(x[1])}</a>`).join(''):'';
  $('subnav').parentElement.hidden=!$('subnav').innerHTML;
  
@@ -16311,11 +16316,14 @@ $('roleQuery').oninput=paintRoster;
 function registrationResult(r){
  if(Number.isInteger(r?.total)){
   if(!r.registered&&r.excluded&&!r.withdrawn)return '이 PC 명단에서 연결된 교직원이 없어요. '+r.excluded+'명의 상태를 교직원 승인함에서 확인하세요. 학교 전체 연결은 '+r.total+'명이에요.';
-  let info='학교 로그인 등록 완료 · '+r.total+'명 (학교 전체). 이 PC 명단에서 '+r.registered+'명 연결.';
+  let info=r.total===0?'학교 전체 자동 연결 명단이 비어 있어요. 기존 사용 권한은 그대로예요.':
+   '학교 로그인 등록 완료 · '+r.total+'명 (학교 전체). 이 PC 명단에서 '+r.registered+'명 연결.';
+  if(r.masked)info+=' 가려진 주소 '+r.masked+'개는 이 PC에만 저장했어요. 전체 주소로 고쳐야 연결돼요.';
   if(r.withdrawn)info+=' 자동 연결에서 이미 제외된 '+r.withdrawn+'명은 다시 연결하지 않았어요.';
   if(r.excluded)info+=' '+r.excluded+'명은 교직원 승인함에서 기존 요청·계정 상태를 확인하세요.';
   return info;
  }
+ if(r?.registered===0&&!r.excluded)return '연결된 주소가 없어요. 기존 사용 권한은 그대로예요.';
  if(r?.registered===0&&r.excluded)return '로그인 등록 0명 · '+r.excluded+'명의 요청 상태를 교직원 승인함에서 확인하세요.';
  if(Number.isInteger(r?.registered))return '학교 로그인 등록 완료 · '+r.registered+'명. '+(r.excluded?r.excluded+'명은 교직원 승인함에서 기존 요청·계정 상태를 확인하세요.':'선생님은 오늘 화면에서 교직원 로그인을 누르세요.');
  if(r?.cancel)return '등록을 취소했어요.';
@@ -16323,6 +16331,7 @@ function registrationResult(r){
   admission:'관리자 PC에서 설치 마법사 → 교직원 승인함 → 승인함 추가 후 다시 연결하세요.',
   account:'현재 대시보드에 로그인한 관리자 본인의 AIEP를 선택하세요.',
   desktop:'관리자 PC에 Google 데스크톱 앱 등록 정보가 없어요. 설치 마법사에서 학교 계정 연결을 확인하세요.',
+  maskedRemoval:'가려진 주소가 있는 상태에서 기존 교직원이 빠졌어요. 잘못 제외하지 않도록 전체 이메일을 확인한 뒤 저장하세요.',
   masked:'명단에 *로 가려진 이메일이 있어요. 학교 담당자용 초기 설정에서 주소를 완성하세요.',
   format:'학교 설정 양식을 확인하지 못했어요. 학교 담당자용 초기 설정의 이름과 주소를 확인하세요.',
   busy:'다른 로그인 창을 닫은 뒤 다시 누르세요.',
@@ -16339,7 +16348,7 @@ function registrationResult(r){
 $('roleEnroll').onclick=async()=>{
  const b=$('roleEnroll'),out=$('roleConnectResult');
  if(b.disabled||$('sfApply').disabled||$('sfUndo').disabled||!isAdmin()||!schoolChannel)return;
- if(setupDirty&&rosterKey($('sfStaff').value)!==setupState.roster){out.textContent='편집 중인 명단을 먼저 저장하세요. 저장하면 로그인도 함께 연결돼요.';return}
+ if(setupState.handover||(setupDirty&&(rosterKey($('sfStaff').value)!==setupState.roster||sharedSetup()!==setupState.shared))){out.textContent='편집 중인 명단을 먼저 저장하세요. 저장하면 로그인도 함께 연결돼요.';return}
  b.disabled=true;
  out.textContent='저장된 명단을 확인하고 있어요. 확인창에서 인원과 학교를 확인한 뒤 등록하기를 누르세요.';
  try{
@@ -16347,7 +16356,7 @@ $('roleEnroll').onclick=async()=>{
   if(isAdmin()){
    out.textContent=registrationResult(r);
    if(Number.isInteger(r?.registered)){
-    setupState.pending=!!r.excluded;
+    setupState.pending=false;setupState.excluded=r.excluded||0;
     $('sfConnectResult').textContent=$('sfStatus').textContent=out.textContent;
    }
   }
@@ -16410,9 +16419,11 @@ function drawStaffEntry(){
  $('staffRole').textContent=local?'교직원 로그인':isAdmin()?'학교 관리자':'교직원';
  $('staffAddress').textContent=local?'':loginContext.email;
  $('switchStaff').hidden=local;
+ $('adminEntry').hidden=!isAdmin();
  $('sfToLogin').hidden=!local;
  if(local)entryFeedback();
 }
+$('adminEntry').onclick=()=>{if(isAdmin())location.hash='set-accounts'};
 $('switchStaff').onclick=async()=>{
  const btn=$('switchStaff');
  if(!schoolMode||btn.disabled||!confirm('현재 계정에서 로그아웃하고 다른 교직원의 학교 계정을 선택할까요? 저장하지 않은 입력은 사라질 수 있어요. 열린 시트와 브라우저의 구글 계정은 별도로 로그아웃해 주세요.'))return;
@@ -16428,8 +16439,8 @@ function drawLogin(){
  $('logout').hidden=!schoolMode;$('reset').hidden=!previewMode;
  $('adminGuide').hidden=$('introAdmin').hidden=!isAdmin();
  $('sfExisting').hidden=!isAdmin();
- $('roleEnroll').hidden=!isAdmin()||!schoolChannel;
- if(!isAdmin())$('roleConnectResult').textContent='';
+ $('roleEnroll').hidden=!isAdmin()||!schoolChannel||!!setupState.handover;
+ if(!isAdmin()){$('roleConnectResult').textContent='';setupState={source:'',used:false,previous:false}}
  if(!isAdmin()){$('schoolSetup').open=false;$('roleEnroll').hidden=$('sfConnect').hidden=true;$('sfConnectResult').textContent='';$('sfKeep').textContent='';$('schoolForm').reset();$('sfLoadNote').textContent='';$('sfStatus').textContent='';setupDirty=false;clearTimeout(setupTimer)}
  else loadSetup();
  $('clipsim').closest('.exrow').hidden=!previewMode;
@@ -16777,7 +16788,7 @@ const TAB_SKIP=new Set(['req-cknew','req-pollnew','data-sheetadd','data-folderad
 let fromView='';
 function drawTabs2(h,sub){const el=$('tabs2');if(!el)return;const g=MENU.find(m=>m[0]===sub.grp);
  if(TAB_SKIP.has(h)){const back=SUBS.find(x=>x.id===fromView&&x.id!==h)||SUBS.find(x=>x.id===g[2][0][0]);const bn=back.id==='home'?'홈':back.name,lc=bn.charCodeAt(bn.length-1)-0xAC00,jo=lc>=0&&lc<11172&&lc%28&&lc%28!==8?'으로':'로';el.innerHTML=`<a class="back" href="#${back.id}">← ${esc(bn)}${jo}</a>`;el.hidden=false;return}
- const L=g[2].filter(x=>!TAB_SKIP.has(x[0])&&(!x[3]||x[0]===h)&&(x[0]!=='set-accounts'||isAdmin()));if(L.length<2){el.innerHTML='';el.hidden=true;return}
+ const L=g[2].filter(x=>!TAB_SKIP.has(x[0])&&(!x[3]||x[0]===h)&&x[0]!=='set-accounts');if(L.length<2){el.innerHTML='';el.hidden=true;return}
  const compact=matchMedia('(max-width:700px)').matches;
  const names={'set-repeat':'반복','msg-log':'쪽지','info-duty':'업무분장','info-guide':'안내','info-works':'공유','info-locks':'잠금','set-accounts':'관리자','more':'화면','set-links':'바로가기','ask':'질문'};
  el.innerHTML=L.map(([id,label])=>`<a href="#${id}" aria-label="${esc(label)}" ${id===h?'aria-current="page"':''}>${esc(compact&&names[id]||label)}</a>`).join('');el.hidden=false;
@@ -17494,7 +17505,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ds]');if(b
  const w=e.target.closest('[data-hw]');if(w){hwOff=w.dataset.hw==='0'?0:hwOff+(+w.dataset.hw);renderHome();return}
  const g=e.target.closest('[data-hgo]');if(g){location.hash='sched-cal';setTimeout(()=>goDate(g.dataset.hgo),0)}});
 
-function drawTiles(){$('tiles').innerHTML=TILES.filter(t=>t[0]!=='set-accounts'||isAdmin()).map(t=>`<a href="#${t[0]}"><b>${esc(t[1])}</b><span>${esc(t[2])}</span></a>`).join('')}
+function drawTiles(){$('tiles').innerHTML=TILES.filter(t=>t[0]!=='set-accounts').map(t=>`<a href="#${t[0]}"><b>${esc(t[1])}</b><span>${esc(t[2])}</span></a>`).join('')}
 function drawWeekList(){const el=$('weeklist');if(!el)return;const st=TODAY.getDay()%6===0?addD(TODAY,TODAY.getDay()===6?2:1):TODAY;const ds=[...Array(7)].map((_,i)=>addD(st,i)).filter(d=>d.getDay()%6!==0||allEvents(d,d).length);
  const on={school:document.querySelector('.wsch').checked,me:document.querySelector('.wme').checked&&V==='나'};
  el.innerHTML=ds.map(d=>{const k=ymd(d),L=allEvents(d,d).filter(e=>on[e.cal]||(e.kind==='학사'&&on.school)).sort(byTime);

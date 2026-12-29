@@ -454,8 +454,20 @@ const SETUP_IDS=['sfName','sfId','sfDomain','sfClient','sfAdmin','sfStaff','sfFo
 const setupDraft=()=>privateFile(path.join(app.getPath('userData'),'school-setup-draft.bin'),safeStorage);
 // 저장 뒤 등록 결과를 받기 전에 앱이 닫혀도 다음 저장에서 다시 시도한다.
 // 아직 확인받지 못한 변경만 OS 보호 저장소에 보관한다. 인증 증명은 보관하지 않는다.
+function rosterTeachers(doc){
+  return doc.members.filter(m=>m.role==='teacher'&&!m.email.includes('*')).map(m=>m.email.toLowerCase());
+}
+function connectionFields(d){
+  return JSON.stringify([d.name,d.members.find(m=>m.role==='admin')?.email,d.sheets?.enabled,d.sheets?.sharedFolderId,
+    d.sheets?.sharedDriveManager,d.neis?.office,d.neis?.code]);
+}
+function rosterChange(owner,before,next,last){
+  const previous=last?.stamp===rosterStamp(owner,before)?last:null;
+  const edits=rosterEdits(before,rosterTeachers(next),previous).filter(x=>x.mail!==next.members.find(m=>m.role==='admin').email.toLowerCase());
+  return {stamp:rosterStamp(owner,next),edits,settings:!!previous?.settings||connectionFields(before)!==connectionFields(next)};
+}
 function rosterEdits(before,addresses,last){
-  const old=new Set(before.members.filter(m=>m.role==='teacher').map(m=>m.email.toLowerCase()));
+  const old=new Set(rosterTeachers(before));
   const next=new Set(addresses),changes=new Map((last?.edits||[]).map(edit=>[edit.mail,edit]));
   for(const mail of new Set([...old,...next])){
     if(old.has(mail)===next.has(mail))continue;
@@ -486,9 +498,9 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         const active=()=>attempt===request&&account.mode==='local'&&canUse(e)&&!login.readConfig();
         try{
           await staffEntry.join({signal:request.signal,active,lookup:require('./school-lookup.cjs').find,open:url=>shell.openExternal(url),
-            confirm:async(name,project,admin)=>{
-              const result=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['본인 AIEP로 로그인','취소'],cancelId:1,defaultId:0,
-                message:name+'에 로그인할까요?',detail:admin?'등록한 관리자 '+admin+'\n본인 학교와 관리자가 맞으면 같은 AIEP 계정으로 계속하세요. 로그인은 이 PC에 유지됩니다.':'학교 서버 '+project+'.supabase.co\n학교가 맞을 때만 진행하세요. 미등록 계정은 관리자에게 이메일과 함께 승인 요청을 보내요. 로그인은 이 PC에 유지됩니다.'});
+            confirm:async(name,project,admin,changed)=>{
+              const result=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:[changed?'확인하고 계속':'본인 AIEP로 로그인','취소'],cancelId:1,defaultId:changed?1:0,
+                message:changed?'학교 관리자가 바뀌었어요. 계속할까요?':name+'에 로그인할까요?',detail:changed?name+' · 새 관리자 '+admin+'의 소속을 확인해 주세요.':admin?'등록한 관리자 '+admin+'\n본인 학교와 관리자가 맞으면 같은 AIEP 계정으로 계속하세요. 로그인은 이 PC에 유지됩니다.':'학교 서버 '+project+'.supabase.co\n학교가 맞을 때만 진행하세요. 미등록 계정은 관리자에게 이메일과 함께 승인 요청을 보내요. 로그인은 이 PC에 유지됩니다.'});
               return result.response===0
             }});
         }catch(err){
@@ -509,9 +521,12 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       const now=store.current();
       let draft=null;
       try{const saved=setupDraft().read();if(saved?.owner===owner)draft=saved.values}catch{}
-      let pending=false;
-      try{pending=!!user.team&&!!now.doc&&rosterPending().read()?.stamp===rosterStamp(owner,now.doc)}catch{}
-      return {pending,fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
+      let pending=false,excluded=0;
+      try{
+        const state=user.team&&now.doc&&rosterPending().read();
+        if(state&&state.stamp===rosterStamp(owner,now.doc)){excluded=state.excluded||0;pending=!excluded}
+      }catch{}
+      return {pending,excluded,fields:now.doc?login.setupFields(user):null,source:now.source,used:now.source==='file'||now.used===true||!!user,
         previous:!!store.previous(),draft};
     }
     if(op==='draft'){
@@ -529,40 +544,42 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       const existing=op==='enrollSaved',before=JSON.stringify(store.current().doc);
       if(existing)input=JSON.parse(before);
       if(!Array.isArray(input?.members)||input.members.length>2001)return {error:'setup'};
-      if(input.members.some(m=>m.email.includes('*')))return {error:'masked'};
+      const masked=input.members.filter(m=>m.email.includes('*')).length;
+      if(masked&&input.members.some(m=>m.role!=='teacher'&&m.email.includes('*')))return {error:'masked'};
+      const plan=store.check(input,user);
       const prev=login.readConfig();
       let client,doc;
       try{client=login.desktopForRoster(user)}catch{return {error:'desktop'}}
-      try{({doc}=require('./school-entry.cjs').preparation(JSON.stringify(input),client))}catch{return {error:'format'}}
+      try{({doc}=require('./school-entry.cjs').preparation(JSON.stringify({...input,members:input.members.filter(m=>!m.email.includes('*'))}),client))}catch{return {error:'format'}}
       if(!prev.server||doc.server.project!==prev.server.project||doc.server.key!==prev.server.key||
-        doc.server.schoolId!==prev.server.schoolId||doc.domain!==prev.domain||doc.members[0].email!==user.email||
-        input.members.some(m=>m.email.includes('*')))return {error:'setup'};
-      const addresses=input.members.filter(m=>m.role==='teacher').map(m=>m.email.toLowerCase());
+        doc.server.schoolId!==prev.server.schoolId||doc.domain!==prev.domain||doc.members[0].email!==user.email)return {error:'setup'};
+      const addresses=rosterTeachers(input);
       const pending=rosterPending(),last=pending.read(),prior=JSON.parse(before);
-      const edits=rosterEdits(prior,addresses,last?.stamp===rosterStamp(owner,prior)?last:null);
-      if(existing&&!addresses.length&&!edits.length)return {error:'empty'};
+      const change=rosterChange(owner,prior,input,last),{stamp,edits}=change;
+      if(masked&&edits.some(x=>!x.adding))return {error:'maskedRemoval'};
+      if(existing&&!addresses.length&&!edits.length&&!change.settings)return {error:'empty'};
       const request=attempt=new AbortController();
       const current=()=>attempt===request&&!request.signal.aborted&&canUse(e)&&account===user&&user.role==='admin'&&user.expires>Date.now();
-      let saved=false;
+      let saved=false,reload=false,registered;
       try{
         const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:[existing?'등록하기':'저장하기','취소'],cancelId:1,defaultId:1,
           message:doc.name+' · 이 PC의 교직원 '+addresses.length+'명 명단을 학교 로그인에 반영할까요?',
-          detail:(existing?'이 PC에 이미 저장된 교직원 명단을 학교 서버에 등록합니다. ':'이 PC의 명단을 저장하고 학교 서버에 등록합니다. ')+'학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n다른 PC에서 추가한 분은 유지합니다. 이 PC에서 뺀 '+edits.filter(x=>!x.adding).length+'명만 자동 연결에서 제외합니다. 기존 학교 사용 권한은 별도로 중지하세요.'});
+          detail:(masked?'가려진 주소 '+masked+'개는 이 PC에만 보관합니다.\n':'')+
+            (plan.reload?'학교 로그인 연결을 처리한 다음 다시 로그인합니다.\n':'')+(existing?'이 PC에 이미 저장된 교직원 명단을 학교 서버에 등록합니다. ':'이 PC의 명단을 저장하고 학교 서버에 등록합니다. ')+'학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n다른 PC에서 추가한 분은 유지합니다. 이 PC에서 뺀 '+edits.filter(x=>!x.adding).length+'명만 자동 연결에서 제외합니다. 기존 학교 사용 권한은 별도로 중지하세요.'});
         if(confirm.response!==0||!current())return {cancel:true};
         const lookup=require('./school-lookup.cjs');
         const io={signal:request.signal,open:url=>shell.openExternal(url),loginHint:user.email};
         const proof=await lookup.identify(io);
         if(proof.email!==user.email||proof.sub!==user.subject)return {error:'account',saved:false};
         if(await user.team.verify()!=='admin'||!current()||JSON.stringify(store.current().doc)!==before)return {error:'changed'};
-        const stamp=rosterStamp(owner,input);
-        if(!existing&&store.check(input,user).handover)return {error:'changed'};
-        pending.write({stamp,edits});
+        pending.write(change);
         if(!existing){
           let done;
           try{done=store.apply(input,user);saved=true}
           catch(err){if(last)pending.write(last);else pending.clear();throw err}
           try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
-          if(done.reload){setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});return {saved,error:'changed'}}
+          reload=!!done.reload;
+          if(done.handover)login.forgetManager();
         }
         const snapshot=JSON.stringify(store.current().doc);
         await user.team.updateRoster(login.readConfig());
@@ -571,20 +588,50 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
           if(!same())throw Error('changed');
           const accepted=new Set(allowed);
           // 구형 공통 서버가 전체 교체로 처리할 수 없는 별도 동작을 사용한다.
-          return lookup.submit(io,proof,{op:'merge',doc,client,session,addresses:allowed,
+          return lookup.submit(io,proof,{op:'merge',doc,client,session,addresses:allowed,keepSettings:!change.settings,
             edits:edits.filter(edit=>!edit.adding||accepted.has(edit.mail))});
         });
         if(!same())return {saved,error:'changed'};
         // 서버가 확인한 성공을 로컬 표식 정리 실패로 뒤집지 않는다.
-        if(!result.excluded)try{if(pending.read()?.stamp===stamp)pending.clear()}catch{}
-        return result;
+        registered=result;
+        try{
+          if(pending.read()?.stamp===stamp){
+            if(result.excluded)pending.write({...change,excluded:result.excluded,settings:false});
+            else pending.clear();
+          }
+        }catch{}
+        return {...result,masked};
       }catch(err){
         return {saved,cancel:err.message==='cancel',error:err.setup||(['directory','busy','account','timeout','offline','changed','denied','admission'].includes(err.message)?err.message:'setup')};
-      }finally{if(attempt===request)attempt=null}
+      }finally{
+        if(reload&&current()){
+          const message=registered?'학교 전체 로그인 연결 '+registered.total+'명. 변경한 설정으로 다시 로그인하세요.':
+            '이 PC에는 저장했지만 학교 로그인 연결을 확인하지 못했어요. 다시 로그인한 뒤 설정에서 명단을 저장하세요.';
+          const detail=[registered?.excluded?registered.excluded+'명은 승인함을 확인하세요.':'',
+            registered?.withdrawn?registered.withdrawn+'명은 자동 연결에서 제외된 상태예요.':'',
+            masked?'가려진 주소 '+masked+'개는 이 PC에만 저장했어요.':'',
+            plan.handover?'학교 공용 계정 연결은 새 관리자가 직접 승인해 주세요.':''].filter(Boolean).join(' ');
+          try{await require('electron').dialog.showMessageBox(win,{type:'info',message,detail,buttons:['로그인 화면으로']})}catch{}
+          if(current())setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});
+        }
+        if(attempt===request)attempt=null;
+      }
     }
     if(op==='apply'||op==='restore'){
       if(attempt)return {error:'busy'};
-      const done=op==='apply'?store.apply(input,user):store.restore(user);
+      const before=store.current().doc,next=op==='apply'?input:store.previous();
+      let pending,last;
+      if(user.team&&next&&before?.server&&next.server?.project===before.server.project&&
+         next.server?.schoolId===before.server.schoolId&&next.server?.key===before.server.key){
+        store.check(next,user);
+        if(rosterStamp(owner,before)!==rosterStamp(owner,next)||connectionFields(before)!==connectionFields(next)){
+          pending=rosterPending();last=pending.read();
+          pending.write(rosterChange(owner,before,next,last));
+        }
+      }
+      let done;
+      try{done=op==='apply'?store.apply(input,user):store.restore(user)}
+      catch(err){if(pending){if(last)pending.write(last);else pending.clear()}throw err}
       // 학교 설정의 관리자가 바뀌었으면 앞 관리자가 승인해 둔 공용 계정 연결은 지웁니다. 새 관리자가 직접 승인합니다.
       if(done.handover)login.forgetManager();
       if(user.team&&!done.reload&&!done.same)await user.team.updateRoster(login.readConfig());

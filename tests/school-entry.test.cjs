@@ -38,7 +38,7 @@ function cloud(role='teacher',override={}){
   }
   if(u.pathname==='/rest/v1/wd_members')return reply([{staff_role:role,school_id:doc.server.schoolId,active:true,...override.row}]);
   assert.equal(u.pathname,'/rest/v1/rpc/wd_people');
-  return reply([{mail:email,member_id:id,member_role:role},{mail:admin,member_role:'admin'},
+  return reply([{mail:email,member_id:id,member_role:role},...(override.roles||[{mail:admin,member_role:'admin'}]),
    {mail:'two@school.example',member_role:'teacher'},{mail:'other@else.example',member_role:'teacher'}]);
  };
  return {signal,google,send,seen};
@@ -130,6 +130,9 @@ test('인증된 주소만 조회한다. 교사·다른 학교·다른 사람은 
   await assert.rejects(directory({...merge,edits:bad},leader,echo,api('admin')));
  }
  await assert.rejects(directory(merge,leader,echo,api('teacher')));
+ const numeric={...merge,doc:{...merge.doc,server:{...merge.doc.server,project:'abcd1234efgh5678ijkl'}}};
+ const payload=await directory(numeric,leader,echo,(url,opts)=>api('admin')(url.replace(numeric.doc.server.project,doc.server.project),opts));
+ assert.equal(payload.site,numeric.doc.server.project);
  const sent=await directory(input,leader,echo,api('admin'));
  assert.deepEqual(sent.mailboxes,[teacher]);assert.equal(sent.session,undefined);assert.deepEqual(sent.bundle.doc.members,doc.members.slice(0,1));
  await assert.rejects(directory({...input,addresses:[manager]},leader,echo,api('admin')));
@@ -152,4 +155,25 @@ test('로그인 창은 로컬 주소에서만 회신받고 잘못된 요청 뒤�
   assert.equal((await send(state)).status,200);
   assert.deepEqual(await p,{proof:'fixture',nonce:url.searchParams.get('nonce')});
  }finally{controller.abort()}
+});
+
+for(const transferred of [false,true])test('새 교원 명단의 추가 관리자와 이전 관리자 · 인계 '+transferred,async t=>{
+ const {join,file,prepare}=env(t);prepare();
+ const next='second@school.example';
+ const roles=[{mail:admin,member_role:transferred?'teacher':'admin'},{mail:next,member_role:'admin'}];
+ assert.equal(await join(cloud('teacher',{roles})),'installed');
+ const members=policy(file('school-setup').read().doc).members;
+ assert.equal(members.get(next)?.role,transferred?'admin':'teacher');
+ assert.equal(members.get(admin)?.role,transferred?'teacher':'admin');
+ assert.equal(members.get(teacher)?.role,'teacher');
+});
+
+test('관리자 인계 확인 취소와 활성 관리자 부재 시 교원 설정을 설치하지 않는다',async t=>{
+ const {join,file,prepare}=env(t);prepare();
+ const roles=[{mail:admin,member_role:'teacher'}];
+ await assert.rejects(join(cloud('teacher',{roles})),/identity/);
+ roles.push({mail:'new@school.example',member_role:'admin'});
+ let calls=0;
+ await assert.rejects(join({...cloud('teacher',{roles}),confirm:async(_,p,lead,changed)=>{calls++;return !changed}}),/cancel/);
+ assert.equal(calls,2);assert.equal(file('school-setup').read(),null);
 });

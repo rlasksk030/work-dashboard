@@ -9,6 +9,7 @@ const db=new PGlite();
 const [a,b,c,other,unlisted,school,second,event,request]=Array.from({length:9},()=>randomUUID());
 const run=async()=>{
  await require('./roster-sql.cjs')();
+ await require('./roster-login.cjs')();
  await db.exec(`create role anon;create role authenticated;create schema auth;
  create table auth.users(id uuid primary key);
  create function auth.jwt() returns jsonb language sql stable as $$select nullif(current_setting('test.claims', true),'')::jsonb$$;

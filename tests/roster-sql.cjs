@@ -28,6 +28,11 @@ module.exports=async function rosterSQL(){
    assert.equal((await save(seven)).registered,7);
    await db.exec(sql); // An upgrade must preserve both the site's key and its links.
    assert.deepEqual(await find(seven[0]),{school:packet});
+   const changed={...packet,doc:{name:order+' new'}};
+   await call('v2',[admin,randomUUID(),order,seven,changed,[]]);
+   await call('v2',[admin,randomUUID(),order,seven,{...packet,keepSettings:true},[]]);
+   await save(seven);
+   assert.deepEqual(await find(seven[0]),{school:changed});
    const addX=edit(x,true),addY=edit(y,true);
    const A=()=>save([...seven,x],[addX]), B=()=>save([...seven,y],[addY]);
    const first=order==='ab'?A:B,second=order==='ab'?B:A;

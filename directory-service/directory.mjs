@@ -10,7 +10,7 @@ export async function directory(input,identity,rpc,send=fetch){
  const ticket={actor,proof_id:nonce};
  if(op==='find')return rpc(ticket);
  const {doc,client,session,addresses}=input,s=doc.server;
- valid(/^[a-z]{20}$/.test(s.project)&&/^sb_publishable_[A-Za-z0-9_-]{12,150}$/.test(s.key)&&
+ valid(/^[a-z0-9]{20}$/.test(s.project)&&/^sb_publishable_[A-Za-z0-9_-]{12,150}$/.test(s.key)&&
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s.schoolId)&&
   doc.domain===c.hd&&doc.members?.length===1&&doc.members[0].role==='admin'&&doc.members[0].email===actor&&
   doc.clientId===client.id&&/^[\w-]{1,200}\.apps\.googleusercontent\.com$/.test(client.id)&&
@@ -31,6 +31,7 @@ export async function directory(input,identity,rpc,send=fetch){
  // No session, login proof, Google user id or staff roster in the encrypted packet.
  const args={...ticket,site:s.project,mailboxes:addresses,bundle:{doc,client}};
  if(op==='merge'){
+  if(input.keepSettings===true)args.bundle.keepSettings=true;
   const {edits}=input, allowed=new Set(addresses),seen=new Set(),ids=new Set();
   valid(Array.isArray(edits)&&edits.length<=4000);
   args.edits=edits.map(({id,mail:address,adding})=>{
