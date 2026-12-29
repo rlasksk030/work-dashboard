@@ -13,6 +13,7 @@ const {readBudget}=require('../app/budget-capture.cjs');
 let mockLedger=false,mockFields=null;
 ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
  if(mockFields)return {text:'가상 품의 화면 값',fields:mockFields};
+ if(Array.isArray(mockLedger))return {text:'가상 예산표 값',ledger:mockLedger};
  if(mockLedger)return {text:'가상 예산표 값',ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2,unit:'가상 묶음',project:'가상 항목'},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4},{n:'추가 집행',b:240000,x:286000,left:-46000,top:.4,bottom:.6}]};
  // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
  let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
@@ -231,4 +232,42 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   await click('#spno');
  }finally{mockFields=null}
  console.log('PASS',width,'건명·날짜가 잘린 품의 화면 → 첫 품목 건명·오늘 날짜·새 사업 경로·에듀파인 잔액 맞춤');
+ // 6. 집행 현황을 다시 넣으면 한 글자 다르게 읽힌 이름은 넣어 둔 사업에 맞추고, 금액이 달라진 줄과 새 사업만 골라 둔다.
+ const pasteLedger=async rows=>{
+  mockLedger=rows;
+  await js(`(()=>{const bytes=Uint8Array.from(atob('${shots.proposal}'),c=>c.charCodeAt(0));const d=new DataTransfer();
+   d.items.add(new File([bytes],'ledger.png',{type:'image/png'}));document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return true})()`);
+  for(let i=0;i<40&&!await js('!!document.getElementById("ledgerAdd")');i++)await wait(100)
+ };
+ try{
+  const before=await state(),kept=before.bud.items.find(x=>x.name==='가상 묶음 › 가상 항목 › 모의 사업');
+  const used=n=>before.spends.filter(x=>x.biz===n).reduce((a,x)=>a+x.amt,0);
+  await pasteLedger([
+   {n:'모의 사엄',b:8000,x:2500,left:5500,top:0,bottom:.2,unit:'가상 묶음',project:'가상 항목'},
+   {n:'새로 생긴 사업',b:5000,x:0,left:5000,top:.2,bottom:.4,unit:'가상 묶음',project:'가상 항목'},
+   {n:'재료비',b:60000,x:60390,left:-390,top:.4,bottom:.6,unit:'새봄 사업',project:'새봄 항목'}]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,f.dataset.change||"",f.querySelector(".ledgerEdit input").value])'),
+   [[true,'changed','모의 사업'],[true,'','새로 생긴 사업'],[false,'same','재료비']]);
+  assert.match(await js('document.querySelector("#ledgerReview fieldset legend").textContent'),/달라졌어요: 쓴 돈 [\d,]+원 → 2,500원 · 읽은 이름 ‘가상 묶음 › 가상 항목 › 모의 사엄’을 저장된 사업에 맞췄어요/);
+  assert.match(await js('document.getElementById("spmsg").textContent'),/금액이 달라진 1줄과 새 사업 1줄을 미리 선택했어요\. 그대로인 1줄은 넣지 않아요\./);
+  await js('window.confirm=()=>true;true');await click('#ledgerAdd');
+  const after=await state(),moved=after.bud.items.find(x=>x.id===kept.id);
+  assert.equal(after.bud.items.length,before.bud.items.length+1,'달라진 사업은 고치고 새 사업만 더한다');
+  assert.deepEqual([moved.name,moved.b,moved.x0+used(moved.name)],['가상 묶음 › 가상 항목 › 모의 사업',8000,2500]);
+  assert.equal(after.bud.items.at(-1).name,'가상 묶음 › 가상 항목 › 새로 생긴 사업');
+  // 세 단계가 모두 한 글자씩 다르게 읽힌 품의 화면도 넣어 둔 사업에 맞춘다.
+  mockLedger=false;
+  const fuzzy={kind:'품의',title:'색연필',bizTxt:'가상 묶은',bizNames:['가상 묶은','가상 향목','모의 사엄'],amt:1000,choices:[],date:today,dates:[],help:'가상 품의'};
+  mockFields=fuzzy;await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|가상 묶음 › 가상 항목 › 모의 사업');
+  assert.match(await js('document.getElementById("spconf").textContent'),/사업 이름을 저장된 ‘가상 묶음 › 가상 항목 › 모의 사업’에 맞췄어요/);
+  await click('#spno');
+  // 인쇄 품의서처럼 위 사업만 읽히면 고르지 않고, 그 아래 예산을 사업 칸 맨 위에 모아 준다.
+  mockFields={...fuzzy,bizTxt:'가상 항목',bizNames:['가상 항목']};await feed(shots.proposal);
+  assert.equal(await field('biz'),'');
+  assert.deepEqual(await js('[...document.querySelectorAll("#spconf [data-under] option")].map(o=>o.textContent)'),['가상 묶음 › 가상 항목 › 모의 사업','가상 묶음 › 가상 항목 › 새로 생긴 사업']);
+  assert.match(await js('document.getElementById("spconf").textContent'),/품의서에 적힌 사업 아래 예산이 2개예요/);
+  await click('#spno');
+ }finally{mockLedger=false;mockFields=null}
+ console.log('PASS',width,'집행 현황 다시 넣기 → 달라진 줄만, 다르게 읽힌 사업 이름 맞추기');
 },[1366,1008,390]);
