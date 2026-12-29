@@ -501,32 +501,41 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       file.write({owner,values,at:Date.now()});
       return {ok:true};
     }
-    if(op==='enroll'){
-      if(!user?.team||attempt||!Array.isArray(input?.members)||input.members.length>2001)return {error:'denied'};
-      const before=JSON.stringify(store.current().doc);
-      const prev=login.readConfig(),client=login.desktopForRoster(user);
-      const {doc}=require('./school-entry.cjs').preparation(JSON.stringify(input),client);
+    if(op==='enroll'||op==='enrollSaved'){
+      if(!user?.team)return {error:'denied'};
+      if(attempt)return {error:'busy'};
+      const existing=op==='enrollSaved',before=JSON.stringify(store.current().doc);
+      if(existing)input=JSON.parse(before);
+      if(!Array.isArray(input?.members)||input.members.length>2001)return {error:'setup'};
+      if(input.members.some(m=>m.email.includes('*')))return {error:'masked'};
+      const prev=login.readConfig();
+      let client,doc;
+      try{client=login.desktopForRoster(user)}catch{return {error:'desktop'}}
+      try{({doc}=require('./school-entry.cjs').preparation(JSON.stringify(input),client))}catch{return {error:'format'}}
       if(!prev.server||doc.server.project!==prev.server.project||doc.server.key!==prev.server.key||
         doc.server.schoolId!==prev.server.schoolId||doc.domain!==prev.domain||doc.members[0].email!==user.email||
         input.members.some(m=>m.email.includes('*')))return {error:'setup'};
       const addresses=input.members.filter(m=>m.role==='teacher').map(m=>m.email.toLowerCase());
+      if(existing&&!addresses.length)return {error:'empty'};
       const request=attempt=new AbortController();
       const current=()=>attempt===request&&!request.signal.aborted&&canUse(e)&&account===user&&user.role==='admin';
       let saved=false;
       try{
         const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['등록하기','취소'],cancelId:1,defaultId:1,
           message:doc.name+' · 교직원 '+addresses.length+'명에게 새 PC 로그인을 허용할까요?',
-          detail:'이 PC의 명단을 저장하고 학교 서버에 등록합니다. 학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n이전 자동 연결 명단을 교체합니다. 빠진 분의 기존 학교 사용 권한은 별도로 중지하세요.'});
+          detail:(existing?'이 PC에 이미 저장된 교직원 명단을 학교 서버에 등록합니다. ':'이 PC의 명단을 저장하고 학교 서버에 등록합니다. ')+'학교 찾기 공통 서버는 관리자 본인과 권한 확인에 Google 본인 확인 결과와 학교 서버의 임시 로그인 증명을 사용하며 보관하지 않아요.\n등록 주소는 검색용 비밀값으로 변환하고 학교 연결 정보와 Google 데스크톱 앱 등록값은 암호화해 보관합니다. 업무 내용은 보내지 않아요.\n이전 자동 연결 명단을 교체합니다. 빠진 분의 기존 학교 사용 권한은 별도로 중지하세요.'});
         if(confirm.response!==0||!current())return {cancel:true};
         const lookup=require('./school-lookup.cjs');
         const io={signal:request.signal,open:url=>shell.openExternal(url)};
         const proof=await lookup.identify(io);
         if(proof.email!==user.email||proof.sub!==user.subject)return {error:'account',saved:false};
         if(await user.team.verify()!=='admin'||!current()||JSON.stringify(store.current().doc)!==before)return {error:'changed'};
-        const done=store.apply(input,user);saved=true;
-        try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
-        if(done.handover)login.forgetManager();
-        if(done.reload){setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});return {saved,error:'changed'}}
+        if(!existing){
+          const done=store.apply(input,user);saved=true;
+          try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
+          if(done.handover)login.forgetManager();
+          if(done.reload){setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});return {saved,error:'changed'}}
+        }
         const snapshot=JSON.stringify(store.current().doc);
         const same=()=>current()&&snapshot===JSON.stringify(store.current().doc);
         return await user.team.registerRoster(addresses,same,(allowed,session)=>{
@@ -534,7 +543,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
           return lookup.submit(io,proof,{op:'register',doc,client,session,addresses:allowed});
         });
       }catch(err){
-        return {saved,cancel:err.message==='cancel',error:['directory','busy','account','timeout'].includes(err.message)?err.message:'setup'};
+        return {saved,cancel:err.message==='cancel',error:['directory','busy','account','timeout','offline','changed','denied','admission'].includes(err.message)?err.message:'setup'};
       }finally{if(attempt===request)attempt=null}
     }
     if(op==='apply'||op==='restore'){

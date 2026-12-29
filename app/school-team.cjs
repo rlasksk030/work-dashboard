@@ -189,7 +189,9 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  // 학교 서버 승인 대상과 공통 찾기 명단을 구별한다. 거절·중지·대기 상태는 자동 승인하지 않는다.
  async function registerRoster(addresses,stillCurrent,publish){
   check(await verify()==='admin'&&stillCurrent(),'denied');
-  const list=await result(api.rpc('wd_admit',{sid,op:'allow',items:addresses,drive:null}));
+  const response=await api.rpc('wd_admit',{sid,op:'allow',items:addresses,drive:null});
+  if(response.status===404||response.error?.code==='PGRST202'||response.error?.message==='school')throw Error('admission');
+  const list=await result(response);
   check(Array.isArray(list),'setup');
   const people=await result(api.rpc('wd_people'));
   const eligible=new Set([...list.filter(x=>x.state==='allow').map(x=>x.email),

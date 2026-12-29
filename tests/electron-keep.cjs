@@ -49,7 +49,7 @@ async function hidden(w){
  assert.equal(await run(w,`document.querySelectorAll('#tabs2 a[href="#set-accounts"], #tiles a[href="#set-accounts"]').length`),0);
  assert.equal(await run(w,`document.querySelector('#schoolSetup').hidden && !document.querySelector('#schoolSetup').getClientRects().length && !document.querySelector('#sfStaff').value`),true);
  assert.doesNotMatch(await run(w,'document.body.innerText'),/학교 담당자용 초기 설정|관리자 설정|최초 관리자 이메일|권한 주기·회수/);
- for(const op of ['fields','apply','draft','restore','import','enroll']){
+ for(const op of ['fields','apply','draft','restore','import','enroll','enrollSaved']){
   assert.equal((await run(w,'window.dashApp.setup('+JSON.stringify(op)+',{})')).error,'denied',op);
  }
  await show(w,'set-accounts');assert.equal(await run(w,'location.hash'),'#home');
