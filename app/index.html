@@ -4225,6 +4225,22 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #npanel :is(button,a){white-space:normal!important;text-align:left}
  }
 }
+/* ===== 중간 너비(701~899px): 아래 메뉴와 새로 만들기 단추도 같은 모양으로 ===== */
+@media screen and (min-width:701px) and (max-width:899px){
+ html:not(#_):not(#_) body:not(.tb){
+  &,& .shell,& .shell>main,& .shell>main>.wrap{background:var(--pl-bg)!important;color:var(--pl-ink)!important}
+  & header{border-bottom:1px solid var(--pl-col)!important;background:var(--pl-bg)!important;box-shadow:none!important}
+  & #side{border:0!important;border-top:1px solid var(--pl-col)!important;background:var(--pl-bg)!important;box-shadow:none!important}
+  & #side .mn{border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important}
+  & #side .mn[aria-current]{font-weight:600!important;color:var(--pl-ink)!important}
+  & #newbtn{border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;box-shadow:0 8px 22px rgba(20,30,45,.1)!important;color:var(--pl-link)!important}
+  & :is(#menubtn,#bell){border:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important}
+  & #gsearch{border:0!important;border-bottom:1px solid var(--pl-field)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & #tabs2 a{border:0!important;border-radius:0!important;background:none!important;color:var(--pl-sub)!important}
+  & #tabs2 a[aria-current]{font-weight:600!important;color:var(--pl-link)!important}
+  & #homeX .planner .weeks .plan-date .plan-weekday{display:inline!important}
+ }
+}
 /* ===== 폰(700px 이하): 같은 색과 선으로. 배치는 폰 화면 그대로 둔다 ===== */
 @media screen and (max-width:700px){
  html:not(#_):not(#_) body:not(.tb){
