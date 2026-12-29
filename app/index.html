@@ -5292,7 +5292,7 @@ function parseText(text,defCal){
    if(/제출|회신|신청|입력|보고/.test(title))title=title.replace(/^(자료|서류|명단|신청서|결과|의견)[은는을를]\s+/,'$1 ');
    if(/까지(?:입니다|이에요|예요|임)/.test(s))title=title.replace(/([가-힣]{2,})(?:은|는)$/,'$1');
    if(training){const nm=s.match(/\(([^)]*(?:연수|교육))\)/)?.[1];title=(nm?'필수 연수('+nm+')':'필수 연수')+' 이수하기'}
-   else if(prev&&prev!=='(제목 없음)'&&!/연수|회의|행사|교육|협의/.test(title)&&(title==='(제목 없음)'||(period?.skipped?title.replace(/^.*(?:제외|빼고|빼며|말고)(?:하고|하며|하여|해서|한)?\s*/,''):title).length<=6))title=title==='(제목 없음)'?prev:prev+' '+title;
+   else if(prev&&prev!=='(제목 없음)'&&!/연수|회의|행사|교육|협의/.test(title)&&(title==='(제목 없음)'||(period?.skipped?title.replace(/^.*(?:제외|빼고|빼며|말고)(?:하고|하며|하여|해서|한)?\s*/,''):title).length<=6))title=title==='(제목 없음)'||prev.replace(/\s/g,'').includes(title.replace(/\s/g,''))?prev:prev+' '+title;
    if(current?.kind==='일정'&&current.title!=='(제목 없음)'&&/^(신청|제출|회신|접수)(하기)?$/.test(title)&&
      (dueLabel||j>0)){
     if(made<2||dueLabel)title=current.title.replace(/\s*안내$/,'')+' '+title;
@@ -8641,7 +8641,7 @@ function register(withEvents,submit=false){
   S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
  if((!sharedCount||fresh.length||changes.length||links.length||steps.length)&&!save()){S.ui.weekPc=oldPc;rewindNote(rollback);return}if(evs[0])goDate(evs[0].date);
  if(schoolRows.length)weekPick(schoolRows);
- const shots=handKept(),duty=noteDuty,dutyDate=made.find(c=>c.kind==='마감')?.date||made[0]?.date||'';
+ const shots=handKept(),duty=noteDuty,ownDue=duty.some(x=>x.who===myName()&&noteDate(x.text)),dutyDate=(ownDue?made.find(c=>c.kind!=='마감')?.date:'')||made.find(c=>c.kind==='마감')?.date||made[0]?.date||'';
  cands=[];lastText='';$('drop').value='';handSrc(null);
  $('cands').innerHTML=`<p class="small" style="margin:0"><b>${fresh.length?`${fresh.length}개를 달력에 넣었어요.`:upd.length||dup?'':'메신저 기록에 남겼어요.'}</b> ${esc(fresh.map(e=>`${e.title} (${md(pd(e.date))}, ${CALN[e.cal]})`).join(', '))}${upd.length?`<br><b>이미 있던 일정 ${upd.length}개의 정보를 바꿨어요.</b> ${esc(upd.map(e=>`${e.title} → ${md(pd(e.date))}`).join(', '))} (달력에 ‘바뀜’ 표시)`:''}${dup?`<br>${sharedCount?'공동 업무에 있는 항목을 포함해 ':''}같은 일정 ${dup}개는 이미 있어서 또 넣지 않았어요.`:''}${trn?`<br>연수 현황에도 ${trn}개를 올렸어요.`:''}</p>`;
  if(steps.length)$('cands').insertAdjacentHTML('beforeend','<p class="small">기한 없는 내 할 일에 '+steps.length+'건을 더 담았어요.</p>');
@@ -9012,7 +9012,8 @@ function clearDates(text,list,relative=false){
  text=plainDay(head.body).replace(/^\s*\(?\d{1,2}[.)]\s*(?=\d{1,2}\s*월)/gm,'');
  // 기간을 날마다 펼친 일정은 첫날만 견준다. 끝나는 날과 요일은 펼칠 때 이미 맞춰 보았다.
  for(const x of list)if(x.span)text=text.replace(x.span.raw,' ');
- list=list.filter(x=>!x.spanDay);
+ // 역할 안내에서 뽑은 내 몫은 쪽지의 그 날짜를 따르는 것이라 날짜 수를 셀 때 뺀다.
+ list=list.filter(x=>!x.spanDay&&!x.dutyOf);
  if(!list.length||list.length>30||/품\s*의|취소|연기|변경|미정|예정일|잠정|추후|비공개|대외비|비밀번호/.test(text)||
    list.some(x=>x.choice||x.date<ymd(TODAY)||x.on===false||x.warn||x.auto||!x.title?.trim()||roughTitle(x.title)||x.title.includes('제목 없음')||x.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))return false;
  const dates=[];
@@ -14681,6 +14682,15 @@ function noteRoles(text,names){
    const hit=nameHits(back[2],list);
    if(hit.length&&!who&&!nameHits(back[1],list).length){const t=tidy(back[1]);if(!bad(t)&&!/^(?:담당자?|받는\s*(?:사람|분)|보낸\s*(?:사람|이)|발신자?|수신자?|참석자?|대상)$/.test(t))for(const n of hit)out.push({who:n,text:t});continue}
   }
+  // ‘졸업장은 나래솔 선생님이 준비하고, 식장은 다은결 선생님이 준비해 주세요’처럼 일을 먼저, 맡은 사람을 뒤에 적은 문장.
+  // ‘자료는 나래솔 선생님이 보내셨습니다’처럼 이미 한 일은 맡긴 일이 아니다.
+  for(const m of line.matchAll(new RegExp('(?:^|[,，]\\s*|\\s+)[○●◦·•\\-※\\s]*([^,，.:：\\n]{1,24}?)(?:은|는)\\s+('+any+')\\s*(?:교사|부장)?\\s*(?:선생님|쌤|님)?\\s*(?:이|가|께서)\\s+([^,，.\\n]{1,30}?)(?=[,，.\\n]|$|\\s+[^\\s,，.]{1,24}(?:은|는)\\s+(?:'+any+'))','g'))){
+   if(nameHits(m[1],list).length||/(?:었|았|였|했|셨|됐)(?:습니다|어요|음|다|고)/.test(m[3]))continue;
+   const verb=m[3].trim().replace(/[.!?。]+$/,'').replace(/\s*(?:주세요|주시기\s*바랍니다|주시면\s*(?:됩니다|돼요)|주십시오|부탁(?:드립니다|드려요|합니다)?|바랍니다)$/,'')
+    .replace(/\s*(?:하고|하며|하시고|합니다|해요|함|할\s*예정(?:입니다|이에요)?|하기로\s*(?:했습니다|했어요|함)|하면\s*됩니다|입니다|이에요|예요|해)$/,'').trim();
+   const t=(m[1].trim()+(/^(?:맡|담당)|^$/.test(verb)?'':' '+verb)).trim();
+   if(!bad(t))out.push({who:m[2],text:t})
+  }
   const marks=[...line.matchAll(new RegExp('(?<![가-힣])('+any+')\\s*(?:교사|부장)?\\s*(?:선생님|쌤|님)?\\s*(?:께서는|은|는|[:：]|[-–])\\s*','g'))];
   marks.forEach((m,i)=>{
    const t=tidy(line.slice(m.index+m[0].length,marks[i+1]?.index??line.length).replace(/[.!?。]\s*$/,''));
@@ -14786,9 +14796,17 @@ function spendSay(text){
   });
   // ‘가위 5,000원 학습 지원에서 샀어’처럼 사업을 금액 뒤에 적기도 한다.
   const tb=after?{}:spendBiz(line.slice(ends[last]),''),tailBiz=tb.full||tb.cue?tb.biz:'';
+  // ‘색도화지 32,000원 학급운영비로 샀고 동화책 148,000원은 독서교육으로 결제했어’처럼 물건마다 금액 바로 뒤에 사업을 적기도 한다.
+  // 그 사업은 앞 물건의 것이다. 이렇게 적은 줄에서는 끝에 적은 사업도 마지막 물건에만 쓴다.
+  const postBiz=hits.map((m,i)=>{
+   if(after||i===last)return null;
+   const frag=line.slice(ends[i],hits[i+1].index).match(/^\s*(?:은|는|을|를)?\s*([^\d,，.]{2,24}?)\s*(?:에서|으로|로)(?![가-힣])/);if(!frag)return null;
+   const b=spendBiz(frag[1],''),n=b.biz?spKey(b.biz.split('|').slice(1).join('|')):'',said=spKey(frag[1]);
+   return b.biz&&(b.cue?/^(?:학급비|학급예산)$/.test(said):b.full&&[n,n+'예산',n+'사업',n+'비'].includes(said))?{biz:b.biz,len:frag[0].length}:null
+  }),each=postBiz.some(Boolean);
   let lineBiz='',lineFrom=false;
   hits.forEach((m,i)=>{
-   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?ends[i-1]+(skip[i-1]||0):0;
+   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?ends[i-1]+Math.max(skip[i-1]||0,postBiz[i-1]?.len||0):0;
    const head=line.slice(prev,m.index),tail=line.slice(end,next);
    let piece=after?(i?'':head)+' '+tail:i?own(head):head;
    let d=spendDay(piece),when;
@@ -14819,7 +14837,9 @@ function spendSay(text){
    const rough=piece.replace(/(?:을|를)?\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*/g,' ').replace(/[.,!~]+/g,' ').replace(after?/\s(?:(?:계좌\s*)?(?:결제|지출|구입|구매|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)?|삼|씀|사\s?옴)\s*$/:/$^/,' ');
    let b=spendBiz(piece,rough);
    // ‘학습 지원에서 풀 3,000원, 가위 5,000원 샀어’는 둘 다 학습 지원이다. ‘에서’가 없으면 앞의 사업과 다르게 짐작된 것은 묻는다.
-   if(tailBiz&&b.biz!==tailBiz)b={biz:b.full||b.cue?'':tailBiz};
+   if(postBiz[i]){b={biz:postBiz[i].biz};lineBiz=b.biz;lineFrom=false}
+   else if(each&&i!==last&&!(b.full||b.cue))b={biz:''};
+   else if(tailBiz&&b.biz!==tailBiz)b={biz:b.full||b.cue?'':tailBiz};
    else if(b.full||b.cue){
     const n=b.cue?'':spKey(b.biz.split('|').slice(1).join('|')),re=b.cue?/(?:학급비|학급\s*예산)\s*(?:에서|으로|로)(?![가-힣])/:n&&new RegExp([...n].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'\\s*(?:예산|사업|비)?\\s*(?:에서|으로|로)(?![가-힣])');
     lineBiz=b.biz;lineFrom=!!re&&re.test(piece)
@@ -14876,6 +14896,11 @@ function noteRoleFit(list,text){
  const mine=R.filter(x=>x.who===me),due=list.filter(c=>c.kind==='마감'&&c.cal==='me'&&!c.status);
  if(R.length<2&&!mine.length)return list;
  noteDuty=R;
+ // 기한 없이 역할만 적힌 안내(‘사회: 가온별’)에서도 내 몫은 내 할 일로 담는다. 쪽지에 날짜가 하나일 때 그날을 따른다.
+ if(mine.length&&!due.length&&$('defcal').value==='auto'){
+  const days=list.filter(c=>c.kind==='일정'&&c.date&&c.on&&!c.status),base=days[0];
+  if(base&&days.every(c=>c.date===base.date))list.push({...base,id:uid(),kind:'마감',cal:'me',time:'',ttxt:'',place:'',warn:'',dutyOf:base.id,title:(mine.map(x=>x.text).join(', ')+' · '+base.title).slice(0,60)})
+ }
  for(const c of due){
   if(mine.length&&due.length===1&&!mine.some(x=>noteDate(x.text)))c.title=mine.map(x=>x.text).join(', ');
   else if(!mine.length){c.on=false;c.warn=(me?'역할 안내에 내 이름이 없어요. 내 할 일이면 선택하세요. ':'내 이름을 고르면 내가 맡은 일만 담아요. ')+(c.warn||'')}
@@ -15904,25 +15929,55 @@ function matchSpendBiz(names){
  for(const k of list){if(k.length<3)continue;const hit=N.filter(n=>{const name=spKey(n.split('|')[1]);return name.length>=3&&(name.includes(k)||k.includes(name))});if(hit.length===1)return hit[0]}
  return '';
 }
+// 캡처마다 한두 글자씩 다르게 읽힌 이름(‘미래학년군’과 ‘미래학낸군’)을 같은 사업일 수 있다고 본다.
+// 사업을 고를 때는 쓰지 않고, 새 사업으로 넣어도 되는지 볼 때만 쓴다.
+function nearName(a,b){
+ a=spKey(a);b=spKey(b);
+ if(a===b)return !!a;
+ if(a.length<4||b.length<4||Math.abs(a.length-b.length)>2)return false;
+ let row=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next}
+ // 짧은 이름은 한 글자, 긴 이름은 두 글자까지 다르게 읽힌 것으로 본다.
+ return row[b.length]<=(Math.min(a.length,b.length)>=8?2:1)
+}
+// 한두 글자 다르게 읽힌 사업 이름을 저장된 업무 예산에 맞춘다.
+// one: 단위사업·세부사업·세부항목이 모두 비슷한 예산이 하나뿐일 때 그 예산. under: 위 사업만 비슷해 그 아래에서 골라야 하는 예산들.
+function nearSpendBiz(names){
+ const list=(names||[]).filter(Boolean),hit=v=>list.some(n=>nearName(n,v));
+ const rows=budParts().work.items.map(i=>{const up=[i.unit,i.project].filter(Boolean);return{i,leaf:hit(i.leaf||i.name),up:up.filter(hit).length,all:up.length}});
+ const full=rows.filter(r=>r.leaf&&r.up===r.all);
+ return {one:full.length===1?'work|'+full[0].i.name:'',under:full.length===1?[]:rows.filter(r=>r.up).map(r=>'work|'+r.i.name)}
+}
 function spendFromCapture(fields){
- // 명세서에는 날짜가 적혀 있지 않다. 직접 적을 때처럼 오늘 날짜를 넣어 두고 알린다.
- const today=fields.kind==='명세서'&&!fields.date;
- return {title:fields.title||'',biz:matchSpendBiz(fields.bizNames),bizTxt:fields.bizTxt||'',bizNames:fields.bizNames||[],amt:fields.amt||0,
+ // 명세서와 품목만 보이는 품의 화면에는 날짜가 적혀 있지 않다. 직접 적을 때처럼 오늘 날짜를 넣어 두고 알린다.
+ const today=!fields.date&&(fields.kind==='명세서'||fields.undated===true);
+ const path=fields.path,exact=matchSpendBiz(fields.bizNames),near=exact?{one:'',under:[]}:nearSpendBiz(fields.bizNames),match=exact||near.one;
+ // 예산현액까지 읽힌 품의 화면인데 그 세부사업과 비슷한 이름의 예산이 하나도 없으면 새 사업으로 넣도록 미리 골라 둔다.
+ // 비슷한 것이 있으면 같은 사업을 두 번 만들지 않도록 선생님이 고르게 둔다.
+ const fresh=!match&&path&&fields.allocation>0&&!budParts().work.items.some(i=>[i.unit,i.project,i.leaf,i.name].some(v=>v&&nearName(v,path.unit)));
+ return {title:fields.title||'',biz:match||(fresh?'new':''),bizTxt:fields.bizTxt||'',bizNames:fields.bizNames||[],amt:fields.amt||0,
   ...(fields.allocation>0?{newLimit:fields.allocation.toLocaleString('ko-KR')}:{}),
+  // 새 사업으로 넣을 때는 품의 화면에 적힌 세부사업 › 세부항목 › 산출내역을 그대로 제안한다.
+  ...(path?{unit:path.unit,project:path.project,newName:path.leaf}:{}),
+  ...(Number.isSafeInteger(fields.balance)?{balance:fields.balance}:{}),
   choices:fields.amt?[]:(fields.choices||[]),date:today?ymd(TODAY):fields.date||'',dates:fields.dates||[],
-  help:(fields.help||'')+(today?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
+  ...(near.under.length>1?{under:near.under}:{}),
+  help:(fields.help||'')+(near.one?' · 사업 이름을 저장된 ‘'+near.one.slice(5)+'’에 맞췄어요. 다르면 고쳐 주세요.':near.under.length>1?' · 품의서에 적힌 사업 아래 예산이 '+near.under.length+'개예요. 사업 칸 맨 위에서 고르세요.':'')+(today?fields.kind==='명세서'?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':' · 캡처에 품의일이 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
 }
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,...parts]=String(D.biz||'').split('|'),dn=parts.join('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
  const first=!P.work.items.length&&!P.cls.items.length;
  const adding=D.biz==='new'||first&&!D.biz;
  const opt=k=>P[k].items.length?`<optgroup label="${BK[k]}">${P[k].items.map(i=>`<option value="${esc(k+'|'+i.name)}" ${k+'|'+i.name===D.biz?'selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`:'';
+ // 품의서에 위 사업만 적혀 있으면 그 아래 예산을 맨 위에 모아 고르기 쉽게 한다.
+ const under=(D.under||[]).filter(v=>P.work.items.some(i=>'work|'+i.name===v));
+ const first2=under.length>1?`<optgroup label="품의서에 적힌 사업 아래" data-under>${under.map(v=>`<option value="${esc(v)}">${esc(v.slice(5))}</option>`).join('')}</optgroup>`:'';
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'표에서 바로 고친 뒤 품의 등록을 누르세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
-  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizTxt)}</small>`:''}</label>
+  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizTxt)}</small>`:''}</label>
   <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
   <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>
  </div>
- ${adding?`<div class="row bitem">${budParents(D.unit,D.project)}<label>새 업무 사업명 · 세부항목<input data-new-biz maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.</small></div>`:''}
+ ${adding?`<div class="row bitem">${budParents(D.unit,D.project)}<label>새 업무 사업명 · 세부항목<input data-new-biz maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.${Number.isSafeInteger(D.balance)?' 남은 돈이 에듀파인 예산잔액 '+esc(won(D.balance))+'과 같아지도록 앞서 쓴 돈도 함께 적어요.':''}</small></div>`:''}
  <p id="spProblem" role="alert" class="small" style="margin:0"></p>
  ${it?`<p class="small spbalance" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b data-balance="${it.b-it.x}">${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
  <div class="row"><button type="button" class="sm pri" id="spgo">품의 등록</button><button type="button" class="sm" id="spno">취소</button></div>`;if(D.how!=='직접')checkSpendFields()}
@@ -15975,7 +16030,9 @@ $('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spRead++;$('sp
  const [k,...names]=biz.split('|'),n=names.join('|');
  if(duplicateSpend({kind:k,biz:n,title:D.title,amt:D.amt,date:D.date}))return;
  const oldBud=S.bud;
- if(adding)S.bud={...oldBud,items:[...oldBud.items,{id:uid(),kind:k,name:n,...line,b:spendWon(limit.value)}]};
+ // 품의 화면의 예산잔액은 이번 요구금액까지 뺀 값이다. 새 사업은 남은 돈이 그 값과 같아지도록 앞서 쓴 돈을 함께 적는다.
+ const prior=adding&&Number.isSafeInteger(D.balance)?spendWon(limit.value)-D.balance-D.amt:0;
+ if(adding)S.bud={...oldBud,items:[...oldBud.items,{id:uid(),kind:k,name:n,...line,b:spendWon(limit.value),...(prior>0?{x0:prior}:{})}]};
  S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});
  // 캡처에 적힌 사업 이름과 선생님이 고른 사업을 짝지어 기억한다. 다음에는 사업 칸이 미리 골라진다.
  const learned=D.how!=='직접'&&spKey(D.bizTxt)&&S.ui?{k:spKey(D.bizTxt),old:S.ui.spBiz?.[spKey(D.bizTxt)]}:null;
@@ -15992,12 +16049,25 @@ function duplicateSpend(entry,ignore){
 // 제목이 잘린 예산표는 원본 줄과 숫자를 한 화면에 보여 주고, 고른 항목만 넣는다.
 function showLedger(rows,{w,h,pixels},more){
  const existing=new Set([...budParts().work.items.map(r=>r.name),...(S.bud?.hide||[])].map(spKey));
- const workOnly=spActive&&workCaptures.has(spActive);
  const panel=$('spconf'),msg=$('spmsg');
  panel.replaceChildren();
  const list=document.createElement('div');list.id='ledgerReview';
  msg.textContent=(more?'처음 80줄까지만 읽었어요. 나머지는 나눠서 캡처하세요. ':'')+'세부 항목 '+rows.length+'줄을 찾았어요. 합계·상위 사업은 제외했어요. 빠진 줄과 이름을 확인하고 넣을 줄만 선택하세요.';
  const labels=['세부 항목','예산','쓴 돈','잔액'];
+ // 다시 넣은 집행 현황: 한두 글자 다르게 읽힌 이름은 이미 넣어 둔 사업에 맞추고, 금액이 달라진 줄만 골라 둔다.
+ const saved=budParts().work.items.filter(i=>i.man),same=(a,b)=>!a||!b||nearName(a,b);
+ const tally={fresh:0,changed:0,kept:0};
+ for(const r of rows){
+  const path=spKey(budPath(r.unit,r.project,r.n));
+  let old=saved.find(i=>spKey(i.name)===path);
+  if(!old){
+   const near=saved.filter(i=>nearName(i.leaf||i.name,r.n)&&same(i.unit,r.unit)&&same(i.project,r.project));
+   if(near.length===1&&!rows.some(x=>x!==r&&nearName(x.n,r.n)&&same(x.unit,r.unit)&&same(x.project,r.project))){
+    old=near[0];r.read=budPath(r.unit,r.project,r.n);r.unit=old.unit||'';r.project=old.project||'';r.n=old.leaf||old.name
+   }
+  }
+  if(old)r.old=old
+ }
  for(const r of rows){
   const field=document.createElement('fieldset');
   const a=Math.max(0,Math.floor(h*r.top)),b=Math.min(h,Math.ceil(h*r.bottom));
@@ -16017,12 +16087,20 @@ function showLedger(rows,{w,h,pixels},more){
    l.append(el);inputs.append(l)
   }
   field.innerHTML='<legend><label><input type="checkbox"> 이 줄 넣기</label>'+(r.b==null?' · 금액 확인 필요':r.left<0?' · 예산 초과':'')+'</legend>';
-  const key=spKey(r.n),known=existing.has(key),duplicate=rows.filter(x=>spKey(x.n)===key).length>1;
-  const ready=key&&!known&&!duplicate&&[r.b,r.x,r.left].every(Number.isSafeInteger)&&r.b-r.x===r.left&&r.b>=0&&r.x>=0;
-  const tick=field.querySelector('input');
-  if(ready){tick.dataset.ready='1';tick.checked=!!workOnly}
-  if(duplicate||known)field.querySelector('legend').append(duplicate?' · 같은 이름이 여러 줄이에요. 이름을 구분해 주세요.':' · 기존 사업과 이름이 같아요. 확인해 주세요.');
-  const parents=document.createElement('div');parents.className='row bitem';parents.innerHTML=budParents();
+  const full=x=>spKey(budPath(x.unit,x.project,x.n));
+  const key=full(r),duplicate=rows.filter(x=>full(x)===key).length>1,old=duplicate?null:r.old,known=existing.has(key)&&!old;
+  const sound=spKey(r.n)&&!known&&!duplicate&&[r.b,r.x,r.left].every(Number.isSafeInteger)&&r.b-r.x===r.left&&r.b>=0&&r.x>=0;
+  const changed=old&&(old.b!==r.b||old.x!==r.x),ready=sound&&(!old||changed);
+  const tick=field.querySelector('input'),legend=field.querySelector('legend');
+  // 세 금액이 서로 맞는 새 사업과 금액이 달라진 사업은 미리 선택해 둔다. 예산을 넘긴 줄은 한 번 더 보도록 비워 둔다.
+  if(ready){tick.dataset.ready='1';tick.checked=r.left>=0;if(tick.checked)tally[old?'changed':'fresh']++}
+  if(old&&sound){
+   if(changed){const part=(t,a,b)=>a===b?'':' '+t+' '+won(a)+' → '+won(b);legend.append(' · 달라졌어요:'+part('예산',old.b,r.b)+part('쓴 돈',old.x,r.x));field.dataset.change='changed'}
+   else{legend.append(' · 달라진 것이 없어요');field.dataset.change='same';tally.kept++}
+  }
+  if(r.read)legend.append(' · 읽은 이름 ‘'+r.read+'’을 저장된 사업에 맞췄어요');
+  if(duplicate||known)legend.append(duplicate?' · 같은 이름이 여러 줄이에요. 이름을 구분해 주세요.':' · 기존 사업과 이름이 같아요. 확인해 주세요.');
+  const parents=document.createElement('div');parents.className='row bitem';parents.innerHTML=budParents(r.unit,r.project);
   field.append(parents,inputs,raw);list.append(field)
  }
  const actions=document.createElement('div');actions.className='row';
@@ -16030,7 +16108,8 @@ function showLedger(rows,{w,h,pixels},more){
  const quick=document.createElement('button');quick.type='button';quick.className='sm';quick.textContent='금액이 맞는 새 사업 모두 선택';
  quick.onclick=()=>list.querySelectorAll('[data-ready]').forEach(el=>{el.checked=true});
  if(list.querySelector('[data-ready]'))actions.insertBefore(quick,actions.firstChild);
- if(workOnly)msg.textContent+=' 금액이 맞는 새 사업만 미리 선택했어요. 사업명을 대조하세요.';
+ if(tally.changed||tally.kept)msg.textContent+=' 이미 넣은 사업 가운데 금액이 달라진 '+tally.changed+'줄'+(tally.fresh?'과 새 사업 '+tally.fresh+'줄':'')+'을 미리 선택했어요. 그대로인 '+tally.kept+'줄은 넣지 않아요.';
+ else if(list.querySelector('[data-ready]:checked'))msg.textContent+=' 금액이 맞는 새 사업만 미리 선택했어요. 사업명을 대조하세요.';
  list.append(actions);panel.append(list);
  $('ledgerCancel').onclick=()=>{panel.replaceChildren();finishSpendFile();msg.textContent='넣지 않았어요.'};
  $('ledgerAdd').onclick=()=>{

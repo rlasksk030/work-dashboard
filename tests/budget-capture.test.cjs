@@ -321,6 +321,29 @@ test('집행표는 제목이 잘려도 합계와 상위 사업을 빼고 세부 
  assert.equal(single.ledger[0].b,20000);
  rows.splice(1,2);assert.equal((await read()).ledger,undefined);
 });
+test('나무 모양 집행 현황은 세부 내역마다 바로 위 묶음 이름을 붙인다',async()=>{
+ const nums=(y,b,x,left)=>[b,x,'25',left,'0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y,t}));
+ const top=(y,x,n,b,s,left)=>[{x,x2:x+n.length*14,h:18,y,t:n},...nums(y,b,s,left)];
+ const leaf=(y,n,b,s,left)=>[{x:60,x2:110,h:18,y,t:'ㅁ 운영비'},{x:255,x2:255+n.length*14,h:18,y,t:n},...nums(y,b,s,left)];
+ const rows=[top(0,4,'드합계','90,000','20,000','70,000'),
+  top(40,16,'드 가상복지','50,000','12,000','38,000'),top(80,28,'은 [초)돌봄 운영','50,000','12,000','38,000'),
+  leaf(120,'간식비','30,000','10,000','20,000'),leaf(160,'교구비','20,000','2,000','18,000'),
+  top(200,16,'7 가상체험','40,000','8,000','32,000'),top(240,28,'[초]현장학습','40,000','8,000','32,000'),
+  leaf(280,'버스비','40,000','8,000','32,000'),
+  // 세부 내역과 같은 깊이에 있는 줄은 묶음이 아니다.
+  top(320,60,'소계 아닌 줄','40,000','8,000','32,000'),leaf(360,'입장료','10,000','0','10,000')];
+ const groups=r=>r.ledger.map(x=>[x.unit,x.project,x.n]);
+ const plain=await readBudget(null,1000,400,{readTable:async()=>({rows})});
+ assert.deepEqual(groups(plain),[['가상복지','[초]돌봄 운영','간식비'],['가상복지','[초]돌봄 운영','교구비'],['가상체험','[초]현장학습','버스비'],['가상체험','[초]현장학습','입장료']]);
+ assert.deepEqual(plain.ledger.map(r=>r.b),[30000,20000,40000,10000],'묶음 줄의 금액은 세부 내역에 섞이지 않는다');
+ // 칸을 다시 읽은 이름이 있으면 그것을 쓰고, 단추가 이름에 붙어 읽힌 한 글자는 뗀다.
+ const again=await readBudget(null,1000,400,{readTable:async()=>({rows}),readBudgetCells:async(p,w,h,boxes)=>
+  boxes.length===5?['합계','다가상복지','모[초]돌봄 운영','가상체험','[초]현장 학습'].map(text=>({text})):boxes.map(()=>({text:''}))});
+ assert.deepEqual(groups(again).map(g=>g.slice(0,2)),[['가상복지','[초]돌봄 운영'],['가상복지','[초]돌봄 운영'],['가상체험','[초]현장 학습'],['가상체험','[초]현장 학습']]);
+ // 묶음이 한 단계만 보이면 바로 위 묶음만 붙인다.
+ const one=await readBudget(null,1000,400,{readTable:async()=>({rows:rows.slice(2,5)})});
+ assert.deepEqual(groups(one),[['','[초]돌봄 운영','간식비'],['','[초]돌봄 운영','교구비']]);
+});
 test('집행표의 세로 선을 1로 읽은 줄은 두 번 재판독해 대조하고 감액은 보류',async()=>{
  const rows=['100,000','-100,000'].map((b,i)=>[cell(0,'운영비',40*i),cell(255,'인쇄비',40*i),
   ...[b,'100,0001','100','0','0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y:40*i,t}))]);
@@ -360,4 +383,19 @@ test('제목이 잘린 요구금액 화면은 품목 합계와 사업별 합계�
  assert.equal(read().amt,12000);assert.equal(read().allocation,60000);assert.equal(read().date,'');assert.match(read().help,/-390원/);
  rows[5].at(-1).t='8,000';assert.equal(read().amt,0);
  rows[5].at(-1).t='2,000';rows[1].at(-1).t='-12,000';assert.equal(read().amt,0);
+});
+test('제목이 잘린 요구금액 화면은 첫 품목으로 건명을 제안하고, 날짜가 없다는 것과 사업 경로·잔액을 함께 넘긴다',()=>{
+ const make=()=>[['세부사업','예산현액','예산잔액','요구금액'],['가상 사업','100,000','가상 항목','운영비','재료비','60,000','-390','12,000'],
+ ['합계','60,000','-390','12,000'],['품목','수량','단가','금액'],['1','연필','2','5,000','10,000'],['2','공책','1','2,000','2,000']]
+ .map((r,i)=>r.map((t,j)=>({x:j*100,x2:j*100+60,y:i*20,h:15,t})));
+ let rows=make();const read=()=>budgetFromTable({rows}).fields;
+ const f=read();
+ assert.equal(f.title,'연필 외 1건');assert.match(f.help,/첫 품목을 건명으로 제안했어요/);
+ assert.equal(f.undated,true);assert.equal(f.date,'');
+ assert.deepEqual(f.path,{unit:'가상 사업',project:'가상 항목',leaf:'재료비'});
+ assert.equal(f.balance,-390,'초과한 잔액은 음수 그대로');
+ // 사업 줄과 합계 줄의 잔액이 다르게 읽히면 잔액을 숫자로 넘기지 않는다.
+ rows[2][2].t='-890';assert.equal('balance' in read(),false);
+ rows=make();rows.splice(5,1);assert.equal(read().title,'연필','품목이 하나면 그 이름만');
+ rows=make();rows[4][1].t='1';assert.equal(read().title,'재료비','품목 이름을 못 읽으면 산출내역');assert.match(read().help,/건명은 원본을 확인해 주세요/);
 });
