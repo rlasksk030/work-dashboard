@@ -3901,7 +3901,159 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 #staffEntry>p{margin:0;flex-basis:100%;line-height:1.6}
 #staffEntry button{min-height:40px;white-space:normal}
 
-</style></head>
+</style><style id="plain">
+/* ===== 담백 디자인 (docs/design/plain/README.md) =====
+   값은 모두 여기 변수로 둔다. 크기는 글씨 크기 설정(90~120%)을 따라가도록 --u(110%일 때 1px)로 적는다.
+   PC(900px 이상)에 먼저 입힌다. 폰과 작은 창은 아래 단계에서 옮긴다. */
+:root{
+ --pl-ink:light-dark(#1b1e21,#e9ebed);--pl-sub:light-dark(#5c6369,#a3aab1);--pl-dim:light-dark(#6a7076,#8d949b);
+ --pl-link:light-dark(#3b5b80,#a3bcd8);
+ --pl-mine:light-dark(#3f7562,#86c4ac);--pl-trip:light-dark(#6f62a3,#b3a8e0);
+ --pl-due:light-dark(#9a4a4a,#e0a3a3);--pl-holi:light-dark(#a04a45,#e3a39e);
+ --pl-col:light-dark(#e3e6e8,#34383c);--pl-row:light-dark(#eff1f2,#2a2d30);
+ --pl-edge:light-dark(#aeb9c4,#5b6570);--pl-field:light-dark(#dadee1,#43484d);
+ --pl-pick:light-dark(#f3f4f5,#26292c);--pl-soft:light-dark(#f5f6f7,#202326);--pl-note:light-dark(#fafbfb,#1d1f22);
+ --pl-bar:light-dark(#93a1b0,#7f8d9b);--pl-barbg:light-dark(#eceef0,#2c3034);
+ --pl-pop:light-dark(#dfe3e6,#3a3f44);
+ --pl-bg:light-dark(#ffffff,#16181a);
+ --u:calc(1rem/17.6);
+ --pl-t0:calc(32*var(--u));--pl-t1:calc(19*var(--u));--pl-t2:calc(17*var(--u));--pl-t3:calc(16*var(--u));--pl-t4:calc(15*var(--u));
+ --pl-rail:calc(196*var(--u));--pl-pad:calc(40*var(--u));--pl-gut:calc(32*var(--u));--pl-gap:calc(28*var(--u));
+}
+#pside,#ptime{display:none}
+@media screen and (min-width:900px){
+ html:not(#_):not(#_) body:not(.tb){
+  &{background:var(--pl-bg)!important;color:var(--pl-ink)!important;font-family:Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+  & #side{display:none!important}
+  & .shell{display:block!important;margin:0!important;padding:0!important;max-width:none!important;background:none!important}
+  & :is(header,.shell>main){margin-left:var(--pl-rail)!important}
+  &.sideoff :is(header,.shell>main){margin-left:0!important}
+  & .shell>main{background:var(--pl-bg)!important;padding:0!important;min-width:0}
+  & .shell>main>.wrap{display:flex!important;flex-direction:column;background:none!important;box-sizing:border-box;width:100%;max-width:calc(2200*var(--u))!important;margin:0!important;padding:var(--pl-gap) var(--pl-pad) calc(48*var(--u))!important}
+
+  /* 왼쪽 메뉴: 큰 메뉴를 누르면 아래로 펼친다 */
+  &:not(.sideoff) #pside{display:flex}
+  & #pside{position:fixed;inset:0 auto 0 0;z-index:21;width:var(--pl-rail);box-sizing:border-box;flex-direction:column;gap:calc(3*var(--u));
+   padding:calc(74*var(--u)) calc(20*var(--u)) calc(24*var(--u)) calc(36*var(--u));overflow-y:auto;scrollbar-width:thin;
+   background:var(--pl-bg);border-right:1px solid var(--pl-col);color:var(--pl-sub);font-size:var(--pl-t2);line-height:1.4;word-break:keep-all}
+  & #psMenu{display:flex;flex-direction:column;gap:calc(3*var(--u))}
+  & #pside :is(a,button){font:inherit;letter-spacing:0;text-decoration:none;cursor:pointer}
+  & #pside .pst{display:flex!important;align-items:center;justify-content:space-between!important;gap:8px;width:100%;min-height:calc(42*var(--u))!important;box-sizing:border-box;
+   margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;text-align:left;
+   font-size:var(--pl-t2)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & #pside .pst:hover{color:var(--pl-ink)!important}
+  & #pside .pst:is([aria-current=page],.cur){font-weight:600!important;color:var(--pl-ink)!important}
+  & #pside .psa{font-size:calc(12*var(--u));font-weight:400;color:var(--pl-dim)}
+  & #pside .psc{margin-left:6px;font-size:calc(13*var(--u));font-weight:600;color:var(--pl-link)}
+  & #pside .pssub{margin:0 0 calc(10*var(--u)) 2px;padding-left:calc(14*var(--u));border-left:1px solid var(--pl-col)}
+  & #pside .pssub[hidden]{display:none}
+  & #pside .pss{display:flex;align-items:center;min-height:calc(36*var(--u));font-size:var(--pl-t3);font-weight:400;color:var(--pl-sub)}
+  & #pside .pss:hover{color:var(--pl-ink)}
+  & #pside .pss[aria-current=page]{font-weight:600;color:var(--pl-link)}
+  & #psFoot{display:flex;flex-wrap:wrap;gap:0 calc(16*var(--u));margin-top:calc(12*var(--u));padding-top:calc(10*var(--u));border-top:1px solid var(--pl-col);font-size:var(--pl-t4)}
+  & #psFoot :is(button,a){min-height:calc(36*var(--u))!important;display:inline-flex;align-items:center;margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;
+   font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important;white-space:nowrap}
+  & #psFoot :is(button,a):hover{color:var(--pl-ink)!important}
+  & #psFoot .psw{flex-basis:100%;height:0}
+  & #psFoot [data-staff-login]{color:var(--pl-link)!important}
+  & #psFoot [data-staff-note]{flex-basis:100%;color:var(--pl-sub);font-size:calc(14*var(--u));line-height:1.5;overflow-wrap:anywhere}
+  & #psFoot [data-staff-note][hidden]{display:none}
+  & #pside :is(a,button):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
+
+  /* 맨 위 줄: 왼쪽에 바로가기, 오른쪽에 업무 찾기·새로 만들기·알림 */
+  & header:has(#deskClock){position:sticky!important;top:0!important;z-index:20;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 calc(20*var(--u));
+   box-sizing:border-box;min-height:0!important;height:auto!important;padding:calc(9*var(--u)) var(--pl-pad)!important;background:var(--pl-bg)!important;border:0!important;border-bottom:1px solid var(--pl-col)!important;
+   box-shadow:none!important;backdrop-filter:none!important;color:var(--pl-sub)!important}
+  & header:has(#deskClock) :is(.hbar,.hright,.newwrap){display:contents!important}
+  & header:has(#deskClock) :is(.brand,#tabsnav,#deskClock,#deskSummary,#aband,.subnav,#pipTop,#menubtn){display:none!important}
+  & header:has(#deskClock)>.wrap:has(>#links){order:1;flex:1 1 auto;min-width:0;max-width:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important}
+  & header:has(#deskClock) #links{display:flex!important;flex-wrap:wrap;align-items:center;gap:0 calc(17*var(--u));margin:0!important;padding:0!important;background:none!important;border:0!important}
+  & header:has(#deskClock) :is(#links :is(a,button),#newbtn,#bell),&.sideoff header:has(#deskClock) #sideSwitch{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;height:auto!important;min-width:0!important;min-height:calc(34*var(--u))!important;
+   margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;
+   font-size:var(--pl-t4)!important;font-weight:400!important;letter-spacing:0!important;color:var(--pl-sub)!important;white-space:nowrap;text-decoration:none!important;cursor:pointer}
+  & header:has(#deskClock) :is(#links :is(a,button),#newbtn,#bell,#sideSwitch):hover{color:var(--pl-ink)!important}
+  & header:has(#deskClock) :is(#links :is(a,button),#newbtn)::before,& header:has(#deskClock) :is(#newbtn,#bell)::after{content:none!important}
+  & header:has(#deskClock) #links .nourl{color:var(--pl-dim)!important}
+  & header:has(#deskClock) #sideSwitch{display:none;order:0;margin-right:calc(17*var(--u))!important}
+  & header:has(#deskClock) #sideSwitch svg{display:none}
+  & header:has(#deskClock) #sideSwitch::after{content:"메뉴"}
+  & header:has(#deskClock) #gsearch{order:2;flex:0 0 auto;width:calc(92*var(--u))!important;min-width:0!important;max-width:none!important;min-height:calc(34*var(--u))!important;height:auto!important;box-sizing:border-box;margin:0!important;
+   border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;font-size:var(--pl-t4)!important;color:var(--pl-ink)!important;transition:width .15s}
+  & header:has(#deskClock) #gsearch::placeholder{color:var(--pl-sub)!important;opacity:1}
+  & header:has(#deskClock) #gsearch:is(:focus,:not(:placeholder-shown)){width:calc(220*var(--u))!important;border-bottom-color:var(--pl-edge)!important;outline:0!important}
+  & header:has(#deskClock) #newbtn{order:3;position:relative}
+  & header:has(#deskClock) #newbtn .nbi,& header:has(#deskClock) #newbtn .newkey{display:none!important}
+  & header:has(#deskClock) #newbtn .nbt{color:inherit!important;font:inherit!important}
+  & header:has(#deskClock) .localbadge{order:4;display:inline-flex!important;align-items:center;min-height:calc(34*var(--u));margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-dim)!important}
+  & header:has(#deskClock) .localbadge::before{content:none!important}
+  & header:has(#deskClock) #bell{order:5;position:relative}
+  & header:has(#deskClock) #bell svg{display:none!important}
+  & header:has(#deskClock) #bell::before{content:"알림"!important;position:static!important;width:auto!important;height:auto!important;background:none!important;border:0!important}
+  & header:has(#deskClock) #bell #belln{position:static!important;min-width:0!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+   font-size:inherit!important;font-weight:400!important;line-height:inherit!important;color:inherit!important}
+  & header:has(#deskClock) :is(#gsearch,button,a):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
+  & header:has(#deskClock) #gsearch:focus-visible{outline:0!important}
+
+  /* 화면 이름 */
+  & main :is(#tabs2,#hgtip){order:-3}
+  & main .th{order:-2;display:flex!important;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:calc(8*var(--u)) var(--pl-gut);margin:0 0 var(--pl-gap)!important;padding:0!important;border:0!important;background:none!important}
+  & main .th>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 calc(10*var(--u));min-width:0}
+  & main #vtitle{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;clip:auto!important;clip-path:none!important;white-space:normal!important;margin:0!important;padding:0!important;border:0!important;background:none!important;font-size:var(--pl-t0)!important;line-height:1.35!important;font-weight:700!important;letter-spacing:-.03em!important;color:var(--pl-ink)!important}
+  & main #vtitle::before,& main #vtitle::after{content:none!important}
+  &.v-today main #ptime{display:inline;font-size:var(--pl-t1);font-weight:400;color:var(--pl-sub)}
+  & main #vdesc:empty{display:none}
+  /* 하위 메뉴는 왼쪽에 있다. 메뉴를 접었을 때와 ‘← 돌아가기’만 본문 위에 남긴다. */
+  &:not(.sideoff) main #tabs2:not(.backonly){display:none!important}
+
+  & header:has(#deskClock) #links .ed .edt{display:none}
+
+  /* ===== 본문의 바탕 모양: 상자 없이, 선은 가늘고 옅게 ===== */
+  & main{font-size:var(--pl-t2);line-height:1.5;color:var(--pl-ink)}
+  & main .pgrid:not(.v-home){display:block!important}
+  & main .pgrid{gap:0!important;margin:0!important;padding:0!important;background:none!important}
+  & main .panel{box-sizing:border-box;margin:0 0 var(--pl-gap)!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;color:var(--pl-ink)!important;overflow:visible!important}
+  & main .panel::before,& main .panel::after{content:none!important}
+  & main .panel.off{display:none!important}
+  & main .panel>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(20*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-bottom:1px solid var(--pl-row)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+  & main .panel>.ph::before,& main .panel>.ph::after{content:none!important}
+  & main :is(.ph h3,.ph h2,h3,h4){margin:0!important;border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t1)!important;line-height:1.4!important;font-weight:600!important;letter-spacing:-.01em!important;color:var(--pl-ink)!important}
+  & main :is(.ph h3,.ph h2,h3,h4)::before,& main :is(.ph h3,.ph h2,h3,h4)::after{content:none!important}
+  & main :is(p,li,td,th,label,span,div,small,summary,dd,dt){letter-spacing:0}
+  & main :is(.muted,.small,small){color:var(--pl-sub)!important}
+  & main :is(.small,small){font-size:var(--pl-t4)!important}
+  & main a{color:var(--pl-link);text-underline-offset:3px}
+
+  /* 단추: 글씨만. 테두리 있는 단추(.pri)는 한 묶음에 하나 */
+  & main :is(button,.filebtn,a.sm,summary.sm){box-sizing:border-box;min-height:calc(34*var(--u))!important;margin:0;border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important;padding:0!important;
+   font-family:inherit!important;font-size:var(--pl-t3)!important;font-weight:400!important;letter-spacing:0!important;line-height:1.3!important;color:var(--pl-sub)!important;text-decoration:none!important;white-space:nowrap;cursor:pointer}
+  & main :is(button,.filebtn,a.sm,summary.sm):hover{color:var(--pl-ink)!important}
+  & main :is(button,.filebtn,a.sm,summary.sm)::before,& main :is(button,.filebtn,a.sm)::after{content:none!important}
+  & main :is(button,.filebtn,a.sm):disabled{opacity:.5;cursor:default}
+  & main :is(button.pri,.filebtn.pri,a.pri){min-height:calc(38*var(--u))!important;border:1px solid var(--pl-edge)!important;background:var(--pl-bg)!important;padding:0 calc(14*var(--u))!important;font-weight:500!important;color:var(--pl-link)!important}
+  & main :is(button.pri,.filebtn.pri,a.pri):hover{border-color:var(--pl-link)!important;color:var(--pl-link)!important}
+  & main :is(button,[role=tab],a.sm):is([aria-pressed=true],[aria-selected=true],[aria-current],.on,.sel,.active){background:var(--pl-pick)!important;padding:0 calc(10*var(--u))!important;font-weight:600!important;color:var(--pl-ink)!important}
+  & main .row{display:flex;flex-wrap:wrap;align-items:center;gap:calc(6*var(--u)) calc(18*var(--u))}
+
+  /* 넣는 칸 */
+  & main :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea){box-sizing:border-box;min-height:calc(42*var(--u))!important;border:1px solid var(--pl-field)!important;border-radius:calc(6*var(--u))!important;background:var(--pl-bg)!important;box-shadow:none!important;
+   padding:calc(8*var(--u)) calc(12*var(--u))!important;font-family:inherit!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important}
+  & main :is(input,textarea)::placeholder{color:var(--pl-dim)!important;opacity:1}
+  & main :is(input,select,textarea):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:1px}
+  & main :is(button,a,summary,[tabindex]):focus-visible{outline:2px solid var(--pl-link)!important;outline-offset:2px}
+  & main :is(input[type=checkbox],input[type=radio]){accent-color:var(--pl-link);width:calc(18*var(--u));height:calc(18*var(--u))}
+
+  /* 표와 목록 */
+  & main table{border-collapse:collapse!important;border:0!important;background:none!important;box-shadow:none!important;border-radius:0!important}
+  & main :is(th,td){border:0!important;border-bottom:1px solid var(--pl-row)!important;background:none!important;padding:calc(10*var(--u)) calc(14*var(--u)) calc(10*var(--u)) 0!important;font-size:var(--pl-t3)!important;color:var(--pl-ink)!important;text-align:left}
+  & main th{font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & main .tag{border:0!important;border-radius:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & main :is(.empty,.snotice){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(12*var(--u)) 0!important;color:var(--pl-sub)!important;font-size:var(--pl-t3)!important;text-align:left!important}
+  & main :is(details,fieldset){border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & main hr{border:0;border-top:1px solid var(--pl-row)}
+ }
+}
+</style>
+</head>
 <body class="booting">
 <div id="mapp" hidden></div>
 <button type="button" id="mback" hidden>← 폰 화면</button>
@@ -3943,13 +4095,14 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
  </section>
 </div>
 <div id="sumx" hidden role="dialog" aria-modal="true" aria-labelledby="sumt"><div class="sumcard"><div class="row" style="justify-content:space-between;align-items:center"><h2 id="sumt" style="font-size:1.375rem;margin:0"></h2><button type="button" class="sm" id="sumclose">닫기</button></div><div id="sumb"></div></div></div>
-<div class="shell"><aside id="side" aria-label="메뉴"></aside><main><div class="wrap">
+<div class="shell"><aside id="side" aria-label="메뉴"></aside>
+<nav id="pside" aria-label="메뉴"><div id="psMenu"></div><div id="psFoot"></div></nav><main><div class="wrap">
  <div id="sres" aria-label="찾은 결과"></div>
  <nav id="tabs2" aria-label="안쪽 메뉴" hidden></nav><div id="hgtip"></div>
  <div id="dsbar" hidden></div>
  <div id="homeX" hidden></div>
  <div id="nbar"></div>
- <div class="th"><div><h2 id="vtitle"></h2><p id="vdesc"></p></div><button class="lay" data-lay="home" id="laybtn" hidden>칸 배치 바꾸기</button></div>
+ <div class="th"><div><h2 id="vtitle"></h2><time id="ptime" aria-hidden="true"></time><p id="vdesc"></p></div><button class="lay" data-lay="home" id="laybtn" hidden>칸 배치 바꾸기</button></div>
  <div class="hid" data-hid="home"></div>
  <div class="pgrid" data-grid="home">
 <div data-v="home sched-cal" class="panel" data-p="paste" data-own="1" data-name="쪽지·계획서 넣기">
@@ -7665,7 +7818,7 @@ function showTab(){
  $('subnav').innerHTML=sub.hid?`<a class="back" href="#${g[2][0][0]}">‹ ${esc(g[1])}</a><a href="#${h}" aria-current="page">${esc(sub.name)}</a>`:vis.length>1?vis.map(x=>`<a href="#${x[0]}" ${x[0]===h?'aria-current="page"':''}>${esc(x[1])}</a>`).join(''):'';
  $('subnav').parentElement.hidden=!$('subnav').innerHTML;
  
- $('vtitle').textContent=h==='home'?`오늘 ${md(TODAY)}`:sub.name;$('vdesc').textContent='';$('laybtn').hidden=h!=='home'||!document.querySelector('[data-grid="home"]').classList.contains('editing');
+ $('vtitle').textContent=h==='home'?dayTitle(TODAY):sub.name;document.body.classList.toggle('v-today',h==='home');$('vdesc').textContent='';$('laybtn').hidden=h!=='home'||!document.querySelector('[data-grid="home"]').classList.contains('editing');
  document.querySelector('[data-grid="home"]').classList.toggle('v-home',h==='home');
  const grid=document.querySelector('[data-grid="home"]');grid.classList.toggle('single',h!=='home');if(h!=='home'&&grid.classList.contains('editing')){grid.classList.remove('editing');$('laybtn').textContent='칸 배치 바꾸기'}
  document.body.classList.toggle('v-sched',sub.grp==='sched');
@@ -7676,6 +7829,7 @@ function showTab(){
  if(h==='set-accounts'&&isAdmin())loadRoster();else clearRoster();
  $('vtitle').parentElement.parentElement.hidden=false;if(typeof renderHome==='function')renderHome()}
 let prevView='';
+const dayTitle=d=>`${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
 const setHH=()=>{const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')};addEventListener('resize',setHH);setTimeout(setHH,0);
 addEventListener('hashchange',showTab);
 
@@ -13362,7 +13516,7 @@ function linksBar(){return snipShortcut()+S.links.map((l,i)=>{const k=linkKind(l
   if(k==='local')return`<button type="button" class="fo" data-local="${i}" title="${esc(l.url)}">${esc(l.name)}</button>`;
   if(k==='drive'&&l.fold)return`<a class="fo" href="#data-folder" data-gofold="${esc(l.fold)}">${esc(l.name)}</a>`;
   if(/^https:\/\//.test(l.url))return`<a class="${k==='drive'?'fo':'site'}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`;
-  return`<a class="site nourl" href="#set-links" title="주소를 넣어 주세요">${esc(l.name)}</a>`}).join('')+`<a class="ed" href="#set-links">＋ 바로가기</a>`}
+  return`<a class="site nourl" href="#set-links" title="주소를 넣어 주세요">${esc(l.name)}</a>`}).join('')+`<a class="ed" href="#set-links" aria-label="바로가기 추가">＋<span class="edt"> 바로가기</span></a>`}
 function LEDIT(fo){ $('snipLink').innerHTML=snipShortcut();$('ledit').innerHTML=S.links.map((l,i)=>`<div class="row" style="margin-bottom:6px"><select data-li="${i}" data-k="kind" aria-label="종류"><option value="site" ${linkKind(l)==='site'?'selected':''}>사이트</option><option value="drive" ${linkKind(l)==='drive'?'selected':''}>드라이브 폴더</option><option value="local" ${linkKind(l)==='local'?'selected':''}>내 컴퓨터 폴더</option></select><input data-li="${i}" data-k="name" value="${esc(l.name)}" aria-label="이름" style="flex:1 1 120px">${l.fold?`<span class="muted small" style="flex:2 1 200px">대시보드의 '${esc((S.folders.find(f=>f.id===l.fold)||{}).name||'')}' 폴더</span>`:`<input data-li="${i}" data-k="url" value="${esc(l.url||'')}" placeholder="${linkKind(l)==='local'?'예: D:\\업무\\2027':'https://'}" aria-label="주소" style="flex:2 1 200px">`}<button class="sm" data-ldel="${i}">빼기</button></div>`).join('')+
   `<p class="muted small" style="margin:4px 0 0">내 컴퓨터 폴더(예: D:\\업무\\2027)는 exe 판에서 누르면 바로 열려요. 미리보기에서는 열 수 없어요.</p><div class="row"><select id="lfold" aria-label="공유 폴더 바로가기 추가"><option value="">공유 폴더를 바로가기에 넣기</option>${fo}</select></div>`;
  const lf=$('lfold');if(lf)lf.onchange=e=>{const id=e.target.value.slice(5);const f=S.folders.find(x=>x.id===id);if(f){S.links.push({name:f.name,fold:f.id,kind:'drive'});save();drawLinks()}}}
@@ -15453,7 +15607,7 @@ $('resetPlan').onclick=()=>{
 function deskTick(){
  const now=new Date(),key=ymd(now);
  $('deskClock').dateTime=key+'T'+pad(now.getHours())+':'+pad(now.getMinutes());
- $('deskTime').textContent=pad(now.getHours())+':'+pad(now.getMinutes());
+ $('deskTime').textContent=$('ptime').textContent=pad(now.getHours())+':'+pad(now.getMinutes());
  $('deskDay').textContent=md(now);
  if(key!==ymd(TODAY)){
   const follow=ymd(planDate)===ymd(TODAY);
@@ -17094,7 +17248,7 @@ const micon=k=>`<svg class="mic" viewBox="0 0 24 24" fill="none" stroke="current
 function drawSide(h){const el=$('side');if(!el)return;const sub=SUBS.find(x=>x.id===h)||SUBS[0];
  const grpCount=m=>m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0);
  el.innerHTML=`<div class="sg">${MENU.filter(m=>m[0]!=='more').map(m=>{const n=grpCount(m);return`<a class="mn g-${m[0]}" href="#${m[2][0][0]}" ${m[0]===sub.grp?'aria-current="page"':''} ${n?`aria-label="${esc(m[1])}, 새로 챙길 것 ${n}개"`:''}>${micon(m[0])}<span class="mnl">${esc(m[1])}</span><span class="mns" aria-hidden="true">${esc(m[3]||m[1])}</span>${n?'<span class="dot" aria-hidden="true"></span>':''}</a>`}).join('')}</div><div class="sg sideend"><a href="#more" ${sub.grp==='more'?'aria-current="page"':''}>설정</a><a href="#set-backup">백업</a><div class="sidelinks" aria-label="바로가기"><div class="slh">바로가기</div>${linksBar()}</div></div>`;
- drawBand(h,sub);drawTabs2(h,sub)}
+ drawBand(h,sub);drawTabs2(h,sub);drawPside(h)}
 const TIPS={home:['홈 화면 쓰는 법',['오늘 챙길 일과 이번 주 일정이 한눈에 보여요.','‘홈 꾸미기’로 넣을 칸을 고르고 순서를 바꿔요.','주간·월간을 전환하고 ⠿ 손잡이를 끌거나 눌러 칸을 옮겨요. 설정에서 카드형이나 달력 중심도 고를 수 있어요.']],
  'sched-cal':['달력 보는 법',['3일·1주·월간 중에서 골라 보세요.','출장은 날짜별 일정 맨 아래에 따로 모아 보여요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요.','일정을 누르면 옆에 자세한 내용이 열려요.']],
  'req-ck':['체크리스트 쓰는 법',['행사 준비, 학년별 파일 제출처럼 나눠 하는 일을 사람별로 보내요.','받은 선생님이 체크하면 바로 진행이 보여요.']],
@@ -17103,6 +17257,41 @@ function drawTip(h){const el=$('hgtip');if(!el)return;const T=null;const seen=(S
  el.innerHTML=`<div class="hgtip" role="note"><p>${esc(T[0])}</p><ul>${T[1].map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="r"><button type="button" class="sm" data-tipok="${h}">알겠어요</button></div></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tipok]');if(b){S.ui.tips=Object.assign({},S.ui.tips,{[b.dataset.tipok]:1});save();$('hgtip').innerHTML=''}});
 const TAB_SKIP=new Set(['req-cknew','req-pollnew','data-sheetadd','data-folderadd','home-layout']);
+/* 왼쪽 메뉴(담백 디자인). 큰 메뉴를 누르면 첫 화면으로 가면서 바로 아래에 하위 메뉴가 펼쳐진다.
+   지금 화면이 든 큰 메뉴는 펼쳐 두고, 화살표로는 가지 않고 펼치기만 한다. 오늘과 예산은 하위 메뉴 없이 바로 간다. */
+const PS_NAME={req:'요청과 제출'};
+let psPeek;
+function psSubs(m,h){return m[2].filter(x=>!TAB_SKIP.has(x[0])&&(!x[3]||x[0]==='ask-ai'||x[0]===h)&&(x[0]!=='set-accounts'||isAdmin()))}
+function drawPside(h){
+ const el=$('psMenu');if(!el)return;const sub=SUBS.find(x=>x.id===h)||SUBS[0],all=S.ui.menuAll===true;
+ const badge=n=>n?`<span class="psc" aria-hidden="true">${n}</span>`:'';
+ el.innerHTML=MENU.map(m=>{
+  const cur=m[0]===sub.grp,name=esc(PS_NAME[m[0]]||m[1]),subs=psSubs(m,h),first=m[2][0][0];
+  const n=m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0),say=n?` aria-label="${name}, 새로 챙길 것 ${n}개"`:'';
+  if(subs.length<2)return `<a class="pst" href="#${first}"${cur?' aria-current="page"':''}${say}><span>${name}${badge(n)}</span></a>`;
+  const open=all||(psPeek===undefined?cur:psPeek===m[0]);
+  return `<div class="psg"><button type="button" class="pst${cur?' cur':''}" data-psg="${m[0]}" data-first="${first}" aria-expanded="${open}" aria-controls="psg-${m[0]}"${say}><span>${name}${open?'':badge(n)}</span><span class="psa" aria-hidden="true">${open?'▾':'▸'}</span></button>`+
+   `<div class="pssub" id="psg-${m[0]}"${open?'':' hidden'}>${subs.map(x=>`<a class="pss" href="#${x[0]}"${x[0]===h?' aria-current="page"':''}>${esc(x[1])}${badge(SIDE_SKIP.has(x[0])?0:sideCount(x[0]))}</a>`).join('')}</div></div>`
+ }).join('');
+ const local=loginContext.mode==='local'&&window.dashApp?.isDesktop&&setupApi();
+ $('psFoot').innerHTML=`<button type="button" data-psall aria-pressed="${all}">${all?'모두 접기':'모두 펼치기'}</button><span class="psw"></span>`+
+  `<button type="button" data-pspip>작은 창</button><button type="button" data-psfold>메뉴 접기</button>`+(local?'<span class="psw"></span><button type="button" data-staff-login>학교 로그인</button><span data-staff-note hidden role="status"></span>':'');
+ if(local)queueMicrotask(entryFeedback)
+}
+document.addEventListener('click',e=>{
+ const g=e.target.closest('#pside [data-psg]');
+ if(g){
+  const id=g.dataset.psg,open=g.getAttribute('aria-expanded')==='true',cur=(SUBS.find(x=>x.id===curView)||SUBS[0]).grp===id;
+  // 다른 큰 메뉴를 누르면 그 메뉴의 첫 화면으로 간다(지금처럼 한 번에). 지금 메뉴를 다시 누르면 접고 편다.
+  if(!cur&&!S.ui.menuAll){psPeek=undefined;location.hash=g.dataset.first;return}
+  if(S.ui.menuAll){if(!cur)location.hash=g.dataset.first;return}
+  psPeek=open?'':id;drawPside(curView);document.querySelector(`#pside [data-psg="${id}"]`)?.focus();return
+ }
+ if(e.target.closest('#pside [data-psall]')){S.ui.menuAll=!S.ui.menuAll;psPeek=undefined;save();drawPside(curView);document.querySelector('#pside [data-psall]')?.focus();return}
+ if(e.target.closest('#pside [data-psfold]')){$('sideSwitch').click();return}
+ if(e.target.closest('#pside [data-pspip]'))$('pipTop').click()
+});
+addEventListener('hashchange',()=>{psPeek=undefined});
 let fromView='';
 function drawTabs2(h,sub){const el=$('tabs2');if(!el)return;const g=MENU.find(m=>m[0]===sub.grp);
  if(TAB_SKIP.has(h)){const back=SUBS.find(x=>x.id===fromView&&x.id!==h)||SUBS.find(x=>x.id===g[2][0][0]);const bn=back.id==='home'?'홈':back.name,lc=bn.charCodeAt(bn.length-1)-0xAC00,jo=lc>=0&&lc<11172&&lc%28&&lc%28!==8?'으로':'로';el.innerHTML=`<a class="back" href="#${back.id}">← ${esc(bn)}${jo}</a>`;el.hidden=false;return}
