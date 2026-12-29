@@ -4136,6 +4136,9 @@ html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(-
   /* '아래 더' 단추 자리는 늘 비워 둔다. 단추가 나타나고 사라질 때 칸 높이가 바뀌면 크기 감시가 되풀이된다. */
   & #homeX .planner .taskBelow[hidden]{display:block!important;visibility:hidden}
   /* 로그인 단추는 누르기 쉬운 높이를 지킨다 */
+  /* 시트를 닫고 돌아가는 단추는 크게 둔다(좁은 창에서도 바로 찾아 누르게). 테두리 단추 모양만 담백하게 */
+  & #embedBox .embedBar #embedClose{min-width:126px!important;min-height:44px!important;padding:8px 16px!important;border:1px solid var(--pl-edge)!important;border-radius:calc(6*var(--u))!important;background:var(--pl-bg)!important;font-size:max(17px,var(--pl-t2))!important;font-weight:600!important;color:var(--pl-link)!important}
+  & #embedBox .embedBar #embedName{font-size:max(19px,1.1875rem)!important;font-weight:600!important;color:var(--pl-ink)!important}
   & #loginx #lgbtn{min-height:max(44px,calc(44*var(--u)))!important;padding:0 calc(20*var(--u))!important}
   & :is(main,dialog) .small.miss,& :is(main,dialog) .miss{color:var(--pl-due)!important}
   & #homeX .planner .taskScroll{margin:0!important;border:0!important;background:none!important;padding:0!important;max-height:max(calc(220*var(--u)),calc(100vh - 22rem))!important;overflow:hidden auto!important;scrollbar-width:thin}
