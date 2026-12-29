@@ -8,7 +8,7 @@ const clientId='580946442343-7rc20kudjur3lp7oo65jq4u7k90pttnu.apps.googleusercon
 const endpoint='https://mlrynknummmzeoiymvfr.supabase.co/functions/v1/school-directory';
 const origin='http://127.0.0.1:41973',callback=origin+'/oauth/identity';
 const random=()=>randomBytes(32).toString('base64url');
-function receive({signal,open}){
+function receive({signal,open,loginHint}){
  signal.throwIfAborted();
  const state=random(),nonce=random();
  return new Promise((resolve,reject)=>{
@@ -46,7 +46,7 @@ function receive({signal,open}){
   srv.listen(41973,'127.0.0.1',async()=>{
    if(done)return srv.close();
    const query=new URLSearchParams({client_id:clientId,redirect_uri:callback,response_type:'id_token',scope:'openid email',
-     prompt:'select_account',state,nonce,hd:'*'});
+     ...(loginHint?{login_hint:loginHint}:{prompt:'select_account'}),state,nonce,hd:'*'});
    try{await open('https://accounts.google.com/o/oauth2/v2/auth?'+query)}catch{finish('browser')}
   });
  });
