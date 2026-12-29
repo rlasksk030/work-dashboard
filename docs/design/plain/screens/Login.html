@@ -1,11 +1,33 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 로그인</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}a{color:#3b5b80}button,input,select,textarea{font:inherit}</style></head>
+<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 로그인</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}
+body{margin:0}
+a{color:#3b5b80}a:hover{color:#2b4562}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+input::placeholder,textarea::placeholder{color:#6a7076;opacity:1}
+:focus-visible{outline:2px solid #3b5b80;outline-offset:2px}
+.line{position:relative}
+.line .tx,.line .more{opacity:0}
+.line:hover .tx,.line:focus-within .tx,.line:hover .more,.line:focus-within .more{opacity:1}
+.line .more{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:18px;background:#ffffff}
+.line .keep{position:static;transform:none;background:none}
+@media (hover:none){.line .tx,.line .more{opacity:1}}
+.wide{display:grid;grid-template-columns:var(--g)}
+.wide>div{padding:0 32px}
+.wide>div:first-child{padding-left:0}
+.wide>div:last-child{padding-right:0}
+.wide>div+div{border-left:1px solid #e3e6e8}
+main{container-type:inline-size}
+@container (max-width:1240px){.wide{grid-template-columns:minmax(0,1fr)!important;gap:26px}.wide>div,.wide>div+div{padding:0;border:0}}
+.fly{display:none}
+.grp:hover .fly,.grp:focus-within .fly{display:block}
+</style></head>
 <body>
 <div style="min-height: 100vh; box-sizing: border-box; background: rgb(255, 255, 255); color: rgb(27, 30, 33); font-family: Pretendard, sans-serif; font-size: 17px; line-height: 1.5; word-break: keep-all; display: flex; align-items: center; justify-content: center; padding: 40px 24px;"><main style="width: 100%; max-width: 440px; box-sizing: border-box; background: rgb(255, 255, 255); border-radius: 12px; padding: 40px 40px 30px;"><h1 style="margin: 0px; font-size: 34px; letter-spacing: -0.02em; color: rgb(27, 30, 33);">업무 대시보드</h1>
 <p style="margin: 6px 0px 26px;">한 번 로그인하면 이 PC에서 계속 열려요.</p>
-<a href="Main.html" style="border: 0px; border-radius: 6px; background: rgb(76, 100, 128); color: rgb(255, 255, 255); font-weight: 600; padding: 0px 16px; white-space: nowrap; min-height: 54px; font-size: 18px; display: flex; align-items: center; justify-content: center; text-decoration: none;">교직원 로그인, 본인 AIEP 계정</a>
-<a href="Main.html" style="box-sizing: border-box; border: 1px solid rgb(201, 206, 211); border-radius: 6px; background: rgb(255, 255, 255); color: rgb(27, 30, 33); font-size: 16px; font-weight: 500; padding: 0px 14px; white-space: nowrap; min-height: 50px; margin-top: 10px; display: flex; align-items: center; justify-content: center; text-decoration: none;">로그인 없이 이 PC에서만 쓰기</a>
-<div style="margin-top: 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px;"><button type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">다시 연결</button><button type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">로그인 취소</button><button type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">이 PC 일정 보기</button><button type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">Google 앱 설정 파일 고르기</button><a href="Admin.html" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none;">관리자 설정</a>
+<a href="Main.html" style="border: 0px; border-radius: 6px; background: rgb(255, 255, 255); box-shadow: rgb(174, 185, 196) 0px 0px 0px 1px inset; color: rgb(59, 91, 128); font-weight: 600; padding: 0px 16px; white-space: nowrap; min-height: 54px; font-size: 18px; display: flex; align-items: center; justify-content: center; text-decoration: none;">교직원 로그인, 본인 AIEP 계정</a>
+<a href="Main.html" style="box-sizing: border-box; border: 0px; background: none; color: rgb(92, 99, 105); font-size: 16px; font-weight: 400; padding: 0px 2px; white-space: nowrap; min-height: 50px; margin-top: 10px; display: flex; align-items: center; justify-content: center; text-decoration: none;">로그인 없이 이 PC에서만 쓰기</a>
+<div style="margin-top: 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px;"><button class="tx" type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">다시 연결</button><button class="tx" type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">로그인 취소</button><button class="tx" type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">이 PC 일정 보기</button><button class="tx" type="button" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap;">Google 앱 설정 파일 고르기</button><a href="Admin.html" style="min-height: 40px; border: 0px; background: none; color: rgb(59, 91, 128); font-size: 16px; font-weight: 500; padding: 0px 4px; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none;">관리자 설정</a>
 </div>
 </main>
 </div>

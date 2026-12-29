@@ -1,24 +1,46 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 폰 일정</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}a{color:#3b5b80}button,input,select,textarea{font:inherit}</style></head>
+<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 폰 일정</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}
+body{margin:0}
+a{color:#3b5b80}a:hover{color:#2b4562}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+input::placeholder,textarea::placeholder{color:#6a7076;opacity:1}
+:focus-visible{outline:2px solid #3b5b80;outline-offset:2px}
+.line{position:relative}
+.line .tx,.line .more{opacity:0}
+.line:hover .tx,.line:focus-within .tx,.line:hover .more,.line:focus-within .more{opacity:1}
+.line .more{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:18px;background:#ffffff}
+.line .keep{position:static;transform:none;background:none}
+@media (hover:none){.line .tx,.line .more{opacity:1}}
+.wide{display:grid;grid-template-columns:var(--g)}
+.wide>div{padding:0 32px}
+.wide>div:first-child{padding-left:0}
+.wide>div:last-child{padding-right:0}
+.wide>div+div{border-left:1px solid #e3e6e8}
+main{container-type:inline-size}
+@container (max-width:1240px){.wide{grid-template-columns:minmax(0,1fr)!important;gap:26px}.wide>div,.wide>div+div{padding:0;border:0}}
+.fly{display:none}
+.grp:hover .fly,.grp:focus-within .fly{display:block}
+</style></head>
 <body>
 <div style="width: 390px; height: 844px; box-sizing: border-box; background: rgb(255, 255, 255); color: rgb(27, 30, 33); font-family: Pretendard, sans-serif; font-size: 17px; line-height: 1.5; word-break: keep-all; display: flex; flex-direction: column; overflow: hidden; position: relative;"><main style="flex: 1 1 0px; min-height: 0px; overflow-y: auto; padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 20px;"><header style="display: flex; align-items: center; justify-content: space-between; gap: 10px;"><h1 style="margin: 0px; font-size: 25px; font-weight: 700; letter-spacing: -0.02em;">이번 주</h1>
-<button type="button" style="min-height: 42px; border: 0px; border-radius: 6px; background: rgb(76, 100, 128); color: rgb(255, 255, 255); font-size: 16px; font-weight: 600; padding: 0px 16px; white-space: nowrap;">＋ 일정</button></header>
+<button type="button" style="min-height: 42px; border: 0px; border-radius: 6px; background: rgb(255, 255, 255); box-shadow: rgb(174, 185, 196) 0px 0px 0px 1px inset; color: rgb(59, 91, 128); font-size: 16px; font-weight: 600; padding: 0px 16px; white-space: nowrap;">＋ 일정</button></header>
 <div style="display: flex; justify-content: space-between;"><div role="group" style="display: inline-flex; flex-wrap: wrap; gap: 4px;"><button type="button" aria-pressed="true" style="min-height: 40px; border: 0px; border-radius: 6px; padding: 0px 14px; background: rgb(243, 244, 245); color: rgb(27, 30, 33); font-weight: 700;">모두</button><button type="button" aria-pressed="false" style="min-height: 40px; border: 0px; border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">학교 업무</button><button type="button" aria-pressed="false" style="min-height: 40px; border: 0px; border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">내 업무</button></div>
 </div>
 <section style="border-radius: 8px; background: rgb(255, 255, 255); padding: 0px 10px;"><h2 style="margin: 0px 0px 4px; font-size: 17px; color: rgb(27, 30, 33);">28일 월요일</h2>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">08:30</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">주간업무계획 확인</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교무실</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">08:30</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">주간업무계획 확인</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교무실</span></span></div>
 </section>
 <section style="border-radius: 8px; background: rgb(255, 255, 255); padding: 0px 10px;"><h2 style="margin: 0px 0px 4px; font-size: 17px; color: rgb(27, 30, 33);">29일 화요일</h2>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">11:10</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">늘봄학교 운영 협의</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">돌봄교실</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">11:10</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">늘봄학교 운영 협의</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">돌봄교실</span></span></div>
 </section>
 <section style="border-radius: 8px; background: rgb(247, 248, 248); padding: 8px 10px;"><h2 style="margin: 0px 0px 4px; font-size: 17px; color: rgb(59, 91, 128);">30일 수요일, 오늘</h2>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">09:00</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">부장 협의회</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교무실</span></span></div>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(31, 122, 90); font-size: 16px; font-weight: 500;">10:30</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(31, 122, 90);">교육복지 사례 협의</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">상담실, 내 업무</span></span></div>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(107, 79, 179); font-size: 16px; font-weight: 500;">14:00</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(107, 79, 179);">담당자 협의회</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교육지원청, 내 출장</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">09:00</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">부장 협의회</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교무실</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(63, 117, 98); font-size: 16px; font-weight: 500;">10:30</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(63, 117, 98);">교육복지 사례 협의</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">상담실, 내 업무</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(111, 98, 163); font-size: 16px; font-weight: 500;">14:00</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(111, 98, 163);">담당자 협의회</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">교육지원청, 내 출장</span></span></div>
 </section>
 <section style="border-radius: 8px; background: rgb(255, 255, 255); padding: 0px 10px;"><h2 style="margin: 0px 0px 4px; font-size: 17px; color: rgb(27, 30, 33);">31일 목요일</h2>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">14:20</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">교원 연수</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">시청각실</span></span></div>
-<div style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(31, 122, 90); font-size: 16px; font-weight: 500;">14:30</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(31, 122, 90);">학생자치회 선거</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">시청각실, 내 업무</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(92, 99, 105); font-size: 16px; font-weight: 500;">14:20</span><span style="line-height: 1.35;"><b style="font-weight: 400; color: rgb(27, 30, 33);">교원 연수</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">시청각실</span></span></div>
+<div class="line" style="display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid rgb(230, 232, 234);"><span style="flex: 0 0 50px; color: rgb(63, 117, 98); font-size: 16px; font-weight: 500;">14:30</span><span style="line-height: 1.35;"><b style="font-weight: 700; color: rgb(63, 117, 98);">학생자치회 선거</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105);">시청각실, 내 업무</span></span></div>
 </section>
 </main>
 <nav aria-label="메뉴" style="flex: 0 0 auto; border-top: 1px solid rgb(230, 232, 234); display: flex; gap: 4px; padding: 6px 10px 12px;"><a href="Phone.html" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: none; color: rgb(27, 30, 33); font-weight: 500;">오늘</a>

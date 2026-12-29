@@ -1,9 +1,31 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 폰 요청</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}a{color:#3b5b80}button,input,select,textarea{font:inherit}</style></head>
+<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 폰 요청</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}
+body{margin:0}
+a{color:#3b5b80}a:hover{color:#2b4562}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+input::placeholder,textarea::placeholder{color:#6a7076;opacity:1}
+:focus-visible{outline:2px solid #3b5b80;outline-offset:2px}
+.line{position:relative}
+.line .tx,.line .more{opacity:0}
+.line:hover .tx,.line:focus-within .tx,.line:hover .more,.line:focus-within .more{opacity:1}
+.line .more{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:18px;background:#ffffff}
+.line .keep{position:static;transform:none;background:none}
+@media (hover:none){.line .tx,.line .more{opacity:1}}
+.wide{display:grid;grid-template-columns:var(--g)}
+.wide>div{padding:0 32px}
+.wide>div:first-child{padding-left:0}
+.wide>div:last-child{padding-right:0}
+.wide>div+div{border-left:1px solid #e3e6e8}
+main{container-type:inline-size}
+@container (max-width:1240px){.wide{grid-template-columns:minmax(0,1fr)!important;gap:26px}.wide>div,.wide>div+div{padding:0;border:0}}
+.fly{display:none}
+.grp:hover .fly,.grp:focus-within .fly{display:block}
+</style></head>
 <body>
 <div style="width: 390px; height: 844px; box-sizing: border-box; background: rgb(255, 255, 255); color: rgb(27, 30, 33); font-family: Pretendard, sans-serif; font-size: 17px; line-height: 1.5; word-break: keep-all; display: flex; flex-direction: column; overflow: hidden; position: relative;"><main style="flex: 1 1 0px; min-height: 0px; overflow-y: auto; padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 20px;"><header style="display: flex; align-items: center; justify-content: space-between; gap: 10px;"><h1 style="margin: 0px; font-size: 25px; font-weight: 700; letter-spacing: -0.02em;">요청과 제출</h1>
-<button type="button" style="min-height: 42px; border: 0px; border-radius: 6px; background: rgb(76, 100, 128); color: rgb(255, 255, 255); font-size: 16px; font-weight: 600; padding: 0px 16px; white-space: nowrap;">＋ 새로</button></header>
-<section><div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 42px; margin-bottom: 4px;"><h2 style="margin: 0px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em;">내가 답할 것</h2>
+<button type="button" style="min-height: 42px; border: 0px; border-radius: 6px; background: rgb(255, 255, 255); box-shadow: rgb(174, 185, 196) 0px 0px 0px 1px inset; color: rgb(59, 91, 128); font-size: 16px; font-weight: 600; padding: 0px 16px; white-space: nowrap;">＋ 새로</button></header>
+<section><div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0px 16px; min-height: 44px;"><h2 style="margin: 0px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em;">내가 답할 것</h2>
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;"></div>
 </div>
 <div style="border-top: 1px solid rgb(230, 232, 234); padding: 10px 0px;"><b style="font-weight: 500;">2027 교육과정 워크숍</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105); margin-bottom: 6px;">1월 8일 14:00, 시청각실</span><div role="group" style="display: inline-flex; flex-wrap: wrap; gap: 4px;"><button type="button" aria-pressed="false" style="min-height: 40px; border: 1px solid rgb(201, 206, 211); border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">가능</button><button type="button" aria-pressed="false" style="min-height: 40px; border: 1px solid rgb(201, 206, 211); border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">불가능</button></div>
@@ -11,7 +33,7 @@
 <div style="border-top: 1px solid rgb(230, 232, 234); padding: 10px 0px;"><b style="font-weight: 500;">교육복지 협의회</b><span style="display: block; font-size: 15px; color: rgb(92, 99, 105); margin-bottom: 6px;">1월 6일 15:30, 교무실</span><div role="group" style="display: inline-flex; flex-wrap: wrap; gap: 4px;"><button type="button" aria-pressed="false" style="min-height: 40px; border: 1px solid rgb(201, 206, 211); border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">가능</button><button type="button" aria-pressed="false" style="min-height: 40px; border: 1px solid rgb(201, 206, 211); border-radius: 6px; padding: 0px 14px; background: none; color: rgb(92, 99, 105); font-weight: 500;">불가능</button></div>
 </div>
 </section>
-<section><div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 42px; margin-bottom: 4px;"><h2 style="margin: 0px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em;">내가 받을 것</h2>
+<section><div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0px 16px; min-height: 44px;"><h2 style="margin: 0px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em;">내가 받을 것</h2>
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;"></div>
 </div>
 <div style="border-top: 1px solid rgb(230, 232, 234); padding: 10px 0px;"><div style="display: flex; justify-content: space-between;"><b style="font-weight: 500;">학년별 평가 파일</b><b>8 / 12</b></div>
