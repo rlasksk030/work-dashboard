@@ -4364,7 +4364,7 @@ html:not(#_):not(#_) body:not(.tb){
   & #wkedit .wktab.cols .wed.today>h4{font-weight:700!important}
   & #wkedit .wktab.cols .wed.hol>h4 .wedn{color:var(--pl-holi)!important}
   & #wkedit .wktab.cols .wed>h4 .hn{font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-holi)!important}
-  & #wkedit .wktab.cols .wed .wedadd{margin-left:auto!important;margin-right:calc(-8*var(--u));min-width:calc(44*var(--u))!important;min-height:calc(44*var(--u))!important;font-size:var(--pl-t1)!important}
+  & #wkedit .wktab.cols .wed .wedadd{margin-left:auto!important;margin-right:0;min-width:calc(44*var(--u))!important;min-height:calc(44*var(--u))!important;font-size:var(--pl-t1)!important}
   & #wkedit .wktab.cols .wes{display:block!important;margin:0!important;padding:0!important}
   & #wkedit .wktab.cols .wesh{padding:calc(14*var(--u)) 0 0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-dim)!important}
   & #wkedit .wktab.cols .wesl{display:block!important}
@@ -4376,6 +4376,8 @@ html:not(#_):not(#_) body:not(.tb){
   & #wkedit .wktab.cols .wer2 .event-info{display:block;margin-top:calc(2*var(--u));font-size:var(--pl-t4)!important;color:var(--pl-sub)!important;overflow-wrap:anywhere}
   & #wkedit .wktab.cols .wer2 .personal-note{float:right;margin-left:calc(8*var(--u));font-size:var(--pl-t4)!important;background:none!important;padding:0!important}
   & #wkedit .wktab.cols .wnone{margin:calc(14*var(--u)) 0 0!important;color:var(--pl-dim)!important}
+  /* ‘내 것만’: 내 일이 아닌 줄과 구분은 숨기고, 요일 칸은 다섯 칸 자리를 지키도록 그대로 둔다 */
+  & #wkedit.mineOnly .wktab.cols :is(button.wer2:not([data-my-duty]),.wes:not(:has([data-my-duty]))){display:none!important}
 }}
 @media screen and (min-width:701px) and (max-width:899px){
  html:not(#_):not(#_) body:not(.tb){
