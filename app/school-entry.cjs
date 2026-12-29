@@ -151,13 +151,19 @@ async function enter({doc,client},io){
  io.signal.throwIfAborted();
 
  const refresh=tokens.refresh_token;
- const admin=doc.members.find(m=>m.role==='admin').email.toLowerCase();
- check(people.some(p=>p.mail?.toLowerCase()===admin&&p.member_role==='admin'),'identity');
+ const previous=doc.members.find(m=>m.role==='admin').email.toLowerCase();
+ // wd_people은 같은 학교에서 현재 활성 상태인 계정만 준다. 관리자가 바뀌어도 본인은 교사여야 한다.
+ const active=people.filter(p=>['admin','teacher'].includes(p.member_role)&&typeof p.mail==='string'&&
+  p.mail.toLowerCase().endsWith('@'+cfg.domain)&&p.mail.toLowerCase()!==cfg.sharedDriveManager);
+ const admins=active.filter(p=>p.member_role==='admin').map(p=>p.mail.toLowerCase()).sort();
+ const admin=admins.includes(previous)?previous:admins[0];
+ check(admin&&admin!==expected,'identity');
+ if(admin!==previous)check(await io.confirm(doc.name,s.project,admin,true),'cancel');
+ // 설정에는 최초 관리자 한 명만 기록한다. 추가 관리자의 실제 권한은 학교 서버가 결정한다.
  const members=[{email:admin,role:'admin'}];
- for(const p of people){
-  const email=p.mail?.toLowerCase();
-  if(p.member_role==='teacher'&&email?.endsWith('@'+cfg.domain)&&email!==cfg.sharedDriveManager)
-   members.push({email,role:'teacher'});
+ for(const p of active){
+  const email=p.mail.toLowerCase();
+  if(email!==admin)members.push({email,role:'teacher'});
  }
  const data=schoolFile(JSON.stringify({...doc,members})).data;
  const fresh=typeof refresh==='string'&&refresh?{school:cfg.school,clientId:cfg.clientId,id:user.id,refresh}:undefined;

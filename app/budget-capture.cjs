@@ -265,10 +265,19 @@ function itemForm(rows){
  const left=flat(rows[sum].at(-2)?.t||'');
  const have=one?.length===8&&rows[sum].length===4&&amountOf(one[5].t);
  const allocation=have&&have===amountOf(rows[sum][1].t)?have:0;
+ // 이 화면에는 건명이 없다. 품목이 읽혔으면 학교에서 쓰는 대로 ‘첫 품목 외 몇 건’으로 제안한다.
+ const first=tidy(items[0]?.[1]?.t||''),named=hangul(first)>=2?first+(items.length>1?' 외 '+(items.length-1)+'건':''):'';
+ // 예산잔액은 사업 줄과 합계 줄에 같은 값이 두 번 적힌다. 둘이 같게 읽혔을 때만 숫자로 넘긴다(초과하면 음수).
+ const signed=t=>{const s=flat(t||''),m=/^[-−－]/.test(s),v=/^[-−－]?\d[\d,.]*$/.test(s)?amountOf(s.replace(/^[-−－]/,'')):null;return v===null?null:m?-v:v};
+ const bal=rows[sum].length===4?signed(rows[sum].at(-2)?.t):null;
+ const balance=allocation&&bal!==null&&one?.length===8&&signed(one[6].t)===bal?bal:null;
  const help=['에듀파인 요구금액',allocation?'예산현액 '+comma(allocation)+'원 · 전체 사업 예산인지 확인하세요.':'',ok?'요구금액과 품목 '+items.length+'건의 합계가 일치해요.':'요구금액과 품목 합계를 확인하세요.',
   /^[-−]?\d[\d,.]*$/.test(left)&&rows[sum].length===4?'예산잔액 '+left+'원':'',
-  '품의일과 건명은 원본을 확인해 주세요.'].filter(Boolean);
- return {kind:'품의',allocation,title:names[3]||'',bizTxt:names[0]||'',bizNames:names,amt:ok?total:0,
+  named?'첫 품목을 건명으로 제안했어요.':'건명은 원본을 확인해 주세요.'].filter(Boolean);
+ return {kind:'품의',allocation,title:named||names[3]||'',bizTxt:names[0]||'',bizNames:names,amt:ok?total:0,
+  // 세부사업 › 세부항목 › 산출내역. 예산현액은 이 줄의 예산이라, 새 사업으로 넣을 때 이 이름으로 제안한다.
+  ...(names.length===4&&names[0]&&names[1]&&names[3]?{path:{unit:names[0],project:names[1],leaf:names[3]}}:{}),
+  ...(balance!==null?{balance}:{}),undated:true,
   choices:!ok&&total?[total]:[],date:'',dates:[],help};
 }
 async function readItemTable(table,pixels,width,height,reader){
@@ -319,7 +328,7 @@ function namesFromGrid(grid){
 // 열 제목이 잘린 집행 현황. 오른쪽 정렬된 다섯 열이 반복되는 경우에만 후보를 만든다.
 // 두 번째 글자 칸이 없는 줄은 사업 합계/소계이므로 세부 항목과 함께 더하지 않는다.
 function ledgerRows(table,width,work){
- const list=[],labels=table.rows||[],digits=(table.digits||[]).flat();
+ const list=[],parents=[],labels=table.rows||[],digits=(table.digits||[]).flat();
  for(const r of labels){
   const cells=r.filter(c=>c.x2>width*.52);
   if(cells.length!==5)continue;
@@ -327,13 +336,73 @@ function ledgerRows(table,width,work){
   if(stride<width*.065||stride>width*.14||cells[4].x2<width*.93||
     cells.some((c,i)=>Math.abs(c.x2-cells[0].x2-i*stride)>stride*.34))continue;
   const name=r.find(c=>c.x>=width*.17&&c.x<width*.42&&c.x2<cells[0].x&&hangul(c.t)>=2);
-  if(!name||!r.some(c=>c.x<width*.13&&c.x2<name.x))continue;
+  const lead=r.find(c=>c.x<width*.13&&c.x2<(name||cells[0]).x);
+  // 둘째 글자 칸이 없는 줄은 합계이거나 상위 사업이다. 금액은 쓰지 않고, 아래 세부 내역의 묶음 이름으로만 쓴다.
+  if(!name&&lead&&hangul(lead.t)>=2)parents.push({at:list.length,cell:lead});
+  if(!name||!lead)continue;
   const other=cells.map(c=>digits.find(x=>overlap(c,x))?.t||'');
-  list.push({name,cells,other});
+  list.push({name,cells,other,lead});
   if(list.length>80)break;
  }
  if((!work&&list.length<2)||!list.some(r=>[...r.other,...r.cells.map(c=>c.t)].some(t=>/\d[,.]\d{3}/.test(t))))return [];
- return list
+ return Object.assign(list,{parents})
+}
+// 나무 모양 표에서는 접기 단추가 글자로 읽혀 이름 앞에 붙는다(‘ㅁ 교육복지’, ‘모[초]통학’). 닫는 괄호가 어긋난 ‘[초)’도 바로잡는다.
+const groupName=t=>close(String(t||'').replace(/[|›]/g,' ').replace(/^[^\[［(（가-힣A-Za-z0-9]+/,'').replace(/^\S{1,2}\s*(?=[\[［])/,'')
+ .replace(/^\S\s+(?=[가-힣(（])/,'').replace(/^([\[［][^\]］)）\s]{1,4})[)）]/,'$1]')).slice(0,80);
+// 세부 내역마다 바로 위 묶음(세부사업 › 세부항목)을 붙인다. 들여쓰기가 가장 깊은 상위 줄이 바로 위 묶음이고, 그보다 한 단계 얕은 줄이 그 위다.
+// 세부 내역과 같은 깊이에 있는 줄은 묶음이 아니라 소계이므로 쓰지 않는다.
+// 접기 단추의 왼쪽 끝을 그림에서 직접 잰다. 글자 읽기는 단추를 글자로 읽기도 하고 빼기도 해서, 읽힌 칸의 왼쪽 끝은 한 단계씩 흔들린다.
+// 거의 모든 줄에 있는 세로 선(표 테두리)은 뺀다. 그림이 없으면 읽힌 칸의 위치를 그대로 쓴다.
+function inkEdges(cells,pixels,width,height){
+ if(!pixels||pixels.length<width*height)return cells.map(c=>c.x);
+ const cols=cells.map(c=>{
+  const a=Math.max(0,Math.round(c.y+c.h*.2)),b=Math.min(height,Math.round(c.y+c.h*.8)),end=Math.max(0,Math.min(width,Math.round(c.x2))),out=new Uint8Array(end);
+  let bg=0,n=0;
+  for(let y=a;y<b;y++)for(let x=end;x<Math.min(width,end+20);x++){bg+=pixels[y*width+x];n++}
+  bg=n?bg/n:255;
+  for(let x=0;x<end;x++){let d=0;for(let y=a;y<b&&d<2;y++)if(pixels[y*width+x]<bg-45)d++;out[x]=d>=2?1:0}
+  return out
+ });
+ const lim=Math.min(...cols.map(a=>a.length)),border=new Uint8Array(lim);
+ if(cells.length>=4)for(let x=0;x<lim;x++)border[x]=cols.filter(a=>a[x]).length>=cells.length*.8?1:0;
+ return cols.map((a,i)=>{const x=a.findIndex((d,j)=>d&&!border[j]);return x<0?cells[i].x:x})
+}
+async function ledgerGroups(list,pixels,width,height,reader,normal){
+ const from=list.parents||[];
+ if(!from.length)return [];
+ // 한 단계의 들여쓰기는 글자 높이쯤이다.
+ const tol=Math.max(3,normal*.35),edge=inkEdges([...list.map(r=>r.lead),...from.map(p=>p.cell)],pixels,width,height);
+ const leaf=Math.min(...edge.slice(0,list.length));
+ const ps=from.map((p,i)=>({...p,x:edge[list.length+i]})).filter(p=>p.x<leaf-tol);
+ if(!ps.length)return [];
+ let texts=ps.map(p=>p.cell.t);
+ if(reader){
+  const boxes=ps.map(({cell:c})=>{const pad=Math.max(2,c.h*.18);return {cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x+2*pad+normal*.28,h:Math.min(c.h+pad*2,normal),ux:1,uy:0}});
+  const read=await reader(pixels,width,height,boxes);
+  // 접기 단추가 이름에 붙어 읽힌 것(‘다교육복지’)은 처음 읽기에서 단추가 따로 떨어져 읽혔을 때(‘도 교육복지’) 그 한 글자를 뗀다.
+  const pick=(t,r)=>{
+   r=String(r||'').trim();
+   if(hangul(r)<2)return t;
+   return /^\S\s+\S/.test(String(t).trim())&&!/^\S\s/.test(r)&&flat(r).length===flat(t).length?r.slice(1):r
+  };
+  if(read?.length===boxes.length)texts=texts.map((t,i)=>pick(t,read[i]?.text));
+ }
+ const named=ps.map((p,i)=>({...p,n:groupName(texts[i])})).map(p=>({...p,total:/(?:합|총|소)계$/.test(flat(p.n))&&flat(p.n).length<=4}));
+ const levels=[];
+ for(const x of named.filter(p=>!p.total).map(p=>p.x).sort((a,b)=>a-b))if(!levels.length||x-levels.at(-1)>tol)levels.push(x);
+ const depth=p=>levels.filter(x=>x<p.x-tol).length,deep=levels.length-1;
+ const out=[];let unit='',project='',k=0;
+ for(let i=0;i<list.length;i++){
+  for(;k<named.length&&named[k].at<=i;k++){
+   const p=named[k],d=p.total?-1:depth(p);
+   if(d===deep)project=p.n;
+   else if(d===deep-1){unit=p.n;project=''}
+   else unit=project='';
+  }
+  out.push({unit,project})
+ }
+ return out
 }
 async function readLedger(table,pixels,width,height,reader,work){
  const list=ledgerRows(table,width,work);
@@ -400,6 +469,8 @@ async function readLedger(table,pixels,width,height,reader,work){
    Object.assign(rows[i],{b,x,left});
   })
  }
+ const groups=await ledgerGroups(list,pixels,width,height,reader,normal);
+ rows.forEach((r,i)=>Object.assign(r,groups[i]||{unit:'',project:''}));
  return {ledger:rows,more:list.length>rows.length}
 }
 

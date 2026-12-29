@@ -97,8 +97,9 @@ async function test(width){
  await swap();assert.equal((await state()).memos.length,0);
  assert.equal(await js('document.querySelector("#intro").open'),false);
  const snip=async()=>{
-  const selector='#side .sidelinks [data-snip]';
-  if(width===1366)assert.ok(await js("document.querySelector('#side .sidelinks [data-snip]').offsetWidth>0"));
+  // 담백 화면에서는 왼쪽 메뉴 대신 맨 위 바로가기 줄의 첫 번째에 있다.
+  const selector=await js("document.getElementById('side').offsetWidth>0")?'#side .sidelinks [data-snip]':'#links [data-snip]';
+  if(width===1366)assert.ok(await js('document.querySelector('+JSON.stringify(selector)+').offsetWidth>0'));
   const hash=await js('location.hash'),n=snips;
   await click(selector);await wait(100);
   assert.equal(snips,n+1);assert.equal(await js('location.hash'),hash);

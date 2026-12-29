@@ -51,14 +51,17 @@ exercise('personal',async({load,js,data,actor,today,wait,goto,click,c,until,widt
   c.enableDeviceEmulation({screenPosition:'desktop',screenSize:size,viewSize:size,viewPosition:{x:0,y:0},deviceScaleFactor:1,scale:1});
   for(const page of ['home','sched-cal','req-team','data-folder','data-budget','data-sheet']){
    await goto(page);
-   const [vw,cw,sw,left,right,hw,gap]=await js('('+function(){
+   const [vw,cw,sw,left,right,hw,gap,rail]=await js('('+function(){
     const box=q=>document.querySelector(q).getBoundingClientRect();
-    const b=box('.shell'),h=box('header .hbar');
-    return [innerWidth,document.documentElement.clientWidth,document.documentElement.scrollWidth,b.x,b.right,h.width,h.x-b.x]
+    // 담백 화면에서는 왼쪽 메뉴 옆의 본문과 맨 위 줄이 같은 너비로 맞는다.
+    const plain=!!document.getElementById('pside')?.offsetWidth,b=box(plain?'.shell>main':'.shell'),h=box(plain?'header':'header .hbar');
+    const rail=plain?box('#pside').right:0;
+    return [innerWidth,document.documentElement.clientWidth,document.documentElement.scrollWidth,b.x-rail,b.right,h.width+rail,h.x-b.x,rail]
    }.toString()+')()');
    assert.equal(vw,w);assert.ok(sw<=cw+1,page+' overflow '+sw);
    assert.ok(Math.abs(left+right-cw)<2&&Math.abs(gap)<2&&Math.abs(hw-(right-left))<2,page+' alignment '+[left,right,hw,gap]);
    if(page==='data-sheet')assert.ok(hw>=cw-2);
+   else if(rail)assert.ok(hw>=cw-2,page+' '+hw);
    else if(page==='data-folder')assert.ok(Math.abs(hw-1840)<2,'folder width '+hw);
    else assert.ok(hw>=1800&&hw<=2161,page+' '+hw);
   }

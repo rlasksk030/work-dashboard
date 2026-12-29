@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>담백 디자인 움직임 시안</title>
+<meta name="claude:search" content="교사용 업무 대시보드의 담백 디자인에 움직임을 넣은 눌러 보는 시안. 아래로 펼쳐지는 메뉴, 업무 찾기, 할 일 정리, 파일 끌어놓기, 화면 구성, 예산 숫자 바뀜을 해 볼 수 있다. 흰 바탕에 먹색 글씨.">
+<meta name="viewport" content="width=device-width">
+<style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}</style>
+<style>
+:root{color-scheme:light;--ink:#1b1e21;--sub:#5c6369;--link:#3b5b80;--mine:#3f7562;--trip:#6f62a3;--due:#9a4a4a;--v:#e3e6e8;--h:#eff1f2;--pick:#f3f4f5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;word-break:keep-all;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;min-height:34px;font-size:16px;color:var(--sub);cursor:pointer;text-align:left}
+button:hover{color:var(--ink)}
+.b{color:var(--link);font-weight:500}.b:hover{color:#2b4562}
+input[type=text]{border:0;background:none;padding:0;width:100%;outline-offset:4px}
+input::placeholder{color:#6a7076;opacity:1}
+input[type=checkbox]{flex:none;width:19px;height:19px;margin:0;accent-color:var(--ink)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+.t{font-variant-numeric:tabular-nums}
+.arr{display:inline-block;width:18px;font-size:12px;color:var(--sub);transition:transform .22s cubic-bezier(.4,0,.1,1)}
+[aria-expanded=true]>.arr{transform:rotate(90deg)}
+.still .arr{transition:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.app{display:flex;align-items:stretch;min-height:100vh}
+nav{flex:0 0 196px;border-right:1px solid var(--v);padding:74px 20px 24px 36px}
+nav .big{width:100%;min-height:42px;font-size:17px;display:flex;align-items:center;justify-content:space-between;margin-top:3px}
+nav .big.on{font-weight:600;color:var(--ink)}
+nav .big .arr{width:auto}
+nav .sub{margin-left:2px;border-left:1px solid var(--v)}
+nav .sub button{display:block;width:100%;min-height:36px;padding-left:14px}
+nav .sub .on{color:var(--link);font-weight:600}
+nav .foot{margin-top:10px;padding-top:8px;border-top:1px solid var(--v);display:grid;justify-items:start}
+.body{flex:1 1 0}
+.top{display:flex;justify-content:space-between;gap:20px;padding:9px 40px;border-bottom:1px solid var(--v)}
+.top button{font-size:15px}
+.short{display:flex;flex-wrap:wrap;gap:0 17px}
+.find{position:relative;flex:0 1 300px;display:flex;align-items:center;gap:10px}
+.find input{font-size:15px;min-height:34px}
+.find kbd{font:inherit;font-size:13px;color:var(--sub);white-space:nowrap}
+.pop{position:absolute;right:0;top:42px;z-index:9;width:420px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #dfe3e6;border-radius:8px;box-shadow:0 8px 22px rgba(20,30,45,.1);padding:8px}
+.pop p{padding:6px 12px;font-size:15px;color:var(--sub)}
+.pop [role=option]{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;padding:0 12px;border-radius:6px;cursor:pointer}
+.pop [aria-selected=true]{background:var(--pick)}
+.pop span+span{font-size:15px;color:var(--sub);white-space:nowrap}
+#menu{display:none}
+@media(max-width:900px){.app{display:block}nav{border:0;border-bottom:1px solid var(--v);padding:4px 20px 16px}.top{padding:6px 20px}.short{display:none}#menu{display:block;min-height:44px;font-size:16px;white-space:nowrap}.find{flex:1 1 auto}.find input{font-size:16px;min-height:44px}.find kbd{display:none}.app nav{display:none}.app.open nav{display:block}nav .sub button{min-height:44px}}
+</style>
+<div class="app" id="app">
+<nav id="nav" aria-label="메뉴"></nav>
+<div class="body">
+<div class="top"><button id="menu" aria-expanded="false">메뉴</button>
+<div class="short" aria-label="바로가기"><button data-say>화면 캡처</button><button data-say>나이스</button><button data-say>K-에듀파인</button><button data-say>업무관리시스템</button><button data-say>2026 업무 공유 폴더</button></div>
+<div class="find"><input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="list" aria-label="업무 찾기" placeholder="업무 찾기" autocomplete="off"><kbd>Ctrl K</kbd><div class="pop" id="pop" hidden><p id="hint"></p><div id="list" role="listbox" aria-label="찾은 것"></div></div></div></div>
+<style>
+main{max-width:2200px;padding:28px 40px 60px;display:grid;gap:28px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 32px}
+h1{font-size:32px;line-height:1.35;font-weight:700;letter-spacing:-.03em}
+h1 small{font-size:19px;font-weight:400;letter-spacing:0;color:var(--sub)}
+.note{border:1px solid var(--v);border-radius:8px;background:#fafbfb;padding:6px 20px}
+.note.over{border-color:var(--link);background:var(--pick)}
+.note form{display:flex;align-items:center;gap:20px}
+.note form input{min-height:48px;flex:1}
+.note form button{min-height:44px;white-space:nowrap}
+.go{font-weight:600;color:var(--link);font-size:17px}
+.row{display:flex;align-items:center;gap:14px;min-height:48px;border-top:1px solid var(--h);background:#fff}
+.note .row{background:none}
+.row .g{flex:1 1 auto}.row .r{flex:none;font-size:16px;color:var(--sub)}
+.row .more{display:flex;gap:14px;opacity:0;white-space:nowrap}
+.row:hover .more,.row:focus-within .more{opacity:1}
+@media(hover:none){.row .more{opacity:1}}
+.cols{display:grid;grid-template-columns:36fr 34fr 30fr}
+.col{padding:0 32px;display:grid;gap:26px;align-content:start}
+.col:first-child{padding-left:0}.col:last-child{padding-right:0}
+.col+.col{border-left:1px solid var(--v)}
+section{background:#fff}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px}
+.sh button.tt,.tt{font-size:18px;font-weight:700;color:var(--ink);min-height:38px}
+.edit section{outline:1px dashed #aeb9c4;outline-offset:8px;border-radius:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:0 14px;font-size:15px}.ctl button{font-size:15px;color:var(--link)}.ctl button:disabled{color:#b3b9be;cursor:default}
+.mine{color:var(--mine);font-weight:500}.trip{color:var(--trip);font-weight:500}.due{color:var(--due)!important}
+.mine small,.trip small{font-size:15px;font-weight:400;margin-left:10px}
+.done .g{color:#6a7076;text-decoration:line-through}
+.flash{animation:fl 1.4s ease-out}@keyframes fl{0%,40%{background:var(--pick)}}
+.two{display:grid;grid-template-columns:60fr 40fr}.two>div:first-child{padding-right:32px}.two>div+div{padding-left:32px;border-left:1px solid var(--v)}
+.under{display:flex;gap:16px;align-items:center;flex:0 1 460px;border-bottom:1px solid var(--ink)}.under input{min-height:42px}
+.sum{display:flex;flex-wrap:wrap;gap:6px 64px;color:var(--sub);font-size:16px}.sum b{font-size:22px;color:var(--ink);margin:0 6px}
+.bl{display:grid;grid-template-columns:minmax(0,1fr) 200px 50px 120px;gap:12px;align-items:center;width:100%;min-height:47px;border-top:1px solid var(--h);text-align:left;color:var(--ink);font-size:17px}
+.bl>*{text-align:right}.bl>:first-child{text-align:left}.bl>:nth-child(2),.bl>:nth-child(3){color:var(--sub);font-size:16px}
+.bl.l0{font-weight:700;border-color:#aeb9c4;font-size:18px;min-height:54px}.bl.l1>:first-child{padding-left:20px}.bl.l2>:first-child{padding-left:56px}
+.bl.l0>:nth-child(n+2):nth-child(-n+3){font-weight:400}
+.bl.on{background:var(--pick)}
+.said{font-size:15px;color:var(--sub)}
+@media(max-width:1240px){.cols,.two{grid-template-columns:minmax(0,1fr);gap:26px}.col,.col+.col,.two>div,.two>div+div,.two>div:first-child{padding:0;border:0}}
+@media(max-width:900px){main{padding:20px 20px 90px;gap:22px}h1{font-size:28px}button{min-height:44px}.note{padding:4px 14px}.note form{gap:14px}.bl{grid-template-columns:minmax(0,1fr) auto}.bl>:nth-child(2),.bl>:nth-child(3){display:none}.bl.l2>:first-child{padding-left:38px}.under{flex:1 1 100%}.row{flex-wrap:wrap;gap:0 14px;padding:4px 0}.row .g{flex:1 1 38%}}
+#toast{position:fixed;left:50%;bottom:28px;translate:-50% 0;z-index:20;display:flex;gap:18px;align-items:center;background:var(--ink);color:#fff;border-radius:8px;padding:6px 20px;min-height:46px;font-size:16px;max-width:calc(100vw - 32px)}
+#toast button{color:#c9dcf2;font-weight:600;white-space:nowrap}
+</style>
+<main id="main"></main>
+</div></div>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" multiple hidden>
+<script src="../../../../app/plain-kit.js"></script>
+<script>
+{
+const K=PlainKit,$=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
+const MENU=[['오늘'],['일정','주간업무','달력','계획서','반복 업무','쪽지 기록'],['요청과 제출','제출','참여 조사','연수 이수','공동 업무','설문·구글 폼'],['공유 자료','공유 폴더','업무 시트','인수인계'],['예산'],['업무 정보','업무분장','업무 안내','업무별 정리','잠금 정보','물어보기'],['설정','화면 설정','바로가기','백업','AI 연결']];
+const HASH={today:'오늘',files:'공유 폴더',budget:'예산'},COLS=()=>[['일정'],['할 일'],['답할 것','제출 현황','메모']];
+const EV=[['09:00','부장 협의회','교무실'],['10:30','교육복지 사례 협의','상담실','mine'],['13:00','학교도서관 개방','도서실'],['14:00','교육지원청 담당자 협의회','교육지원청','trip'],['종일','안전점검의 날','']];
+let S={view:'오늘',open:[],shut:[],still:false,edit:false,n:9,cols:COLS(),pend:[],pick:'공연·체험 입장료',
+ todo:[{i:1,t:'교육복지 대상 명단 확정',w:'오늘',d:0},{i:2,t:'운영위원회 자료 올리기',w:'오늘 12시',d:0},{i:3,t:'회의비 품의',w:'내일',d:1},{i:4,t:'6학년 평가 파일 내기',w:'1월 5일',d:6}],
+ ask:[{i:1,t:'2027 교육과정 워크숍',w:'1월 8일'},{i:2,t:'교육복지 협의회',w:'1월 6일'}],
+ memo:[{i:1,t:'금요일까지 학맞통 협의록 정리'},{i:2,t:'방과후 강사 계약서 서명 받았는지 확인'}],
+ files:[{i:1,t:'2027 교육과정 워크숍 자료.pdf',w:'문윤슬, 12월 28일'},{i:2,t:'학년말 업무 분장 희망 조사.xlsx',w:'문윤슬, 12월 27일'},{i:3,t:'교직원 연수 안내.pdf',w:'오도담, 12월 23일'}],
+ bud:[['교육복지 운영',[['문화·체험 지원',[['공연·체험 입장료',1200000,2000000],['교통비',650000,1000000]]],['학습 지원',[['강사료',1600000,1800000],['교재비',500000,600000]]],['정서·심리 지원',[['상담 프로그램',600000,1500000]]]]],['가정·지역 연계',[['방학 프로그램',[['운영비',0,1200000]]],['가정 연계',[['가족 캠프',720000,800000]]]]],['학급 예산',[['학급운영비',113000,300000],['학습준비물',228000,390000],['졸업 준비',0,200000]]]],
+ bopen:['교육복지 운영','가정·지역 연계','학급 예산'],
+ used:[{i:1,d:'12월 14일',t:'과학 실험 키트',p:'학습준비물',m:96000},{i:2,d:'12월 9일',t:'학급 단합 간식',p:'학급운영비',m:65000},{i:3,d:'11월 29일',t:'문화공연 관람',p:'공연·체험 입장료',m:800000},{i:4,d:'11월 19일',t:'방과후 학습 강사료',p:'강사료',m:800000},{i:5,d:'11월 14일',t:'미술 재료',p:'학습준비물',m:132000},{i:6,d:'11월 9일',t:'상담 프로그램 1차',p:'상담 프로그램',m:600000}]};
+const leaf=x=>typeof x[1]==='number',tot=x=>leaf(x)?[x[1],x[2]]:x[1].map(tot).reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],[0,0]);
+const find=(l,n)=>{for(const x of l){if(leaf(x)){if(x[0]===n)return x}else{const r=find(x[1],n);if(r)return r}}};
+const parent=v=>MENU.find(m=>m.slice(1).includes(v))?.[0];
+
+/* 메뉴 */
+const drawNav=()=>{$('#nav').innerHTML=MENU.map(([b,...s])=>s.length?`<button class="big" data-big="${b}" aria-expanded="false">${b}<span class="arr" aria-hidden="true">▸</span></button><div class="sub" data-sub="${b}" hidden>${s.map(x=>`<button data-go="${x}">${x}</button>`).join('')}</div>`:`<button class="big" data-go="${b}">${b}</button>`).join('')+'<div class="foot"><button id="all"></button><button id="calm"></button></div>';syncNav(true)};
+const syncNav=now=>{for(const b of $$('[data-big]')){const o=S.open.includes(b.dataset.big),was=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded',o);b.classList.toggle('on',parent(S.view)===b.dataset.big);if(o!==was||now)K.fold($(`[data-sub="${b.dataset.big}"]`),o,now)}
+ for(const b of $$('#nav [data-go]')){const o=b.dataset.go===S.view;b.classList.toggle('on',o);o?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')}
+ $('#all').textContent=S.open.length>1?'모두 접기':'모두 펼치기';$('#calm').textContent=S.still?'움직임 켜기':'움직임 끄기';K.setStill(S.still);document.body.classList.toggle('still',S.still)};
+const go=(v,row)=>{S.view=v;S.edit=false;const p=parent(v);S.open=p?[p]:[];$('#app').classList.remove('open');$('#menu').setAttribute('aria-expanded',false);syncNav();draw();
+ const h=Object.keys(HASH).find(k=>HASH[k]===v);if(h&&location.hash.slice(1)!==h)history.replaceState(null,'','#'+h);
+ if(row){const x=$(`[data-move="${row}"]`);x?.scrollIntoView({block:'center'});x?.classList.add('flash')}else scrollTo(0,0)};
+
+/* 오늘 */
+const line=(id,cls,a)=>`<div class="row ${cls||''}" data-move="${id}">${a}</div>`;
+const todoRow=x=>line('t'+x.i,x.done?'done':'',`<input type="checkbox" id="c${x.i}" data-do="check" data-i="${x.i}" ${x.done?'checked':''}><label class="g" for="c${x.i}">${esc(x.t)}</label>${!x.done&&!x.d?`<span class="more"><button class="b" data-do="later" data-i="${x.i}">내일로</button></span>`:''}<span class="r ${!x.done&&!x.d?'due':''}">${esc(x.w)}</span>`);
+const BOX={
+ '일정':()=>EV.map((e,i)=>line('e'+i,e[3],`<span class="t" style="flex:0 0 50px">${e[0]}</span><span class="g">${e[1]}${e[3]?`<small>${e[3]==='mine'?'내 업무':'내 출장'}</small>`:''}</span><span class="r">${e[2]}</span>`)).join(''),
+ '할 일':()=>{const l=S.todo.filter(x=>!x.gone).sort((a,b)=>a.d-b.d||a.i-b.i),d=S.todo.filter(x=>x.gone);return (l.map(todoRow).join('')||'<div class="row said">남은 할 일이 없어요.</div>')+(d.length?`<div style="border-top:1px solid var(--v);margin-top:10px" data-move="dh"><button data-fold="끝낸 일" aria-expanded="${!S.shut.includes('끝낸 일')}"><span class="arr" aria-hidden="true">▸</span>끝낸 일 ${d.length}</button></div><div data-in="끝낸 일" ${S.shut.includes('끝낸 일')?'hidden':''}>${d.map(todoRow).join('')}</div>`:'')},
+ '답할 것':()=>S.ask.map(x=>line('a'+x.i,'',`<span class="g">${x.t} <span class="r">${x.w}</span></span>`+(x.a?`<span class="r">${x.a}으로 답함</span><button data-do="ask" data-i="${x.i}" data-a="">바꾸기</button>`:['가능','불가능'].map(a=>`<button class="b" data-do="ask" data-i="${x.i}" data-a="${a}">${a}</button>`).join('')))).join(''),
+ '제출 현황':()=>[['학년별 평가 파일','8 / 12'],['졸업식 준비','3 / 5'],['개인정보 연수','9 / 11']].map((x,i)=>line('s'+i,'',`<span class="g">${x[0]}</span><span class="r t">${x[1]}</span>`)).join(''),
+ '메모':()=>`<form class="row" data-form="memo"><input type="text" name="v" aria-label="메모" placeholder="생각난 것 적기" class="g"><button class="go">적기</button></form>`+S.memo.map(x=>line('m'+x.i,'',`<span class="g">${esc(x.t)}</span><span class="more"><button data-do="memoTodo" data-i="${x.i}">할 일로</button><button data-do="memoDel" data-i="${x.i}">지우기</button></span>`)).join('')};
+const box=(k,c,r,len)=>`<section data-move="box-${k}"><div class="sh"><h2><button class="tt" data-fold="${k}" aria-expanded="${!S.shut.includes(k)}"><span class="arr" aria-hidden="true">▸</span>${k}</button></h2>${S.edit?`<span class="ctl">${[['왼쪽',-1,0,c>0],['위로',0,-1,r>0],['아래로',0,1,r<len-1],['오른쪽',1,0,c<2],['빼기',0,0,1]].map(([n,x,y,ok])=>`<button data-do="box" data-k="${k}" data-x="${x}" data-y="${y}" data-f="${k}${n}" ${ok?'':'disabled'}>${n}</button>`).join('')}</span>`:''}</div><div data-in="${k}" ${S.shut.includes(k)?'hidden':''}>${BOX[k]()}</div></section>`;
+const pend=()=>S.pend.length?`<div data-move="pend">${S.pend.map(x=>line('p'+x.i,'',`<span class="g">${esc(x.t)}</span><button data-do="pendDel" data-i="${x.i}">빼기</button>`)).join('')}<div class="row"><span class="g said">올리기 전에 학생 개인정보가 없는지 확인해 주세요.</span><button class="b" data-do="up">공유 폴더에 올리기</button></div></div>`:'';
+const note=()=>`<div class="note" id="note" data-move="note"><form data-form="todo"><input type="text" name="v" id="nv" aria-label="쪽지나 할 일 넣기" placeholder="할 일 적기, 파일 놓기"><button type="button" data-do="file">파일</button><button class="go">넣기</button></form>${pend()}</div>`;
+const VIEW={
+ '오늘':()=>{const gone=Object.keys(BOX).filter(k=>!S.cols.flat().includes(k));const C=S.cols.map((l,i)=>[l,i]).filter(([l])=>l.length||S.edit);
+  return `<div class="head"><h1>12월 30일 수요일 <small>10:42</small></h1><button data-do="edit" data-f="edit" aria-expanded="${S.edit}">${S.edit?'구성 마치기':'화면 구성'}</button></div>${note()}${S.edit?`<p class="ctl">${gone.map(k=>`<button data-do="boxAdd" data-k="${k}">＋ ${k}</button>`).join('')}<button data-do="boxReset">처음대로</button></p>`:''}<div class="cols ${S.edit?'edit':''}" ${C.length<3?`style="${innerWidth>1240?`grid-template-columns:repeat(${C.length||1},minmax(0,1fr))`:''}"`:''}>${C.map(([l,c])=>`<div class="col">${l.map((k,r)=>box(k,c,r,l.length)).join('')||'<p class="said">빈 칸</p>'}</div>`).join('')}</div>${guide()}`},
+ '공유 폴더':()=>`<h1>공유 폴더</h1><div class="note" id="note" data-move="note"><div style="display:flex;align-items:center;gap:20px;min-height:48px"><span style="flex:1;color:#6a7076">파일을 여기나 화면 아무 데나 끌어다 놓으세요</span><button class="go" data-do="file">파일 고르기</button></div>${pend()}</div><section><div class="sh"><h2 class="tt">2026 업무 공유 폴더</h2><span class="said">${S.files.length}개</span></div>${S.files.map(x=>line('f'+x.i,'',`<span class="r t" style="flex:0 0 52px">${esc((x.t.split('.').pop()||'').toUpperCase().slice(0,5))}</span><span class="g">${esc(x.t)}</span><span class="r">${esc(x.w)}</span>`)).join('')}</section>`,
+ '예산':()=>{const w=S.bud.slice(0,2).map(tot).reduce((a,b)=>[a[0]+b[0],a[1]+b[1]]),c=tot(S.bud[2]);
+  const br=(x,l)=>{const [a,b]=tot(x),lf=leaf(x),o=S.bopen.includes(x[0]);return `<button class="bl l${l} ${lf&&S.pick===x[0]?'on':''}" ${lf?`data-pick="${x[0]}" aria-pressed="${S.pick===x[0]}"`:`data-bfold="${x[0]}" aria-expanded="${o}"`}><span ${lf?'':`aria-expanded="${o}" role="presentation"`}>${lf?'':'<span class="arr" aria-hidden="true">▸</span>'}${x[0]}</span><span class="t">${won(a)} / ${won(b)}</span><span class="t">${Math.round(a/b*100)}%</span><span class="t" data-left="${x[0]}">${won(b-a)}</span></button>${lf?'':`<div data-bin="${x[0]}" ${o?'':'hidden'}>${x[1].map(y=>br(y,l+(leaf(y)?2-l:1))).join('')}</div>`}`};
+  return `<div class="head"><h1>예산</h1><form class="under" data-form="money"><input type="text" name="v" id="mv" aria-label="쓴 돈 적기" placeholder="쓴 돈 적기. 예: 색종이 12,000원"><button class="go">적기</button></form></div><div class="sum"><span>업무 예산<b class="t" data-left="w">${won(w[1]-w[0])}</b>남음</span><span>학급 예산<b class="t" data-left="c">${won(c[1]-c[0])}</b>남음</span></div><div class="two"><div><p class="said" style="padding-bottom:12px">항목을 누르면 그 항목에서 빠져요. 지금 고른 항목: <b id="pk">${S.pick}</b></p>${S.bud.map(x=>br(x,0)).join('')}</div><div><div class="sh"><h2 class="tt">쓴 내역</h2><span class="said">최근 ${S.used.length}건</span></div>${S.used.map(x=>line('u'+x.i,'',`<span class="r" style="flex:0 0 80px">${x.d}</span><span class="g">${esc(x.t)}<br><span class="said">${esc(x.p)}</span></span><span class="t">${won(x.m)}</span>`)).join('')}</div></div>`}};
+const guide=()=>`<section data-move="guide" style="border-top:1px solid var(--v);padding-top:10px"><div class="sh"><h2><button class="tt" data-fold="해 보기" aria-expanded="${!S.shut.includes('해 보기')}"><span class="arr" aria-hidden="true">▸</span>가져온 동작 해 보기</button></h2><span class="said">이름과 금액은 모두 예시</span></div><div data-in="해 보기" ${S.shut.includes('해 보기')?'hidden':''}>${[['메뉴가 바로 아래로 펼쳐지기','radix-ui','menu'],['첫소리만 쳐도 찾기','cmdk','find'],['끝낸 일이 아래로 내려가기','motion','check'],['파일 끌어다 놓기','react-dropzone','file'],['칸이 미끄러지며 자리 바꾸기','motion','edit'],['돈을 적으면 남은 돈이 줄어들기','magic ui','money']].map(x=>`<div class="row"><span class="g">${x[0]}</span><span class="r">${x[1]}</span><button class="b" data-try="${x[2]}">해 보기</button></div>`).join('')}</div></section>`;
+const other=()=>`<h1>${S.view}</h1><p class="said">이 화면은 움직임 시안에 넣지 않았어요. 오늘, 공유 폴더, 예산을 눌러 보세요.</p>`;
+const paint=()=>{const f=document.activeElement?.dataset?.f||document.activeElement?.id,vals=$$('#main form input').map(x=>[x.closest('form').dataset.form,x.value]);$('#main').innerHTML=(VIEW[S.view]||other)();for(const [k,v] of vals){const x=$(`#main form[data-form="${k}"] input`);if(x)x.value=v}if(f)($(`[data-f="${f}"]:not(:disabled)`)||document.getElementById(f))?.focus({preventScroll:true})};
+const draw=()=>K.move($('#main'),paint);
+
+/* 안내 한 줄 */
+let tm,undo;const say=(t,back)=>{const x=$('#toast');undo=back;x.innerHTML=`<span>${esc(t)}</span>${back?'<button>되돌리기</button>':''}`;x.hidden=false;clearTimeout(tm);tm=setTimeout(()=>x.hidden=true,back?6000:3000)};
+$('#toast').onclick=e=>{if(e.target.matches('button')){const f=undo;$('#toast').hidden=true;f?.()}};
+
+/* 파일 */
+const zone=K.dropzone(document.documentElement,{accept:{'application/pdf':['.pdf'],'image/*':['.png','.jpg','.jpeg'],'application/x-hwp':['.hwp','.hwpx'],'application/vnd.openxmlformats-officedocument.wordprocessingml.document':['.docx'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']},
+ onOver:o=>{if(o&&!$('#note'))go('공유 폴더');$('#note')?.classList.toggle('over',o)},
+ onDrop:(ok,no)=>{if(ok.length&&!$('#note'))go('공유 폴더');for(const f of ok)S.pend.push({i:++S.n,t:f.name});draw();if(no.length)say(`${no.map(f=>f.name).join(', ')}: 한글, PDF, 워드, 엑셀, 그림만 넣을 수 있어요`)}});
+const file=$('#file');file.accept=zone.attr;file.onchange=()=>{zone.take([...file.files]);file.value=''};
+
+/* 단추 */
+const by=(l,i)=>l.find(x=>x.i==i),drop=(l,i)=>l.splice(l.findIndex(x=>x.i==i),1)[0];
+const settle=()=>{S.todo.forEach(x=>x.gone=!!x.done);if($('[data-in="할 일"]'))draw()};let st;
+const DO={
+ check:d=>{const x=by(S.todo,d.i);x.done=!x.done;paint();clearTimeout(st);st=setTimeout(settle,K.still()?0:450);if(x.done)say('끝냈어요.',()=>{x.done=false;settle()})},
+ later:d=>{const x=by(S.todo,d.i),o=[x.w,x.d];x.w='내일';x.d=1;draw();say('내일로 옮겼어요.',()=>{[x.w,x.d]=o;draw()})},
+ ask:d=>{by(S.ask,d.i).a=d.a;draw()},
+ memoDel:d=>{const at=S.memo.findIndex(x=>x.i==d.i),x=drop(S.memo,d.i);draw();say('메모를 지웠어요.',()=>{S.memo.splice(at,0,x);draw()})},
+ memoTodo:d=>{const x=drop(S.memo,d.i);S.todo.push({i:++S.n,t:x.t,w:'기한 없음',d:99});draw();say('할 일로 옮겼어요.')},
+ edit:()=>{S.edit=!S.edit;draw()},
+ box:d=>{const x=+d.x,y=+d.y,c=S.cols.findIndex(l=>l.includes(d.k)),l=S.cols[c],r=l.indexOf(d.k);l.splice(r,1);if(x)S.cols[c+x].splice(Math.min(r,S.cols[c+x].length),0,d.k);else if(y)l.splice(r+y,0,d.k);draw()},
+ boxAdd:d=>{S.cols.reduce((a,b)=>b.length<a.length?b:a).push(d.k);draw()},
+ boxReset:()=>{S.cols=COLS();draw()},
+ file:()=>file.click(),pendDel:d=>{drop(S.pend,d.i);draw()},
+ up:()=>{const n=S.pend.length;S.files.unshift(...S.pend.map(x=>({...x,w:'나, 방금'})));S.pend=[];go('공유 폴더');say(`${n}개를 목록에 넣었어요. 시안이라 파일은 보내지 않아요.`)}};
+const FORM={
+ todo:v=>{S.todo.push({i:++S.n,t:v,w:'오늘',d:0});draw()},memo:v=>{S.memo.unshift({i:++S.n,t:v});draw()},
+ money:v=>{const m=v.replace(/,/g,'').match(/(\d+)\s*원?\s*$/);if(!m||!+m[1]){say('끝에 금액을 적어 주세요. 예: 색종이 12,000원');return false}
+  const n=+m[1],t=v.slice(0,v.search(/[\d,]+\s*원?\s*$/)).trim()||'쓴 돈',old=new Map($$('[data-left]').map(x=>[x.dataset.left,parseInt(x.textContent.replace(/[^\d-]/g,''))])),x=find(S.bud,S.pick),u={i:++S.n,d:'12월 30일',t,p:S.pick,m:n};
+  const put=s=>{const o=s>0?old:new Map($$('[data-left]').map(e=>[e.dataset.left,parseInt(e.textContent.replace(/[^\d-]/g,''))]));x[1]+=n*s;s>0?S.used.unshift(u):drop(S.used,u.i);draw();for(const e of $$('[data-left]')){const to=parseInt(e.textContent.replace(/[^\d-]/g,'')),a=o.get(e.dataset.left);if(a!==to){K.setStill(true);K.count(e,a,won);K.setStill(S.still);K.count(e,to,won)}}};
+  put(1);say(`${S.pick}에서 ${won(n)}을 뺐어요.`,()=>S.view==='예산'?put(-1):(x[1]-=n,drop(S.used,u.i)))}};
+const TRY={menu:()=>{const p=innerWidth<=900;if(p){$('#app').classList.add('open');scrollTo(0,0)}S.open=[];syncNav(true);setTimeout(()=>{S.open=['일정'];syncNav()},250)},
+ find:()=>{scrollTo(0,0);q.focus();q.value='ㅇㅅ';look()},check:()=>{const x=S.todo.find(x=>!x.done);if(!x)return say('남은 할 일이 없어요.');$(`[data-move="t${x.i}"]`)?.scrollIntoView({block:'center'});setTimeout(()=>DO.check(x),350)},
+ file:()=>{if(matchMedia('(hover:none)').matches)return DO.file();scrollTo(0,0);say('컴퓨터의 파일을 이 화면 아무 데나 끌어다 놓아 보세요.')},
+ edit:()=>{scrollTo(0,0);if(!S.cols.flat().includes('메모'))S.cols=COLS();S.edit=true;draw();setTimeout(()=>{const c=S.cols.findIndex(l=>l.includes('메모'));DO.box({k:'메모',x:c?-1:1,y:0})},500)},
+ money:()=>{go('예산');setTimeout(()=>FORM.money('색종이 12,000원'),500)}};
+document.addEventListener('click',e=>{const b=e.target.closest('button,input[type=checkbox]');if(!b)return;const d=b.dataset;
+ if(d.go)go(d.go);else if(d.big){S.open=S.open.includes(d.big)?S.open.filter(x=>x!==d.big):[d.big];syncNav()}
+ else if(b.id==='all'){S.open=S.open.length>1?[parent(S.view)].filter(Boolean):MENU.filter(m=>m[1]).map(m=>m[0]);syncNav()}
+ else if(b.id==='calm'){S.still=!S.still;syncNav()}
+ else if(b.id==='menu')b.setAttribute('aria-expanded',$('#app').classList.toggle('open'));
+ else if(d.fold||d.bfold){const k=d.fold||d.bfold,o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);b.querySelector('[role=presentation]')?.setAttribute('aria-expanded',o);if(d.fold)S.shut=o?S.shut.filter(x=>x!==k):[...S.shut,k];else S.bopen=o?[...S.bopen,k]:S.bopen.filter(x=>x!==k);K.fold($(d.fold?`[data-in="${k}"]`:`[data-bin="${k}"]`),o)}
+ else if(d.pick){S.pick=d.pick;$$('[data-pick]').forEach(x=>{const o=x===b;x.classList.toggle('on',o);x.setAttribute('aria-pressed',o)});$('#pk').textContent=S.pick;$('#mv').focus({preventScroll:true})}
+ else if(d.try)TRY[d.try]();else if(d.do)DO[d.do](d);else if('say' in d)say('시안에서는 모양만 있는 단추예요.')});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,i=f.elements.v,v=i.value.trim();if(!v){i.focus();return}i.value='';if(FORM[f.dataset.form](v)===false)i.value=v;$(`form[data-form="${f.dataset.form}"] input`)?.focus({preventScroll:true})});
+K.accordionKeys($('#nav'),'.big');
+
+/* 업무 찾기 */
+const q=$('#q'),pop=$('#pop'),list=$('#list');let hits=[],at=0;
+const pool=()=>[...MENU.flatMap(([b,...s])=>s.length?s.map(name=>({name,where:b,v:name})):[{name:b,where:'메뉴',v:b}]),...S.todo.map(x=>({name:x.t,where:x.done?'끝낸 일':'할 일',v:'오늘',row:'t'+x.i,box:'할 일'})),...EV.map((x,i)=>({name:x[1],where:'오늘 일정',v:'오늘',row:'e'+i,box:'일정'})),...S.files.map(x=>({name:x.t,where:'공유 폴더',v:'공유 폴더',row:'f'+x.i}))];
+const mark=()=>{$$('[role=option]',list).forEach((x,i)=>x.setAttribute('aria-selected',i===at));hits.length?q.setAttribute('aria-activedescendant','o'+at):q.removeAttribute('aria-activedescendant');$('#o'+at)?.scrollIntoView({block:'nearest'})};
+const look=()=>{const p=pool(),v=q.value.trim();hits=v?K.search(p,v,x=>x.name,x=>[x.where]).slice(0,7):['오늘','주간업무','제출','공유 폴더','예산'].map(n=>p.find(x=>x.v===n&&!x.row));at=0;$('#hint').textContent=v?hits.length?`찾은 것 ${hits.length}개`:'찾는 업무가 없어요. 짧은 낱말로 찾아보세요.':'자주 가는 곳';list.innerHTML=hits.map((x,i)=>`<div role="option" id="o${i}" data-n="${i}"><span>${esc(x.name)}</span><span>${x.where}</span></div>`).join('');pop.hidden=false;q.setAttribute('aria-expanded',true);mark()};
+const shut=()=>{pop.hidden=true;q.setAttribute('aria-expanded',false);q.removeAttribute('aria-activedescendant')};
+const pick=i=>{const x=hits[i];if(!x)return;q.value='';shut();q.blur();if(x.box&&!S.cols.flat().includes(x.box))DO.boxAdd({k:x.box});S.shut=S.shut.filter(k=>k!==x.box&&k!=='끝낸 일');go(x.v,x.row)};
+q.onfocus=look;q.oninput=look;q.onblur=()=>setTimeout(()=>document.activeElement!==q&&shut(),120);
+q.onkeydown=e=>{if(e.isComposing||e.keyCode===229)return;const s={ArrowDown:1,ArrowUp:-1}[e.key];if(s&&hits.length){e.preventDefault();at=(at+s+hits.length)%hits.length;mark()}else if(e.key==='Enter'){e.preventDefault();pick(at)}else if(e.key==='Escape'){q.value='';shut();q.blur()}};
+list.onpointerdown=e=>e.preventDefault();list.onclick=e=>{const o=e.target.closest('[data-n]');if(o)pick(+o.dataset.n)};list.onpointermove=e=>{const o=e.target.closest('[data-n]');if(o&&at!==+o.dataset.n){at=+o.dataset.n;mark()}};
+addEventListener('keydown',e=>{const typing=e.target.matches?.('input[type=text]');if((e.key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!typing)){e.preventDefault();q.focus();q.select()}});
+
+/* 시작 */
+const start=d=>{if(d&&d.cols)S=d;else if(HASH[location.hash.slice(1)])S.view=HASH[location.hash.slice(1)];const p=parent(S.view);if(p&&!S.open.length)S.open=[p];drawNav();paint()};
+addEventListener('hashchange',()=>{const v=HASH[location.hash.slice(1)];if(v&&v!==S.view)go(v)});
+let wide=innerWidth>1240;addEventListener('resize',()=>{const w=innerWidth>1240;if(w!==wide){wide=w;paint()}});
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>

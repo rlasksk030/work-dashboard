@@ -40,7 +40,7 @@ function fixture(){
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
    if(name==='wd_admit'){state.commands.push(body);return ok(state.admit)}
-   if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
+   if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'},...(state.extra||[])]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
    if(name==='wd_manage_staff'){
     state.commands.push(body);
@@ -350,10 +350,27 @@ test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용
  state.admit=[{state:'allow',email:add},{state:'denied',email:deny},{state:'pending',email:wait}];
  const addresses=[other,add,deny,wait];
  const out=await team.registerRoster(addresses,()=>true,async (xs,token)=>{
-  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2}
+  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2,total:3,withdrawn:0}
  });
- assert.deepEqual(out,{registered:2,excluded:2});
+ assert.deepEqual(out,{registered:2,total:3,withdrawn:0,excluded:2});
+ await assert.rejects(team.registerRoster(addresses,()=>true,async()=>({registered:2})),/directory/);
+ const merged=await team.registerRoster(addresses,()=>true,async()=>({registered:1,withdrawn:1,total:2}));
+ assert.deepEqual(merged,{registered:1,withdrawn:1,total:2,excluded:2});
  assert.equal(state.commands[0].op,'allow');
  state.role='teacher';
  await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/denied/);
+});
+
+test('명단 저장 직후 관리자 목록 갱신, 서버 승인 전에는 수신자 제외, 복원하면 제외',async t=>{
+ const {state,open}=fixture(),team=await open();t.after(()=>team.close());
+ const extra='new@school.example',next={...cfg,members:new Map(cfg.members).set(extra,{role:'teacher'})};
+ const status=async()=>(await team.manage('list')).members.find(m=>m.email===extra)?.role;
+ await assert.rejects(team.updateRoster({...next,server:{...cfg.server,schoolId:randomUUID()}}),/changed/);
+ assert.equal(await status(),undefined);
+ await team.updateRoster(next);assert.equal(await status(),'pending');
+ assert.ok(!team.approved().has(extra));
+ state.extra=[{member_id:randomUUID(),mail:extra,member_role:'teacher'}];
+ assert.equal(await status(),'teacher');assert.ok(team.approved().has(extra));
+ await team.updateRoster(cfg);assert.ok(!team.approved().has(extra));
+ assert.equal(await status(),undefined);
 });
