@@ -7866,7 +7866,7 @@ function singleSubmission(){
 }
 function sharedNoteMatch(c){
  const norm=s=>String(s||'').normalize('NFC').replace(/\s+/g,'').replace(/하기$/,'');
- const related=sharedEvents.filter(e=>(e.cal===c.cal||schoolChannel&&!weekReady()&&c.kind==='일정')&&e.kind===c.kind&&e.date===c.date&&norm(e.title)===norm(c.title));
+ const related=sharedEvents.filter(e=>e.cal===c.cal&&e.kind===c.kind&&e.date===c.date&&norm(e.title)===norm(c.title));
  const exact=related.find(e=>(e.time||'')===(c.time||'')&&(!c.place||norm(c.place)===norm(e.place)));
  return {exact,related}
 }
@@ -8050,7 +8050,11 @@ function drawCands(){
  const focus=document.activeElement;
  const active=focus?.closest('#cands [data-ci]')?{key:focus.dataset.k,index:focus.dataset.ci}:null;
  const submitting=singleSubmission();
- if(schoolChannel&&(submitting||!weekReady()||!canWeek()))for(const c of cands)c.cal='me';
+ // 달력 분류와 전송 여부는 별개다. 연결 전에도 다른 사람의 출장·휴가는 내 업무가 아니다.
+ if(schoolChannel)for(const c of cands){
+  if(submitting)c.cal='me';
+  if(c.cal==='school'&&(!weekReady()||!canWeek()))c.localSchool=true
+ }
  $('reg').textContent=submitting?'내 할 일에 담기':matchMedia('(max-width:520px)').matches?'선택 등록':'선택한 일정 등록';
  $('clear').textContent=submitting?'이미 제출했어요':'비우기';
  $('logonly').hidden=submitting;
@@ -8067,7 +8071,7 @@ function drawCands(){
   <select data-ci="${i}" data-k="kind" aria-label="종류"><option ${c.kind==='마감'?'selected':''}>마감</option><option ${c.kind==='일정'?'selected':''}>일정</option></select>
   <input data-ci="${i}" data-k="from" value="${esc(c.from)}" placeholder="보낸 사람" aria-label="보낸 사람"></div>
   ${ownRow(c,i)}${withRow(c,i)}<div class="src">근거 · ${esc(c.src)}</div></details>${c.fix?`<div class="src">전에 고친 대로 넣었어요 · 처음 읽은 것은 ‘${esc(c.first.title)}’(${esc(c.first.kind)})</div>`:''}
-  ${schoolChannel&&!submitting?`<label class="noteDest">저장할 곳<select data-ci="${i}" data-k="cal"><option value="me" ${c.cal==='me'||!weekReady()?'selected':''}>이 PC에만 저장</option><option value="school" ${!weekReady()||!canWeek()?'disabled':c.cal==='school'?'selected':''}>학교 주간업무</option></select></label>`:''}
+  ${schoolChannel&&!submitting?`<label class="noteDest">저장할 곳<select data-ci="${i}" data-k="cal"><option value="me" ${c.cal==='me'||c.localSchool?'selected':''}>이 PC에만 저장</option><option value="school" ${!weekReady()||!canWeek()?'disabled':c.cal==='school'&&!c.localSchool?'selected':''}>학교 주간업무</option></select></label>`:''}
   ${taskTabControl(c,i)}${noteExtras(c,i)}${refPicker(c,i)}<div class="src" data-related="${i}" ${noteReview(c)?'':'hidden'}>${esc(noteReview(c))}</div>${candMeta(c)}${otherDue(c,i)}</div>`).join('')+(submitting?'':`<div class="row small" style="margin-top:4px"><button type="button" class="sm" data-memo-all>빠른 메모로도 남기기</button>${ckLinks(lastText)}</div>`);
  if(active)$('cands').querySelector('[data-ci="'+active.index+'"][data-k="'+active.key+'"]')?.focus({preventScroll:true});
 }
@@ -8145,6 +8149,7 @@ const candEdit=e=>{const t=e.target;
  }
  if(t.dataset.noteRef!=null&&e.type==='change'){chooseReference(cands[+t.dataset.noteRef],t.value);drawCands()}
  if(t.dataset.ci==null)return;const c=cands[+t.dataset.ci];c[t.dataset.k]=t.type==='checkbox'?t.checked:t.value;
+ if(t.dataset.k==='cal')delete c.localSchool;
  (c.edited??=new Set()).add(t.dataset.k);
  const heading=t.closest('.cand')?.querySelector('.noteReview summary');
  if(heading)heading.innerHTML=noteSummary(c);
@@ -8408,12 +8413,13 @@ function register(withEvents,submit=false){
    changes.push([o,ev]);ids.push(o.id);
   }else{fresh.push(ev);ids.push(ev.id)}
  }
- const schoolRows=schoolChannel?fresh.filter(e=>e.cal==='school'):[];
+ const localRows=new Set(fresh.filter(e=>e.cal==='school'&&made[evs.indexOf(e)]?.localSchool));
+ const schoolRows=schoolChannel?fresh.filter(e=>e.cal==='school'&&!localRows.has(e)):[];
  if(schoolRows.length){
   if(!canWeek()||!weekReady()||S.ui.weekSent?.who!==teamData.actor)return toastMsg('학교 연결을 확인한 뒤 다시 눌러 주세요.');
   if(!approveWeekRows(schoolRows))return
  }
- const rollback=noteCheckpoint(),raw=lastText;
+ const rollback=noteCheckpoint(),raw=lastText,oldPc=S.ui.weekPc;
  const links=[],steps=[],stepOf=new Map(),pairs=fresh.map(ev=>[made[evs.indexOf(ev)],ev]);
  for(const [i,c] of made.entries()){
   if(c.tabKey&&!taskTabs().some(x=>x.key===c.tabKey))return toastMsg('시트 목록이 달라졌어요. 탭을 다시 골라 주세요.');
@@ -8436,6 +8442,10 @@ function register(withEvents,submit=false){
   if(ev.time&&(ev.time!==old.time||ev.ttxt))old.ttxt=ev.ttxt;
   old.time=ev.time||old.time;old.place=ev.place||old.place;old.src=ev.src;upd.push(old);
  }
+ if(localRows.size){
+  S.ui.weekPc={...oldPc};
+  for(const ev of localRows)S.ui.weekPc[ev.id]=2
+ }
  S.events.push(...fresh);
  let trn=0;for(const ev of fresh){
   const source=made[evs.indexOf(ev)]?.src.replace(/\s/g,'')||'';
@@ -8444,7 +8454,7 @@ function register(withEvents,submit=false){
   let t=S.trainings.find(x=>nt(x.name)===nt(base));if(!t){t={id:uid(),name:base,due:ev.kind==='마감'?ev.date:'',target:'전체',how:ev.place||'',by:ev.from||'쪽지',done:{},at:new Date().toISOString(),auto:true};S.trainings.unshift(t);trn++}ev.trid=t.id;ev.link='training'}
  if((!sharedCount||fresh.length||changes.length)&&(!dup||fresh.length||changes.length||!S.logs.some(l=>l.text===lastText&&ids.every(id=>l.eids?.includes(id)))))
   S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
- if((!sharedCount||fresh.length||changes.length||links.length||steps.length)&&!save()){rewindNote(rollback);return}if(evs[0])goDate(evs[0].date);
+ if((!sharedCount||fresh.length||changes.length||links.length||steps.length)&&!save()){S.ui.weekPc=oldPc;rewindNote(rollback);return}if(evs[0])goDate(evs[0].date);
  if(schoolRows.length)weekPick(schoolRows);
  const shots=handKept(),duty=noteDuty,dutyDate=made.find(c=>c.kind==='마감')?.date||made[0]?.date||'';
  cands=[];lastText='';$('drop').value='';handSrc(null);

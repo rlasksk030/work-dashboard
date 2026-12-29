@@ -240,6 +240,11 @@ app.whenReady().then(async()=>{
   await paste(mark(plus(1))+' 나래솔 연가입니다');await paste('나래솔 쌤 '+mark(plus(2))+' 조퇴입니다');await paste(mark(plus(3))+' 병가입니다');await wait(200);
   const own=(await state()).events.filter(e=>/(?:연가|조퇴|병가)$/.test(e.title)).map(e=>e.title+'|'+e.cal).sort();
   assert.deepEqual(own,['나래솔 연가|school','나래솔 쌤 조퇴|school','병가|me'].sort());
+  const localState=await state();
+  for(const e of localState.events.filter(e=>/^나래솔.*(?:연가|조퇴)$/.test(e.title))){
+   assert.equal(localState.ui.weekPc[e.id],2,'연결 전 다른 교사의 일정은 내 업무로 바꾸지 않고 이 PC에만 둔다');
+   assert.equal(localState.ui.weekSent?.at?.[e.id],undefined)
+  }
   // ‘…, 안 합니다’는 여러 번 그대로 등록해도 배우지 않는다.
   assert.deepEqual(await js("[okTeach('동아리 활동, 안 합니다.'),okTeach('독서 활동. 하지 않습니다.'),okTeach('체육대회 (비 오면 강당)'),okTeach('준비물 없음')].map(x=>x.length)"),[0,0,0,1]);
   log('받는 사람·연가의 주인을 가리고, 날씨에 달린 일정은 묻고, 짧은 기간은 날마다 등록');
