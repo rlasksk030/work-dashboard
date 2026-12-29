@@ -9,7 +9,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 let win = null;
 const getMain = () => win;
 
-const { createLogin, privateFile, explain, temporary } = require('./school-login.cjs');
+const { createLogin, privateFile, explain, temporary, messages } = require('./school-login.cjs');
 const { schoolSheets } = require('./school-sheets.cjs');
 const {schoolTeam}=require('./school-team.cjs');
 const { roles } = require('./school-roles.cjs');
@@ -438,6 +438,49 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
     try{if(rights(who).role!==who.role)return {error:'account'}}catch{return {error:'account'}}
   }
   return sheetSession(op,input);
+});
+// 내 자료 맞추기: 내 할 일·내 일정·메모를 로그인한 본인 계정의 드라이브 파일 하나에 두고 여러 PC에서 맞춘다.
+// 무엇이 언제 바뀌었는지 적는 장부는 화면이 자료 옆에 보관하고, 본체는 구글 연결만 보관한다. 켜고 끄는 것은 PC마다 본인이 정한다.
+let ownKey=null,ownAbort=null;
+ipcMain.handle('own:sync',async(e,op,input)=>{
+  const who=account;
+  if(!canUse(e)||who?.mode!=='school'||!login)return {error:'account'};
+  const same=()=>senderOK(e)&&account===who;
+  const told=err=>{
+    const text=explain(err);
+    return {error:[messages.cancel,messages.timeout].includes(text)?'cancel':temporary(err)?'network':
+      text===messages.grant?'connect':text===messages.denied?'denied':'failed',text};
+  };
+  try{
+    if(op==='state')return {kept:login.ownKept(who)};
+    if(op==='cancel'){ownAbort?.abort();return {}}
+    if(op==='off'){ownAbort?.abort();ownKey=null;login.ownForget();return {}}
+    const stop=ownAbort=new AbortController(),signal=AbortSignal.any([stop.signal,sheetAbort.signal]);
+    if(op==='connect'){
+      let got;
+      try{got=await login.ownToken(who,true,signal)}catch(err){return same()?told(err):{error:'account'}}
+      if(!same())return {error:'account'};
+      ownKey={...got,who};
+      return {kept:true};
+    }
+    if(op!=='sync'||!input||typeof input!=='object'||JSON.stringify(input).length>24*1024*1024)return {error:'failed'};
+    const {run}=require('./own-sync.cjs');
+    for(let turn=0;turn<2;turn++){
+      if(!(ownKey?.who===who&&ownKey.until>Date.now()+30000)){
+        let got;
+        try{got=await login.ownToken(who,false,signal)}catch(err){return same()?told(err):{error:'account'}}
+        if(!same())return {error:'account'};
+        if(!got)return {error:'connect'};
+        ownKey={...got,who};
+      }
+      const out=await run({key:ownKey.key,signal,items:input.items,led:input.led,held:input.held,
+        file:typeof input.file==='string'?input.file:undefined,mode:input.mode});
+      if(!same())return {error:'account'};
+      // 구글이 열쇠를 받지 않으면 한 번만 새로 받아 다시 해 본다.
+      if(out.error==='auth'&&turn===0){ownKey=null;continue}
+      return out.error==='auth'?{error:'connect'}:out;
+    }
+  }catch{return {error:'failed'}}
 });
 ipcMain.handle('school:setup-fields',async e=>{
   try{
