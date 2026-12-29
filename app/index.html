@@ -4165,6 +4165,36 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & main #pday #pedit[aria-pressed=true]{background:none!important;padding:0!important;color:var(--pl-link)!important}
   & main #peditNote{order:-1;margin:calc(-12*var(--u)) 0 var(--pl-gap);font-size:var(--pl-t4);color:var(--pl-sub)}
   & main #peditNote button{margin-left:calc(16*var(--u));color:var(--pl-link)!important}
+
+  /* ===== 화면마다 남아 있던 상자·색 바탕을 걷어 낸다 ===== */
+  & main .cards{gap:var(--pl-gap) calc(var(--pl-gut)*2)!important}
+  & main :is(.cd,.ckl,.poll,.pqst,.dcont,#ans,.wkf1,.lock){box-sizing:border-box;border:0!important;border-top:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:calc(6*var(--u)) 0 calc(14*var(--u))!important}
+  & main :is(.pqst,.dcont,#ans){border-top-color:var(--pl-row)!important}
+  & main :is(.cd,.ckl,.poll)>.ph{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4*var(--u)) calc(16*var(--u));min-height:calc(44*var(--u));margin:0!important;border:0!important;border-radius:0!important;background:none!important;padding:0!important}
+  & main :is(.bar,.pqtrack){border:0!important;border-radius:calc(2*var(--u))!important;background:var(--pl-barbg)!important;box-shadow:none!important;height:calc(4*var(--u))!important;overflow:hidden}
+  & main :is(.bar,.pqtrack)>i{border-radius:0!important;background:var(--pl-bar)!important;box-shadow:none!important}
+  & main .bar>i.warn{background:var(--pl-due)!important}
+  & main :is(.omc,.wed).today{background:var(--pl-pick)!important;border-radius:0!important;box-shadow:none!important}
+  & main :is(.bookLine,.fnLine){border:0!important;border-radius:calc(6*var(--u))!important;background:none!important;box-shadow:none!important}
+  & main :is(.bookLine,.fnLine):is(.on,.sel,[aria-current],[aria-selected=true]),& main :is(.bookLine,.fnLine):has(>[aria-current],>[aria-pressed=true]){background:var(--pl-pick)!important}
+  & main .folderNav{border:0!important;border-right:1px solid var(--pl-col)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  & main :is(.folderHelp,.box,#sheetNote,pre.raw,.lock code){border:0!important;border-radius:calc(6*var(--u))!important;background:var(--pl-soft)!important;box-shadow:none!important;color:var(--pl-ink)!important}
+  & main :is(.box,#sheetNote,.folderHelp){padding:calc(12*var(--u)) calc(16*var(--u))!important}
+  & main summary{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--pl-sub)!important;cursor:pointer}
+  & main summary:hover{color:var(--pl-ink)!important}
+  & main .amount{border:0!important;background:none!important;padding:0!important;font-weight:600;color:var(--pl-ink)!important}
+  & main .kbd{border:1px solid var(--pl-field)!important;border-radius:calc(4*var(--u))!important;background:none!important;color:var(--pl-sub)!important}
+  & main :is(.seg,.seg2,.chips,.tog){display:inline-flex;flex-wrap:wrap;align-items:center;gap:calc(4*var(--u)) calc(16*var(--u));border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+  & main :is(.scope,.dot){border:0!important;background:none!important;padding:0!important;font-size:var(--pl-t4)!important;font-weight:400!important;color:var(--pl-sub)!important}
+  & main .dot{display:none!important}
+  & main :is(.my,.me):is(.tag,.scope,b,span){color:var(--pl-mine)}
+  & main [data-ink=my-work]{color:var(--pl-mine)!important}
+  & main [data-ink=my-trip]{color:var(--pl-trip)!important}
+  & main :is(.late,.over,.hot,.due):is(span,b,td,.dd){color:var(--pl-due)!important}
+  & main table :is(input:not([type=checkbox],[type=radio]),textarea,select){min-height:calc(34*var(--u))!important;border-color:transparent!important;background:none!important;padding:calc(5*var(--u)) calc(6*var(--u))!important;resize:none}
+  & main table :is(input,textarea,select):is(:hover,:focus){border-color:var(--pl-field)!important}
+  & main :is(td,th) :is(span,b,i,em){border-radius:0!important;background:none!important;box-shadow:none!important}
+  & main #balanceTop :is(b,strong,span){color:var(--pl-ink)!important}
  }
 }
 </style>
