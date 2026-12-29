@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>담백 디자인, 폰 전체 메뉴</title><style>@font-face{font-family:Pretendard;src:url('../../../../app/fonts/PretendardVariable.woff2') format('woff2');font-weight:45 920}body{margin:0}
+body{margin:0}
+a{color:#3b5b80}a:hover{color:#2b4562}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+input::placeholder,textarea::placeholder{color:#6a7076;opacity:1}
+:focus-visible{outline:2px solid #3b5b80;outline-offset:2px}
+.line{position:relative}
+.line .tx,.line .more{opacity:0}
+.line:hover .tx,.line:focus-within .tx,.line:hover .more,.line:focus-within .more{opacity:1}
+.line .more{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:18px;background:#ffffff}
+.line .keep{position:static;transform:none;background:none}
+@media (hover:none){.line .tx,.line .more{opacity:1}}
+.wide{display:grid;grid-template-columns:var(--g)}
+.wide>div{padding:0 32px}
+.wide>div:first-child{padding-left:0}
+.wide>div:last-child{padding-right:0}
+.wide>div+div{border-left:1px solid #e3e6e8}
+main{container-type:inline-size}
+@container (max-width:1240px){.wide{grid-template-columns:minmax(0,1fr)!important;gap:26px}.wide>div,.wide>div+div{padding:0;border:0}}
+.fly{display:none}
+.grp:hover .fly,.grp:focus-within .fly{display:block}
+</style></head>
+<body>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: rgb(255, 255, 255); color: rgb(27, 30, 33); font-family: Pretendard, sans-serif; font-size: 17px; line-height: 1.5; word-break: keep-all; display: flex; flex-direction: column; overflow: hidden; position: relative;"><main style="flex: 1 1 0px; min-height: 0px; overflow-y: auto; padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 20px;"><header style="display: flex; align-items: center; justify-content: space-between; gap: 10px;"><h1 style="margin: 0px; font-size: 25px; font-weight: 700; letter-spacing: -0.02em;">전체 메뉴</h1>
+</header>
+<div style="display: flex;"><input type="text" aria-label="업무 찾기" placeholder="업무 찾기" value="" style="flex: 1 1 200px; box-sizing: border-box; min-width: 0px; min-height: 42px; border: 1px solid rgb(218, 222, 225); border-radius: 6px; background: rgb(255, 255, 255); color: rgb(27, 30, 33); padding: 0px 12px; font-size: 16px;"></div>
+<div style="display: flex; gap: 8px;"><a href="Main.html" style="box-sizing: border-box; min-height: 40px; border: 0px; background: none; color: rgb(92, 99, 105); font-size: 16px; font-weight: 400; padding: 0px 2px; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none;">PC 화면으로 보기</a>
+<a href="Login.html" style="box-sizing: border-box; min-height: 40px; border: 0px; background: none; color: rgb(92, 99, 105); font-size: 16px; font-weight: 400; padding: 0px 2px; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none;">학교 로그인</a>
+</div>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">자주 쓰는 것</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Budget.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">예산</a>
+<a href="Info.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">업무분장</a>
+<a href="Files.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">공유 폴더</a>
+</div>
+</section>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">일정</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Week.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">주간업무</a>
+<a href="Calendar.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">달력</a>
+<a href="Plan.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">계획서</a>
+<a href="Repeat.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">반복 업무</a>
+<a href="Log.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">쪽지 기록</a>
+</div>
+</section>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">요청과 제출</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Submit.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">제출</a>
+<a href="Poll.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">참여 조사</a>
+<a href="Training.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">연수 이수</a>
+<a href="Team.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">공동 업무</a>
+<a href="Survey.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">설문·구글 폼</a>
+</div>
+</section>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">공유 자료</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Files.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">공유 폴더</a>
+<a href="Sheet.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">업무 시트</a>
+<a href="Handover.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">인수인계</a>
+</div>
+</section>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">업무 정보</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Info.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">업무분장</a>
+<a href="Guide.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">업무 안내</a>
+<a href="Works.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">업무별 정리</a>
+<a href="Locks.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">잠금 정보</a>
+<a href="Ask.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">물어보기</a>
+</div>
+</section>
+<section><h2 style="margin: 0px 0px 4px; font-size: 17px; font-weight: 700; color: rgb(27, 30, 33);">설정</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;"><a href="Settings.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">화면 설정</a>
+<a href="Backup.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">백업</a>
+<a href="AI.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">AI 연결</a>
+<a href="Admin.html" style="min-height: 44px; border-radius: 6px; background: rgb(247, 248, 249); display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; font-weight: 500; color: rgb(27, 30, 33);">관리자 설정</a>
+</div>
+</section>
+</main>
+<nav aria-label="메뉴" style="flex: 0 0 auto; border-top: 1px solid rgb(230, 232, 234); display: flex; gap: 4px; padding: 6px 10px 12px;"><a href="Phone.html" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: none; color: rgb(27, 30, 33); font-weight: 500;">오늘</a>
+<a href="PhoneCalendar.html" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: none; color: rgb(27, 30, 33); font-weight: 500;">일정</a>
+<a href="PhoneNote.html" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: none; color: rgb(27, 30, 33); font-weight: 500;">쪽지</a>
+<a href="PhoneRequests.html" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: none; color: rgb(27, 30, 33); font-weight: 500;">요청</a>
+<a href="PhoneMenu.html" aria-current="page" style="flex: 1 1 0px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; background: rgb(243, 244, 245); color: rgb(27, 30, 33); font-weight: 700;">전체</a>
+</nav>
+</div>
+</body></html>
