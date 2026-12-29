@@ -69,10 +69,21 @@ const open=async w=>{
 const kept=()=>path.join(profile,'school-setup.bin'),draft=()=>path.join(profile,'school-setup-draft.bin');
 async function test(){
   let w=await view('local');
+  // 학교에 연결하지 않은 PC는 처음에 로그인 카드부터 보인다. 뒤의 화면은 누를 수 없다.
+  await waitFor(()=>run(w,'!document.getElementById("loginx").hidden&&document.activeElement.id==="lgbtn"'),'처음 켜면 로그인 카드');
+  assert.equal(await run(w,'document.querySelector(".shell").inert&&document.getElementById("lgbtn").textContent'),'교직원 로그인 · 본인 AIEP 계정');
+  assert.equal(await run(w,'document.getElementById("lglocal").offsetWidth>0&&document.getElementById("lglocal").textContent'),'로그인 없이 이 PC 자료만 쓰기');
+  await run(w,'document.getElementById("lgbtn").click();true');
+  await waitFor(()=>run(w,'document.getElementById("lgstatus").textContent.includes("자동 연결 명단")'),'카드에서 미등록 계정 안내');
+  assert.equal(lookupCalls,1);
+  // 로그인 없이 쓰기를 고르면 카드를 닫고 이 PC에서는 다시 묻지 않는다. 오늘 화면의 로그인 줄은 그대로 남는다.
+  await run(w,'document.getElementById("lglocal").click();true');
+  assert.equal(await run(w,'document.getElementById("loginx").hidden&&!document.querySelector(".shell").inert&&localStorage.getItem("work-dash-entry-v1")'),'1');
   await waitFor(()=>run(w,'!!document.querySelector("#homeX [data-staff-login]")'),'첫 화면 교직원 로그인');
   await run(w,'document.querySelector("#homeX [data-staff-login]").click();true');
   await waitFor(()=>run(w,'document.querySelector("#homeX [data-staff-note]").textContent.includes("자동 연결 명단")'),'미등록 계정 안내');
-  assert.equal(lookupCalls,1);
+  assert.equal(lookupCalls,2);
+  console.log('PASS 처음 켜면 로그인 카드부터, 로그인 없이 쓰기를 고르면 다시 묻지 않음');
   await hidden(w);
   // 설치 마법사로 학교 설정을 마친 기존 관리자 PC를 가상으로 준비한다.
   login.setup.apply({name:'처음학교',schoolId:'example_school',domain:'school.example',clientId:'fixture-client.apps.googleusercontent.com',

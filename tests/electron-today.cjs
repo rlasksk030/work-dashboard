@@ -21,7 +21,8 @@ async function exercise(width){
  const setFont=n=>js('document.getElementById("fontScale").value="'+n+'";document.getElementById("fontScale").dispatchEvent(new Event("change"));true');
  const state=()=>js('JSON.parse(localStorage.getItem("work-dash-v2")).ui');
  const date=()=>js('document.querySelector("'+root+'[data-planday][aria-pressed=true]").dataset.planday');
- const load=async()=>{await w.loadFile(path.resolve('app/index.html'));await wait(150)};
+ // 이 검사는 로그인 없이 쓰는 화면을 본다. 처음 나오는 로그인 카드에서 ‘로그인 없이 쓰기’를 고른 것으로 둔다.
+ const load=async()=>{await w.loadFile(path.resolve('app/index.html'));await wait(150);if(await js('!document.getElementById("loginx").hidden')){await js('document.getElementById("lglocal").click();true');await wait(80)}};
  const shot=async tag=>{
   await wait(160);
   const img=await w.webContents.capturePage();
