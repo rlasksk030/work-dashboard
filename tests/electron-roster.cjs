@@ -53,14 +53,15 @@ lkp.identify=async io=>{
  assert.equal(io.loginHint,sample.email);
  return wrong?{...sample,sub:'other'}:sample;
 };
-let packet;
+let packet,roster=members;
 lkp.submit=async(io,identity,input)=>{
  requests++;if(fail)throw Error('directory');
  packet=input;return {registered:input.addresses.length};
 };
 require('electron').dialog.showMessageBox=async()=>{confirms++;return {response:cancel?1:0}};
 require('../app/school-team.cjs').schoolTeam=async()=>({role:'admin',watch(){},close(){},verify:async()=>{if(offline)throw Error('offline');return 'admin'},
- approved:()=>new Set(members.map(m=>m.email)),manage:async()=>({members}),
+ approved:()=>new Set(members.map(m=>m.email)),manage:async()=>({members:roster}),
+ updateRoster:async cfg=>{roster=[...cfg.members.keys()].map(email=>members.find(m=>m.email===email)||{email,role:'pending'})},
  dispatch:async()=>({data:{actor:sid,role:'admin',members:[],events:[],requests:[],answers:[]}}),
  registerRoster:async(items,same,send)=>{assert.ok(same());return send(items,'fixture')}});
 const real=globalThis.fetch;
@@ -118,6 +119,7 @@ async function check(){
  assert.equal(requests,0);assert.equal(read().members.length,8);
  const prior=confirms;
  await save('등록 완료 · 8명');
+ await waitFor(()=>run(w,'document.getElementById("roleList").textContent.includes("new@school.example")'),'관리자 화면에 새 교원 표시');
  assert.equal(confirms,prior+1);assert.equal(requests,1);
  assert.deepEqual(packet.addresses,eight.split('\n'));
  assert.equal(packet.doc.members.length,1);assert.equal(read().members.length,9);

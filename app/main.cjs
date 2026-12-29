@@ -553,6 +553,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
           if(done.reload){setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});return {saved,error:'changed'}}
         }
         const snapshot=JSON.stringify(store.current().doc);
+        await user.team.updateRoster(login.readConfig());
         const same=()=>current()&&snapshot===JSON.stringify(store.current().doc);
         const result=await user.team.registerRoster(addresses,same,(allowed,session)=>{
           if(!same())throw Error('changed');
@@ -571,6 +572,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       const done=op==='apply'?store.apply(input,user):store.restore(user);
       // 학교 설정의 관리자가 바뀌었으면 앞 관리자가 승인해 둔 공용 계정 연결은 지웁니다. 새 관리자가 직접 승인합니다.
       if(done.handover)login.forgetManager();
+      if(user.team&&!done.reload&&!done.same)await user.team.updateRoster(login.readConfig());
       try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
       // 처음 적용했거나 연결 정보가 바뀌면 로그인 화면부터 다시 엽니다. 명단만 바뀌면 그대로 둡니다.
       if(done.reload)setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});

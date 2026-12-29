@@ -7297,7 +7297,10 @@ async function saveSchoolForm(fromRoster){
     setupDirty=false;clearTimeout(setupTimer);await loadSetup(true);
     if(r?.saved&&r.error)result+=' 해결 후 명단을 다시 저장하세요.';
    }
-   if(isAdmin())report(result);
+   if(isAdmin()){
+    report(result);
+    if((r?.saved||Number.isInteger(r?.registered))&&location.hash==='#set-accounts')loadRoster();
+   }
    return;
   }
   if(!r||r.error){status.textContent=SETUP_ERR[r?.error]||SETUP_ERR.storage;return}
@@ -7319,7 +7322,10 @@ $('sfUndo').onclick=async()=>{
   setupDirty=false;clearTimeout(setupTimer);
   $('sfConnectResult').textContent=$('roleConnectResult').textContent='';
   status.textContent=r.reload?'바로 앞 설정으로 되돌렸어요. 로그인 화면을 다시 열어요.':'바로 앞 설정으로 되돌렸어요.'+(schoolChannel?' 학교 로그인 명단도 바꾸려면 명단을 저장하세요.':'');
-  if(!r.reload)await loadSetup(true);
+  if(!r.reload){
+   await loadSetup(true);
+   if(isAdmin()&&location.hash==='#set-accounts')loadRoster();
+  }
  }catch{status.textContent=SETUP_ERR.storage}
  finally{b.disabled=false}
 };

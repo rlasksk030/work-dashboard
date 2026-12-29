@@ -204,6 +204,15 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   check(r?.registered===accepted.length,'directory');
   return {registered:accepted.length,excluded:addresses.length-accepted.length};
  }
+ // 실행 중 저장한 명단을 반영한다. 서버가 승인하기 전에는 공동 업무 수신자로 올리지 않는다.
+ function updateRoster(next){
+  active();
+  check(next.school===cfg.school&&next.domain===cfg.domain&&next.clientId===cfg.clientId&&
+    next.server?.project===project&&next.server.schoolId===sid&&next.server.key===key&&next.members.has(user.email),'changed');
+  cfg={...cfg,members:new Map(next.members)};
+  kept=null;
+  for(const [id,m] of members)if(!cfg.members.has(m.email))members.delete(id);
+ }
  async function manage(op,email,expected){
   check(await verify()==='admin','denied');
   let notYet='';
@@ -489,6 +498,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     const [event]=await result(table('events').select(WEEK).eq('school_id',sid).eq('author_id',actor).eq('id',id).range(0,0));
     active();return event?.author_id===actor&&event.id===id?event:null
    }),
+   updateRoster:next=>serial(()=>updateRoster(next)),
    registerRoster:(...args)=>serial(()=>registerRoster(...args)),
    approved:()=>new Set([...members.values()].map(m=>m.email)),
    renew:proof=>serial(async()=>{await authenticate(proof);return verify()}),
