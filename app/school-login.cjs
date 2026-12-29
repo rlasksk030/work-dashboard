@@ -182,6 +182,9 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
       const query = new URLSearchParams({ client_id:cfg.clientId, redirect_uri:redirect, response_type:'code',
         scope:files ? 'openid email ' + fileScope : 'openid email', access_type:'offline', prompt:'select_account consent', hd:cfg.domain,
         state, nonce, code_challenge:hash(verifier), code_challenge_method:'S256' });
+      if(cfg.loginHint&&!files){
+        query.set('login_hint',cfg.loginHint);query.set('prompt','consent');
+      }
       if(picker){
         // 데스크톱 파일 선택은 로그인과 분리합니다. Google은 이 흐름에서 drive.file만 받습니다.
         query.delete('nonce');
@@ -532,6 +535,11 @@ function createLogin({ configFile, userData, storage, openExternal, request=exch
   }
   // 학교 설정의 관리자가 바뀌면 앞 관리자가 승인해 둔 공용 계정 연결을 지웁니다. 새 관리자가 직접 승인해야 합니다.
   const forgetManager=()=>{try{managerLink.clear()}catch{}};
-  return { readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, forgetManager, offline, logout: session.clear };
+  function desktopForRoster(user){
+    const cfg=credentials(readConfig());
+    if(user.role!=='admin'||user.school!==cfg.school||user.clientId!==cfg.clientId||!cfg.clientSecret)fail('config');
+    return {id:cfg.clientId,secret:cfg.clientSecret};
+  }
+  return { desktopForRoster, readConfig, setupFields, setup, prepareDesktop, signIn, fileToken, pickFile, remember, forget, forgetManager, offline, logout: session.clear };
 }
 module.exports = { createLogin, privateFile, explain, temporary, messages, policy, authorize, verify, receiveCode, leads };

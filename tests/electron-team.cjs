@@ -39,9 +39,9 @@ ipcMain.handle('school:find-school',(_,x)=>{
 });
 ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
-let applied=null,drafted=null;
+let applied=null,drafted=null,enrolled=null;
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
-  op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
+  op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -400,11 +400,11 @@ async function check(width){
  await shot('roster','#schoolSetup');
  await value('sfStaff',people[1].email);
  await click('#sfSheets');await value('sfDriveManager','drive@school.example');
- await click('#schoolForm button.pri');
+ await click('#sfApply');
  assert.ok(await js('document.activeElement.id==="sfFolder"&&document.getElementById("sfStatus").textContent.includes("업무 폴더")'));
  await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');
  await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
- await click('#schoolForm button.pri');
+ await click('#sfApply');
  assert.ok(await js('document.activeElement.id==="sfSchool"'));
  await click('#sfServer');
  existing=true;await click('#sfExport');
@@ -416,19 +416,25 @@ async function check(width){
  assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
  // '이 PC에 저장'은 파일로 내보내지 않고 프로그램 안에 보관한다. 저장한 뒤에도 칸은 그대로다.
  exported=null;applied=null;
- await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
+ await click('#sfApply');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
  assert.equal(exported,null);assert.equal(applied.members.length,2);assert.equal(applied.sheets.sharedFolderId,'fixtureFolder01');
  assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email);
  assert.equal(await js('!document.getElementById("sfUndo").hidden'),true);
  // 설정은 저장됐는데 이름의 짝만 저장하지 못했으면 저장했다고만 알리지 않는다(WD-070).
  await js('document.getElementById("sfStaff").focus();true');await paste('나래솔\t'+people[1].email);await js('window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("full","QuotaExceededError")};true');
- await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("연결은 저장하지 못했어요")');await js('Storage.prototype.setItem=window.__set;true');
- await click('#schoolForm button.pri');await until('!document.getElementById("sfStatus").innerText.includes("못했어요")&&!document.getElementById("sfApply").disabled');assert.equal(await mail('나래솔'),people[1].email);await setMates(had||undefined);
+ await click('#sfApply');await until('document.getElementById("sfStatus").innerText.includes("연결은 저장하지 못했어요")');await js('Storage.prototype.setItem=window.__set;true');
+ await click('#sfApply');await until('!document.getElementById("sfStatus").innerText.includes("못했어요")&&!document.getElementById("sfApply").disabled');assert.equal(await mail('나래솔'),people[1].email);await setMates(had||undefined);
  exported={name:'school-login.json',cfg:applied};
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);
  assert.deepEqual(exported.cfg.neis,{office:'Z00',code:'0000001'});
+ assert.ok(await js('!document.getElementById("sfConnect").hidden'));
+ await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
+ await value('sfSchool',randomUUID());await value('sfPublic','sb_publishable_'+'f'.repeat(24));
+ await click('#sfEnroll');
+ await until('document.getElementById("sfConnectResult").textContent.includes("등록 완료 · 1명")');
+ assert.equal(enrolled.members[1].email,people[1].email);
  // 설정을 연 채로 학교에서 일반 교원으로 전환되어도 이전 관리 메뉴가 남지 않아야 한다.
  await nav('more');
  assert.ok(await js(`!!document.querySelector('#tabs2 a[href="#set-accounts"]')`));

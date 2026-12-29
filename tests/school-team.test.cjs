@@ -36,9 +36,10 @@ function fixture(){
   assert.equal(url,'https://'+cfg.server.project+'.supabase.co');
   assert.equal(options.auth.persistSession,false);
   const ok=data=>({data,status:200}),missing=()=>({error:{},status:0});
-  return {auth:{signInWithIdToken:async args=>{
+  return {auth:{getSession:async()=>({data:{session:{user:{id:state.current},access_token:'test-only'}}}),signInWithIdToken:async args=>{
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
+   if(name==='wd_admit'){state.commands.push(body);return ok(state.admit)}
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
    if(name==='wd_manage_staff'){
@@ -341,4 +342,18 @@ test('제출을 철회하면 자동 완료만 되돌리고 직접 확인한 항�
  teamData.answers.forEach(a=>a.answer='pending');check();
  assert.equal(rows[0].done,false);assert.equal(rows[1].done,true);
  teamData.answers=[];check();assert.equal(rows[0].done,false)
+});
+
+test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용한다',async t=>{
+ const {state,open}=fixture(),team=await open();t.after(()=>team.close());
+ const add='new@school.example',deny='blocked@school.example',wait='waiting@school.example';
+ state.admit=[{state:'allow',email:add},{state:'denied',email:deny},{state:'pending',email:wait}];
+ const addresses=[other,add,deny,wait];
+ const out=await team.registerRoster(addresses,()=>true,async (xs,token)=>{
+  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2}
+ });
+ assert.deepEqual(out,{registered:2,excluded:2});
+ assert.equal(state.commands[0].op,'allow');
+ state.role='teacher';
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/denied/);
 });
