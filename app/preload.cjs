@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld('dashApp', {
   onToday: cb => ipcRenderer.on('school:today',()=>cb()),
   team: (op,input) => ipcRenderer.invoke('school:team',op,input),
   onTeamChange: cb => ipcRenderer.on('school:changed',()=>cb()),
+  // 내 자료 맞추기: 내 할 일·메모를 본인 구글 드라이브에 두고 다른 PC와 맞춥니다. 켠 사람만 씁니다.
+  own: (op, input) => ipcRenderer.invoke('own:sync', op, input),
   sheets: (op, input) => ipcRenderer.invoke('school:sheets', op, input),
   // 창 안의 구글 시트: 자리·보이기·확대만 알리고, 구글 화면의 내용은 대시보드 화면으로 오지 않습니다.
   embed: (op, input) => ipcRenderer.invoke('sheet:embed', op, input),
