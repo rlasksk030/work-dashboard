@@ -6,13 +6,17 @@ test('화면 검사는 하나도 빠짐없이 필수 목록에 한 번씩 있다
  const files=fs.readdirSync(__dirname).filter(f=>/^electron-.+\.cjs$/.test(f)&&!/^exports\./m.test(fs.readFileSync(path.join(__dirname,f),'utf8'))).map(f=>f.slice(9,-4)).sort();
  assert.deepEqual(Object.values(groups).flat().sort(),files)
 });
-test('PR 검사와 배포가 같은 필수 목록을 모두 돌리고, 배포는 설치 파일을 만들기 전에 돌린다',()=>{
+test('PR 검사와 배포가 같은 필수 목록을 모두 돌리고, 기본 배포는 설치 전, 첫 로그인 긴급판은 핵심 검사 후 게시하고 전체를 재검사한다',()=>{
  for(const n of ['windows-check.yml','release.yml']){
-  const text=flow(n),ran=[...text.matchAll(/node tests\/run-screens\.cjs ([a-z ]+)/g)].flatMap(m=>m[1].trim().split(/\s+/));
+  const text=flow(n).split('      - name: 첫 로그인 긴급판 게시 후')[0],ran=[...text.matchAll(/node tests\/run-screens\.cjs ([a-z ]+)/g)].flatMap(m=>m[1].trim().split(/\s+/));
   assert.deepEqual(ran.sort(),Object.keys(groups).sort(),n);
   assert.doesNotMatch(text,/electron(?:\.cmd)? "?tests\/electron-/,n+': 검사 이름을 따로 적지 않는다')
  }
- const text=flow('release.yml');
+ const [text,post]=flow('release.yml').split('      - name: 첫 로그인 긴급판 게시 후');
+ assert.ok(text.includes("steps.ver.outputs.version != '0.1.97'")&&post.includes("steps.ver.outputs.version == '0.1.97'"));
+ assert.ok(text.includes('node tests/run-screens.cjs --access')&&text.indexOf('node tests/run-screens.cjs --access')<text.indexOf('git tag'));
+ assert.ok(text.includes('gh release create'));
+ assert.deepEqual(post.match(/node tests\/run-screens\.cjs ([a-z ]+)/)[1].split(' ').sort(),Object.keys(groups).sort());
  assert.ok(text.lastIndexOf('run-screens.cjs')<text.indexOf('git tag'),'태그보다 먼저');
  assert.ok(text.lastIndexOf('run-screens.cjs')<text.indexOf('electron-builder --win'),'설치 파일보다 먼저')
 });

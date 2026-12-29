@@ -36,9 +36,12 @@ const open=async w=>{
 const kept=()=>path.join(profile,'school-setup.bin'),draft=()=>path.join(profile,'school-setup-draft.bin');
 async function test(){
   let w=await view('local');
+  await waitFor(()=>run(w,'!!document.querySelector("#homeX [data-staff-login]")'),'첫 화면 교직원 로그인');
+  await run(w,'document.querySelector("#homeX [data-staff-login]").click();true');
+  await waitFor(()=>run(w,'document.querySelector("#homeX [data-staff-note]").textContent.includes("교직원 로그인 준비")'),'준비 전 안내');
   await open(w);
   await waitFor(()=>text(w,'sfKeep').then(t=>t.includes('아직 학교 설정이 없어요')),'설정 없음 안내');
-  assert.equal(await run(w,'document.getElementById("sfImport").hidden||!document.getElementById("sfToLogin").hidden'),false);
+  assert.equal(await run(w,'document.getElementById("sfImport").hidden||document.getElementById("sfToLogin").hidden'),false);
   // 1. 적다 만 칸: 저장하지 않고 창을 다시 열어도 남는다.
   await run(w,`(()=>{const set=(id,v)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))};
     set('sfName','예시초등학교');set('sfStaff','teacher@school.example\\nki***@school.example');return true})()`);
