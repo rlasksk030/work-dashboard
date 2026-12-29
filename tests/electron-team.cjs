@@ -166,9 +166,29 @@ async function check(width){
  assert.equal(await js('document.querySelector("#teamRequests").innerText.includes("받은 요청")'),true);
  await click('[data-teamnew="event"]');await value('tfTitle','가상 협의회');await value('tfPlace','회의실');
  await click('#tfSafe');await click('#tfSend');await until('document.querySelector("#teamEvents").innerText.includes("가상 협의회")');
- await click('[data-teamnew="check"]');await value('tfTitle','예시 자료 확인');await click('#tfAll');await click('#tfSafe');
+ await click('[data-teamnew="check"]');await tap('#tfTitle');
+ assert.equal(await js('document.activeElement.id'),'tfTitle');
+ await w.webContents.insertText('예시 자료 확인');
+ assert.equal(await js('document.getElementById("tfTitle").value'),'예시 자료 확인');
+ await tap('#tfDate');
+ assert.ok(await js('document.getElementById("wdDateGrid").open'));
+ await js('document.getElementById("wdDateGrid").close()');await wait(80);
+ await click('#tfAll');await click('#tfSafe');
  await shot('request','#teamForm');await click('#tfSend');await until('document.querySelector("#teamRequests").innerText.includes("예시 자료 확인")');
  assert.equal(data.requests.length,2);
+ if(width===1366){
+  await nav('ask');
+  await click('#aipick [data-aipk]:not([data-aipk=inside])');
+  for(const q of ['이번 주 내가 할 일은?','아직 제출 안 한 사람은?','업무 예산 얼마 남았어?']){
+   await value('q',q);await click('#askf button');
+   const a=await js('document.getElementById("ans").textContent');
+   assert.match(a,/대시보드에서 확인한 내용/);
+   assert.doesNotMatch(a,/다른 사람 전용 요청/);
+   if(q.includes('제출'))assert.match(a,/예시 자료 확인/);
+   assert.ok(await js('document.getElementById("aiext").hidden&&!document.getElementById("aiq").value'));
+  }
+  console.log('PASS 대시보드 직접 답변과 제출 대상 격리')
+ }
  await goHome();
  await until('!!document.querySelector("'+home+' [data-reply=done]")');
  if(width===1366){

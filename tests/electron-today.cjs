@@ -223,7 +223,7 @@ async function exercise(width){
    localStorage.setItem('work-dash-v2',JSON.stringify(s));
   }.toString()+')()');
   await load();
-  const inks=['rgb(86, 109, 132)','rgb(51, 120, 54)','rgb(52, 86, 121)','rgb(23, 88, 36)'];
+  const inks=['rgb(86, 109, 132)','rgb(101, 90, 115)','rgb(52, 86, 121)','rgb(81, 67, 100)'];
   const labels=['교육활동','출장','내 업무','내 출장'];
   const days=await js('Array.from(document.querySelectorAll("'+root+'[data-planday]"),d=>d.dataset.planday)');
   for(const [i,index] of [0,1,2,3,3,2].entries()){

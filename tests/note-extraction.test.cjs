@@ -1133,3 +1133,12 @@ test('시각 뒤 발신 표시는 쪽지 본문의 일정이 아니다',()=>{
  const list=note('2026-12-20 09:15 발신\n> 이전 쪽지: 12월 21일 제출\n12월 28일 오후 3시 협의회\n첨부: 2026_12_25_계획안.hwp');
  assert.equal(list.length,1);assert.equal(list[0].date,'2026-12-28');assert.equal(list[0].time,'15:00')
 });
+
+test('열 이름 글자가 흐린 에듀파인 품의 캡처는 마지막 합계와 산출내역을 제안한다',()=>{
+ const input='세 부 사업 | 세 부 사업 잔액 | 세 부항목 | 원가통계비목 | 산축내역 | 예사허액\n가상사업 | 83.4,000 | 연수 운영 | 운영비 | 소모품비 |\n합계 | 1,160,000 | -390 | 124,000';
+ const p=parseSpend(input);
+ assert.deepEqual([p.title,p.bizTxt,p.amt,p.date],['소모품비','가상사업',124000,'']);
+ assert.doesNotMatch(p.help,/읽은 금액 원/);
+ for(const value of ['-124,000','12,40','△124,000',''])assert.equal(parseSpend(input.replace('124,000',value)).amt,0);
+ assert.equal(parseSpend(input.replace('소모품비 |','소모품비 | 1,160,000 | -390 | 127,000')).amt,0);
+});

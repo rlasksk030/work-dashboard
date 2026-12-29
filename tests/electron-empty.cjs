@@ -146,9 +146,9 @@ async function test(width){
    return c.toDataURL().split(',')[1];
  })()`);
  fs.writeFileSync(path.join(out,width+'-fixture.png'),Buffer.from(image,'base64'));
- await until('!!document.getElementById("spans")');
- const result=await js(`[document.getElementById('spans').value,...[...document.querySelectorAll('[data-sp]')].map(i=>i.value)]`);
- console.log('OCR',JSON.stringify(result));await shot('budget','#spconf');
+ await until('!!document.getElementById("spgo")');
+ const result=await js(`[document.querySelector('#spRaw details')?.open,...[...document.querySelectorAll('[data-sp]')].map(i=>i.value)]`);
+ assert.equal(result[0],false);console.log('OCR',JSON.stringify(result));await shot('budget','#spconf');
  assert.equal((await state()).spends.length,0);
  assert.equal(result[1].replace(/\s/g,''),'도서구입');assert.equal(result[2],'work|독서교육');assert.equal(result[3],'125,000');assert.equal(result[4],'2027-04-08');
  await snip();assert.ok(await js("document.querySelector('#mini-toast').textContent.includes('Shift + S')"));

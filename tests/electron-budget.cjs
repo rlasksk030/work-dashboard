@@ -12,7 +12,7 @@ ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{const g=await readGrid(pi
 const {readBudget}=require('../app/budget-capture.cjs');
 let mockLedger=false;
 ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
- if(mockLedger)return {ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4}]};
+ if(mockLedger)return {text:'가상 예산표 값',ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4},{n:'추가 집행',b:240000,x:286000,left:-46000,top:.4,bottom:.6}]};
  // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
  let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
  // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
@@ -97,15 +97,14 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  await shot('proposal','#spconf');
  const checkFields=async title=>assert.deepEqual([tight(await field('title')),await field('biz'),await field('amt'),await field('date')],
   [title,'work|과학교육운영','135,400','2027-04-12']);
- const apply=async(title)=>{
-  await click('#spimg summary');
-  if(title!==undefined)await js(`(()=>{const e=document.querySelector('#spans');e.value=e.value.replace(/^건명: .*/,${JSON.stringify('건명: '+title)});e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
-  await click('#spansgo');
- };
+ assert.ok(await js('!!document.querySelector("#spRaw details:not([open])")&&!document.querySelector("#spansgo")'));
  const originalTitle=await field('title');
- await apply();await checkFields(tight(originalTitle));
- await apply('수정 / 재료');await checkFields('수정/재료');
- await apply(originalTitle);await checkFields(tight(originalTitle));
+ const change=(k,v)=>js(`(()=>{const e=document.querySelector('[data-sp=${k}]');e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+ await checkFields(tight(originalTitle));
+ await change('title','수정 / 재료');await change('amt','135,300');
+ assert.equal(await field('amt'),'135,300');
+ await change('amt','135,400');await checkFields('수정/재료');
+ await change('title',originalTitle);await checkFields(tight(originalTitle));
  const before=(await state()).spends.length;
  await click('#spgo');await wait(250);
  const kept=await state();assert.equal(kept.spends.length,before+1);
@@ -137,7 +136,7 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  // 3. 화면 배율 125%·150%와 두 줄로 꺾인 사업 이름
  if(width===1366)for(const [name,html,zoom,want] of [['배율 125%',statement,1.25,'과학교육운영'],['배율 150%',statement,1.5,'과학교육운영'],['꺾인 이름',folded,1,'기초학력향상지원맞춤형교육활동운영'],['꺾인 이름 125%',folded,1.25,'기초학력향상지원맞춤형교육활동운영']]){
   await js('window.confirm=()=>true;true');
-  await feed(await capture(html,800,420,zoom));
+  await click('#spno');await feed(await capture(html,800,420,zoom));
   const got=tight(await js('[...document.querySelectorAll("#spconf small")].map(n=>n.textContent).join(" ")'));
   console.log('BIZ',name,got.slice(0,200));
   assert.ok(got.includes('품의서에적힌사업·'+want),name+' '+got.slice(0,200));
@@ -145,11 +144,11 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  }
  // 4. 사업별 예산표 캡처: 사업마다 배정액·집행액을 뽑고, 확인한 뒤 한 번에 넣는다. 집행액이 빈 줄도 옆 칸 금액으로 채우지 않는다.
  if(width!==1366)return;
- const table=await capture(status,1000,330);await js('window.confirm=()=>true;true');
+ await click('#spno');const table=await capture(status,1000,330);await js('window.confirm=()=>true;true');
  await js(`(async()=>{const bytes=Uint8Array.from(atob('${table}'),c=>c.charCodeAt(0));const d=new DataTransfer();
   d.items.add(new File([bytes],'status.png',{type:'image/png'}));const i=document.getElementById('spfile');i.files=d.files;i.dispatchEvent(new Event('change'));return true})()`);
  for(let i=0;i<300&&!await js('!!document.getElementById("budgo")||!!document.querySelector("#spconf [data-sp=title]")');i++)await wait(200);
- const seen=await js('[...document.querySelectorAll("#spconf tr")].slice(1).map(r=>[...r.cells].map(c=>c.querySelector("input")?"?":c.textContent))'),said=await js('document.getElementById("spmsg").textContent');
+ const seen=await js('[...document.querySelectorAll("#spconf tr")].slice(1).map(r=>[...r.querySelectorAll("input")].slice(2).map((e,i)=>i?e.value?e.value+"원":"?":e.value))'),said=await js('document.getElementById("spmsg").textContent');
  console.log('예산표',JSON.stringify(seen),said);
  // 글꼴에 따라 숫자가 잘못 읽힐 수 있다. 잘못 읽힌 줄은 틀린 금액 대신 빈칸으로 나와야 한다.
  const want={과학교육운영:['2,100,000원','135,400원'],독서교육:['500,000원','0원'],체육교육운영:['1,200,000원','450,000원']};
@@ -158,7 +157,7 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  assert.ok(seen.some(r=>r[1]!=='?'));
  await shot('budget-table','#spconf');
  // 비워 둔 줄은 원본을 보고 적으면 함께 들어간다.
- await js(`(()=>{const want=${JSON.stringify(want)};for(const r of document.querySelectorAll('#spconf tr')){const I=r.querySelectorAll('input');if(I.length)want[r.cells[0].textContent.replace(/\\s/g,'')].forEach((v,i)=>I[i].value=v)}return true})()`);
+ await js(`(()=>{const want=${JSON.stringify(want)};for(const r of document.querySelectorAll('#spconf tr')){const I=r.querySelectorAll('input');if(I.length&&!I[3].value)want[I[2].value.replace(/\\s/g,'')].forEach((v,i)=>I[i+3].value=v)}return true})()`);
  await click('#budgo');await wait(200);
  const items=(await state()).bud.items;
  assert.deepEqual(items.filter(x=>['과학교육운영','독서교육'].includes(x.name)).map(x=>[x.name,x.b]),[['과학교육운영',2100000],['독서교육',500000]],'같은 이름의 사업은 하나로 바뀐다');
@@ -171,10 +170,36 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   await click('#ledgerAdd');assert.equal((await state()).bud.items.length,3);
   await click('#ledgerReview input[type=checkbox]');
   const setLeft=v=>js('document.querySelector("#ledgerReview fieldset .ledgerEdit label:last-child input").value="'+v+'"');
+  await js(`(()=>{const d=new DataTransfer(),i=document.getElementById('spfile');
+   for(const name of ['sheet2.png','sheet3.png'])d.items.add(new File([Uint8Array.from(atob('${shots.proposal}'),c=>c.charCodeAt(0))],name,{type:'image/png'}));
+   i.files=d.files;i.dispatchEvent(new Event('change'));return true})()`);
+  assert.match(await js('document.getElementById("spQueue").textContent'),/2개 대기/);
+  assert.equal(await js('document.querySelector("#spRaw pre").textContent'),'가상 예산표 값');
   await setLeft(10);await click('#ledgerAdd');assert.equal((await state()).bud.items.length,3);
   await setLeft(7000);await click('#ledgerAdd');
   assert.equal((await state()).bud.items.length,4);
   assert.equal((await state()).bud.items.at(-1).x0,1000)
+  for(let i=0;i<40&&!await js('!!document.getElementById("ledgerAdd")');i++)await wait(100);
+  assert.match(await js('document.getElementById("spQueue").textContent'),/sheet2.png/);
+  await click('#ledgerReview fieldset:last-of-type input[type=checkbox]');await click('#ledgerAdd');
+  assert.equal((await state()).bud.items.at(-1).x0,286000);
+  for(let i=0;i<40&&!await js('!!document.getElementById("ledgerAdd")');i++)await wait(100);
+  assert.match(await js('document.getElementById("spQueue").textContent'),/sheet3.png/);
+  await click('#ledgerCancel');
+  assert.equal(await js('document.getElementById("spQueue").textContent'),'');
+  await js(`(()=>{const d=new DataTransfer(),i=document.getElementById('workCaptureFile');
+   d.items.add(new File([Uint8Array.from(atob('${shots.proposal}'),c=>c.charCodeAt(0))],'work.png',{type:'image/png'}));
+   i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  for(let i=0;i<40&&!await js('!!document.getElementById("ledgerAdd")');i++)await wait(100);
+  assert.ok(await js('!!document.getElementById("ledgerAdd")'));
+  assert.equal(await js('document.querySelectorAll("#ledgerReview input:checked").length'),0,'기존 사업과 불확실한 금액은 미선택');
+  await click('#ledgerCancel');
  }finally{mockLedger=false}
+ for(const [project,leaf,b] of [['수학여행','강사비',50000],['수학여행','여비',20000],['어울림','강사비',80000]]){
+  await js(`(()=>{const f=document.querySelector('[data-bnew=work]');f.querySelector('[data-unit]').value='체험활동';f.querySelector('[data-project]').value='${project}';f.elements.n.value='${leaf}';f.elements.b.value='${b}';f.requestSubmit();return true})()`);
+ }
+ assert.deepEqual((await state()).bud.items.slice(-3).map(x=>[x.name,x.b]),[['체험활동 › 수학여행 › 강사비',50000],['체험활동 › 수학여행 › 여비',20000],['체험활동 › 어울림 › 강사비',80000]]);
+ assert.match(await js('[...document.querySelectorAll(".budgetGroup")].map(e=>e.textContent).join(" ")'),/수학여행.*70,000/);
+
  console.log('PASS',width,'예산표 캡처 → 사업별 배정액·집행액과 골라 넣기');
 },[1366,1008,390]);

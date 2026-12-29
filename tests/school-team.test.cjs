@@ -244,6 +244,9 @@ test('주간업무: 두 선생님이 함께 보고, 고치기는 넣은 사람�
  const db=createServer({week:true}),ana=await db.open('ana'),bo=await db.open('bo','admin'),cy=await db.open('cy');
  const x=weekRow(),y=weekRow({title:'예시 행사',section:'업무'});
  const first=await ana.dispatch('week',{puts:[x,y],dels:[]});
+ assert.equal((await ana.publishedWeek(x.id)).title,x.title);
+ assert.equal(await cy.publishedWeek(x.id),null);
+ assert.equal(await bo.publishedWeek(x.id),null);
  assert.equal(first.data.week,true);assert.equal(first.data.events.length,2);assert.equal(first.data.events[0].updated_at,undefined);
  // 보냈는데 답을 못 받아 다시 보내도 겹치지 않고, 함께 보낸 새 줄은 들어간다.
  const z=weekRow({title:'새 줄'});

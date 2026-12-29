@@ -1,4 +1,15 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+// 외부 창이나 시트를 닫은 뒤 Windows의 키보드 초점과 DOM의 초점이 달라질 수 있다.
+// 글자나 선택 위치를 보내지 않고, 클릭의 기본 동작(커서 위치·드래그 선택)은 그대로 둔다.
+window.addEventListener('pointerdown',e=>{
+  if(!e.isTrusted||e.button!==0)return;
+  const field=e.target.closest?.('textarea,input,[contenteditable=true]');
+  if(!field||field.disabled||field.readOnly||(field.tagName==='INPUT'&&!/^(text|email|search|tel|url|password|number)$/.test(field.type)))return;
+  ipcRenderer.send('dash:input-focus');
+  requestAnimationFrame(()=>{
+    if(field.isConnected&&document.activeElement===document.body&&field.getClientRects().length)field.focus({preventScroll:true});
+  });
+},true);
 contextBridge.exposeInMainWorld('dashApp', {
   isDesktop: true,
   account: ipcRenderer.sendSync('school:state'),
@@ -26,7 +37,7 @@ contextBridge.exposeInMainWorld('dashApp', {
       return p ? await ipcRenderer.invoke('dash:open-oz',p) : 'invalid';
     } catch { return 'failed' }
   },
-  readBudget: (pixels,width,height) => ipcRenderer.invoke('dash:read-budget',pixels,width,height),
+  readBudget: (pixels,width,height,work) => ipcRenderer.invoke('dash:read-budget',pixels,width,height,work===true),
   readTable: (pixels,width,height) => ipcRenderer.invoke('dash:read-table',pixels,width,height),
   readPdf: bytes => ipcRenderer.invoke('dash:read-pdf',bytes),
   notify: count => ipcRenderer.invoke('school:notify',count),

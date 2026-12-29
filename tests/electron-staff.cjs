@@ -118,6 +118,7 @@ async function check(width){
  await until('document.querySelector("#files").innerText.includes("연수.hwpx")&&document.querySelector("#fcrumb").innerText.includes("공동 연수 자료")');
  await shot('uploaded','[data-p=fview]');
  // 올린 파일의 이름을 바꾸고, 휴지통으로 옮긴 뒤 되돌린다.
+ assert.equal(await js('document.querySelector("#files [data-download-file]").textContent'),'다운로드');
  await click('#files [data-sedit]');await until('!!document.querySelector("[data-sform] input")?.offsetWidth');
  await shot('edit','[data-p=fview]');
  await js('document.querySelector("[data-sform] input").value="연수 계획.hwpx";true');
@@ -136,7 +137,25 @@ async function check(width){
  // 한 번 누르면 창도 한 번만 연다. 두 번 열면 그사이 적은 내용이 지워진다(WD-068).
  await js('window.__forms=0;new MutationObserver(m=>{for(const r of m)for(const n of r.addedNodes)if(n.id==="sheetForm"||n.querySelector?.("#sheetForm"))__forms++}).observe(document.body,{childList:true,subtree:true});true');
  await quick('surveyNew');await until('!!document.getElementById("surveyChoices")?.offsetWidth');
- await js('document.querySelector("#sheetForm [name=title]").value="공동 연수 희망 시간";document.querySelector("#surveyChoices").value="오전\\n오후";true');
+ const tap=async selector=>{
+  const q=JSON.stringify(selector);
+  await js('document.querySelector('+q+').scrollIntoView({block:"center",behavior:"instant"});true');
+  await wait(100);
+  const [x,y,ok]=await js('('+function(selector){
+   const el=document.querySelector(selector),r=el.getBoundingClientRect();
+   const x=Math.floor(r.x+r.width/2),y=Math.floor(r.y+r.height/2);
+   return [x,y,el.contains(document.elementFromPoint(x,y))];
+  }.toString()+')('+q+')');
+  assert.ok(ok,'눌리는 위치가 가려짐 '+selector);
+  for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,x,y,button:'left',clickCount:1});
+  await wait(130);
+ };
+ for(const [sel,text] of [['#sheetForm [name=title]','공동 연수 희망 시간'],['#surveyChoices','오전\n오후']]){
+  await tap(sel);
+  assert.ok(await js('document.activeElement.matches('+JSON.stringify(sel)+')'));
+  await w.webContents.insertText(text);
+  assert.equal(await js('document.activeElement.value'),text);
+ }
  await shot('survey-new','#sheetDialog');
  await click('#sheetForm [name=safe]');
  await wait(300);assert.equal(await js('__forms'),1,'설문 창은 한 번만 열린다');

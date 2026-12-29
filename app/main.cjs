@@ -28,6 +28,29 @@ async function schoolAccount(user,signal) {
 }
 const sheetsFor=next=>schoolSheets({
   login, user:next, signal:sheetAbort.signal, refreshFor:10*60*1000, approved:next.team?.approved,
+  // 경로는 운영체제 저장 창에서만 정한다. 기존 파일은 덮어쓰지 않는다.
+  async saveDownload(name,receive){
+    const fs=require('node:fs/promises');
+    const safe=path.basename(name).replace(/[\x00-\x1f\\/:*?"<>|\u202a-\u202e\u2066-\u2069]/g,'_').slice(0,180).replace(/[. ]+$/,'')||'자료';
+    const r=await require('electron').dialog.showSaveDialog(win,{title:'공유 파일 다운로드',defaultPath:path.join(app.getPath('downloads'),safe)});
+    if(r.canceled||!r.filePath)return {cancel:true};
+    if(account!==next||sheetAbort.signal.aborted)return {error:'account'};
+    let file;
+    try{
+      file=await fs.open(r.filePath,'wx',0o600);
+      await receive(chunk=>file.writeFile(chunk));
+      await file.close();return {saved:true}
+    }catch(err){
+      if(file){
+        const opened=await file.stat().catch(()=>null);
+        await file.close().catch(()=>{});
+        const now=await fs.lstat(r.filePath).catch(()=>null);
+        if(opened&&now&&now.dev===opened.dev&&now.ino===opened.ino)await fs.unlink(r.filePath).catch(()=>{})
+      }
+      if(err.code==='EEXIST')return {error:'exists'};
+      throw err
+    }
+  },
   openExternal:url=>shell.openExternal(url),
   active:()=>!!win && !win.isDestroyed() && account.id===next.id && account.expires>Date.now()
 });
@@ -112,6 +135,10 @@ function senderOK(e) {
     e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.split('#')[0] === home;
 }
 // PC가 잠들었다 깬 직후처럼 확인 시간만 지난 것은 로그인이 풀린 것이 아니다. due와 같은 기준(hold, 마지막 확인 뒤 30일)으로 잇는다.
+// 원래 앱 창에서 직접 입력을 시작할 때만 편집기로 키보드 초점을 돌린다.
+ipcMain.on('dash:input-focus',e=>{
+  if(senderOK(e)&&win.isFocused()&&win.isEnabled()&&!win.isMinimized())win.webContents.focus();
+});
 const canUse = e => senderOK(e) && (account.mode==='local' ||
   account.mode==='school' && !account.locking && (account.expires>Date.now() || hold(account)));
 let expiresTimer, draft;
@@ -253,10 +280,10 @@ function bindOZ(current){
  },{useSystemPicker:false})
 }
 
-ipcMain.handle('dash:read-budget',async(e,pixels,width,height)=>{
+ipcMain.handle('dash:read-budget',async(e,pixels,width,height,work)=>{
   if(!canUse(e))return null;
   const owner=account;
-  const out=await require('./budget-capture.cjs').readBudget(pixels,width,height,require('./read-capture.cjs'));
+  const out=await require('./budget-capture.cjs').readBudget(pixels,width,height,require('./read-capture.cjs'),work===true);
   return canUse(e)&&account===owner?out:null;
 });
 const keptSetup=()=>{try{return login.setup.current().source==='app'}catch{return false}};

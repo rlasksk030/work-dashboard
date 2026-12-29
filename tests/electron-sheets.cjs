@@ -178,6 +178,9 @@ async function check(width,local=false){
  assert.deepEqual(file.rows[1].slice(0,2),['내 입력','다른 칸']);
  file.rows[1][0]='다른 교사';await value(cell,'내 초안');
  await until("!!document.querySelector('[data-cloud=resolve]')");
+ assert.ok(await run("document.getElementById('smeta').innerText.includes('원본과 다름')"));
+ assert.ok(await run("[...document.querySelectorAll('.localbadge,.mlocal')].every(e=>!e.textContent.includes('수정 충돌'))"));
+ assert.equal(await run('document.querySelector('+JSON.stringify(cell)+').value'),'내 초안');
  await shot('conflict');
  assert.equal(file.rows[1][0],'다른 교사');
  await click('[data-cloud=resolve]');await click('#sheetAccept');await wait(180);

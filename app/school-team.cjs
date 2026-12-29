@@ -426,7 +426,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    check(gone?.length===1,'conflict');
    return {data:await refresh(),drafts:drafts(),queued:false};
   }
-  let queued=false;
+  let queued=false;const newSchoolIds=[];
   if(op==='discard'){
    check(input.confirm===true&&pending.some(c=>c.key===input.key));
    persist(pending.filter(c=>c.key!==input.key));
@@ -447,9 +447,10 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
       persist(pending.map(x=>x===c?{...x,conflict:true}:x));continue;
      }
     }
+    if(c.op==='newEvent')newSchoolIds.push(c.id);
     persist(pending.filter(x=>x!==c));
    }
-   return {data:await refresh(),drafts:drafts(),queued};
+   return {data:await refresh(),drafts:drafts(),queued,...(newSchoolIds.length?{newSchoolIds}:{})};
   }catch(e){
    if(e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError')return {offline:true,drafts:drafts(),queued};
    throw e;
@@ -464,6 +465,12 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   const old=store.read();
   if(old){check(old.actor===actor&&old.sid===sid&&old.project===project&&Array.isArray(old.items),'storage');pending=old.items}
   return {get role(){return role},watch,close,refreshPeople:()=>serial(directory),verify:()=>serial(verify),
+   // 원본에 옮길 내용은 화면에서 받지 않고 이 계정이 등록한 학교 일정에서 다시 읽는다.
+   publishedWeek:id=>serial(async()=>{
+    check(uuid(id));await verify();active();
+    const [event]=await result(table('events').select(WEEK).eq('school_id',sid).eq('author_id',actor).eq('id',id).range(0,0));
+    active();return event?.author_id===actor&&event.id===id?event:null
+   }),
    approved:()=>new Set([...members.values()].map(m=>m.email)),
    renew:proof=>serial(async()=>{await authenticate(proof);return verify()}),
    manage:(...args)=>serial(()=>manage(...args)),dispatch:(...args)=>serial(()=>run(...args))};
