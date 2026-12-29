@@ -3947,6 +3947,7 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
   & #pside .psc{margin-left:6px;font-size:calc(13*var(--u));font-weight:600;color:var(--pl-link)}
   & #pside .pssub{margin:0 0 calc(10*var(--u)) 2px;padding-left:calc(14*var(--u));border-left:1px solid var(--pl-col)}
   & #pside .pssub[hidden]{display:none}
+  & #pside .psc:empty{display:none}
   & #pside .pss{display:flex;align-items:center;min-height:calc(36*var(--u));font-size:var(--pl-t3);font-weight:400;color:var(--pl-sub)}
   & #pside .pss:hover{color:var(--pl-ink)}
   & #pside .pss[aria-current=page]{font-weight:600;color:var(--pl-link)}
@@ -17488,22 +17489,35 @@ const TAB_SKIP=new Set(['req-cknew','req-pollnew','data-sheetadd','data-folderad
 const PS_NAME={req:'요청과 제출'};
 let psPeek;
 function psSubs(m,h){return m[2].filter(x=>!TAB_SKIP.has(x[0])&&(!x[3]||x[0]==='ask-ai'||x[0]===h)&&(x[0]!=='set-accounts'||isAdmin()))}
+let psSig='';
+// 메뉴의 뼈대는 바뀔 때만 다시 그리고, 펼침·지금 화면·숫자는 그 자리에서 바꾼다. 펼치고 접는 움직임은 PlainKit.fold가 맡는다.
 function drawPside(h){
  const el=$('psMenu');if(!el)return;const sub=SUBS.find(x=>x.id===h)||SUBS[0],all=S.ui.menuAll===true;
- const badge=n=>n?`<span class="psc" aria-hidden="true">${n}</span>`:'';
- el.innerHTML=MENU.map(m=>{
-  const cur=m[0]===sub.grp,name=esc(PS_NAME[m[0]]||m[1]),subs=psSubs(m,h),first=m[2][0][0];
-  const n=m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0),say=n?` aria-label="${name}, 새로 챙길 것 ${n}개"`:'';
-  if(subs.length<2)return `<a class="pst" href="#${first}"${cur?' aria-current="page"':''}${say}><span>${name}${badge(n)}</span></a>`;
-  const open=all||(psPeek===undefined?cur:psPeek===m[0]);
-  return `<div class="psg"><button type="button" class="pst${cur?' cur':''}" data-psg="${m[0]}" data-first="${first}" aria-expanded="${open}" aria-controls="psg-${m[0]}"${say}><span>${name}${open?'':badge(n)}</span><span class="psa" aria-hidden="true">${open?'▾':'▸'}</span></button>`+
-   `<div class="pssub" id="psg-${m[0]}"${open?'':' hidden'}>${subs.map(x=>`<a class="pss" href="#${x[0]}"${x[0]===h?' aria-current="page"':''}>${esc(x[1])}${badge(SIDE_SKIP.has(x[0])?0:sideCount(x[0]))}</a>`).join('')}</div></div>`
- }).join('');
+ const B='<span class="psc" aria-hidden="true"></span>';
+ const G=MENU.map(m=>{const subs=psSubs(m,h),cur=m[0]===sub.grp;
+  return {id:m[0],name:PS_NAME[m[0]]||m[1],subs,cur,first:m[2][0][0],n:m[2].reduce((a,x)=>a+(SIDE_SKIP.has(x[0])?0:sideCount(x[0])),0),open:subs.length>1&&(all||(psPeek===undefined?cur:psPeek===m[0]))}});
+ const html=G.map(g=>g.subs.length<2?`<a class="pst" href="#${g.first}" data-psm="${g.id}"><span>${esc(g.name)}${B}</span></a>`:
+  `<div class="psg"><button type="button" class="pst" data-psm="${g.id}" data-psg="${g.id}" data-first="${g.first}" aria-controls="psg-${g.id}"><span>${esc(g.name)}${B}</span><span class="psa" aria-hidden="true"></span></button>`+
+  `<div class="pssub" id="psg-${g.id}" hidden>${g.subs.map(x=>`<a class="pss" href="#${x[0]}">${esc(x[1])}${B}</a>`).join('')}</div></div>`).join('');
+ const fresh=html!==psSig;if(fresh){el.innerHTML=html;psSig=html}
+ const mark=(a,on)=>on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+ for(const g of G){
+  const top=el.querySelector(`[data-psm="${g.id}"]`);if(!top)continue;
+  top.querySelector('.psc').textContent=g.open?'':g.n||'';
+  g.n?top.setAttribute('aria-label',`${g.name}, 새로 챙길 것 ${g.n}개`):top.removeAttribute('aria-label');
+  if(g.subs.length<2){mark(top,g.cur);continue}
+  top.classList.toggle('cur',g.cur);top.setAttribute('aria-expanded',g.open);top.querySelector('.psa').textContent=g.open?'▾':'▸';
+  const box=$('psg-'+g.id);
+  if(fresh||box.hidden===g.open){if(window.PlainKit)PlainKit.fold(box,g.open,fresh);else box.hidden=!g.open}
+  for(const a of box.children){const id=a.getAttribute('href').slice(1);mark(a,id===h);a.querySelector('.psc').textContent=SIDE_SKIP.has(id)?'':sideCount(id)||''}
+ }
  const local=loginContext.mode==='local'&&window.dashApp?.isDesktop&&setupApi();
- $('psFoot').innerHTML=`<button type="button" data-psall aria-pressed="${all}">${all?'모두 접기':'모두 펼치기'}</button><span class="psw"></span>`+
+ const foot=`<button type="button" data-psall aria-pressed="${all}">${all?'모두 접기':'모두 펼치기'}</button><span class="psw"></span>`+
   `<button type="button" data-pspip>작은 창</button><button type="button" data-psfold>메뉴 접기</button>`+(local?'<span class="psw"></span><button type="button" data-staff-login>학교 로그인</button><span data-staff-note hidden role="status"></span>':'');
- if(local)queueMicrotask(entryFeedback)
+ if($('psFoot').dataset.sig!==foot){$('psFoot').innerHTML=foot;$('psFoot').dataset.sig=foot;if(local)queueMicrotask(entryFeedback)}
 }
+// 큰 메뉴 사이를 위아래 방향키와 Home·End로 옮긴다.
+if(window.PlainKit)PlainKit.accordionKeys($('psMenu'),'.pst');
 document.addEventListener('click',e=>{
  const g=e.target.closest('#pside [data-psg]');
  if(g){
@@ -17511,7 +17525,7 @@ document.addEventListener('click',e=>{
   // 다른 큰 메뉴를 누르면 그 메뉴의 첫 화면으로 간다(지금처럼 한 번에). 지금 메뉴를 다시 누르면 접고 편다.
   if(!cur&&!S.ui.menuAll){psPeek=undefined;location.hash=g.dataset.first;return}
   if(S.ui.menuAll){if(!cur)location.hash=g.dataset.first;return}
-  psPeek=open?'':id;drawPside(curView);document.querySelector(`#pside [data-psg="${id}"]`)?.focus();return
+  psPeek=open?'':id;drawPside(curView);return
  }
  if(e.target.closest('#pside [data-psall]')){S.ui.menuAll=!S.ui.menuAll;psPeek=undefined;save();drawPside(curView);document.querySelector('#pside [data-psall]')?.focus();return}
  if(e.target.closest('#pside [data-psfold]')){$('sideSwitch').click();return}
