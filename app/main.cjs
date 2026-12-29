@@ -444,25 +444,44 @@ ipcMain.handle('school:setup-fields',async e=>{
     const user=account;
     if(!canUse(e)||user.mode!=='school'||user.role!=='admin'||!(user.expires>Date.now()))return null;
     const role=user.team?await user.team.verify():rights(user).role;
-    if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+    if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin'||!(user.expires>Date.now()))return null;
     return login.setupFields(user);
   }catch{return null}
 });
-// 학교 설정을 프로그램 안에 보관하고 바꿉니다. 로그인한 관리자, 또는 아직 로그인 전인 이 PC에서만 받습니다.
+// 학교 설정을 프로그램 안에 보관하고 바꿉니다. 학교 설정은 로그인한 관리자만 읽고 고칠 수 있습니다.
 // 적다 만 칸도 이 Windows 사용자만 풀 수 있게 따로 보관해, 다시 켜거나 업데이트해도 남습니다.
 const SETUP_IDS=['sfName','sfId','sfDomain','sfClient','sfAdmin','sfStaff','sfFolder','sfDriveManager','sfUrl','sfSchool','sfPublic','sfOffice','sfCode'];
 const setupDraft=()=>privateFile(path.join(app.getPath('userData'),'school-setup-draft.bin'),safeStorage);
 async function setupActor(e){
   const user=account;
   if(!canUse(e))return null;
-  if(user.mode==='local')return {user:null,owner:'local'};
-  if(user.mode!=='school'||user.role!=='admin')return null;
+  if(user.mode!=='school'||user.role!=='admin'||!(user.expires>Date.now()))return null;
   const role=user.team?await user.team.verify():rights(user).role;
-  if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin')return null;
+  if(role!=='admin'||!canUse(e)||account!==user||user.role!=='admin'||!(user.expires>Date.now()))return null;
   return {user,owner:user.id};
 }
 ipcMain.handle('school:setup',async(e,op,input)=>{
   try{
+    if(op==='login'){
+      // 로그인 없이 쓰던 화면에서 학교 로그인 화면으로 갑니다.
+      if(!canUse(e)||attempt||account.mode!=='local')return {error:'denied'};
+      if(!login.readConfig()){
+        const request=attempt=new AbortController();
+        const active=()=>attempt===request&&account.mode==='local'&&canUse(e)&&!login.readConfig();
+        try{
+          await staffEntry.join({signal:request.signal,active,lookup:require('./school-lookup.cjs').find,open:url=>shell.openExternal(url),
+            confirm:async(name,project,admin)=>{
+              const result=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['본인 AIEP로 로그인','취소'],cancelId:1,defaultId:0,
+                message:name+'에 로그인할까요?',detail:admin?'등록한 관리자 '+admin+'\n본인 학교와 관리자가 맞으면 같은 AIEP 계정으로 계속하세요. 로그인은 이 PC에 유지됩니다.':'학교 서버 '+project+'.supabase.co\n학교가 맞을 때만 진행하세요. 미등록 계정은 관리자에게 이메일과 함께 승인 요청을 보내요. 로그인은 이 PC에 유지됩니다.'});
+              return result.response===0
+            }});
+        }catch(err){
+          return {error:['cancel','pending','missing','waiting','account','blocked','changed','unlisted','multiple','directory','busy','timeout'].includes(err.message)?err.message:'failed'};
+        }finally{if(attempt===request)attempt=null}
+      }
+      setImmediate(()=>{if(account.mode==='local'&&canUse(e))createWindow({mode:'gate',retry:true})});
+      return {ok:true};
+    }
     const actor=await setupActor(e);
     if(!actor)return {error:'denied'};
     const {user,owner}=actor,store=login.setup;
@@ -519,46 +538,13 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       }finally{if(attempt===request)attempt=null}
     }
     if(op==='apply'||op==='restore'){
-      const first=!user&&!store.current().doc;
       const done=op==='apply'?store.apply(input,user):store.restore(user);
       // 학교 설정의 관리자가 바뀌었으면 앞 관리자가 승인해 둔 공용 계정 연결은 지웁니다. 새 관리자가 직접 승인합니다.
       if(done.handover)login.forgetManager();
       try{if(setupDraft().read()?.owner===owner)setupDraft().clear()}catch{}
       // 처음 적용했거나 연결 정보가 바뀌면 로그인 화면부터 다시 엽니다. 명단만 바뀌면 그대로 둡니다.
-      if(first)setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
-      else if(user&&done.reload)setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});
-      return {ok:true,same:done.same===true,reload:first||(!!user&&done.reload)};
-    }
-    if(op==='import'){
-      if(user)return {error:'denied'};
-      const {dialog}=require('electron');
-      const choice=await dialog.showOpenDialog(win,{title:'학교 설정 파일 선택',defaultPath:app.getPath('downloads'),
-        properties:['openFile','dontAddToRecent'],filters:[{name:'학교 설정',extensions:['json']}]});
-      if(!canUse(e)||account.mode!=='local')return {error:'denied'};
-      if(choice.canceled||choice.filePaths.length!==1)return {cancel:true};
-      store.importFile(choice.filePaths[0]);
-      setImmediate(()=>{if(account.mode==='local')createWindow({mode:'gate',retry:false,message:'학교 설정을 이 PC에 저장했어요. 학교 구글 계정으로 로그인해 주세요.'})});
-      return {ok:true,reload:true};
-    }
-    if(op==='login'){
-      // 로그인 없이 쓰던 화면에서 학교 로그인 화면으로 갑니다.
-      if(user||attempt||account.mode!=='local')return {error:'denied'};
-      if(!login.readConfig()){
-        const request=attempt=new AbortController();
-        const active=()=>attempt===request&&account.mode==='local'&&canUse(e)&&!login.readConfig();
-        try{
-          await staffEntry.join({signal:request.signal,active,lookup:require('./school-lookup.cjs').find,open:url=>shell.openExternal(url),
-            confirm:async(name,project,admin)=>{
-              const result=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['본인 AIEP로 로그인','취소'],cancelId:1,defaultId:0,
-                message:name+'에 로그인할까요?',detail:admin?'등록한 관리자 '+admin+'\n본인 학교와 관리자가 맞으면 같은 AIEP 계정으로 계속하세요. 로그인은 이 PC에 유지됩니다.':'학교 서버 '+project+'.supabase.co\n학교가 맞을 때만 진행하세요. 미등록 계정은 관리자에게 이메일과 함께 승인 요청을 보내요. 로그인은 이 PC에 유지됩니다.'});
-              return result.response===0
-            }});
-        }catch(err){
-          return {error:['cancel','pending','missing','waiting','account','blocked','changed','unlisted','multiple','directory','busy','timeout'].includes(err.message)?err.message:'failed'};
-        }finally{if(attempt===request)attempt=null}
-      }
-      setImmediate(()=>{if(account.mode==='local'&&canUse(e))createWindow({mode:'gate',retry:true})});
-      return {ok:true};
+      if(done.reload)setImmediate(()=>{if(account===user)createWindow({mode:'gate',retry:true})});
+      return {ok:true,same:done.same===true,reload:done.reload};
     }
     return {error:'failed'};
   }catch(err){return {error:typeof err?.setup==='string'?err.setup:'failed'}}

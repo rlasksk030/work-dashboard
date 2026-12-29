@@ -271,7 +271,10 @@ async function check(width){
  assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),[]);
  assert.ok(!await js('!!document.querySelector("[data-op=approve],[data-op=unreserve]")'));
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
- await click('#schoolSetup summary');
+ await until('!!document.getElementById("roleEnroll").offsetWidth');
+ await click('#roleEnroll');
+ assert.ok(await js('document.getElementById("schoolSetup").open&&document.activeElement.id==="sfEnroll"'));
+ await click('#schoolSetup summary');await click('#schoolSetup summary');
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
  for(const [id,v] of Object.entries({sfName:'연습 학교',sfId:'training',sfDomain:'school.example',sfClient:'test.apps.googleusercontent.com',sfAdmin:people[0].email,sfStaff:people[1].email}))await value(id,v);
