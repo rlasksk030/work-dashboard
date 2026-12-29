@@ -20,6 +20,8 @@ const CHECK=`(()=>{const out=[];const vw=document.documentElement.clientWidth;
  return [...new Set(out)].slice(0,25)})()`;
 app.whenReady().then(async()=>{const w=new BrowserWindow({width:W,height:H,show:false,webPreferences:{offscreen:false,partition:'screen-check',contextIsolation:true,sandbox:true,preload:require('path').join(__dirname,'..','app','preload.cjs')}});w.setContentSize(W,H);
  await w.loadFile(require('path').join(__dirname,'..','app','index.html'));await new Promise(r=>setTimeout(r,1500));
+ // 학교에 연결하지 않은 PC는 로그인 카드가 먼저 뜬다. 카드를 넘겨야 뒤의 화면을 점검할 수 있다.
+ if(!loginOnly){await w.webContents.executeJavaScript(`(()=>{const b=document.getElementById('lglocal');if(b&&!document.getElementById('loginx').hidden)b.click()})()`);await new Promise(r=>setTimeout(r,300))}
  const report={};
  for(const v of views){
   if(!loginOnly&&MODE==='phone'&&v!=='home'){await w.webContents.executeJavaScript(`(()=>{const b=document.createElement('button');b.dataset.mgo=${JSON.stringify(v)};b.style.display='none';document.body.appendChild(b);b.click();b.remove()})()`)}
