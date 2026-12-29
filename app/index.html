@@ -4812,6 +4812,8 @@ body #staffEntry[hidden],body #staffEntry [hidden]{display:none!important}
 <aside id="evd" class="drawer" hidden role="dialog" aria-label="일정 자세히"><div class="dh"><h3 id="evdt"></h3><button type="button" class="sm" id="evdx">닫기</button></div><div id="evdb"></div></aside>
 <footer><div class="wrap">'함께 보는 칸'은 실제 판에서 학교 선생님 모두가 같은 내용을 보고 바로바로 함께 고치는 칸이에요. 잠금 정보는 관리자가 넣고 교직원만 보며, 실제 판에서는 서버에 암호화해서 저장해요. '나만 보는 칸'은 나에게만 보여요. <span class="pvonly">이 미리보기에서 구글 시트 불러오기와 백업 파일 내려받기는 처음 한 번 허용을 누르면 켜져요.</span></div></footer>
 
+<script src="plain-kit.js"></script>
+<script src="plain-motion.js"></script>
 <script>
 if(window.dashApp&&window.dashApp.isDesktop)document.documentElement.classList.add('desk');
 const loginContext = window.dashApp?.account || {mode:/Electron\//.test(navigator.userAgent)?'gate':'local'};
@@ -18842,6 +18844,10 @@ document.addEventListener('click',e=>{
 },true);
 window.addEventListener('hashchange',()=>{if(location.hash==='#sched-cal'&&!keepWeekOnly&&calWeekOnly){calWeekOnly=false;drawCal()}keepWeekOnly=false});
 $('newbtn').title='새로 만들기 (N)';
+
+/* 움직임 얹기 (app/plain-motion.js). 그 파일이 없어도 그대로 돈다 */
+if(window.plainMotion)({renderHome,drawTodo,drawMapp,drawBudget,textHit}=plainMotion({draw:{renderHome,drawTodo,drawMapp,drawBudget,textHit},won,compactQuery,
+ menus:()=>SUBS.filter(x=>x.id!=='home-layout'&&(x.id!=='set-accounts'||isAdmin())).map(x=>({id:x.id,name:x.name,group:MENU.find(m=>m[0]===x.grp)[1]}))}));
 
 }
 </script>
