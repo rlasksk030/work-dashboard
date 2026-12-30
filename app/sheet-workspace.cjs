@@ -276,7 +276,10 @@ const loginStep={
 const FORMS={formEdit:['','/edit'],formView:['','/viewform'],formLink:['e/','/viewform']};
 function docUrl(id,tab,kind){
   if(kind===undefined)return sheetUrl(id,tab);
-  if(!Object.hasOwn(FORMS,kind)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{10,180}$/.test(id))throw Error('invalid');
+  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{10,180}$/.test(id))throw Error('invalid');
+  // 학교 공유 폴더를 구글 드라이브 화면 그대로 연다(나나 요청 2026-12-30: 학교 계정으로 통일).
+  if(kind==='folder')return 'https://drive.google.com/drive/folders/'+id;
+  if(!Object.hasOwn(FORMS,kind))throw Error('invalid');
   return 'https://docs.google.com/forms/d/'+FORMS[kind][0]+id+FORMS[kind][1];
 }
 function embedSheets({window,partition,openExternal,notify,View,keep,trusted=googleUrl,urlFor=docUrl}){
@@ -372,6 +375,8 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
         webPreferences:{partition:space,contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,spellcheck:false,devTools:false}}};
       // 같은 기관의 창인데 이미 꽉 찼으면 밖으로 보내지 않는다(브라우저에서 열린 인증 창은 이 로그인과 이어지지 않는다).
       if(login&&(url===''||url==='about:blank'||plain(url)&&siteOf(host)===home)){full=true;tell();return {action:'deny'}}
+      // 드라이브 폴더 화면에서 파일을 열면 구글이 새 창을 띄운다. 구글 주소면 바깥 브라우저가 아니라 이 창에서 이어 연다.
+      if(doc?.kind==='folder'&&trusted(here)&&trusted(url)){wc.loadURL(url).catch(()=>{});return {action:'deny'}}
       if(login&&host)leave(url,host);else outside(url);
       return {action:'deny'};
     });
@@ -568,7 +573,10 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
     if(op==='external'){
       if(!doc)return {error:'closed'};
       // 지금 보던 탭을 기본 브라우저에서 엽니다.
-      try{await openExternal(urlFor(doc.id,doc.tab,doc.kind))}catch{return {error:'browser'}}
+      // 폴더 화면에서는 안에서 연 파일로 옮겨 가 있을 수 있으므로 지금 보고 있는 구글 화면을 연다.
+      const roam=doc.kind==='folder',now=roam&&view&&!view.webContents.isDestroyed()?view.webContents.getURL():'';
+      const url=roam&&/^https:\/\/(drive|docs)\.google\.com\//.test(now)?now:urlFor(doc.id,doc.tab,doc.kind);
+      try{await openExternal(url)}catch{return {error:'browser'}}
       return {opened:true};
     }
     if(op==='close'){close();return snapshot()}

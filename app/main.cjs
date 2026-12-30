@@ -587,6 +587,30 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       file.write({owner,values,at:Date.now()});
       return {ok:true};
     }
+    // 학교 연결 점검: 교직원 승인함이 있는지 묻고(admission), 없으면 관리자 설정에서 바로 만든다(admissionInstall).
+    if(op==='admission'||op==='admissionInstall'){
+      if(!user?.team||user.role!=='admin')return {error:'denied'};
+      const state=async()=>{try{return await user.team.admission()}catch(err){return {error:['offline','denied'].includes(err.message)?err.message:'setup'}}};
+      if(op==='admission')return state();
+      if(attempt)return {error:'busy'};
+      const request=attempt=new AbortController();
+      const current=()=>attempt===request&&!request.signal.aborted&&canUse(e)&&account===user&&user.role==='admin'&&user.expires>Date.now();
+      try{
+        const cfg=login.readConfig();
+        if(!cfg?.server)return {error:'setup'};
+        const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['승인함 만들기','취소'],cancelId:1,defaultId:1,
+          message:cfg.school+' 학교 서버에 교직원 승인함을 추가할까요?',
+          detail:'브라우저가 열리면 학교 서버(Supabase)를 만든 주인 계정으로 로그인하고 이 학교 조직을 고르세요. 최초 한 번만 필요해요.\n기존 자료와 명단은 바뀌지 않습니다.'});
+        if(confirm.response!==0||!current())return {cancel:true};
+        const uid=await user.team.adminId();
+        if(!current())return {cancel:true};
+        await require('./school-admission.cjs').install({cfg,email:user.email,uid,io:{signal:request.signal,open:url=>shell.openExternal(url),active:current}});
+        return {installed:true,...await state()};
+      }catch(err){
+        const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','schema','retry','offline','denied'];
+        return err.message==='cancel'?{cancel:true}:{error:known.includes(err.message)?err.message:'setup'};
+      }finally{if(attempt===request)attempt=null}
+    }
     if(op==='enroll'||op==='enrollSaved'){
       if(!user?.team)return {error:'denied'};
       if(attempt)return {error:'busy'};

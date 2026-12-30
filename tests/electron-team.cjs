@@ -40,8 +40,12 @@ ipcMain.handle('school:find-school',(_,x)=>{
 ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
 let applied=null,drafted=null,enrolled=null;
+// 교직원 승인함: 처음에는 없고, 관리자 설정에서 만들면 학교 등록 전(unseeded), 명단을 연결하면 준비됨.
+let admit={state:'missing'},installs=0,installFail='';
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
-  op==='enrollSaved'&&input===undefined?{registered:7}:op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
+  op==='admission'&&input===undefined?admit:
+  op==='admissionInstall'&&input===undefined?(installFail?{error:installFail}:(installs++,admit={state:'unseeded'},{installed:true,...admit})):
+  op==='enrollSaved'&&input===undefined?(admit={state:'ready',allow:7,pending:1},{registered:7}):op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -272,6 +276,28 @@ async function check(width){
  assert.ok(!await js('!!document.querySelector("[data-op=approve],[data-op=unreserve]")'));
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
  await until('!!document.getElementById("roleEnroll").offsetWidth');
+ // 학교 연결 점검: 승인함이 없으면 여기서 만들고, 이어서 저장된 명단까지 연결한다(설치 마법사를 다시 열지 않는다).
+ admit={state:'missing'};installs=0;await js('document.getElementById("scRun").click();true');
+ const sc=(k,part)=>'document.querySelector("#scList [data-sc='+k+']'+(part?' '+part:'')+'")';
+ await until(sc('admit','.sc-state')+'?.textContent==="안 됨"');
+ assert.equal(await js(sc('admit','button')+'.textContent'),'승인함 만들기');
+ assert.ok(await js(sc('link','button')+'.hidden&&'+sc('link','small')+'.textContent.includes("승인함을 만든 다음")'));
+ // 업무 시트를 쓰지 않는 학교에는 드라이브·공유 폴더 줄이 보이지 않는다.
+ assert.ok(await js(sc('drive')+'.hidden&&'+sc('folder')+'.hidden&&!'+sc('admit')+'.hidden'));
+ await js('document.getElementById("schoolCheck").scrollIntoView();true');
+ await shot('check-missing','#schoolCheck');
+ // 서버 주인이 다르면 아무것도 바꾸지 않고 까닭을 알린다.
+ installFail='owner';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("scNote").textContent.includes("주인 계정이 지금 로그인한 관리자와 같아야")');
+ assert.equal(installs,0);assert.equal(await js(sc('admit','.sc-state')+'.textContent'),'안 됨');
+ installFail='';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');
+ await until(sc('admit','.sc-state')+'.textContent==="됨"&&'+sc('link','.sc-state')+'.textContent==="됨"');
+ assert.equal(installs,1);
+ assert.ok(await js(sc('admit','small')+'.textContent.includes("미리 승인 7명 · 승인 대기 1명")&&'+sc('admit','button')+'.hidden'));
+ assert.equal(await js('document.getElementById("schoolCheck").scrollWidth<=document.getElementById("schoolCheck").clientWidth+1'),true);
+ await shot('check-ready','#schoolCheck');
+ await js('document.getElementById("roleConnectResult").textContent="";true');
  await click('#roleEnroll');
  await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');
  assert.ok(await js('!document.getElementById("schoolSetup").open'));

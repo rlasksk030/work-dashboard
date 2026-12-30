@@ -681,6 +681,46 @@ function schoolSheets({login,user,signal,active,approved,openExternal,saveDownlo
       rootWaiting=left;
       return {added,waiting:left};
     }
+    // 학교 공유 폴더에 있지만 교직원 명단에는 없는 계정(전출 간 선생님 등). 관리자만 보고, 확인한 주소만 뺀다.
+    if(op==='folderOthers'||op==='dropStaff'){
+      const lead=user.role==='admin'&&user.team?.role==='admin'&&(managerMode(cfg)||!cfg.sharedDriveManager);
+      if(!lead||!cfg.sharedFolder)fail('permission');
+      if((x?.managerMode===true)!==managerMode(cfg))fail('confirm');
+      const {permissions,nextPageToken}=await api(DRIVE+'/'+cfg.sharedFolder+'/permissions',{
+        ...driveParams,pageSize:100,fields:'nextPageToken,permissions(id,type,role,emailAddress,deleted)'});
+      if(nextPageToken||!permissions?.length)fail('folder');
+      const gone=[];let other=0;
+      for(const row of permissions){
+        const email=row.emailAddress?.toLowerCase();
+        // 사람이 아닌 공유(그룹·도메인·링크)와 폴더 주인은 여기서 빼지 않는다. 몇 개인지만 알린다.
+        if(row.deleted||row.type!=='user'||!email){other++;continue}
+        if(email===cfg.sharedDriveManager||email===user.email||cfg.members.has(email))continue;
+        if(row.role==='owner'||typeof row.id!=='string'){other++;continue}
+        gone.push({id:row.id,email});
+      }
+      if(op==='folderOthers')return {emails:gone.map(g=>g.email),other};
+      // 화면에서 확인한 주소와 지금 폴더의 상태가 같을 때만 뺀다.
+      const asked=Array.isArray(x.emails)?x.emails:[];
+      if(x.confirmed!==true||!gone.length||asked.length!==gone.length||gone.some(g=>!asked.includes(g.email)))fail('confirm');
+      const removed=[],left=[];
+      for(const g of gone.slice(0,300)){
+        try{await api(DRIVE+'/'+cfg.sharedFolder+'/permissions/'+encodeURIComponent(g.id),{...driveParams},'DELETE');removed.push(g.email)}
+        catch(e){if(e?.code==='network')throw e;left.push(g.email)}
+      }
+      return {removed,left,other};
+    }
+    // 내 드라이브에 만든 시트를 학교 공유 폴더로 옮긴다. 이 앱으로 만든 내 파일만, 이름을 확인한 뒤에.
+    if(op==='toSchool'){
+      if(x?.confirmed!==true||!validId(x.id)||!cfg.sharedFolder)fail('confirm');
+      const f=await api(DRIVE+'/'+x.id,{...driveParams,fields:keys});
+      if(f.id!==x.id||f.trashed||f.mimeType!==MIME||f.driveId||teamFile(f)||!f.ownedByMe||
+        f.appProperties?.wdSchool!==cfg.school||x.name!==f.name)fail('permission');
+      await checkDestination(cfg.sharedFolder);
+      const moved=await api(DRIVE+'/'+f.id,{...driveParams,addParents:cfg.sharedFolder,
+        ...(f.parents?.length?{removeParents:f.parents.join(',')}:{}),fields:keys},'PATCH',{});
+      if(moved.id!==f.id||!teamFile(moved))fail('rejected');
+      return {file:summary(moved)};
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
@@ -734,7 +774,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,saveDownlo
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   const dispatchSafely=async (op,x={})=>{
-    const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'?op:folderOps.includes(op)?'school-folder':x?.id;
+    const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'||op==='dropStaff'?op:folderOps.includes(op)?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}

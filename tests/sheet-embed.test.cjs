@@ -310,3 +310,26 @@ test('구글폼은 고치기·응답 주소만 열고, 같은 폼이라도 화�
  wc.emit('did-navigate-in-page',{},at+id+'/viewform#gid=77',true);assert.equal(embed.snapshot().tab,0);
  const back=await embed.handle('open',{id,tab:61});assert.equal(back.kind,undefined);assert.equal(wc.loads.at(-1),sheetUrl(id,61));
 });
+
+test('학교 공유 폴더도 창 안의 구글 화면으로 열고, 폴더에서 열거나 만든 파일은 같은 창에서 잇는다',async()=>{
+ const dir='https://drive.google.com/drive/folders/'+id;
+ assert.equal(docUrl(id,0,'folder'),dir);
+ for(const bad of [['short',0,'folder'],[id+'?x=1',0,'folder'],[id+'/../x',0,'folder'],[id,0,'folderForm']])assert.throws(()=>docUrl(...bad));
+ const {embed,made,opened}=fixture();
+ const s=await embed.handle('open',{id,tab:0,kind:'folder'}),wc=made[0].webContents;
+ assert.equal(s.kind,'folder');assert.deepEqual(wc.loads,[dir]);
+ wc.go(dir);
+ // 폴더 안의 시트를 누르면 구글이 새 창을 청한다. 바깥 브라우저로 보내지 않고 이 창에서 연다.
+ const file='https://docs.google.com/spreadsheets/d/'+id+'/edit';
+ assert.deepEqual(wc.popup({url:file}),{action:'deny'});
+ assert.deepEqual(wc.loads,[dir,file]);assert.deepEqual(opened,[]);
+ // 구글 밖 주소는 지금처럼 기본 브라우저로 보낸다.
+ assert.deepEqual(wc.popup({url:'https://example.com/a'}),{action:'deny'});
+ await new Promise(r=>setImmediate(r));
+ assert.deepEqual(wc.loads,[dir,file]);assert.deepEqual(opened,['https://example.com/a']);
+ // ‘브라우저에서 열기’는 지금 보고 있는 구글 화면을 연다.
+ wc.go(file);await embed.handle('external');assert.equal(opened.at(-1),file);
+ // 시트를 보는 중에는 새 창을 이 창에서 잇지 않는다(전과 같다).
+ await embed.handle('open',{id,tab:0});const n=wc.loads.length;wc.go(sheetUrl(id,0));
+ assert.deepEqual(wc.popup({url:'https://docs.google.com/document/d/x/edit'}),{action:'deny'});assert.equal(wc.loads.length,n);
+});

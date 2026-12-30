@@ -221,6 +221,18 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
     r.registered+r.withdrawn===accepted.length&&Number.isInteger(r.total)&&r.total>=r.registered&&r.total<=2000,'directory');
   return {registered:r.registered,total:r.total,withdrawn:r.withdrawn,excluded:addresses.length-accepted.length};
  }
+ // 교직원 승인함 상태(관리자만). 주소는 돌려주지 않고 몇 명인지만 돌려준다.
+ async function admission(){
+  check(await verify()==='admin','denied');
+  const r=await api.rpc('wd_admit',{sid,op:'list',items:[],drive:null});
+  if(r.status===404||r.error?.code==='PGRST202')return {state:'missing'};
+  const rows=await result(r);
+  if(rows==='setup')return {state:'unseeded'};
+  check(Array.isArray(rows),'setup');
+  return {state:'ready',allow:rows.filter(x=>x.state==='allow').length,pending:rows.filter(x=>x.state==='pending').length};
+ }
+ // 승인함을 만들 때 서버가 다시 대조할 관리자 번호. 로그인 값(토큰)은 내보내지 않는다.
+ async function adminId(){check(await verify()==='admin','denied');return actor}
  // 실행 중 저장한 명단을 반영한다. 서버가 승인하기 전에는 공동 업무 수신자로 올리지 않는다.
  function updateRoster(next){
   active();
@@ -508,7 +520,7 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   await verify();await directory();
   const old=store.read();
   if(old){check(old.actor===actor&&old.sid===sid&&old.project===project&&Array.isArray(old.items),'storage');pending=old.items}
-  return {get role(){return role},watch,close,refreshPeople:()=>serial(directory),verify:()=>serial(verify),
+  return {get role(){return role},watch,close,refreshPeople:()=>serial(directory),verify:()=>serial(verify),admission:()=>serial(admission),adminId:()=>serial(adminId),
    // 원본에 옮길 내용은 화면에서 받지 않고 이 계정이 등록한 학교 일정에서 다시 읽는다.
    publishedWeek:id=>serial(async()=>{
     check(uuid(id));await verify();active();

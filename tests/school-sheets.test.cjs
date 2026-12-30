@@ -115,6 +115,7 @@ function mock(options={}){
   if(path.endsWith('/files/'+id)){
    if(options.missing)return {ok:false,status:404};
    if(options.race)file.version=String(+file.version+1);
+   if(url.searchParams.get('addParents'))file.parents=[url.searchParams.get('addParents')];
    if(body)Object.assign(file,body);return ok(file);
   }
   if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:options.tabs||[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
@@ -176,6 +177,49 @@ test('만든 사람만 공유와 회수 가능, 바뀐 명단이면 재확인, �
  assert.equal((await other.run('share',change(all,[]))).error,'permission');
  assert.equal((await other.run('trash',{id,name:base.name,confirmed:true})).error,'permission');
  assert.equal(other.calls.some(c=>c.method!=='GET'),false);
+});
+test('명단에 없는 계정은 관리자가 확인한 주소만 학교 폴더에서 뺀다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example',team={role:'admin'};
+ const m=mock({folder,manager,user:{...user,email:emails[2],role:'admin',team}});
+ const row=(emailAddress,role='writer',idx)=>({id:'perm'+idx,type:'user',role,emailAddress});
+ assert.equal((await m.run('connect',{managerMode:true})).connected,true);
+ m.permissions.push(row(manager,'organizer',0),row(emails[0],'writer',1),row(emails[2],'writer',2),
+   row('moved@school.example','writer',3),row('guest@outside.example','writer',4),{id:'perm5',type:'domain',role:'reader'});
+ // 명단 밖 사람이 있으면 저장 위치 확인은 멈춘다. 누구인지는 관리자에게만 알려 준다.
+ assert.equal((await m.run('checkFolder')).error,'outsider');
+ assert.deepEqual(await m.run('folderOthers',{managerMode:true}),{emails:['moved@school.example','guest@outside.example'],other:1});
+ assert.equal((await m.run('folderOthers',{})).error,'confirm');
+ const before=m.calls.length;
+ // 확인하지 않았거나, 화면에서 본 주소와 다르면 빼지 않는다.
+ assert.equal((await m.run('dropStaff',{managerMode:true,emails:['moved@school.example','guest@outside.example']})).error,'confirm');
+ assert.equal((await m.run('dropStaff',{confirmed:true,managerMode:true,emails:['moved@school.example']})).error,'confirm');
+ assert.equal(m.calls.slice(before).some(c=>c.method==='DELETE'),false);
+ const done=await m.run('dropStaff',{confirmed:true,managerMode:true,emails:['guest@outside.example','moved@school.example']});
+ assert.deepEqual(done,{removed:['moved@school.example','guest@outside.example'],left:[],other:1});
+ assert.deepEqual(m.permissions.map(p=>p.id),['perm0','perm1','perm2','perm5']);
+ // 명단의 선생님과 공용 계정, 사람이 아닌 공유는 건드리지 않았다.
+ assert.deepEqual(m.calls.filter(c=>c.method==='DELETE').map(c=>c.path.split('/').pop()),['perm3','perm4']);
+ // 교사는 볼 수도 뺄 수도 없다.
+ const teacher=mock({folder,manager});
+ assert.equal((await teacher.run('folderOthers',{})).error,'permission');
+ assert.equal((await teacher.run('dropStaff',{confirmed:true,emails:[]})).error,'permission');
+});
+test('내 드라이브의 시트를 학교 공유 폴더로 옮긴다',async()=>{
+ const folder='sharedFolder10';
+ const m=mock({folder,file:{parents:['myRootFolder01']}});
+ m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+ assert.equal((await m.run('toSchool',{id,name:m.file.name})).error,'confirm');
+ assert.equal((await m.run('toSchool',{id,name:'다른 이름',confirmed:true})).error,'permission');
+ assert.equal(m.calls.some(c=>c.method==='PATCH'),false);
+ const r=await m.run('toSchool',{id,name:m.file.name,confirmed:true});
+ assert.equal(r.file.team,true);assert.equal(r.file.managed,false);
+ const patch=m.calls.find(c=>c.method==='PATCH');
+ assert.equal(patch.params.get('addParents'),folder);assert.equal(patch.params.get('removeParents'),'myRootFolder01');
+ // 이미 학교 폴더에 있거나 남이 만든 파일은 옮기지 않는다.
+ assert.equal((await m.run('toSchool',{id,name:m.file.name,confirmed:true})).error,'permission');
+ const other=mock({folder,file:{parents:['x'],ownedByMe:false}});
+ assert.equal((await other.run('toSchool',{id,name:other.file.name,confirmed:true})).error,'permission');
+ assert.equal(other.calls.some(c=>c.method==='PATCH'),false);
 });
 test('학교 폴더의 시트도 구글이 허락한 사람은 휴지통으로 보낼 수 있다',async()=>{
  const folder='sharedFolder10';
