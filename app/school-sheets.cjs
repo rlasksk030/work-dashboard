@@ -662,6 +662,24 @@ function schoolSheets({login,user,signal,active,approved,openExternal,saveDownlo
       else if(!L.length&&managerMode(cfg))await dispatchSafely.safe.tell('duty',null);
       return {ok:true};
     }
+    // 명단의 선생님을 학교 공유 폴더에 넣습니다. 학교 공용 계정을 연결한 관리자가 설정 화면에서 진행할 때만 하고, 명단에 없는 주소는 넣지 않습니다.
+    if(op==='joinStaff'){
+      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin'||!cfg.sharedFolder)fail('permission');
+      if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
+      await checkDestination(cfg.sharedFolder);
+      const folder=await api(DRIVE+'/'+cfg.sharedFolder,{...driveParams,fields:'id,driveId'});
+      // 공유 드라이브에서는 휴지통으로 옮길 수 있는 ‘콘텐츠 관리자’, 일반 폴더에서는 ‘편집자’로 넣습니다. 알림 메일은 보내지 않습니다.
+      const role=folder.driveId?'fileOrganizer':'writer',added=[],left=[];
+      for(const emailAddress of rootWaiting.slice(0,300)){
+        if(!check().members.has(emailAddress))continue;
+        try{
+          await api(DRIVE+'/'+cfg.sharedFolder+'/permissions',{...driveParams,sendNotificationEmail:false},'POST',{type:'user',role,emailAddress});
+          added.push(emailAddress);
+        }catch(e){if(e?.code==='network')throw e;left.push(emailAddress)}
+      }
+      rootWaiting=left;
+      return {added,waiting:left};
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);

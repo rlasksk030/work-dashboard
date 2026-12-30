@@ -15,6 +15,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const staff=['second@school.example','third@school.example'];
 const id='fixtureFileId1234';
 let schoolOnly=false,managerMode=false;
+let waitStaff=[],joins=[];
 let file,connected=false,offline=false,people=[],writes=0,mode='school',errors=[],delay=0;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:managerMode?'admin':'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
@@ -23,7 +24,8 @@ ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(op==='status')return {enabled:true,connected,staff:managerMode?[]:staff,schoolOnly,managerMode,team:schoolOnly,folderId:schoolOnly?'fixtureFolder01':undefined};
- if(op==='checkFolder'&&schoolOnly&&connected)return {verified:true};
+ if(op==='checkFolder'&&schoolOnly&&connected)return waitStaff.length?{verified:true,waiting:managerMode?[...waitStaff]:waitStaff.length}:{verified:true};
+ if(op==='joinStaff'){assert.ok(managerMode&&connected);assert.deepEqual(x,{confirmed:true,managerMode:true});joins.push([...waitStaff]);const added=waitStaff;waitStaff=[];return {added,waiting:[]}}
  if(op==='connect'){assert.equal(x.managerMode,managerMode);return {connected:connected=true}}
  if(!connected || mode!=='school')return {error:'disabled'};
  if(offline)return {error:'network'};
@@ -113,6 +115,18 @@ async function check(width,local=false){
   await until("document.getElementById('folderCheck').textContent.includes('편집 권한을 확인했어요')");
   assert.equal(file,null);
   await shot(managerMode?'manager-check':'folder-check');
+  // 아직 폴더에 없는 명단의 선생님: 공용 계정을 연결한 관리자 PC는 바로 넣고, 일반 교원 PC는 몇 명인지만 알린다.
+  waitStaff=['second@school.example','third@school.example'];joins=[];
+  await click('#sheetCheck');
+  if(managerMode){
+   await until("document.getElementById('folderCheck').textContent.includes('2명을 학교 공유 폴더에 넣었어요')");
+   assert.deepEqual(joins,[['second@school.example','third@school.example']]);
+   assert.ok(!(await run("document.getElementById('folderCheck').textContent")).includes('들어 있지 않아'));
+  }else{
+   await until("document.getElementById('folderCheck').textContent.includes('2명은 아직 학교 공유 폴더에 들어 있지 않아')");
+   assert.deepEqual(joins,[]);waitStaff=[];
+  }
+  assert.equal(file,null);
   if(managerMode){
    await run('location.hash="data-sheet"');
    await until("document.querySelector('#ownnew')?.offsetWidth>0");

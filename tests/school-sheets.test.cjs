@@ -395,6 +395,40 @@ test('저장 위치 확인은 조회만 수행하고 공용 관리자와 편집 
  assert.equal((await m.run('checkFolder')).error,'outsider');
  assert.ok(m.calls.every(c=>c.method==='GET'&&c.path.includes('/files/'+folder)));
 });
+test('명단의 선생님을 학교 공유 폴더에 넣기: 공용 계정을 연결한 관리자만, 명단에 있는 주소만, 알림 메일 없이',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const team={role:'admin'},ask={confirmed:true,managerMode:true};
+ // 일반 교원은 못 한다.
+ const teacher=mock({folder,manager});
+ teacher.permissions.push({type:'user',role:'organizer',emailAddress:manager});
+ assert.equal((await teacher.run('joinStaff',ask)).error,'permission');
+ assert.ok(teacher.calls.every(c=>c.method==='GET'));
+ const m=mock({folder,manager,user:{...user,email:emails[2],role:'admin',team}});
+ assert.equal((await m.run('connect',{managerMode:true})).connected,true);
+ m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+ // 확인 표시 없이는 하지 않는다.
+ assert.equal((await m.run('joinStaff',{managerMode:true})).error,'confirm');
+ assert.equal((await m.run('joinStaff',{confirmed:true})).error,'confirm');
+ assert.equal(m.permissions.length,2);
+ const wait=(await m.run('checkFolder')).waiting;
+ assert.ok(Array.isArray(wait)&&wait.length>0&&!wait.includes(emails[2])&&!wait.includes(manager));
+ const r=await m.run('joinStaff',ask);
+ assert.deepEqual([...r.added].sort(),[...wait].sort());assert.deepEqual(r.waiting,[]);
+ const posts=m.calls.filter(c=>c.method==='POST'&&c.path.endsWith('/files/'+folder+'/permissions'));
+ assert.equal(posts.length,wait.length);
+ // 공유 드라이브에서는 콘텐츠 관리자로, 사람별로만, 알림 메일 없이 넣는다.
+ assert.ok(posts.every(c=>c.body.type==='user'&&c.body.role==='fileOrganizer'&&wait.includes(c.body.emailAddress)&&
+  c.params.get('sendNotificationEmail')==='false'&&c.params.get('supportsAllDrives')==='true'));
+ assert.equal((await m.run('checkFolder')).waiting,undefined);
+ // 다시 눌러도 더 넣지 않는다.
+ const before=m.permissions.length;
+ assert.deepEqual(await m.run('joinStaff',ask),{added:[],waiting:[]});
+ assert.equal(m.permissions.length,before);
+ // 명단에 없는 사람이 폴더에 있으면 넣지 않고 멈춘다.
+ m.permissions.pop();m.permissions.push({type:'user',role:'writer',emailAddress:'guest@other.example'});
+ assert.equal((await m.run('joinStaff',ask)).error,'outsider');
+ assert.equal(m.permissions.length,before);
+});
 test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전환 금지, 일반 교사는 승인 폴더에 생성 가능',async()=>{
  const folder='sharedFolder10',manager='drive@school.example';
  const x={choice:all,key:randomUUID(),team:true,schoolOnly:true,folderId:folder,rows:base.rows,name:'검토 일정',confirmed:true};
