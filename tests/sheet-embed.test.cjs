@@ -127,6 +127,9 @@ test('구글 밖 주소와 새 창은 기본 브라우저로 보내고, 로그�
  assert.equal((await embed.handle('reload')).fail,'');assert.equal(wc.loads.length,loads+1);
  // 브라우저로 열기는 보던 탭의 구글 주소를 넘긴다.
  assert.deepEqual(await embed.handle('external'),{opened:true});assert.equal(opened.at(-1),sheetUrl(id,0));
+ // ‘계정 바꾸기’는 구글의 계정 고르기 화면을 거쳐 같은 시트로 돌아온다.
+ {const n=wc.loads.length;await embed.handle('account');assert.equal(wc.loads.length,n+1);
+  assert.equal(wc.loads.at(-1),'https://accounts.google.com/AccountChooser?continue='+encodeURIComponent(sheetUrl(id,0)));}
 
  // 학교(교육청) 통합 로그인: 구글 로그인 화면에서 넘어가는 동안에는 그 화면을 이 창 안에서 이어 간다.
  as('persist:school-sheets-two');

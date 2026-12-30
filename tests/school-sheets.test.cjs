@@ -177,6 +177,20 @@ test('만든 사람만 공유와 회수 가능, 바뀐 명단이면 재확인, �
  assert.equal((await other.run('trash',{id,name:base.name,confirmed:true})).error,'permission');
  assert.equal(other.calls.some(c=>c.method!=='GET'),false);
 });
+test('학교 폴더의 시트도 구글이 허락한 사람은 휴지통으로 보낼 수 있다',async()=>{
+ const folder='sharedFolder10';
+ const make=canTrash=>{
+  const m=mock({folder,file:{driveId:'teamDrive01',parents:[folder],ownedByMe:false,capabilities:{canShare:false,canEdit:true,canTrash}}});
+  m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+  return m;
+ };
+ const yes=make(true);
+ assert.equal((await yes.run('trash',{id,name:yes.file.name})).error,'permission');
+ assert.equal((await yes.run('trash',{id,confirmed:true,name:yes.file.name})).trashed,true);
+ const no=make(false);
+ assert.equal((await no.run('trash',{id,confirmed:true,name:no.file.name})).error,'permission');
+ assert.equal(no.calls.some(c=>c.method!=='GET'),false);
+});
 test('원본 삭제는 소유자, 파일 이름, 명시적 확인을 모두 요구하며 휴지통만 사용',async()=>{
  const {run,file}=mock();
  for(const x of [{id,name:file.name},{id,confirmed:true,name:'다른 이름'}])assert.equal((await run('trash',x)).error,'permission');

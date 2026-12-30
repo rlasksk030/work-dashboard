@@ -31,9 +31,10 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  if(offline)return {error:'network'};
  if(op==='create'){
   if(schoolOnly&&(!x.schoolOnly||!x.team||x.folderId!=='fixtureFolder01'||x.choice.scope!=='all'))return {error:'folder'};
-  file={id,name:x.name,editable:true,team:schoolOnly,managed:!schoolOnly,trashable:!schoolOnly,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
+  file={id,name:x.name,editable:true,team:schoolOnly,managed:!schoolOnly,trashable:true,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
   return {file};
  }
+ if(op==='trash'){assert.deepEqual(x,{id:file.id,name:file.name,confirmed:true});trashedFiles.push(file.id);return {trashed:true}}
  if(op==='list')return {files:[file]};
  if(op==='audience')return {people};
  if(op==='share'){people=x.choice.people;return {people}}
@@ -48,6 +49,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
  }
  throw Error('예상하지 않은 요청 '+op);
 });
+const trashedFiles=[];
 async function check(width,local=false){
  mode=local?'local':'school';connected=false;offline=false;file=null;people=[];writes=0;
  const height=width===1366?860:844;
@@ -132,8 +134,10 @@ async function check(width,local=false){
    await until("document.querySelector('#ownnew')?.offsetWidth>0");
   }
   await click('#ownnew');await value('#sheetForm [name=title]','내 초안');
-  assert.equal(await run("document.querySelector('[name=share]:checked').value"),'private');
+  // 학교 자료는 학교 폴더에 모은다: 새 시트는 ‘전체 공유(학교 폴더)’가 먼저 골라져 있다. 이 PC에만 두려면 직접 고른다.
+  assert.equal(await run("document.querySelector('[name=share]:checked').value"),'all');
   assert.equal(await run("!!document.querySelector('[name=share][value=some]')"),false);
+  await click('[name=share][value=private]');
   await click('[name=safe]');await click('#sheetAccept');
   await until("document.getElementById('smeta').innerText.includes('이 PC에만 저장')");
   assert.equal(file,null);assert.equal(writes,0);
@@ -144,11 +148,22 @@ async function check(width,local=false){
   await click('#sheetAccept');
   await until("document.getElementById('smeta').innerText.includes('구글 저장됨')");
   assert.ok(file.team);assert.ok(writes>0);assert.equal(people.length,0);
+  // 학교 폴더에 만든 시트도 ‘시트 지우기’ 하나로 구글 원본까지 휴지통으로 보낸다. 두 번 확인한다.
+  assert.equal(await run("document.querySelector('#ownbox [data-owndel]').textContent"),'시트 지우기');
+  await click('#ownbox [data-owndel]');
+  await until("document.getElementById('sheetDialog').open&&!!document.querySelector('#sheetForm [name=trash]')");
+  assert.ok(await run("document.querySelector('#sheetForm [name=trash]').checked&&document.getElementById('sheetForm').innerText.includes('30일 안에 되살릴')"));
+  await shot(managerMode?'manager-delete':'folder-delete');
+  await click('#sheetAccept');
+  await until("document.getElementById('sheetHeading').textContent.includes('휴지통으로 보낼까요')");
+  assert.deepEqual(trashedFiles,[]);await click('#sheetAccept');
+  await until("document.querySelector('#ownbox [data-ownname]')?.value!=='내 초안'");
+  assert.deepEqual(trashedFiles,[id]);trashedFiles.length=0;
   w.destroy();return;
  }
  await click('#ownnew');
  await value('#sheetForm [name=title]','공동 연수 일정');
- assert.equal(await run("document.querySelector('input[name=share]:checked').value"),'private');
+ assert.equal(await run("document.querySelector('input[name=share]:checked').value"),await run("typeof drive==='object'&&drive.connected&&drive.team&&(drive.staff||[]).length?'all':'private'"));
  if(local){
   assert.equal(await run("document.querySelectorAll('[name=person]').length"),0);
   assert.ok(await run("document.querySelector('[name=share][value=some]').disabled"));

@@ -558,6 +558,13 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
       else wc.reload();
       return snapshot();
     }
+    // 지금 로그인한 구글 계정으로 이 문서를 열 수 없을 때(‘액세스 권한 필요’) 구글의 계정 고르기 화면을 거쳐 다시 연다.
+    if(op==='account'){
+      if(!doc)return {error:'closed'};
+      fail='';sso='';last='';home='';away='';sent=null;full=false;closePops();doc.entered=false;
+      wc.loadURL('https://accounts.google.com/AccountChooser?continue='+encodeURIComponent(urlFor(doc.id,doc.tab,doc.kind))).catch(()=>{});
+      return snapshot();
+    }
     if(op==='external'){
       if(!doc)return {error:'closed'};
       // 지금 보던 탭을 기본 브라우저에서 엽니다.
