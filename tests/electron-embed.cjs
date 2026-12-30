@@ -267,6 +267,15 @@ async function check(width,height){
  assert.equal(await run('document.body.classList.contains("embedOn")||document.body.classList.contains("sideoff")'),false);
  assert.equal(await run('document.getElementById("embedBox").hidden'),true);
  assert.equal(await run('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),true);
+ // 12. 업무 시트 화면의 ‘구글에서 열기’ 링크는 기본 브라우저(크롬·엣지) 대신 이 창 안의 구글 화면으로 연다.
+ externals=[];
+ await run('(()=>{const a=document.createElement("a");a.id="fixtureOpen";a.target="_blank";a.rel="noopener noreferrer";a.textContent="구글에서 열기 ↗";a.href="https://docs.google.com/spreadsheets/d/'+id+'/edit?gid=62#gid=62";document.getElementById("smeta").append(a);a.click();return true})()');
+ await until(()=>embed.snapshot().open&&embed.snapshot().id===id&&embed.snapshot().tab===62,'구글에서 열기를 창 안에서');
+ assert.deepEqual(externals,[]);
+ assert.equal(await run('document.getElementById("embedBox").hidden'),false);
+ await click('#embedClose');
+ await until(()=>embed.snapshot().open===false,'창 안 구글 화면 닫기');
+ await run('document.getElementById("fixtureOpen").remove();true');
  w.destroy();w=null;return true;
 }
 app.on('window-all-closed',()=>{});
