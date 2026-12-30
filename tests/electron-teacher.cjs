@@ -71,7 +71,8 @@ async function run(width,tag,scenario){
   await wait(200);
   assert.ok(await js('document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect().width>0&&!document.querySelector("#pcwrap")'));
   const issues=await js('('+function(q){
-   const nodes=[...document.querySelector(q).querySelectorAll('button,summary,input,select,a')].filter(n=>n.offsetWidth);
+   // 접어 둔 칸(details) 안의 단추는 크기는 있어도 보이지 않으므로 견주지 않는다.
+   const nodes=[...document.querySelector(q).querySelectorAll('button,summary,input,select,a')].filter(n=>n.offsetWidth&&(!n.checkVisibility||n.checkVisibility()));
    const bad=[];
    if(document.documentElement.scrollWidth>innerWidth+1)bad.push('가로 넘침');
    for(const [i,n] of nodes.entries()){

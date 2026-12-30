@@ -225,7 +225,7 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
   assert.ok(await js('document.getElementById("dayview").innerText.includes("달력에서 넣은 내 일정")'));
   // 고른 날의 단추는 그 날짜로 연다.
   await click('#dayview [data-caladd]');
-  assert.ok((await js('document.getElementById("mgo").textContent')).includes(today.slice(5).replace('-','.').replace(/^0/,'')));
+  assert.ok((await js('document.getElementById("mgo").textContent')).includes(today.slice(5).split('-').map(Number).join('.')));
   await click('#qadd [data-mclose]');
  });await stop();
  assert.deepEqual(failures,[]);
