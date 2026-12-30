@@ -4119,6 +4119,8 @@ html:not(#_):not(#_) body:not(.tb){--activity-ink:var(--pl-sub);--trip-ink:var(-
   &.pl-edit #homeX .planner [data-split]::after{opacity:1}
   /* 칸 옮기기와 너비 바꾸기는 ‘화면 구성’을 눌렀을 때만 보이고 움직인다(세 가지 홈 모양 모두). */
   &:not(.pl-edit) #homeX .hgrip{display:none!important}
+  /* 손잡이 자리로 비워 두던 왼쪽 여백은 ‘화면 구성’ 때만 둔다. 평소에는 쪽지 칸·메모 칸이 위아래 칸과 같은 줄에서 시작한다. */
+  &:not(.pl-edit) #homeX .grip-edge{padding-left:0!important}
   &:not(.pl-edit) #homeX [data-split]{pointer-events:none!important;cursor:default!important}
   &:not(.pl-edit) #homeX [data-split]::after{display:none!important}
   & #homeX .planner .grip-edge{position:relative}

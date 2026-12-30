@@ -109,6 +109,8 @@ async function exercise(width){
   const q='[data-split='+handle+']';
   // 누르기 전: 손잡이가 없고, 조절선은 눌리지도 초점을 받지도 않으며 방향키로도 안 바뀐다.
   assert.deepEqual(await js('[document.body.classList.contains("pl-edit"),[...document.querySelectorAll("#homeX .hgrip")].filter(n=>n.offsetWidth).length,document.querySelector("'+q+'").tabIndex,getComputedStyle(document.querySelector("'+q+'")).pointerEvents]'),[false,0,-1,'none']);
+  // 평소에는 손잡이 자리로 비워 두던 왼쪽 여백이 없어, 쪽지 칸·메모 칸이 위아래 칸과 같은 줄에서 시작한다.
+  assert.ok(await js('[...document.querySelectorAll("#homeX .grip-edge")].filter(e=>e.offsetWidth).every(e=>e.closest(".planner")&&e.dataset.hk==="paste"||parseFloat(getComputedStyle(e).paddingLeft)<1)'),'칸 왼쪽 여백');
   const idle=await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")');
   await js('document.querySelector("'+q+'").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
   assert.equal(await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")'),idle,'화면 구성 전에는 너비가 바뀌지 않는다');
