@@ -621,7 +621,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
           seen:async()=>(await state()).state!=='missing'}});
         return {installed:true,...await state()};
       }catch(err){
-        const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','inspect','install','lost','cache','offline','denied'];
+        const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','inspect','install','guardAdmin','guardOther','lost','cache','offline','denied'];
         return err.message==='cancel'?{cancel:true}:{error:known.includes(err.message)?err.message:'setup',detail:typeof err.detail==='string'?err.detail.slice(0,140):''};
       }finally{if(attempt===request)attempt=null}
     }

@@ -102,7 +102,8 @@ function installSQL(sid,uid){
  lock table public.wd_members in share mode;
  do $guard$ begin
  if not exists(select from public.wd_members where user_id='${uid}' and school_id='${sid}' and active and staff_role='admin')
- or exists(select from public.wd_members where school_id<>'${sid}') then raise exception 'school'; end if;
+ then raise exception 'wd_guard_admin'; end if;
+ if exists(select from public.wd_members where school_id<>'${sid}') then raise exception 'wd_guard_other'; end if;
  end $guard$;
  ${fs.readFileSync(path.join(__dirname,'admission.sql'),'utf8')}
  commit;`;
@@ -128,7 +129,9 @@ async function install({cfg,email,uid,io}){
     // 왜 안 됐는지 가려 알린다. 서버가 준 글은 짧게 줄이고 주소·번호처럼 보이는 것은 지운다.
     let text='';try{const body=await res.json();text=String(body?.message||body?.error||'')}catch{}
     detail=tidy(res.status+' '+text);
-    check(false,stage);
+    // 만들기 전 확인에서 걸린 두 가지는 까닭을 따로 알린다.
+    const guard=stage==='install'&&/wd_guard_(admin|other)/.exec(text);
+    check(false,guard?(guard[1]==='admin'?'guardAdmin':'guardOther'):stage);
    }
    return res.json();
   }
@@ -166,7 +169,7 @@ async function install({cfg,email,uid,io}){
   }
   return {ok:true};
  }catch(err){
-  const known=['oauth','oauthUnavailable','oauthPort','oauthScope','cancel','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','lost','cache'];
+  const known=['oauth','oauthUnavailable','oauthPort','oauthScope','cancel','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','lost','cache','guardAdmin','guardOther'];
   const code=io.signal.aborted?'cancel':known.includes(err.message)?err.message:stage==='install'||stage==='verify'?'install':stage==='schema'?'inspect':stage==='oauth'?'oauth':stage;
   throw Object.assign(Error(code),{detail});
  }
