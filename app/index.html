@@ -3222,6 +3222,7 @@ body #g-one .omc{border-color:#e4e9ef!important}body #g-one .omd .tl{border:0!im
 body #g-one#g-one .omc.today .omd .num{border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#14283d!important;font-weight:800!important}
 body #g-one#g-one .omc.today .omd .num::before,body #g-one#g-one .omc.today .omd .num::after{display:none!important}
 body #g-one .hn{color:#a3323f;font-size:.75rem;margin-left:6px}
+body:not(.fix-folder) #files :is([data-sedit],[data-strash],[data-fren],[data-fdel2],[data-fmv],[data-fxdel]),body:not(.fix-lock) #locks :is([data-ledit],[data-ldel2]),body:not(.fix-budget) #bview .btree .bact button{display:none!important}.bfix{justify-content:flex-end;margin:0 0 4px}
 .dayHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.dayHead button{border:0!important;background:none!important;color:#345679!important;font-weight:600}
 body #g-one#g-one .oi{border-left:0!important;border-radius:0!important;box-shadow:none!important}
 body #g-one#g-one .omc .oi{padding:3px 0!important;margin:0 0 6px!important}
@@ -4780,7 +4781,7 @@ html:not(#_):not(#_) body:not(.tb){
      <div id="fmeta" class="sheetmeta"></div>
     </div>
     <input id="fq" type="search" placeholder="이 폴더와 안쪽 폴더에서 파일 찾기" aria-label="파일 찾기">
-    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm pri" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><button class="sm" type="button" id="folderSetup" hidden>설정에서 공유 폴더 정하기</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
+    <div class="row"><button type="button" class="sm" id="fnewbtn" aria-expanded="false">＋ 새 폴더</button><input type="file" id="fup" multiple hidden><button class="sm pri" type="button" id="pickFolderFiles">파일 올리기</button><button class="sm" type="button" data-fixtoggle="folder" data-label="이름 바꾸기·지우기" aria-pressed="false" title="줄마다 이름 바꾸기·옮기기·지우기 단추를 보여 줘요" hidden>이름 바꾸기·지우기</button><button class="sm" type="button" id="folderLink" data-folderlink hidden>구글에서 공유 폴더 연결</button><button class="sm" type="button" id="folderSetup" hidden>설정에서 공유 폴더 정하기</button><span class="muted small" id="folderNote" role="status"></span><button class="sm" type="button" id="folderUndo" hidden>되돌리기</button></div><form id="fnewf" class="row" hidden><input id="fnewn" placeholder="새 폴더 이름 (예: 졸업식)" aria-label="새 폴더 이름" style="flex:1 1 240px"><button class="sm pri">만들기</button><button type="button" class="sm" id="fnewno">그만두기</button></form>
     <div id="files"></div>
     <div class="row"><button class="sm" id="freload" hidden>드라이브에서 다시 불러오기</button><button class="sm" id="fdel">이 폴더 목록에서 빼기</button></div>
     </div><aside class="folderHelp"><b>공유 폴더 이용 안내</b> (교육부 학교 인터넷 보안 가이드라인의 교육망 기준)
@@ -4817,7 +4818,7 @@ html:not(#_):not(#_) body:not(.tb){
 <div data-v="info-locks" class="panel" data-p="locks" data-name="잠금 정보">
     <div class="ph"><h3>잠금 정보</h3><span class="scope sh">관리자가 넣는 학교 자료 · 가려 둠</span></div>
     <p class="muted small" style="margin:0">나이스·K-에듀파인 등 개인 계정 비밀번호는 넣지 마세요. 학교 잠금 정보는 관리자만 등록하고 열람·복사할 때마다 기록해요. AI와 백업에서 제외해요.</p>
-    <div class="row small safeShare" id="lockShare" hidden></div><div id="lockDocs"></div><div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
+    <div class="row small safeShare" id="lockShare" hidden></div><div id="lockDocs"></div><div class="row"><button class="sm" type="button" data-fixtoggle="lock" data-label="고치기·지우기" aria-pressed="false" title="줄마다 고치기·지우기 단추를 보여 줘요" hidden>고치기·지우기</button></div><div id="locks"></div><details class="small" id="lockloghd"><summary>열어 본 기록</summary><div id="locklog"></div></details>
     <p class="small" id="lockrole" style="margin:0"></p><form id="lockf" class="row"><input id="lkn" placeholder="이름 (예: 과학실 문)" style="flex:1 1 140px" aria-label="이름"><select id="lkk" aria-label="종류"><option>공용 아이디</option><option>실 비밀번호</option><option>기타</option></select><input id="lkv" type="password" autocomplete="off" placeholder="값" style="flex:1 1 120px" aria-label="값"><button class="pri">넣기</button></form>
    </div>
 <div data-v="more" class="panel full bare" data-p="moretiles" data-name="더보기">
@@ -13074,6 +13075,25 @@ function budgetTree(list,leaf,nums,fold){
   return u?group('u:'+u,u,[...P.values()].flat(),inner,false,true):inner}).join('')
 }
 let bTab='',spLog='';
+// 줄마다 되풀이되는 고치기·지우기 단추는 표 위의 단추 하나를 눌렀을 때만 보인다(업무분장표와 같은 방식).
+const fixOn=new Set(),FIX_ZONE={folder:['files','[data-sedit],[data-strash],[data-fren],[data-fdel2],[data-fmv],[data-fxdel]'],lock:['locks','[data-ledit],[data-ldel2]']};
+const fixButton=(key,label)=>`<button class="sm" type="button" data-fixtoggle="${key}" data-label="${esc(label)}" aria-pressed="${fixOn.has(key)}">${fixOn.has(key)?'다 고쳤어요':esc(label)}</button>`;
+function fixSync(){
+ for(const b of document.querySelectorAll('[data-fixtoggle]')){
+  const key=b.dataset.fixtoggle,zone=FIX_ZONE[key];
+  // 고칠 줄이 없으면 단추도 보이지 않고, 켜 둔 것도 끈다.
+  if(zone){b.hidden=!$(zone[0])?.querySelector(zone[1]);if(b.hidden)fixOn.delete(key)}
+  const on=fixOn.has(key);
+  b.setAttribute('aria-pressed',String(on));b.textContent=on?'다 고쳤어요':b.dataset.label;
+  document.body.classList.toggle('fix-'+key,on);
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-fixtoggle]');if(!b)return;
+ const key=b.dataset.fixtoggle;if(fixOn.has(key))fixOn.delete(key);else fixOn.add(key);
+ fixSync();
+});
+for(const [id] of Object.values(FIX_ZONE))new MutationObserver(fixSync).observe($(id),{childList:true});
 function drawBudget(){const L=S.sheets.filter(s=>/예산/.test(s.name));
  $('bsel').innerHTML=L.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');$('bsel').hidden=L.length<2;
  const sh=L.find(s=>s.id===bPick)||L[0];if(sh)$('bsel').value=sh.id;const P=budParts();
@@ -13085,6 +13105,7 @@ function drawBudget(){const L=S.sheets.filter(s=>/예산/.test(s.name));
  const leaf=i=>`<div class="brow bleaf"><span class="bname">${esc(i.leaf||i.name)}${i.note?` <span class="bnote">${esc(i.note)}</span>`:''}</span>${nums(i.x,i.b)}<span class="bact">${i.man?`<button type="button" class="sm" data-bedit="${esc(i.id)}">금액 고치기</button><button type="button" class="sm" data-bdel="${esc(i.id)}" aria-label="${esc(i.name)} 빼기">빼기</button>`:`<button type="button" class="sm" data-bhide="${esc(i.name)}" aria-label="${esc(i.name)} 빼기" title="예산 시트에서 온 사업이라 시트는 그대로 두고 이 화면에서만 빼요">빼기</button>`}</span></div>`;
  const part=k=>{const D=P[k],r=D.B?D.X/D.B:0;return`<section class="bpart b-${k}"><div class="bhead"><h3>${BK[k]}</h3><div class="kpis"><span class="kpi"><span class="small">${k==='cls'?'배정받은 돈':'전체 예산'}</span> <span class="big">${esc(won(D.B))}</span></span><span class="kpi y"><span class="small">쓴 돈 ${Math.round(r*100)}%</span> <span class="big">${esc(won(D.X))}</span></span><span class="kpi r"><span class="small">남은 돈</span> <span class="big" data-tone="${r>=.9||D.X>D.B?'check':'ok'}">${esc(won(D.B-D.X))}</span></span></div></div>
   ${k==='work'?`<div class="row bsrc"><button type="button" class="sm" id="workCapture">사업표 캡처 붙여넣기</button><label class="sm filebtn">사업표 파일로 넣기<input type="file" accept=".xlsx,.xls,.csv,image/*" id="workCaptureFile" multiple hidden></label><span class="muted small">${sh?'시트: '+esc(sh.name):'시트 없이 직접 적은 사업'}</span></div>`:''}
+  ${D.items.length?`<div class="row bfix">${fixButton('budget','금액 고치기·빼기')}</div>`:''}
   <div class="btree">${budgetTree(D.items,leaf,nums,F)||`<p class="muted small" style="margin:0">${k==='cls'?'‘예산 더하기’에서 배정받은 예산을 적어 주세요.':'예산 시트를 등록하거나 ‘예산 더하기’에서 사업을 적어 주세요.'}</p>`}</div>
   ${k==='work'&&(S.bud.hide||[]).length?`<p class="small" style="margin:0">뺀 사업 ${(S.bud.hide||[]).length}개 (${esc(S.bud.hide.join(', '))}) <button type="button" class="sm" data-bunhide="1">다시 보이기</button></p>`:''}</section>`};
  const shown=['work','cls'].filter(k=>!bTab||bTab===k);
