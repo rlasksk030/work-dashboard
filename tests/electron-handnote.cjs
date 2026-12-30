@@ -202,6 +202,41 @@ async function test(width,view){
  assert.deepEqual(await js('[document.querySelector("#handimg").naturalWidth,document.querySelector("#handimg").naturalHeight]'),[2000,1200]);
  await click('#clear');
 
+ // 2-1. 전화기로 찍은 메신저 쪽지(가상): 일정, 할 일, 링크가 모두 들어가고, 링크는 그 할 일에서 연다.
+ const phone=(...body)=>['< 21:44 받은 쪽지','보낸 사람 가상 교사(예시초등학교)>','받는 사람 예시 교사(예시초등학교)',...body].join('\n');
+ const sheet='https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdE/edit?gid=15#gid=15';
+ const spill=()=>js(`[...document.querySelectorAll('html,#cands,#cands .cand')].filter(x=>x.offsetWidth&&x.scrollWidth>x.clientWidth+2).map(x=>x.id||x.className||x.tagName)`);
+ fake={text:phone('2029.06.11 08:33','[교무회의 안내]','* 일시:2029년6월 18일(월)14:30~','*장소:가상실','* 안내 사항:','-회의에서 논의할 안건 주제를 구글시트에 입력해 주세요.',sheet,'-각 담당자께서는 회의 자료를 미리 준비해 주시기 바랍니다.'),hand:true};
+ await feed(fixture,'회의쪽지.png');await wait(150);await until(done);
+ assert.deepEqual(await js('[...document.querySelectorAll("#cands .cand")].map(c=>[c.querySelector("input[type=checkbox]").checked,!!c.querySelector("a.noteUrl")])'),[[true,false],[true,true],[true,false]]);
+ // 접힌 카드의 제목은 왼쪽에서 시작한다.
+ assert.ok(await js('[...document.querySelectorAll("#cands summary")].every(x=>x.querySelector("strong").getBoundingClientRect().left-x.getBoundingClientRect().left<40)'));
+ assert.ok(await js('document.querySelector("#cands").innerText.includes("주소가 틀릴 수 있어요")'),'캡처에서 읽은 주소라고 알린다');
+ assert.deepEqual(await spill(),[]);await shot('phone');
+ const was=(await state()).events.length;
+ await click('#reg');await wait(200);
+ const got=(await state()).events.filter(e=>e.date==='2029-06-18'&&/교무회의|안건|회의 자료/.test(e.title));
+ assert.equal((await state()).events.length,was+3);
+ assert.deepEqual(got.map(e=>[e.kind,e.time,e.place,(e.links||[]).join()]).sort((a,b)=>b[1].localeCompare(a[1])||b[3].localeCompare(a[3])),[['일정','14:30','가상실',''],['마감','','',sheet],['마감','','','']]);
+ // 2-2. 날짜 없는 부탁: 이름 명단은 저장하지 않고, 할 일은 링크와 함께 기한 없이 담긴다. 취소하면 모두 빠진다.
+ await click('#clear');
+ fake={text:phone('2029.06.11 15:46','2학기 독서우수아 추천부탁드려요.','아래 링크에 추천 사유를 입력해 주세요.','https://form.example/a1','1-1가나다,라마바,사아자','2-1 차카타,파하가,나다라'),hand:true};
+ await feed(fixture,'추천쪽지.png');await wait(150);await until(done);
+ assert.equal(await js('document.querySelectorAll("#cands [data-k=date]").length'),0,'학년-반을 날짜로 읽지 않는다');
+ assert.ok(!(await js('document.querySelector("#cands").innerText')).includes('차카타'));
+ assert.deepEqual(await spill(),[]);await shot('ask');
+ const memos=(await state()).memos.length;
+ await click('[data-undated]');await wait(200);
+ const added=(await state()).memos.slice(0,2);
+ assert.equal((await state()).memos.length,memos+2);
+ assert.deepEqual(added.map(m=>[m.task,(m.links||[]).join()]).sort((a,b)=>a[1].localeCompare(b[1])),[[true,''],[true,'https://form.example/a1']]);
+ assert.ok(!JSON.stringify(await state()).includes('차카타'),'학생 이름이 저장되면 안 된다');
+ const link=await js(`[...document.querySelectorAll('a.noteUrl')].map(a=>[a.href,a.target,a.rel,a.textContent]).find(a=>a[0].includes('form.example'))`);
+ assert.deepEqual(link,['https://form.example/a1','_blank','noopener noreferrer','링크 열기 · form.example']);
+ await click('#undoNote');await wait(200);
+ assert.equal((await state()).memos.length,memos,'등록 취소로 두 할 일이 모두 빠진다');
+ await click('#clear');
+
  // 3. 화면을 찍은 또렷한 글자는 지금까지처럼 읽고 알아서 등록한다(손글씨 읽기를 거치지 않는다).
  const count=(await state()).events.length;
  await pastePrint();

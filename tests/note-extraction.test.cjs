@@ -8,7 +8,7 @@ function section(a,b){
  assert.ok(i>=0&&j>i);return html.slice(i,j)
 }
 const fixtures=[];
-const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit,rosterRows}=vm.runInNewContext([
+const {noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,dateFit,rosterRows}=vm.runInNewContext([
  section('const WK=','const TODAY='),
  section('const md=d=>','const esc=s=>'),
  section('const HOLS=','const wd='),
@@ -16,7 +16,8 @@ const {parseSpend,parseText,choose,mParse,roughTitle,dateFeatures,dateEstimate,d
  section('function spendWon(','function drawSpConf('),
  section('function mParse(','function previewQuick('),
  section('// DATE-MODEL-START','// DATE-MODEL-END'),
- '({parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit,rosterRows})'
+ section('function nearBook(','// 쪽지에 적혀 있던 링크'),
+ '({noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit,rosterRows})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
@@ -1141,4 +1142,60 @@ test('열 이름 글자가 흐린 에듀파인 품의 캡처는 마지막 합계
  assert.doesNotMatch(p.help,/읽은 금액 원/);
  for(const value of ['-124,000','12,40','△124,000',''])assert.equal(parseSpend(input.replace('124,000',value)).amt,0);
  assert.equal(parseSpend(input.replace('소모품비 |','소모품비 | 1,160,000 | -390 | 127,000')).amt,0);
+});
+// 아래 쪽지는 모두 지어낸 것이다. 전화기 화면 글자 읽기에서 나오는 줄바꿈과 붙은 글자를 그대로 흉내 낸다.
+const phone=(sent,...body)=>['< 21:44 받은 쪽지','보낸 사람 가상 교사(예시초등학교)>','받는 사람 예시 교사(예시초등학교)',sent,...body].join('\n');
+const brief=s=>Array.from(note(s),c=>[c.on,c.kind,c.date,c.time,c.title]);
+const SHEET='https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdE/edit?gid=15#gid=15';
+test('칸을 나눠 적은 회의 안내: 일정 하나와 부탁마다 할 일, 링크는 그 할 일에만 붙는다',()=>{
+ const cs=note(phone('2026.12.28 08:33','[교무회의 안내]','안녕하세요.오늘은 12월 교무회의를 합니다.','* 일시:2026년12월 30일(수)14:30~','*장소:가상실','* 안내 사항:','-회의에서 논의할 안건 주제를 구글시트에 입력해 주세요.',SHEET,'-각 담당자께서는 회의 자료를 미리 준비해 주시기 바랍니다.','* 12월 안건 내용:','1.[교무]겨울방학 안내','2.[연구]새 학년 협의'));
+ assert.deepEqual(Array.from(cs,c=>[c.on,c.kind,c.date,c.time,c.title,c.cal]),[
+  [true,'일정','2026-12-30','14:30','12월 교무회의','school'],
+  [true,'마감','2026-12-30','','회의에서 논의할 안건 주제 구글시트에 입력하기','me'],
+  [true,'마감','2026-12-30','','회의 자료 미리 준비하기','me']]);
+ assert.equal(cs[0].place,'가상실');assert.match(cs[0].etc,/겨울방학 안내.*새 학년 협의/);
+ assert.equal(cs[0].links.length,0);assert.deepEqual([...cs[1].links],[SHEET]);assert.equal(cs[2].links.length,0);
+});
+test('날짜가 바뀐 모임 안내: 바뀐 날짜와 시각과 장소를 읽고, 장소 링크와 투표 링크를 나눠 붙인다',()=>{
+ const cs=note(phone('2026.12.22 13:06','[송별회 일정 안내 및 참석 여부 조사]','1.송별회 대상:가상 선생님,예시 주무관','2.송별회 날짜:2026.12.28.(월)17:30~','3.송별회 장소:가상식당(https://map.example/a1)','송별회 날짜가 계속 변경되어 죄송합니다 식당 예약문제로 28일로 변경되었습니다!','참고해주시기 바라며 아래의 링크 들어가셔서 참석여부 투표해 주시기 바랍니다.','링크:https://vote.example/b2'));
+ assert.deepEqual(Array.from(cs,c=>[c.on,c.kind,c.date,c.time,c.title,[...c.links].join()]),[
+  [true,'일정','2026-12-28','17:30','송별회','https://map.example/a1'],
+  [true,'마감','2026-12-28','','참석여부 투표하기','https://vote.example/b2']]);
+ assert.equal(cs[0].place,'가상식당');assert.match(cs[0].warn,/날짜가 바뀌었다는/);
+ // 일시 칸과 바뀐 날짜가 다르면 하나로 단정하지 않는다.
+ const odd=note(phone('2026.12.22 13:06','[송별회 일정 안내]','송별회 날짜:2026.12.28.(월)17:30~','29일로 변경되었습니다!'));
+ assert.ok(!odd.some(c=>c.on&&c.title==='송별회'&&c.date==='2026-12-28'&&!c.warn));
+});
+test('학년-반 이름 명단은 날짜가 아니고, 이름은 후보에도 저장할 글에도 남지 않는다',()=>{
+ const text=phone('2026.12.28 15:46','2학기 독서우수아 추천부탁드려요.','학급당 3명 추천 바랍니다.','1-1가나다,라마바,사아자','2-1 차카타,파하가,나다라','3-1마바사,아자 차카타,','6-1 하가나,다라마,바사아');
+ assert.equal(note(text).length,0);
+ assert.deepEqual(Array.from(noteAsks(noteQuiet(latestNote(text))),a=>a.title),['2학기 독서우수아 추천']);
+ const kept=noteKeep(text);
+ for(const name of ['가나다','차카타','마바사','하가나','다라마'])assert.ok(!kept.includes(name),name);
+ assert.match(kept,/학생 이름 명단은 저장하지 않았어요/);assert.match(kept,/독서우수아/);
+ // 이름표가 아닌 ‘월-일 일정’ 줄은 그대로 날짜로 읽는다.
+ assert.deepEqual([...new Set(brief('3-1 입학식, 시업식, 교직원회의\n3-2 안전훈련, 학년협의, 연수').map(x=>x[2]))],['2027-03-01','2027-03-02']);
+});
+test('세부 순서가 있는 행사는 일정 하나로 읽고, 해당자만 하는 부탁은 고르지 않은 채 보인다',()=>{
+ const cs=note(phone('2026.12.22 11:24','<2026학년도 2학기 교육과정워크샵(3차)운영 안내>','O 일시:2026.12.23.(수)15:00~(일괄 상신 예정)','14:30~가상회관으로 이동','15:00~19:00 교육과정워크샵','(17:00~저녁식사)','O 장소:가상회관(예시도 가상시 예시로 24 1호)/담당자 이름으로 예약','202612221112240009.jpg','○ 주차: 근처 공영주차장(예시동 12-11)에 주차 가능','○ 추가 논의사항이 있는 경우 별도로 회신 부탁드립니다.'));
+ assert.deepEqual(Array.from(cs,c=>[c.on,c.date,c.time,c.ttxt]),[[true,'2026-12-23','15:00','15:00~19:00'],[false,'2026-12-23','','']]);
+ assert.equal(cs[0].title,'2026학년도 2학기 교육과정워크샵(3차)');assert.equal(cs[0].place,'가상회관');
+ assert.match(cs[0].etc,/이동.*저녁식사.*예시동 12-11/);assert.match(cs[1].warn,/해당하는 경우/);
+});
+test('예산 안내: 문서번호·기준일·파일 이름은 날짜로 읽지 않고 기한만 할 일로 담는다',()=>{
+ const cs=note(phone('2026.12.23 12:00','[2026.제3회 추경예산 요구서 제출 재안내 드림]','1.관련: 예시초-11758(2026.12.10.)공람 완료','2.기한:2026.12.30.(수)업무관리시스템 활용','3.아래 파일내의 작성방법을 참고해서 예산 요구서 작성 및 제출','-12.23.기준 예산현액 및 예산잔액 현행화함','추경예산요구서(2026.12.23.기준).xlsx','[2027 본예산 요구서 최종 파일 확인 요청 드림]','요구금액 확인 부탁드립니다.(12.30.까지)','본예산 세출예산요구서(조정완료).xlsm'));
+ assert.deepEqual(Array.from(cs,c=>[c.on,c.kind,c.date,c.title,c.cal]),[
+  [true,'마감','2026-12-30','2026.제3회 추경예산 요구서 제출','me'],
+  [true,'마감','2026-12-30','2027 본예산 요구서 최종 파일 확인','me']]);
+});
+test('날짜 없는 부탁은 날짜를 지어내지 않고 할 일과 링크만 뽑으며, 화면 끝에서 끊긴 주소를 잇는다',()=>{
+ const text=phone('2026.10.19 11:26','안녕하세요.','이번주 교무회의 시간에 성과분석 시간을 가질 예정입니다.','-교육과정 업무분석 시트에 학년 성과분석을 입력해주시기 바랍니다.','https://docs.google.com/spreadsheets/d/','lAbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdE/','edit?gid=15#gid=15');
+ assert.equal(note(text).length,0);
+ const asks=noteAsks(noteQuiet(latestNote(text)));
+ assert.deepEqual(Array.from(asks,a=>[a.title,[...a.links].join()]),[['교육과정 업무분석 시트에 학년 성과분석 입력하기',SHEET]]);
+});
+test('캡처에서 읽은 시트 번호는 닮은 글자와 두 글자까지의 차이만 같은 시트로 본다',()=>{
+ const id='1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdE';
+ assert.equal(nearBook(id,id.replace('1A','lA').replace('I','l').replace('O','0')),true);
+ assert.equal(nearBook(id,id.replace('CdE','XyZ')),false);assert.equal(nearBook(id,id.slice(0,-3)),false);assert.equal(nearBook('',''),false);
 });
