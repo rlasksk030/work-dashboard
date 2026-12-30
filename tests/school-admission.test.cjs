@@ -85,3 +85,12 @@ test('만든 승인함이 대시보드에 보일 때까지 확인한다',async()
  await assert.rejects(install({cfg,email,uid,io:never.io}),/^Error: cache$/);
  assert.equal(never.calls.filter(c=>c[2]==="notify pgrst,'reload schema'").length,8);
 });
+test('만들기 전 확인에서 걸린 까닭을 따로 알린다',async()=>{
+ // 관리자가 교직원 표에 없을 때와 다른 학교 번호의 줄이 있을 때, 서버가 준 글에서 까닭을 가린다.
+ const sql=installSQL(sid,uid);
+ assert.ok(sql.includes("raise exception 'wd_guard_admin'")&&sql.includes("raise exception 'wd_guard_other'"));
+ for(const [text,code] of [['ERROR: P0001: wd_guard_admin','guardAdmin'],['ERROR: P0001: wd_guard_other','guardOther']]){
+  const w=world({failInstall:text});
+  await assert.rejects(install({cfg,email,uid,io:w.io}),err=>err.message===code);
+ }
+});

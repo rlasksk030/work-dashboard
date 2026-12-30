@@ -168,7 +168,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
 .ti b.hot{background:var(--bad);color:#fff}
 .ti.done .tt{text-decoration:line-through;opacity:.55}
 h4{margin:6px 0 0;font-size:0.96875rem;color:var(--mut)}
-.calbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.calbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.caladd{display:inline-flex;gap:6px;margin-left:auto}.caladd button{min-height:40px;white-space:nowrap}
 .calbar strong{font-family:"Gowun Batang",serif;font-size:1.5rem;margin:0 6px}
 .cal{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
 .cal>h3{padding:10px 14px;font-size:1.125rem;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -1664,7 +1664,7 @@ body.isapp>footer{display:none}
  body.mobapp:not(.mfull){overflow:hidden}
  .calbar{gap:8px 6px}
  .calbar #prev{order:1}.calbar #mlabel{order:2;flex:1 1 0;min-width:0;text-align:center;font-size:1rem!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.calbar #next{order:3}
- .calbar #today{order:4}.calbar .seg2{order:5}.calbar label{order:6}
+ .calbar #today{order:4}.calbar .seg2{order:5}.calbar label{order:6}.calbar .caladd{order:7}
  .wkh .row{flex-wrap:nowrap;width:100%}.wkh .wkr{flex:1 1 0;font-size:0.875rem!important;white-space:nowrap}
  #stable table{min-width:max-content}#stable td,#stable th{min-width:130px}#stable td:first-child,#stable th:first-child{min-width:28px}
  #dayview .src:not(.withrow){display:none}
@@ -2214,6 +2214,7 @@ body.v-sched .cal.one h3 .row{flex-wrap:wrap}
  body.mfull .calbar :is(#prev,#next){font-size:1.375rem!important}
  body.mfull .calbar #mlabel{text-align:center!important;font-weight:600!important;font-size:1rem!important;white-space:nowrap!important;letter-spacing:0}
  body.mfull .calbar #today{grid-column:3;grid-row:2;font-size:0.875rem!important}
+ body.mfull .calbar .caladd{grid-column:1/-1;grid-row:3;margin:0}body.mfull .calbar .caladd button{flex:1 1 0;min-width:0;min-height:44px!important}body.mfull .calbar .caladd .pri{color:#fff!important}
  body.mfull .calbar .seg2{grid-column:1/3;grid-row:2;justify-content:flex-start;gap:8px!important;padding:0!important}
  body.mfull .calbar .seg2 button{font-size:0.875rem!important;flex:1 1 auto}
  body.mfull .cal.one h3{margin:0!important;display:block!important}
@@ -2705,6 +2706,7 @@ body.embedOn #mini-toast{top:10px;bottom:auto}
 [data-p=backup] .backupBlock p{margin:4px 0 10px;color:#4b6279;line-height:1.65;max-width:68ch;word-break:keep-all;overflow-wrap:anywhere}
 [data-p=backup] button,#yearPanel button{border-radius:4px!important;min-height:40px}
 .backupActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#resetList{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:2px 18px;margin:6px 0 10px}#resetList label{display:flex;align-items:center;gap:8px;min-height:36px}#resetList small{color:#596775;font-weight:400}#resetList input:disabled+*,#resetList label:has(input:disabled){color:#7a8794}
 [data-p=backup] summary{cursor:pointer;color:#395775;padding:11px 0;min-height:44px}
 #bin{display:block;width:100%;margin:5px 0 10px}
 #bmsg:not(:empty){color:#324c68;line-height:1.6;margin:10px 0!important}
@@ -3220,7 +3222,7 @@ body #g-one .omc{border-color:#e4e9ef!important}body #g-one .omd .tl{border:0!im
 body #g-one#g-one .omc.today .omd .num{border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#14283d!important;font-weight:800!important}
 body #g-one#g-one .omc.today .omd .num::before,body #g-one#g-one .omc.today .omd .num::after{display:none!important}
 body #g-one .hn{color:#a3323f;font-size:.75rem;margin-left:6px}
-.dayHead{display:flex;align-items:center;gap:14px}.dayHead button{border:0!important;background:none!important;color:#345679!important;font-weight:600}
+.dayHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.dayHead button{border:0!important;background:none!important;color:#345679!important;font-weight:600}
 body #g-one#g-one .oi{border-left:0!important;border-radius:0!important;box-shadow:none!important}
 body #g-one#g-one .omc .oi{padding:3px 0!important;margin:0 0 6px!important}
 body #g-one#g-one .omc .oi :is(.event-name,b){font-weight:500!important;font-size:.9375rem!important}
@@ -4576,6 +4578,7 @@ html:not(#_):not(#_) body:not(.tb){
      <button id="prev" aria-label="이전">‹</button><strong id="mlabel"></strong><button id="next" aria-label="다음">›</button>
      <button id="today">오늘</button>
      <span class="seg2" role="group" aria-label="보기"><button type="button" data-cv="3day">3일</button><button type="button" data-cv="week">주간</button><button type="button" data-cv="month">월간</button></span><select id="view" aria-label="보기" hidden><option value="3day">3일 보기</option><option value="week">한 주 보기</option><option value="month">한 달 보기</option></select>
+     <span class="caladd" role="group" aria-label="일정 넣기"><button type="button" class="pri" data-caladd="me">＋ 내 일정</button><button type="button" data-caladd="school" id="calAddSchool">＋ 학교 일정</button></span>
 
     </div>
    </div>
@@ -4908,6 +4911,13 @@ html:not(#_):not(#_) body:not(.tb){
      <div class="backupActions"><button type="button" id="bchoose">백업 파일 불러오기</button><input type="file" id="bload" aria-label="백업 파일" accept=".json,application/json,text/plain" hidden></div>
      <details><summary>백업 글 붙여넣기</summary><label for="bin" class="small">되살릴 백업 글</label>
       <textarea id="bin" rows="3"></textarea><button type="button" id="brestore">복원 전 확인</button></details>
+    </div>
+    <div class="backupBlock" id="resetBlock">
+     <h3>메뉴별 비우기 · 새 학년도 준비</h3>
+     <p class="small">새 학년도에 다시 시작할 메뉴만 골라 비워요. 비운 자료는 이 PC에 따로 남겨 두어 되돌릴 수 있어요. 학교 서버에 공유한 일정·요청, 학교 달력의 일정, 구글 시트와 드라이브 파일, 업무분장표·학교 정보·바로가기는 그대로예요.</p>
+     <div id="resetList" role="group" aria-label="비울 메뉴"></div>
+     <div class="backupActions"><button type="button" id="resetGo" disabled>고른 메뉴 비우기</button><button type="button" id="resetUndo" hidden></button></div>
+     <p class="small" id="resetNote" role="status"></p>
     </div>
     <section id="spaceTools" hidden><h4>이 PC의 업무 공간</h4><p class="small" id="spaceInfo"></p><div class="backupActions"><button id="spaceSwitch" type="button"></button><button id="cleanRows" type="button" hidden>남은 예시 행 정리</button></div></section>
     <div class="row"><button id="reset">처음 예시로 되돌리기</button></div>
@@ -8510,8 +8520,9 @@ function evRow(e){
  ${meta&&!e.poll&&e.from!=='주간업무계획'?`<div class="meta">${esc(meta)}</div>`:''}${e.src?`<details><summary>쪽지 원문 보기</summary><pre class="raw">${esc(e.src)}</pre></details>`:''}</div>`}
 function drawDay(){const d=pd(sel),EV=allEvents(d,d).filter(e=>curView!=='sched-cal'||!calWeekOnly||inWeekPlan(e));
  const previous=$('addev');
+ $('calAddSchool').hidden=!canWeek();
  const draft=previous?.dataset.day===sel?['nt','ntm','nc','nk'].map(id=>[id,$(id).value]):[];
- $('dayview').innerHTML=`<h3 class="dayHead">${esc(md(d))}<button type="button" class="sm" data-toweek="${esc(sel)}">이 주 주간업무 열기</button></h3><div class="grid2" style="margin-top:8px">${['school','me'].filter(c=>curView!=='sched-cal'||(calWeekOnly?c==='school':c==='school'?$('showsch').checked:$('showme').checked)).filter(c=>c==='school'||V==='나').map(c=>{const ev=EV.filter(e=>e.cal===c).sort(byTime);
+ $('dayview').innerHTML=`<h3 class="dayHead">${esc(md(d))}<button type="button" class="sm" data-caladd="">＋ 이 날에 일정 넣기</button><button type="button" class="sm" data-toweek="${esc(sel)}">이 주 주간업무 열기</button></h3><div class="grid2" style="margin-top:8px">${['school','me'].filter(c=>curView!=='sched-cal'||(calWeekOnly?c==='school':c==='school'?$('showsch').checked:$('showme').checked)).filter(c=>c==='school'||V==='나').map(c=>{const ev=EV.filter(e=>e.cal===c).sort(byTime);
   return`<div><div class="tag t-${c}">${CALN[c]}</div>${ev.length?ev.map(evRow).join(''):'<p class="muted" style="margin:8px 0">일정 없음</p>'}</div>`}).join('')}</div>
   <form id="addev" data-day="${esc(sel)}" class="row" style="margin-top:12px"><input id="nt" placeholder="일정 직접 추가" style="flex:1 1 200px" aria-label="일정 제목"><input id="ntm" type="time" aria-label="시각"><select id="nc" aria-label="달력"><option value="me">내 업무</option><option value="school">학교 주간업무</option></select><select id="nk" aria-label="종류"><option>일정</option><option>마감</option></select><button class="pri">추가</button></form>`;
  for(const [id,val] of draft)$(id).value=val
@@ -14291,6 +14302,86 @@ function restore(txt){
 $('bchoose').onclick=()=>$('bload').click();
 $('bin').oninput=()=>{if($('brok'))bmsg('내용이 바뀌었어요. 복원 전 확인을 다시 누르세요.')};
 $('brestore').onclick=()=>restore($('bin').value);
+// 메뉴별 비우기(새 학년도 준비). 고른 목록만 비우고, 비운 것은 이 PC에 한 벌 남겨 되돌릴 수 있게 한다.
+// 학교 서버에 공유한 것, 학교 달력의 일정, 구글 시트와 드라이브 파일은 건드리지 않는다.
+const resetKey=()=>KEY+':reset',resetMine=x=>x.cal==='me',resetList=k=>({get:()=>S[k]||[],set:v=>{S[k]=v}});
+const RESET_ROWS=[
+ {k:'spends',name:'예산 · 쓴 내역',...resetList('spends')},
+ {k:'budItems',name:'예산 · 직접 넣은 사업',get:()=>S.bud?.items||[],set:v=>{S.bud={...(S.bud||{}),items:v}}},
+ {k:'events',name:'내 일정 · 할 일',pick:resetMine,...resetList('events')},
+ {k:'repeats',name:'내 반복 업무',pick:resetMine,...resetList('repeats')},
+ {k:'checklists',name:'체크리스트',...resetList('checklists')},
+ {k:'polls',name:'조사',...resetList('polls')},
+ {k:'trainings',name:'연수 이수',...resetList('trainings')},
+ {k:'plans',name:'계획서',...resetList('plans')},
+ {k:'works',name:'업무별 정리',...resetList('works')},
+ {k:'memos',name:'메모',...resetList('memos')},
+ {k:'logs',name:'쪽지 기록',...resetList('logs')}];
+const resetHit=r=>r.get().filter(r.pick||(()=>true));
+function resetKept(){
+ try{const v=JSON.parse(localStorage.getItem(resetKey()));
+  if(v&&typeof v==='object'&&Number.isFinite(v.at)&&v.lists&&typeof v.lists==='object'&&Object.values(v.lists).every(Array.isArray))return v}catch{}
+ return null;
+}
+function resetDraw(){
+ const box=$('resetList');
+ if(!box.children.length)box.innerHTML=RESET_ROWS.map(r=>'<label class="tick"><input type="checkbox" value="'+r.k+'">'+esc(r.name)+'<small></small></label>').join('');
+ for(const r of RESET_ROWS){
+  const input=box.querySelector('[value="'+r.k+'"]'),n=resetHit(r).length;
+  input.disabled=!n||restorePreview;if(input.disabled)input.checked=false;
+  input.parentElement.querySelector('small').textContent=n?n+'건':'없음';
+ }
+ $('resetGo').disabled=!box.querySelector(':checked');
+ const kept=resetKept(),total=kept?Object.values(kept.lists).reduce((a,l)=>a+l.length,0):0,d=kept&&new Date(kept.at);
+ $('resetUndo').hidden=!total||restorePreview;
+ if(total)$('resetUndo').textContent=(d.getMonth()+1)+'월 '+d.getDate()+'일에 비운 '+total+'건 되돌리기';
+}
+$('resetList').onchange=resetDraw;
+for(const name of ['pointerenter','focusin'])$('resetBlock').addEventListener(name,resetDraw);
+$('resetGo').onclick=()=>{
+ if(restorePreview)return;
+ const rows=RESET_ROWS.filter(r=>$('resetList').querySelector('[value="'+r.k+'"]').checked&&resetHit(r).length);
+ if(!rows.length){resetDraw();return}
+ const old=resetKept(),lost=old?Object.values(old.lists).reduce((a,l)=>a+l.length,0):0;
+ sForm('고른 메뉴를 비울까요?','<p>이 업무 공간에서 아래 자료를 비워요.</p><ul>'+rows.map(r=>'<li>'+esc(r.name)+' '+resetHit(r).length+'건</li>').join('')+'</ul>'+
+  '<p class="snotice">비운 자료는 이 PC에 남겨 두어 이 화면의 되돌리기 단추로 되살릴 수 있어요.'+(lost?' 앞서 비우고 남겨 둔 '+lost+'건은 이번 것으로 바뀌어 더는 되돌릴 수 없어요.':'')+
+  (ownNow()?' 내 드라이브로 맞추는 다른 PC에서도 함께 비워져요.':'')+'</p>','비우기',async()=>{
+   const kept={at:Date.now(),lists:{},repDone:{}},undo=[],was=localStorage.getItem(resetKey());
+   for(const r of rows){const all=r.get(),out=resetHit(r),gone=new Set(out);kept.lists[r.k]=out;undo.push([r,all]);r.next=all.filter(x=>!gone.has(x))}
+   // 지우는 반복 업무의 완료 표시도 함께 남기고 비운다.
+   const reps=new Set((kept.lists.repeats||[]).map(x=>x.id)),doneWas=S.repDone;
+   for(const key of Object.keys(S.repDone||{}))if(reps.has(key.split('|')[0]))kept.repDone[key]=S.repDone[key];
+   // 되돌릴 사본을 먼저 둔다. 둘 자리가 없으면 아무것도 비우지 않는다.
+   try{localStorage.setItem(resetKey(),JSON.stringify(kept))}catch{throw Error('되돌릴 사본을 둘 자리가 없어 비우지 않았어요. 백업 파일을 먼저 저장한 뒤 다시 해 주세요.')}
+   for(const r of rows){r.set(r.next);delete r.next}
+   if(reps.size)S.repDone=Object.fromEntries(Object.entries(S.repDone||{}).filter(([key])=>!reps.has(key.split('|')[0])));
+   if(!save()){
+    for(const [r,all] of undo)r.set(all);S.repDone=doneWas;
+    try{if(was===null)localStorage.removeItem(resetKey());else localStorage.setItem(resetKey(),was)}catch{}
+    throw Error('저장하지 못해 아무것도 비우지 않았어요.');
+   }
+   for(const input of $('resetList').querySelectorAll('input'))input.checked=false;
+   renderAll();resetDraw();
+   $('resetNote').textContent=rows.map(r=>r.name+' '+kept.lists[r.k].length+'건').join(', ')+'을 비웠어요.';
+   // 사용자가 방금 확인했으므로 다른 PC에도 지운 것으로 알린다.
+   if(ownNow())ownSync('drop');
+  });
+};
+$('resetUndo').onclick=()=>{
+ const kept=resetKept();if(!kept||restorePreview)return;
+ const undo=[],doneWas=S.repDone;let back=0;
+ for(const r of RESET_ROWS){
+  const list=kept.lists[r.k];if(!list)continue;
+  const now=r.get(),have=new Set(now.map(x=>x.id)),add=list.filter(x=>x&&typeof x==='object'&&!have.has(x.id));
+  undo.push([r,now]);r.set([...add,...now]);back+=add.length;
+ }
+ if(kept.repDone&&typeof kept.repDone==='object')S.repDone={...kept.repDone,...(S.repDone||{})};
+ if(!save()){for(const [r,now] of undo)r.set(now);S.repDone=doneWas;$('resetNote').textContent='저장하지 못해 되돌리지 못했어요.';return}
+ try{localStorage.removeItem(resetKey())}catch{}
+ renderAll();resetDraw();queueOwn(600);
+ $('resetNote').textContent='비운 자료 '+back+'건을 되돌렸어요.';
+};
+resetDraw();
 $('bload').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
  e.target.value='';$('bchoose').disabled=true;bmsg('백업을 확인하고 있어요.');
@@ -17401,6 +17492,8 @@ const SC_ISSUES={oauth:'학교 서버(Supabase) 로그인을 확인하지 못했
  tables:'학교 서버의 기본 표가 이 대시보드 판과 달라서 승인함을 만들지 않았어요. 학교 서버는 바뀌지 않았어요.',
  inspect:'학교 서버의 상태를 읽지 못했어요. 학교 서버는 바뀌지 않았어요.',
  install:'승인함을 만드는 중에 학교 서버가 거절했어요. 학교 서버는 바뀌지 않았어요.',
+ guardAdmin:'학교 서버의 교직원 표에 지금 로그인한 계정이 관리자로 올라 있지 않아 만들지 않았어요. 학교 서버를 처음 만들 때 쓴 관리자 계정으로 대시보드에 로그인했는지 확인해 주세요. 학교 서버는 바뀌지 않았어요.',
+ guardOther:'학교 서버에 다른 학교 번호로 올라 있는 교직원이 있어 만들지 않았어요. 설치 마법사를 다시 하면서 학교 번호가 바뀐 경우예요. 학교 서버는 바뀌지 않았어요.',
  lost:'승인함을 만들었다는 답은 받았는데 서버에서 찾지 못했어요.',
  cache:'승인함은 만들었는데 학교 서버가 아직 알아채지 못했어요. 1~2분 뒤 ‘다시 점검’을 눌러 주세요.',
  busy:'다른 확인이 진행 중이에요. 끝난 뒤 다시 눌러 주세요.',offline:'인터넷 연결을 확인한 뒤 다시 눌러 주세요.',denied:'관리자 로그인을 확인하지 못했어요. 다시 로그인해 주세요.'};
@@ -18380,7 +18473,7 @@ function mAddSheet(){const sch=canWeek(),online=schoolChannel&&sch&&weekReady();
  return`<div class="mback2" data-mclose="1"></div><form id="mform" data-origin="${ymd(date)}" class="msheet" autocomplete="off"><div class="msh"><b>새로 만들기</b><button type="button" data-discard-quick hidden>초안 지우기</button><button type="button" data-mclose="1">닫기</button></div>
  <input id="mft" aria-label="새 업무 제목" placeholder="무엇을 할까요? 예: 내일 2시 협의회" required aria-describedby="mfmsg"><div class="sub" id="mfmsg" role="status" hidden></div>
  <div class="mchips">${dd.map((d,i)=>`<label><input type="radio" name="mfd" value="${ymd(d)}" ${i===picked?'checked':''}><span>${nm[i]} ${d.getMonth()+1}.${d.getDate()}</span></label>`).join('')}<label class="mpick"><input type="date" id="mfdate" value="${picked<0?ymd(date):''}" aria-label="다른 날"></label></div>
- ${sch?`<div class="mchips mcal"><label><input type="radio" name="mfc" value="school" ${online?'checked':''}><span>학교 주간업무</span></label><label><input type="radio" name="mfc" value="me" ${online?'':'checked'}><span>이 PC에만 저장</span></label></div><small class="muted">${online?'학교 주간업무는 교직원 모두에게 보여요.':schoolChannel?'학교 주간업무는 서버에 연결한 뒤 등록할 수 있어요.':'학교에 연결하지 않아 두 달력 모두 이 PC에 저장돼요.'}</small>`:''}
+ ${sch?`<div class="mchips mcal"><label><input type="radio" name="mfc" value="school" ${online?'checked':''}><span>학교 일정</span></label><label><input type="radio" name="mfc" value="me" ${online?'':'checked'}><span>내 일정</span></label></div><small class="muted">${online?'학교 일정은 주간업무에 올라가 교직원 모두에게 보여요. 내 일정은 나만 봐요.':schoolChannel?'학교 일정은 서버에 연결한 뒤 등록할 수 있어요. 내 일정은 나만 봐요.':'학교에 연결하지 않아 두 달력 모두 이 PC에 저장돼요.'}</small>`:''}
  ${sch?`<div class="mxtra"><select id="mfs" aria-label="구분">${WSEC.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="mfg" placeholder="대상 (예: 6학년)"><input id="mfp" placeholder="장소 (예: 강당)"></div>`:''}<button type="submit" class="pri mgo" id="mgo">넣기 · ${date.getMonth()+1}.${date.getDate()}</button>
  <div class="mlinks"><button type="button" data-mgo="sched-cal" data-mpaste="1">쪽지·캡처로 넣기 ›</button><button type="button" data-mgo="home" data-mmemo="1">메모 ›</button><button type="button" data-mgo="sched-week">주간업무 쓰기 ›</button>${teamData?'<button type="button" data-quickteam="check">제출 요청 ›</button><button type="button" data-quickteam="poll">참여 조사 ›</button>':'<button type="button" data-mgo="req-cknew">제출 요청 ›</button><button type="button" data-mgo="req-pollnew">참여 조사 ›</button>'}${surveyReady()?'<button type="button" data-mgo="req-poll" data-staff-new="surveyNew">학교 설문 ›</button><button type="button" data-mgo="data-sheet" data-staff-new="teamSheetNew">학교 구글 시트 ›</button><button type="button" data-mgo="data-folder" data-staff-new="fnewbtn">공유 폴더 ›</button>':''}<button type="button" data-mgo="data-folder" data-mfile="1">공유 폴더에 파일 ›</button><button type="button" data-mgo="data-training" data-mtr="1">연수 ›</button><button type="button" data-mgo="data-plan">계획서 올리기 ›</button></div></form>`}
 /* 12-20 검토: 날짜 고르기는 마지막으로 누른 것 하나만 */
@@ -18514,6 +18607,13 @@ function openStaffTool(g){
  setTimeout(once,0);
 }
 function qOpen(){let q=$('qadd');if(!q){q=document.createElement('div');q.id='qadd';document.body.appendChild(q)}q.innerHTML=mAddSheet();q.hidden=false;resumeQuick(q);$('newbtn').setAttribute('aria-expanded','true');const f=$('mft');f&&f.focus()}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-caladd]');if(!b)return;
+ qOpen();
+ const want=b.dataset.caladd,radio=want&&$('qadd').querySelector('[name=mfc][value="'+want+'"]');
+ if(radio&&!radio.disabled&&!radio.checked){radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}))}
+ $('mft')?.focus();
+});
 function qClose(){const q=$('qadd');if(q){q.hidden=true;q.innerHTML=''}$('newbtn')&&$('newbtn').setAttribute('aria-expanded','false')}
 document.addEventListener('click',e=>{const q=$('qadd');if(!q||q.hidden)return;if(e.target.closest('[data-mclose]')){qClose();e.stopPropagation();return}
  const g=e.target.closest('[data-mgo]');if(g&&q.contains(g)){openStaffTool(g);location.hash=g.dataset.mgo;qClose();if(g.dataset.mmemo)setTimeout(()=>{const m=$('memoin');m&&m.focus()},80);if(g.dataset.mfile)setTimeout(()=>pickSchoolFiles(),80);if(g.dataset.mtr)setTimeout(()=>{if($('trnewf')&&$('trnewf').hidden)$('trnewbtn').click()},80);if(g.dataset.mpaste)setTimeout(()=>{const t=$('paste')||document.querySelector('[data-p=paste] textarea');t&&t.focus()},80)}},true);
