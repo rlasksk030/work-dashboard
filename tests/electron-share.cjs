@@ -107,6 +107,11 @@ app.whenReady().then(async()=>{
  assert.deepEqual((await state()).sheets.find(x=>/업무분장/.test(x.name)).rows.slice(1).map(r=>r[0]+' '+r[5]),['가온별 '+A,'나래솔 '+B,'다은결 '+C,'라온결 d@school.example']);
  await js('drawStaffRows();true');
  assert.deepEqual(await js('[...document.querySelectorAll("#sfRows .sfRow")].map(r=>r.querySelector("[data-sfn]").value+" "+r.querySelector("[data-sfm]").value)'),['라온결 d@school.example','나래솔 '+B]);
+ // 화면에서도 두 칸이 보이고 옆으로 넘치지 않는다.
+ await js("location.hash='set-accounts';document.getElementById('schoolSetup').hidden=false;document.getElementById('schoolSetup').open=true;true");await wait(300);
+ await js('document.getElementById("sfPeople").scrollIntoView({block:"center"});true');await shot('staff-rows');
+ const seen=await js('(()=>{const r=document.querySelector("#sfRows .sfRow"),b=r.getBoundingClientRect();return [r.querySelector("[data-sfn]").offsetWidth>60,r.querySelector("[data-sfm]").offsetWidth>120,b.right<=innerWidth,document.getElementById("sfStaff").offsetWidth]})()');
+ assert.deepEqual(seen,[true,true,true,0],'이름·이메일 두 칸이 보이고, 예전 주소 칸은 보이지 않는다');
  // 줄을 빼면 주소 목록에서도 빠진다.
  await click('#sfRows .sfRow:nth-child(1) [data-sfdel]');await wait(100);
  assert.equal(await js('document.getElementById("sfStaff").value'),B);

@@ -7685,7 +7685,7 @@ const staffNameAt=(i,a)=>{
 function drawStaffRows(){
  if(staffTyping)return;
  const now=rosterNow();
- const row=(name,mail,i,blank)=>'<div class="sfRow" data-i="'+i+'"'+(blank?' data-blank="1"':'')+'><input data-sfn placeholder="이름" aria-label="교직원 이름" maxlength="20" value="'+esc(name)+'"><input data-sfm placeholder="이메일" aria-label="교직원 이메일" inputmode="email" value="'+esc(mail)+'"><button type="button" class="sm" data-sfdel>빼기</button></div>';
+ const row=(name,mail,i,blank)=>'<div class="sfRow" data-i="'+i+'"'+(blank?' data-blank="1"':'')+'><input data-helper data-sfn placeholder="이름" aria-label="교직원 이름" maxlength="20" value="'+esc(name)+'"><input data-helper data-sfm placeholder="이메일" aria-label="교직원 이메일" inputmode="email" value="'+esc(mail)+'"><button type="button" class="sm" data-sfdel>빼기</button></div>';
  if(!now.length&&!staffBlank.length)staffBlank=[{name:''}];
  $('sfRows').innerHTML=now.map((a,i)=>row(staffNameAt(i,a),a,i)).join('')+staffBlank.map((b,i)=>row(b.name,'',i,true)).join('')
 }
@@ -11882,6 +11882,8 @@ $('weeklyLink').onsubmit=async e=>{
    const go=document.createElement('button');go.type='button';go.className='sm';go.id='weeklyGo';go.textContent=m+'월 일정 가져오기';
    go.onclick=()=>{wkMon=addD(TODAY,-((TODAY.getDay()+6)%7));location.hash='sched-week';setTimeout(()=>showWeekImport(book.id,now),0)};
    out.append(' 아직 달력에는 넣지 않았어요. ',go);
+   // 연결하자마자 이번 달 가져오기 창을 열어 준다. 무엇을 넣을지는 그 창에서 보고 고른다.
+   setTimeout(()=>{if(go.isConnected&&!$('sheetDialog').open)go.click()},0);
   }else if(months)out.append(' 일정은 일정 › 주간업무의 ‘주간업무 가져오기’에서 달을 골라 넣어요.');
   $('weeklyAddr').value='';
  }catch(err){out.textContent=err.message||'연결하지 못했어요. 다시 눌러 주세요.'}
@@ -16027,7 +16029,8 @@ function shareLine(line){
 // 계정이 분명하고 기한이 있는 할 일은 묻지 않고 그 선생님에게 보낸다. 나머지는 계정을 한 번 고르는 칸에 남는다.
 // 계획서·캡처는 여러 선생님이 같은 것을 넣을 수 있어, 다른 선생님이 이미 나눠 보낸 일이면 다시 보내지 않는다.
 async function autoAssign(id,shared){
- const c=assignBook(id);if(!c||!schoolChannel||!teamData)return 0;
+ // 내가 누구인지 아직 확인하지 않았으면 내 몫과 남의 몫을 가를 수 없으므로 보내지 않는다.
+ const c=assignBook(id);if(!c||!schoolChannel||!teamData||!myName())return 0;
  const L=assignLeft(c).filter(i=>personOf(i.who));
  if(!L.length||L.some(i=>!(i.due||c.due)))return 0;
  const head=c.title.replace(/\s*업무 분담$/,'')+' · ';
@@ -18347,7 +18350,7 @@ function tkRow(e){
  const sub=[from==='직접 입력'?'':from,eventScope(e)==='이 PC'?'':eventScope(e)].filter(Boolean).join(' · ');
  return`<div class="tk ${e.done?'done':''}">${taskCheck(e)}<button type="button" class="tt taskOpen" data-eid="${esc(e.id)}" data-ink="${eventInk(e)}">${esc(e.title)}${sub?`<span class="sub2">${esc(sub)}</span>`:''}</button><span data-due="${e.kind==='마감'&&d<=1&&!e.done?(d<0?'past':'soon'):''}" class="dd ${e.kind==='마감'&&d<=1&&!e.done?'hot':e.cal==='me'?'me':''}">${ddLab(e.date)}</span></div>`+sheetAction('e:'+e.id,e.title)
 }
-function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">이 PC · ${esc(c.title)} · ${esc(c.owner)} 선생님 요청</span></span>${c.due?`<span data-due="${dleft(c.due)<0?'past':dleft(c.due)<=1?'soon':''}" class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
+function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">이 PC · ${esc(c.title)}${c.mine?'':' · '+esc(c.owner)+' 선생님 요청'}</span></span>${c.due?`<span data-due="${dleft(c.due)<0?'past':dleft(c.due)<=1?'soon':''}" class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
 function pollRow(p){return`<div class="tk"><span class="tt">${esc(p.title)}<span class="sub2">${esc(md(pd(p.date)))} ${esc(p.time||'')} · 이 PC · 참여 여부 답하기</span></span><a href="#req-poll" data-openpoll="${esc(p.id)}" class="dd">답하기</a></div>`}
 // 오늘 화면에서 되풀이되는 '이 PC' 표시는 아래 안내 한 줄로 대신한다. '학교 공유'는 그대로 적는다.
 function tidyHome(html){return html.replace(/( · 학교 공유) · (?:참여 조사|제출 요청) · ([^·<]+?)(?: · [^<]*)?<\/small>/g,'$1 · $2</small>').replaceAll('<span class="sub2">이 PC</span>','').replaceAll(' · 이 PC</span>','</span>')}
