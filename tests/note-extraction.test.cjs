@@ -1182,6 +1182,12 @@ test('세부 순서가 있는 행사는 일정 하나로 읽고, 해당자만 �
  assert.equal(cs[0].title,'2026학년도 2학기 교육과정워크샵(3차)');assert.equal(cs[0].place,'가상회관');
  assert.match(cs[0].etc,/이동.*저녁식사.*예시동 12-11/);assert.match(cs[1].warn,/해당하는 경우/);
 });
+test('이름표 없는 부탁과 챙겨 올 물건은 지금까지의 읽기를 지킨다',()=>{
+ const one=note('<업무 지원비 지급>\n영수증과 이수증 등 증빙자료를\n4월 9일 금요일까지 제출해 주세요.\n(일부 제출 완료)');
+ assert.equal(one.length,1);assert.equal(one[0].confirmSubmit,true);
+ const bring=note('[전 교직원 연수 안내]\n1.일시: 2027.4.5.(월) 14:30~16:30\n2.장소: 꿈터\n자료집을 챙겨 주세요.');
+ assert.deepEqual(Array.from(bring,c=>[c.on,c.time,!!c.prep]),[[true,'14:30',false],[false,'',true]]);
+});
 test('예산 안내: 문서번호·기준일·파일 이름은 날짜로 읽지 않고 기한만 할 일로 담는다',()=>{
  const cs=note(phone('2026.12.23 12:00','[2026.제3회 추경예산 요구서 제출 재안내 드림]','1.관련: 예시초-11758(2026.12.10.)공람 완료','2.기한:2026.12.30.(수)업무관리시스템 활용','3.아래 파일내의 작성방법을 참고해서 예산 요구서 작성 및 제출','-12.23.기준 예산현액 및 예산잔액 현행화함','추경예산요구서(2026.12.23.기준).xlsx','[2027 본예산 요구서 최종 파일 확인 요청 드림]','요구금액 확인 부탁드립니다.(12.30.까지)','본예산 세출예산요구서(조정완료).xlsm'));
  assert.deepEqual(Array.from(cs,c=>[c.on,c.kind,c.date,c.title,c.cal]),[

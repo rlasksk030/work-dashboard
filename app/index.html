@@ -5835,12 +5835,14 @@ function noteForm(body,sent,defCal,needsStamp){
    out.push(c);
    for(const a of asks){
     const fd=/까지/.test(a.src)&&noteDate(a.src,sent),own=fd&&!fd.invalid&&!(fd.relative&&needsStamp)?ymd(fd.d):'';
-    out.push({...base(),on:!a.cond&&c.on,date:own||w.date,title:a.title,kind:'마감',cal:'me',src:a.src,links:a.links.slice(0,4),
-     etc:own?'':name+' 전까지',warn:a.cond?'해당하는 경우에만 선택하세요.':'',ask:true})
+    // 챙겨 올 물건은 지금까지처럼 골라 담는다.
+    out.push({...base(),on:!a.cond&&c.on&&!/챙겨|가져/.test(a.verb),...(!a.cond&&/챙겨|가져/.test(a.verb)?{prep:true}:{}),date:own||w.date,title:a.title,kind:'마감',cal:'me',src:a.src,links:a.links.slice(0,4),
+     etc:own?'':name+' 전까지',warn:a.cond?'해당하는 경우에만 선택하세요.':/챙겨|가져/.test(a.verb)?'행사 당일 준비할 일이면 선택하세요.':'',ask:true})
    }
    if(!asks.length&&F.due.length)return null
   }else{
-   const dated=asks.filter(a=>/까지/.test(a.src)&&noteDate(a.src,sent)),w=F.due.length?pick(F.due[0]):dated.length===1?pick(dated[0].src.slice(Math.max(0,dated[0].src.search(/\d{1,2}\s*[월.\/]/)))):null;
+   // 이름표 없이 제목 아래 한 문장으로 적은 부탁은 지금까지의 읽기(제출 여부 고르기 포함)에 맡긴다. 괄호 속 기한만 여기서 읽는다.
+   const dated=asks.filter(a=>/\([^)]*까지\s*\)/.test(a.src)&&noteDate(a.src,sent)),w=F.due.length?pick(F.due[0]):dated.length===1?pick(dated[0].src.slice(Math.max(0,dated[0].src.search(/\d{1,2}\s*[월.\/]/)))):null;
    if(!w)return null;
    if(!ASKVERB.test(name)&&asks.length)name=asks[0].title;
    out.push({...base(),date:w.date,time:w.tm.tokens[0]?.time||'',title:name,kind:'마감',cal:'me',links:asks.flatMap(a=>a.links).slice(0,4),
