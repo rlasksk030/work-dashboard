@@ -276,6 +276,18 @@ async function check(width,height){
  await click('#embedClose');
  await until(()=>embed.snapshot().open===false,'창 안 구글 화면 닫기');
  await run('document.getElementById("fixtureOpen").remove();true');
+ // 쪽지에서 담은 할 일의 구글 시트 링크도 새 창이나 바깥 브라우저가 아니라 이 창 안에서 연다.
+ await run(`(()=>{const k=localStorage.getItem('work-dash-space-v1')==='live'?'work-dash-live-v1':'work-dash-v2',d=JSON.parse(localStorage.getItem(k)||'{}');
+  d.memos=[{id:'fixture-ask',task:true,text:'가상 시트에 성과 입력하기',at:new Date().toISOString(),links:['https://docs.google.com/spreadsheets/d/${id}/edit?gid=63#gid=63'],linkShot:true},...(d.memos||[])];localStorage.setItem(k,JSON.stringify(d));return true})()`);
+ await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'sched-todo'});await w.webContents.reload();await wait(700);
+ await run('(()=>{const d=document.getElementById("intro");if(d.open)d.close();location.hash="sched-todo";return true})()');
+ const ask='[...document.querySelectorAll("a[data-note-url]")].find(a=>a.offsetWidth)';
+ await until('!!'+ask,'할 일의 시트 링크');
+ assert.equal(await run(ask+'.textContent'),'구글 시트 열기');
+ await run(ask+'.click();true');
+ await until(()=>embed.snapshot().open&&shown()&&embed.view().webContents.getURL().endsWith('doc='+id+'#gid=63'),'쪽지 링크를 창 안에서 열기');
+ assert.equal(await run('location.hash'),'#data-sheet');assert.deepEqual(externals,[]);
+ await click('#embedClose');await until(()=>embed.snapshot().open===false,'쪽지 시트 닫기');
  w.destroy();w=null;return true;
 }
 app.on('window-all-closed',()=>{});
