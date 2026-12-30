@@ -1,7 +1,7 @@
 'use strict';
 // 대시보드 안에서 ‘교직원 승인함’ 만들기. 가짜 응답만 쓰고 실제 서버에는 가지 않는다.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {install,installSQL,inspectSQL}=require('../app/school-admission.cjs');
+const {install,installSQL,inspectSQL,verifySQL,tidy}=require('../app/school-admission.cjs');
 const sid='11111111-1111-4111-8111-111111111111',uid='22222222-2222-4222-8222-222222222222';
 const cfg={school:'예시초등학교',server:{project:'abcdefghijklmnopqrst',schoolId:sid}};
 const email='admin@school.example';
@@ -18,17 +18,20 @@ function world(change={}){
   if(route==='organizations/school-org')return ok(w.org);
   if(route==='organizations/school-org/members')return ok(w.members);
   if(route==='projects/'+cfg.server.project+'/database/query'){
-   if(JSON.parse(opt.body).query===inspectSQL)return ok([w.state]);
-   if(w.failInstall)return {ok:false,json:async()=>({})};
+   const q=JSON.parse(opt.body).query;
+   if(q===inspectSQL)return ok([w.state]);
+   if(q===verifySQL)return ok([w.made||{fn:true,run:true,reach:true}]);
+   if(q.startsWith('notify '))return ok([]);
+   if(w.failInstall)return {ok:false,status:400,json:async()=>({message:w.failInstall})};
    return ok([]);
   }
   return {ok:false,json:async()=>({})};
  };
  const stop=new AbortController();
- const io={signal:stop.signal,active:()=>true,send,connect:async ref=>{assert.equal(ref,cfg.server.project);if(w.cancel)throw Error('cancel');return 'owner-token'}};
+ const io={signal:stop.signal,active:()=>true,send,wait:1,...(w.seen?{seen:w.seen}:{}),connect:async ref=>{assert.equal(ref,cfg.server.project);if(w.cancel)throw Error('cancel');return 'owner-token'}};
  return {calls,io,stop};
 }
-const writes=calls=>calls.filter(c=>c[0]==='POST'&&c[2]!==inspectSQL);
+const writes=calls=>calls.filter(c=>c[0]==='POST'&&c[2]!==inspectSQL&&c[2]!==verifySQL);
 test('앱에 넣은 승인함 SQL은 검사에서 쓰는 것과 같다',()=>{
  const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8');
  assert.equal(read('../app/admission.sql'),read('fixture-admission.sql'));
@@ -42,24 +45,43 @@ test('서버 주인과 학교를 확인한 다음에만 승인함을 추가한�
  const w=world();
  assert.deepEqual(await install({cfg,email,uid,io:w.io}),{ok:true});
  assert.deepEqual(w.calls.map(c=>c[1]),['profile','projects/'+cfg.server.project,'organizations/school-org','organizations/school-org/members',
-  'projects/'+cfg.server.project+'/database/query','projects/'+cfg.server.project+'/database/query']);
+  ...Array(3).fill('projects/'+cfg.server.project+'/database/query')]);
  assert.deepEqual(writes(w.calls).map(c=>c[2]),[installSQL(sid,uid)]);
+ // 만든 뒤에는 정말 생겼는지 주인 권한으로 다시 본다.
+ assert.equal(w.calls.at(-1)[2],verifySQL);
 });
 test('주인이 다르거나 다른 서버면 아무것도 바꾸지 않는다',async()=>{
- const cases=[[{profile:{gotrue_id:'owner-1',primary_email:'someone@else.example'}},'owner'],
-  [{project:{ref:'another',status:'ACTIVE_HEALTHY',organization_slug:'school-org',organization_id:'org1'}},'owner'],
-  [{org:{plan:'pro',id:'org1'}},'owner'],[{members:[{user_id:'owner-1',role_name:'Developer',email}]},'owner'],
-  [{state:{marker:'wd-33333333-3333-4333-8333-333333333333',secured:6}},'schema'],[{state:{marker:'wd-'+sid,secured:5}},'schema'],
+ // 까닭마다 다른 이름으로 알려서 화면이 무엇을 고치면 되는지 말할 수 있다.
+ const cases=[[{profile:{gotrue_id:'owner-1',primary_email:'someone@else.example'}},'ownerMail'],
+  [{project:{ref:'another',status:'ACTIVE_HEALTHY',organization_slug:'school-org',organization_id:'org1'}},'ownerProject'],
+  [{project:{ref:cfg.server.project,status:'INACTIVE',organization_slug:'school-org',organization_id:'org1'}},'paused'],
+  [{org:{plan:'pro',id:'org1'}},'ownerPlan'],[{members:[{user_id:'owner-1',role_name:'Developer',email}]},'ownerRole'],
+  [{state:{marker:'wd-33333333-3333-4333-8333-333333333333',secured:6}},'schema'],[{state:{marker:'wd-'+sid,secured:5}},'tables'],
   [{cancel:true},'cancel']];
  for(const [change,why] of cases){
   const w=world(change);
   await assert.rejects(install({cfg,email,uid,io:w.io}),new RegExp('^Error: '+why+'$'),JSON.stringify(change));
   assert.deepEqual(writes(w.calls),[]);
  }
- // 추가 도중 실패는 ‘결과를 확인하지 못함’으로 알린다.
- await assert.rejects(install({cfg,email,uid,io:world({failInstall:true}).io}),/^Error: retry$/);
+ // 추가 도중 서버가 거절하면 그 답을 짧게 붙여 알린다. 주소·번호처럼 보이는 것은 지운다.
+ await assert.rejects(install({cfg,email,uid,io:world({failInstall:'ERROR: 42501: permission denied for schema auth (teacher@school.example, 11111111-1111-4111-8111-111111111111)'}).io}),
+  err=>err.message==='install'&&err.detail.startsWith('400 ERROR: 42501: permission denied for schema auth')&&!err.detail.includes('@')&&!err.detail.includes('1111-4111'));
+ assert.equal(tidy('a\nb  '+'x'.repeat(30)+' '+'가'.repeat(300)).length,140);
+ // 만들었다는 답을 받았어도 서버에 없으면 됐다고 하지 않는다.
+ await assert.rejects(install({cfg,email,uid,io:world({made:{fn:true,run:false,reach:true}}).io}),err=>err.message==='lost'&&err.detail==='함수 true · 실행 false · 통로 true');
  // 그만두면 멈춘다.
  const w=world();w.stop.abort();
  await assert.rejects(install({cfg,email,uid,io:w.io}),/^Error: cancel$/);assert.deepEqual(w.calls,[]);
  await assert.rejects(install({cfg:{server:{project:'bad project',schoolId:sid}},email,uid,io:world().io}),/schema/);
+});
+test('만든 승인함이 대시보드에 보일 때까지 확인한다',async()=>{
+ // 서버의 요청 창구가 새 함수를 늦게 알아채면, 다시 읽으라고 알리고 기다린다.
+ let asked=0;
+ const late=world({seen:async()=>++asked>3});
+ assert.deepEqual(await install({cfg,email,uid,io:late.io}),{ok:true});
+ assert.equal(late.calls.filter(c=>c[2]==="notify pgrst,'reload schema'").length,3);
+ // 끝내 보이지 않으면 됐다고 하지 않는다.
+ const never=world({seen:async()=>false});
+ await assert.rejects(install({cfg,email,uid,io:never.io}),/^Error: cache$/);
+ assert.equal(never.calls.filter(c=>c[2]==="notify pgrst,'reload schema'").length,8);
 });

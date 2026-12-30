@@ -137,8 +137,20 @@ function senderOK(e) {
 }
 // PC가 잠들었다 깬 직후처럼 확인 시간만 지난 것은 로그인이 풀린 것이 아니다. due와 같은 기준(hold, 마지막 확인 뒤 30일)으로 잇는다.
 // 원래 앱 창에서 직접 입력을 시작할 때만 편집기로 키보드 초점을 돌린다.
-ipcMain.on('dash:input-focus',e=>{
-  if(senderOK(e)&&win.isFocused()&&win.isEnabled()&&!win.isMinimized())win.webContents.focus();
+let focusReset=0;
+ipcMain.on('dash:input-focus',(e,stuck)=>{
+  if(!senderOK(e)||!win.isFocused()||!win.isEnabled()||win.isMinimized())return;
+  // stuck: 창은 앞에 있고 눌리는데 화면이 키보드를 받지 못한다고 화면이 알려 왔다(Windows에서 확인 창·외부 브라우저를 다녀온 뒤).
+  // 초점만 다시 주는 것으로는 풀리지 않아, 창을 한 번 놓았다가 다시 잡는다. 잇달아 되풀이하지 않는다.
+  if(stuck===true){
+    // 보이는 안쪽 구글 창이 키보드를 쥐고 있을 때는 건드리지 않는다.
+    let held=false;
+    try{held=win.contentView.children.some(v=>v.getVisible?.()!==false&&v.webContents?.isFocused())}catch{}
+    if(held||process.platform!=='win32'||Date.now()-focusReset<1500)return;
+    focusReset=Date.now();
+    try{win.blur();win.focus()}catch{}
+  }
+  try{win.webContents.focus()}catch{}
 });
 const canUse = e => senderOK(e) && (account.mode==='local' ||
   account.mode==='school' && !account.locking && (account.expires>Date.now() || hold(account)));
@@ -604,11 +616,13 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         if(confirm.response!==0||!current())return {cancel:true};
         const uid=await user.team.adminId();
         if(!current())return {cancel:true};
-        await require('./school-admission.cjs').install({cfg,email:user.email,uid,io:{signal:request.signal,open:url=>shell.openExternal(url),active:current}});
+        // seen: 만든 승인함이 대시보드가 쓰는 길로 실제로 보이는가(서버가 새 함수를 알아채는 데 몇 초 걸릴 수 있다).
+        await require('./school-admission.cjs').install({cfg,email:user.email,uid,io:{signal:request.signal,open:url=>shell.openExternal(url),active:current,
+          seen:async()=>(await state()).state!=='missing'}});
         return {installed:true,...await state()};
       }catch(err){
-        const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','schema','retry','offline','denied'];
-        return err.message==='cancel'?{cancel:true}:{error:known.includes(err.message)?err.message:'setup'};
+        const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','inspect','install','lost','cache','offline','denied'];
+        return err.message==='cancel'?{cancel:true}:{error:known.includes(err.message)?err.message:'setup',detail:typeof err.detail==='string'?err.detail.slice(0,140):''};
       }finally{if(attempt===request)attempt=null}
     }
     if(op==='enroll'||op==='enrollSaved'){

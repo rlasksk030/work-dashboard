@@ -86,6 +86,14 @@ const inspectSQL=`select obj_description(to_regnamespace('wd_private'),'pg_names
  where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity
  and relname in ('wd_members','wd_events','wd_requests','wd_answers','wd_sheet_links','wd_signal')
  and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE')) as secured`;
+// 만든 뒤 확인: 함수가 있고, 로그인한 교직원이 부를 수 있고, 안쪽 함수까지 닿는가.
+const verifySQL=`select to_regprocedure('public.wd_admit(uuid,text,text[],text)') is not null as fn,
+ coalesce(has_function_privilege('authenticated',to_regprocedure('public.wd_admit(uuid,text,text[],text)'),'execute'),false) as run,
+ coalesce(has_schema_privilege('authenticated','wd_private','usage')
+  and has_function_privilege('authenticated',to_regprocedure('wd_private.admit(uuid,text,text[],text)'),'execute'),false) as reach`;
+// 화면에 보일 서버 응답: 한 줄, 140자까지. 이메일·긴 번호처럼 보이는 것은 지운다.
+const tidy=text=>String(text).replace(/[^\x20-\x7e가-힣]/g,' ').replace(/[\w.+-]+@[\w.-]+/g,'…').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi,'…')
+ .replace(/[A-Za-z0-9_-]{24,}/g,'…').replace(/\s+/g,' ').trim().slice(0,140);
 function installSQL(sid,uid){
  check(uuid(sid)&&uuid(uid),'schema');
  return `begin;
@@ -104,7 +112,7 @@ async function install({cfg,email,uid,io}){
  const s=cfg?.server;
  check(s&&/^[a-z0-9]{12,40}$/.test(s.project||'')&&uuid(s.schoolId)&&uuid(uid)&&typeof email==='string'&&email.includes('@'),'schema');
  const alive=()=>check(io.active()&&!io.signal.aborted,'cancel');
- let stage='oauth';
+ let stage='oauth',detail='';
  try{
   alive();
   const token=io.connect?await io.connect(s.project):await login(io,s.project);
@@ -115,30 +123,52 @@ async function install({cfg,email,uid,io}){
     method:query?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     redirect:'error',signal:AbortSignal.any([io.signal,AbortSignal.timeout(45000)]),
     ...(query?{body:JSON.stringify({query})}:{})});
-   alive();check(res.ok,stage);
+   alive();
+   if(!res.ok){
+    // 왜 안 됐는지 가려 알린다. 서버가 준 글은 짧게 줄이고 주소·번호처럼 보이는 것은 지운다.
+    let text='';try{const body=await res.json();text=String(body?.message||body?.error||'')}catch{}
+    detail=tidy(res.status+' '+text);
+    check(false,stage);
+   }
    return res.json();
   }
   const base='projects/'+s.project;
   const profile=await mg('profile');
-  check(typeof profile.gotrue_id==='string'&&profile.gotrue_id&&profile.primary_email?.toLowerCase()===email.toLowerCase(),'owner');
+  check(typeof profile.gotrue_id==='string'&&profile.gotrue_id&&profile.primary_email?.toLowerCase()===email.toLowerCase(),'ownerMail');
+  stage='ownerProject';
   const project=await mg(base);
   const slug=project.organization_slug;
-  check(project.ref===s.project&&project.status==='ACTIVE_HEALTHY'&&typeof slug==='string'&&/^[\w-]{1,100}$/.test(slug),'owner');
+  check(project.ref===s.project&&typeof slug==='string'&&/^[\w-]{1,100}$/.test(slug),'ownerProject');
+  check(project.status==='ACTIVE_HEALTHY','paused');
+  stage='owner';
   const org=await mg('organizations/'+slug);
-  check(org.plan==='free'&&org.id&&org.id===project.organization_id,'owner');
+  check(org.id&&org.id===project.organization_id,'ownerProject');
+  check(org.plan==='free','ownerPlan');
   const owners=await mg('organizations/'+slug+'/members');
   check(owners.some(x=>x.user_id===profile.gotrue_id&&x.role_name?.toLowerCase()==='owner'&&
-    (!x.email||x.email.toLowerCase()===email.toLowerCase())),'owner');
+    (!x.email||x.email.toLowerCase()===email.toLowerCase())),'ownerRole');
   stage='schema';
   const sql=q=>mg(base+'/database/query',q);
   const state=(await sql(inspectSQL))[0];
-  check(state?.secured===6&&(state.marker==='wd-'+s.schoolId||state.marker===null),'schema');
-  alive();stage='retry';
+  if(state?.secured!==6){detail='표 '+(Number.isInteger(state?.secured)?state.secured:'?')+'/6';check(false,'tables')}
+  check(state.marker==='wd-'+s.schoolId||state.marker===null,'schema');
+  alive();stage='install';
   await sql(installSQL(s.schoolId,uid));
+  // 정말 만들어졌는지 주인 권한으로 한 번 더 본다(만들었다고만 믿지 않는다).
+  stage='verify';
+  const made=(await sql(verifySQL))[0];
+  if(!(made?.fn&&made.run&&made.reach)){detail='함수 '+!!made?.fn+' · 실행 '+!!made?.run+' · 통로 '+!!made?.reach;check(false,'lost')}
+  // 서버의 요청 창구가 새 함수를 알아챌 때까지 기다린다. 못 알아채면 다시 읽으라고 알린다.
+  if(io.seen){
+   stage='cache';
+   for(let i=0;i<8&&!(await io.seen());i++){alive();await sql("notify pgrst,'reload schema'");await new Promise(done=>setTimeout(done,io.wait??1500))}
+   alive();check(await io.seen(),'cache');
+  }
   return {ok:true};
  }catch(err){
-  const known=['oauth','oauthUnavailable','oauthPort','oauthScope','cancel','owner','schema'];
-  throw Error(io.signal.aborted?'cancel':stage==='retry'?'retry':known.includes(err.message)?err.message:stage);
+  const known=['oauth','oauthUnavailable','oauthPort','oauthScope','cancel','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','lost','cache'];
+  const code=io.signal.aborted?'cancel':known.includes(err.message)?err.message:stage==='install'||stage==='verify'?'install':stage==='schema'?'inspect':stage==='oauth'?'oauth':stage;
+  throw Object.assign(Error(code),{detail});
  }
 }
-module.exports={install,installSQL,inspectSQL,login};
+module.exports={install,installSQL,inspectSQL,verifySQL,login,tidy};
