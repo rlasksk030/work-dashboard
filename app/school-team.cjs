@@ -225,7 +225,8 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
  async function admission(){
   check(await verify()==='admin','denied');
   const r=await api.rpc('wd_admit',{sid,op:'list',items:[],drive:null});
-  if(r.status===404||r.error?.code==='PGRST202')return {state:'missing'};
+  // code: 서버가 ‘없다’고 한 까닭(PGRST202=함수가 안 보임, 42883·42P01=함수 안에서 쓰는 것이 없음). 원인을 가리는 데만 쓴다.
+  if(r.status===404||r.error?.code==='PGRST202')return {state:'missing',code:/^[A-Z0-9]{5,8}$/.test(r.error?.code||'')?r.error.code:'404'};
   const rows=await result(r);
   if(rows==='setup')return {state:'unseeded'};
   check(Array.isArray(rows),'setup');

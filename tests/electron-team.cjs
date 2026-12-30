@@ -41,11 +41,11 @@ ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';expo
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
 let applied=null,drafted=null,enrolled=null;
 // 교직원 승인함: 처음에는 없고, 관리자 설정에서 만들면 학교 등록 전(unseeded), 명단을 연결하면 준비됨.
-let admit={state:'missing'},installs=0,installFail='';
+let admit={state:'missing'},installs=0,installFail='',enrollFail='';
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
   op==='admission'&&input===undefined?admit:
-  op==='admissionInstall'&&input===undefined?(installFail?{error:installFail}:(installs++,admit={state:'unseeded'},{installed:true,...admit})):
-  op==='enrollSaved'&&input===undefined?(admit={state:'ready',allow:7,pending:1},{registered:7}):op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
+  op==='admissionInstall'&&input===undefined?(installFail?{error:installFail,detail:installFail==='install'?'400 ERROR: 42501: permission denied':''}:(installs++,admit={state:'unseeded'},{installed:true,...admit})):
+  op==='enrollSaved'&&input===undefined?(enrollFail?{error:enrollFail}:(admit={state:'ready',allow:7,pending:1},{registered:7})):op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -177,6 +177,12 @@ async function check(width){
  await tap('#tfDate');
  assert.ok(await js('document.getElementById("wdDateGrid").open'));
  await js('document.getElementById("wdDateGrid").close()');await wait(80);
+ // 내용 칸: 제목과 함께 보내고, 받은 쪽에서는 제목 아래에 따로 보인다.
+ assert.equal(await js('document.getElementById("tfBodyBox").hidden'),false);
+ await tap('#tfBody');assert.equal(await js('document.activeElement.id'),'tfBody');
+ await w.webContents.insertText('1월 5일까지 올려 주세요.');
+ await js('(()=>{const b=document.getElementById("tfBody");b.value+="\\n파일 이름은 과목과 이름으로";b.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ assert.ok((await js('document.getElementById("tfBodyNote").textContent')).includes('내용 31 / 136자'));
  await click('#tfAll');await click('#tfSafe');
  await shot('request','#teamForm');await click('#tfSend');await until('document.querySelector("#teamRequests").innerText.includes("예시 자료 확인")');
  assert.equal(data.requests.length,2);
@@ -220,19 +226,25 @@ async function check(width){
  await nav('req-team');
  console.log('FLOW',width,'오늘 제출 완료 1회, 제출 목록·달력 연결, 마감에서 요청 1회, 학교 일정 반영');
  const own=data.requests.find(r=>r.author_id===actor);
- const row='#teamRequests [data-teamrow="'+own.id+'"] ';
+ const row='#teamRequests [data-teamrow="'+own.id+'"] ',packed='\u20281월 5일까지 올려 주세요.\u2028파일 이름은 과목과 이름으로';
+ assert.equal(own.title,'예시 자료 확인'+packed);
+ assert.equal(await js('document.querySelector('+JSON.stringify(row+'strong')+').textContent'),'예시 자료 확인');
+ assert.equal(await js('document.querySelector('+JSON.stringify(row+'.teambody')+').textContent'),'1월 5일까지 올려 주세요.\n파일 이름은 과목과 이름으로');
  assert.equal(await js('document.querySelectorAll("#teamRequests [data-requestedit]").length'),1);
  await click(row+'summary');await shot('manage','#teamRequests');await click(row+'[data-requestedit]');
+ // 수정 창에는 보낸 내용이 그대로 들어 있고, 제목만 바꿔도 내용은 남는다.
+ assert.equal(await js('document.getElementById("tfBody").value'),'1월 5일까지 올려 주세요.\n파일 이름은 과목과 이름으로');
  await value('tfTitle','변경한 요청');await value('tfDate','2027-05-17');await click('#tfSafe');await click('#tfSend');
  await until('document.querySelector("#teamRequests").innerText.includes("변경한 요청")');
+ assert.equal(own.title,'변경한 요청'+packed);
  assert.equal(own.due,'2027-05-17');assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  const toggle=async()=>{
   await click(row+'summary');await click(row+'[data-requestpause]');
   await until('!document.querySelector("#teamRequests details[open]")');
  };
- await toggle();assert.equal(own.title,'[취소] 변경한 요청');
+ await toggle();assert.equal(own.title,'[취소] 변경한 요청'+packed);
  assert.equal(await js('!!document.querySelector("#teamRequests [data-reply=done]")'),false);
- await toggle();assert.equal(own.title,'변경한 요청');
+ await toggle();assert.equal(own.title,'변경한 요청'+packed);
  assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  await toggle();
  console.log('FLOW',width,'요청 취소와 복구 뒤 기존 응답 유지');
@@ -286,9 +298,17 @@ async function check(width){
  assert.ok(await js(sc('drive')+'.hidden&&'+sc('folder')+'.hidden&&!'+sc('admit')+'.hidden'));
  await js('document.getElementById("schoolCheck").scrollIntoView();true');
  await shot('check-missing','#schoolCheck');
+ // 승인함이 없는데 명단 연결을 먼저 누르면, 설치 마법사가 아니라 위쪽 점검의 ‘승인함 만들기’로 이끈다.
+ enrollFail='admission';await click('#roleEnroll');
+ await until('document.getElementById("roleConnectResult").textContent.includes("‘학교 연결 점검’에서 ‘승인함 만들기’")');
+ assert.ok(!(await js('document.getElementById("roleConnectResult").textContent')).includes('마법사 첫 화면'));
+ enrollFail='';await js('document.getElementById("roleConnectResult").textContent="";true');
  // 서버 주인이 다르면 아무것도 바꾸지 않고 까닭을 알린다.
- installFail='owner';await click('#scList [data-sc=admit] button');
- await until('document.getElementById("scNote").textContent.includes("주인 계정이 지금 로그인한 관리자와 같아야")');
+ installFail='ownerRole';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("scNote").textContent.includes("조직의 주인(Owner)이 아니에요")');
+ // 서버가 거절하면 그 답을 짧게 붙여 보여 준다.
+ installFail='install';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("scNote").textContent.includes("(서버 응답: 400 ERROR: 42501: permission denied)")');
  assert.equal(installs,0);assert.equal(await js(sc('admit','.sc-state')+'.textContent'),'안 됨');
  installFail='';await click('#scList [data-sc=admit] button');
  await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');

@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // 외부 창이나 시트를 닫은 뒤 Windows의 키보드 초점과 DOM의 초점이 달라질 수 있다.
 // 글자나 선택 위치를 보내지 않고, 클릭의 기본 동작(커서 위치·드래그 선택)은 그대로 둔다.
+// 창은 눌리는데 글만 안 써지는 상태도 있다: 확인 창이나 외부 브라우저를 다녀온 뒤, 창은 앞에 있는데 화면이 키보드를 받지 못한다.
+// 글 쓰는 칸을 누른 뒤에도 화면이 초점을 얻지 못했으면 본체에 창을 다시 잡아 달라고 한다. 보내는 것은 신호 하나뿐이다.
+let focusProbe=0;
 window.addEventListener('pointerdown',e=>{
   if(!e.isTrusted||e.button!==0)return;
   const field=e.target.closest?.('textarea,input,[contenteditable=true]');
@@ -9,6 +12,8 @@ window.addEventListener('pointerdown',e=>{
   requestAnimationFrame(()=>{
     if(field.isConnected&&document.activeElement===document.body&&field.getClientRects().length)field.focus({preventScroll:true});
   });
+  clearTimeout(focusProbe);
+  focusProbe=setTimeout(()=>{if(field.isConnected&&!document.hasFocus())ipcRenderer.send('dash:input-focus',true)},150);
 },true);
 contextBridge.exposeInMainWorld('dashApp', {
   isDesktop: true,

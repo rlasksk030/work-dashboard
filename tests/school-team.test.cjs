@@ -393,7 +393,7 @@ test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용
  await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/admitDomain/);
  // 승인함 상태: 없음 → 학교 등록 전 → 있음(몇 명인지만).
  state.admitReply=()=>({error:{code:'PGRST202',message:'not found'},status:404});
- assert.deepEqual(await team.admission(),{state:'missing'});
+ assert.deepEqual(await team.admission(),{state:'missing',code:'PGRST202'});
  state.admitReply=body=>{assert.deepEqual([body.op,body.items],['list',[]]);return {data:'setup',status:200}};
  assert.deepEqual(await team.admission(),{state:'unseeded'});
  state.admitReply=()=>({data:[{state:'allow',email:add},{state:'pending',email:wait},{state:'denied',email:deny}],status:200});

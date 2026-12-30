@@ -1965,6 +1965,8 @@ body.booting>:not(#loginx){display:none!important}
 .wdteam button[aria-pressed=true]{color:white!important;background:#3b567c!important}
 .wdteam .wdform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:#f6f8fb;padding:16px;margin-top:14px;border-block:1px solid #ced7e3}
 .wdteam .wdform h4{margin-top:0}
+.wdteam .wdform textarea{display:block;width:100%;min-height:4.5em;resize:vertical}.wdteam #tfBodyNote{display:block;font-weight:400;color:#596775;margin-top:4px}.wdteam #tfBodyNote[data-over=true]{color:#a5281b}
+.teambody{display:block;white-space:pre-line;overflow-wrap:anywhere;font-weight:400;font-size:.875rem;line-height:1.5;color:#46515d;margin-top:2px}
 .wdteam .sfpick{display:block;width:100%;text-align:left;margin-top:6px;font-weight:400}
 .wdteam #sfFind p,.wdteam #sfRosterList{margin:6px 0 0}
 .wdteam #sfFindOffice{flex:0 1 auto;min-height:42px}
@@ -4610,6 +4612,7 @@ html:not(#_):not(#_) body:not(.tb){
    <form id="teamForm" class="wdform" hidden>
     <h4 id="tfHeading">학교 일정</h4>
     <label class="wide">제목<input id="tfTitle" required maxlength="150" autocomplete="off"></label>
+    <label class="wide" id="tfBodyBox">내용<textarea id="tfBody" rows="3" autocomplete="off" aria-describedby="tfBodyNote"></textarea><small id="tfBodyNote"></small></label>
     <label><span id="tfWhen">날짜</span><input type="date" id="tfDate" required></label>
     <label id="tfClock">시간<input type="time" id="tfTime"></label>
     <label class="wide" id="tfWhere">장소<input id="tfPlace" maxlength="100"></label>
@@ -6482,6 +6485,17 @@ function recentWith(){const c={};S.events.forEach(e=>{if(evOwner(e)===V)(e.with|
 
 /* 공동 일정과 요청은 개인 자료, AI, 백업과 분리합니다. */
 const schoolChannel=!!loginContext.team;
+// 요청의 내용은 학교 서버의 제목 칸에 제목과 함께 담는다(학교 서버의 표를 바꾸지 않아도 된다). 줄 나눔 표시(U+2028)로 제목과 내용을 가른다.
+// 취소 표시 다섯 글자가 붙을 자리를 남겨 제목과 내용을 합쳐 145자까지 받는다.
+const REQ_SEP='\u2028',REQ_MAX=145;
+const reqPack=(title,body)=>{const b=String(body||'').trim().replace(/\r?\n/g,REQ_SEP);return String(title).trim()+(b?REQ_SEP+b:'')};
+const reqOpen=r=>{const i=String(r.title).indexOf(REQ_SEP);return i<0?{...r,body:''}:{...r,title:r.title.slice(0,i),body:r.title.slice(i+1).replaceAll(REQ_SEP,'\n')}};
+function tfRoom(){
+ const room=Math.max(0,REQ_MAX-1-$('tfTitle').value.trim().length),used=$('tfBody').value.trim().length;
+ $('tfBody').maxLength=Math.max(room,used);
+ $('tfBodyNote').textContent='제목과 합쳐 '+REQ_MAX+'자까지 쓸 수 있어요. 내용 '+used+' / '+room+'자';
+ $('tfBodyNote').dataset.over=String(used>room);
+}
 let ownHistory=null,resumeTeam=null,teamData=null, teamCache='', teamEdit=null, teamBusy=false, teamSending=false, teamAgain=false, teamTimer;
 const newSchoolIds=new Set();
 let sharedEvents=[],neisEvents=[],serverState='확인 중',watchDrafts=[];
@@ -6618,8 +6632,8 @@ function requestHTML(r,detail=false){
   const paused=requestPaused(r),own=r.author_id===d.actor,answer=!paused&&mine(r.id),rows=d.answers.filter(x=>x.request_id===r.id);
   const actions=r.kind==='poll'?['yes','no','maybe']:['done','pending'];
   const count=rows.filter(x=>r.kind==='poll'?x.answer:x.answer==='done').length;
-  return '<div class="teamitem teamrequest" tabindex="-1" data-teamrow="'+esc(r.id)+'"><div class="teamquestion"><small>'+(paused?'취소됨 · 응답 보관':esc((r.due.slice(0,4)===String(TODAY.getFullYear())?'':r.due.slice(0,4)+'년 ')+md(pd(r.due)))+' 마감')+(own?' · 내가 보낸 요청 · ':' · 받은 요청 · ')+(r.kind==='poll'?'참여 조사':'제출 요청')+' · '+esc(teamWho(r.author_id))+'</small><strong>'+esc(r.title)+'</strong>'+ (!paused&&r.kind!=='poll'?sheetAction('r:'+r.id,r.title,detail):'')+
-   (own?'<details><summary>진행 상황 '+count+' / '+rows.length+' · 관리</summary><div class="teamline"><button type="button" data-requestpause="'+esc(r.id)+'">'+(paused?'요청 복구':'요청 취소')+'</button>'+(paused?'<button type="button" data-requestremove="'+esc(r.id)+'">영구 삭제</button>':'<button type="button" data-requestedit="'+esc(r.id)+'">제목·마감 수정</button>')+'</div>'+rows.map(x=>'<div>'+esc(teamWho(x.respondent_id))+' · <span data-tone="'+(!x.answer||x.answer==='pending'||x.answer==='maybe'?'check':x.answer==='no'?'':'ok')+'">'+esc(replyLabel[x.answer]||'응답 전')+'</span></div>').join('')+'</details>':'')+
+  return '<div class="teamitem teamrequest" tabindex="-1" data-teamrow="'+esc(r.id)+'"><div class="teamquestion"><small>'+(paused?'취소됨 · 응답 보관':esc((r.due.slice(0,4)===String(TODAY.getFullYear())?'':r.due.slice(0,4)+'년 ')+md(pd(r.due)))+' 마감')+(own?' · 내가 보낸 요청 · ':' · 받은 요청 · ')+(r.kind==='poll'?'참여 조사':'제출 요청')+' · '+esc(teamWho(r.author_id))+'</small><strong>'+esc(r.title)+'</strong>'+(r.body?'<span class="teambody">'+esc(r.body)+'</span>':'')+ (!paused&&r.kind!=='poll'?sheetAction('r:'+r.id,r.title,detail):'')+
+   (own?'<details><summary>진행 상황 '+count+' / '+rows.length+' · 관리</summary><div class="teamline"><button type="button" data-requestpause="'+esc(r.id)+'">'+(paused?'요청 복구':'요청 취소')+'</button>'+(paused?'<button type="button" data-requestremove="'+esc(r.id)+'">영구 삭제</button>':'<button type="button" data-requestedit="'+esc(r.id)+'">제목·내용·마감 수정</button>')+'</div>'+rows.map(x=>'<div>'+esc(teamWho(x.respondent_id))+' · <span data-tone="'+(!x.answer||x.answer==='pending'||x.answer==='maybe'?'check':x.answer==='no'?'':'ok')+'">'+esc(replyLabel[x.answer]||'응답 전')+'</span></div>').join('')+'</details>':'')+
    '</div>'+(answer?'<div class="teamline teamreplies" role="group" aria-label="'+esc(r.title)+' 응답">'+actions.map(a=>'<button type="button" data-reply="'+a+'" data-target="'+esc(r.id)+'" aria-pressed="'+(answer.answer===a)+'">'+replyLabel[a]+'</button>').join('')+'</div>':'')+'</div>';
 }
 // 한 건씩 직접 고른 수신자만 허용한다. 예전 업무 단위 체크나 개인용 표시를 전송 동의로 쓰지 않는다.
@@ -6865,7 +6879,7 @@ function teamNotice(o){
   teamData?.week?'학교 서버 연결됨 · 주간업무와 이곳에서 공유한 일정·요청을 함께 봐요.':'학교 서버 연결됨 · 이곳에서 공유한 일정과 요청만 함께 봐요.';
  $('teamDrafts').innerHTML=watchDrafts.map(c=>{
   const old=teamData?.requests.find(r=>r.id===c.id);
-  return '<div class="teamitem">'+(c.conflict?'확인 필요':'저장 대기')+' · '+esc([c.title||old?.title,c.date,c.time,c.place,replyLabel[c.answer]].filter(Boolean).join(' · '))+
+  return '<div class="teamitem">'+(c.conflict?'확인 필요':'저장 대기')+' · '+esc([(c.title||old?.title||'').split(REQ_SEP)[0],c.date,c.time,c.place,replyLabel[c.answer]].filter(Boolean).join(' · '))+
     ' <button type="button" data-discard="'+esc(c.key)+'">대기본 삭제</button></div>';
  }).join('');
  teamBadge();
@@ -7345,7 +7359,7 @@ async function teamSync(op='sync',input){
      const known=new Set(teamData.events.map(x=>x.id));
      for(const x of o.data.events)if(!known.has(x.id)&&x.author_id!==o.data.actor)newSchoolIds.add('team-'+x.id)
     }else newSchoolIds.clear();
-    teamData=o.data;
+    teamData={...o.data,requests:(o.data.requests||[]).map(reqOpen)};
     for(const id of o.newSchoolIds||[])queueWeekOriginal(teamData.events.find(x=>x.id===id));
     if(currentRole!==teamData.role){
      currentRole=teamData.role;refreshEarly();drawViewer();drawTiles();clearRoster();drawLocks();drawLogin();sheetStatus();
@@ -7379,18 +7393,20 @@ function teamOpen(kind,x=null,day=null){
  teamEdit={kind,id:x?.id,revision:x?.revision};
  const event=kind==='event';
  $('teamForm').reset();$('teamForm').hidden=false;
- $('tfHeading').textContent=x?(event?'학교 일정 수정':'요청 제목·마감 수정'):event?'학교 일정 공유':kind==='poll'?'참여 조사':'제출 요청';
+ $('tfHeading').textContent=x?(event?'학교 일정 수정':'요청 제목·내용·마감 수정'):event?'학교 일정 공유':kind==='poll'?'참여 조사':'제출 요청';
  $('tfWhen').textContent=event?'일정 날짜':'응답 마감일';
  $('tfTitle').value=x?.title||'';$('tfDate').value=x?.event_date||x?.due||day||ymd(new Date());
+ $('tfBodyBox').hidden=event;$('tfBody').value=event?'':x?.body||'';tfRoom();
  $('tfTime').value=x?.event_time?.slice(0,5)||'';$('tfPlace').value=x?.place||'';
  $('tfClock').hidden=$('tfWhere').hidden=!event;$('tfTargets').hidden=event||!!x;
  $('tfPeople').innerHTML=event||x?'':teamData.people.map(p=>'<label class="tick"><input type="checkbox" value="'+esc(p.id)+'">'+esc(teamLabel(p))+(p.id===teamData.actor?' (나)':'')+'</label>').join('');
- $('tfScope').textContent=event?'승인된 학교 교직원 모두에게 제목·날짜·시간·장소가 보여요.':x?'받는 분과 기존 응답은 유지돼요. 제목과 마감일만 바뀌어요.':'받는 분의 달력과 할 일에 함께 표시돼요. 작성자만 모든 응답을 볼 수 있어요.';
+ $('tfScope').textContent=event?'승인된 학교 교직원 모두에게 제목·날짜·시간·장소가 보여요.':x?'받는 분과 기존 응답은 유지돼요. 제목·내용·마감일만 바뀌어요.':'받는 분의 달력과 할 일에 함께 표시돼요. 작성자만 모든 응답을 볼 수 있어요.';
  $('tfSend').textContent=x?'수정 저장':event?'일정 공유':'요청 보내기';$('tfMessage').textContent='';$('tfTitle').focus();return true;
 }
+$('tfTitle').addEventListener('input',tfRoom);$('tfBody').addEventListener('input',tfRoom);
 $('tfAll').onchange=()=>document.querySelectorAll('#tfPeople input').forEach(i=>i.checked=$('tfAll').checked);
 $('tfPeople').onchange=()=>{$('tfAll').checked=!document.querySelector('#tfPeople input:not(:checked)')};
-$('tfCancel').onclick=()=>{if($('tfTitle').value&&!confirm('작성 중인 내용을 지울까요?'))return;$('teamForm').hidden=true;teamEdit=null};
+$('tfCancel').onclick=()=>{if(($('tfTitle').value||$('tfBody').value)&&!confirm('작성 중인 내용을 지울까요?'))return;$('teamForm').hidden=true;teamEdit=null};
 $('teamForm').onsubmit=async e=>{
  e.preventDefault();if(!teamEdit||teamSending)return;
  const edit=teamEdit,{kind,id,revision}=edit;
@@ -7398,11 +7414,13 @@ $('teamForm').onsubmit=async e=>{
  if(kind!=='event'&&requestPaused({title:$('tfTitle').value.trim()})){$('tfMessage').textContent='[취소] 표시는 요청 관리의 취소 단추로 넣어 주세요.';return}
  const targets=[...document.querySelectorAll('#tfPeople input:checked')].map(x=>x.value);
  if(!id&&kind!=='event'&&!targets.length){$('tfMessage').textContent='요청을 받을 선생님을 선택해 주세요.';$('tfAll').focus();return}
- if(id&&!confirm(kind==='event'?'학교 일정의 기존 내용을 바꿀까요?':'이 요청의 제목과 마감을 바꿀까요?'))return;
+ const body=kind==='event'?'':$('tfBody').value.trim(),title=kind==='event'?$('tfTitle').value:reqPack($('tfTitle').value,body);
+ if(body&&title.length>REQ_MAX){$('tfMessage').textContent='제목과 내용을 합쳐 '+REQ_MAX+'자까지 보낼 수 있어요. '+(title.length-REQ_MAX)+'자를 줄여 주세요.';$('tfBody').focus();return}
+ if(id&&!confirm(kind==='event'?'학교 일정의 기존 내용을 바꿀까요?':'이 요청의 제목·내용·마감을 바꿀까요?'))return;
  teamSending=true;$('tfSend').disabled=true;
  try{
   if(await teamSync(id?(kind==='event'?'editEvent':'editRequest'):kind==='event'?'newEvent':'newRequest',
-   {id,revision,kind,title:$('tfTitle').value,date:$('tfDate').value,time:$('tfTime').value,
+   {id,revision,kind,title,date:$('tfDate').value,time:$('tfTime').value,
     place:$('tfPlace').value,reviewed:$('tfSafe').checked,targets})){
    if(kind==='event')$('teamCalendar').open=true;
    $('teamForm').hidden=true;teamEdit=null;$('teamForm').reset();$('teamRefresh').focus();
@@ -7444,9 +7462,9 @@ function teamTap(b){
   if(!r||later())return;
   if(teamEdit?.id===r.id){toastMsg('열어 둔 수정을 먼저 마쳐 주세요.');return}
   const paused=requestPaused(r),title=paused?r.title.slice(5):'[취소] '+r.title;
-  if(title.length>150||!title.trim()){toastMsg('취소 표시를 붙이려면 제목을 145자 이내로 줄여 주세요.');return}
+  if(reqPack(title,r.body).length>150||!title.trim()){toastMsg('취소 표시를 붙이려면 제목을 145자 이내로 줄여 주세요.');return}
   if(!confirm('‘'+r.title+'’ 요청을 '+(paused?'복구할까요?':'취소할까요? 받는 분에게도 취소로 표시돼요.')+' 기존 응답은 유지돼요.'))return;
-  teamSync('editRequest',{id:r.id,revision:r.revision,title,date:r.due,reviewed:true}).then(ok=>{
+  teamSync('editRequest',{id:r.id,revision:r.revision,title:reqPack(title,r.body),date:r.due,reviewed:true}).then(ok=>{
    const updated=teamData.requests.find(x=>x.id===r.id);
    toastMsg(ok&&updated?.title===title?(paused?'요청을 복구했어요.':'요청을 취소하고 응답을 보관했어요.'):'공동 업무에서 서버 반영 상태를 확인해 주세요.');
   });return
@@ -17327,8 +17345,8 @@ function registrationResult(r){
  if(Number.isInteger(r?.registered))return '학교 로그인 등록 완료 · '+r.registered+'명. '+(r.excluded?r.excluded+'명은 교직원 승인함에서 기존 요청·계정 상태를 확인하세요.':'선생님은 오늘 화면에서 교직원 로그인을 누르세요.');
  if(r?.cancel)return '등록을 취소했어요.';
  return (r?.saved?'이 PC에만 저장됐어요. ':'')+(({
-  admission:'이 대시보드가 연결된 학교 서버에 ‘교직원 승인함’이 보이지 않아요. 설치 마법사를 처음부터 다시 할 필요는 없어요. 마법사 첫 화면의 ‘교직원 승인함’에서 ‘승인함 추가’를 이미 눌렀다면, 그때 고른 학교 서버가 이 대시보드의 학교 서버와 같은지 확인하세요.',
-  enrollment:'학교 서버의 승인함에 이 학교를 등록하지 못했어요. 잠시 뒤 다시 눌러 보고, 계속되면 설치 마법사 첫 화면의 ‘교직원 승인함’을 한 번 열어 주세요.',
+  admission:'이 대시보드가 연결된 학교 서버에 ‘교직원 승인함’이 없어요. 이 화면 위쪽 ‘학교 연결 점검’에서 ‘승인함 만들기’를 누르면 여기서 바로 만들고 명단까지 연결해요. 설치 마법사를 다시 할 필요는 없어요.',
+  enrollment:'학교 서버의 승인함에 이 학교를 등록하지 못했어요. 잠시 뒤 다시 눌러 보고, 계속되면 이 화면 위쪽 ‘학교 연결 점검’의 ‘다시 점검’을 눌러 상태를 확인해 주세요.',
   admitMail:'명단에 학교 주소가 아닌 이메일이나 학교 공용 계정 주소가 들어 있어 학교 서버가 받지 않았어요. 학교 담당자용 초기 설정에서 그 주소를 빼거나 고친 뒤 다시 저장하세요.',
   admitDomain:'지금 로그인한 관리자 주소가 학교 서버에 등록된 학교 주소와 달라요. 학교 담당자용 초기 설정의 학교 이메일 주소(@ 뒤)와 학교 공용 계정 주소를 확인하세요.',
   account:'현재 대시보드에 로그인한 관리자 본인의 AIEP를 선택하세요.',
@@ -17373,8 +17391,18 @@ function scSoon(){clearTimeout(window.wdCheckSoon);window.wdCheckSoon=setTimeout
 const SC_ROWS=[['admit','교직원 승인함'],['link','교직원 로그인 연결'],['drive','학교 드라이브 연결'],['folder','학교 공유 폴더']];
 const SC_ISSUES={oauth:'학교 서버(Supabase) 로그인을 확인하지 못했어요. 다시 눌러 주세요.',oauthUnavailable:'승인함을 만드는 연결 서비스가 지금 준비되지 않았어요. 학교 서버는 바뀌지 않았어요.',
  oauthPort:'다른 설치 창이 열려 있으면 닫고 다시 눌러 주세요.',oauthScope:'고른 학교 조직의 설정 권한이 부족해요. 브라우저에서 이 학교의 조직을 고르고 모두 허용해 주세요.',
- owner:'학교 서버(Supabase)를 만든 주인 계정이 지금 로그인한 관리자와 같아야 해요. 브라우저에서 고른 조직과 계정을 확인해 주세요.',
- schema:'고른 서버가 이 학교의 서버와 달라요. 학교 서버는 바뀌지 않았어요.',retry:'결과를 확인하지 못했어요. ‘다시 점검’을 눌러 주세요.',
+ owner:'학교 서버(Supabase)의 조직 정보를 읽지 못했어요. 브라우저에서 이 학교의 조직을 고르고 모두 허용해 주세요. 학교 서버는 바뀌지 않았어요.',
+ ownerMail:'브라우저에서 로그인한 학교 서버(Supabase) 계정이 지금 대시보드의 관리자 계정과 달라요. 같은 학교 계정으로 로그인해 주세요.',
+ ownerProject:'브라우저에서 허용한 프로젝트가 이 대시보드의 학교 서버가 아니에요. 허용 화면의 Projects에서 이 학교 서버를 골라 주세요.',
+ ownerPlan:'학교 서버의 조직이 무료 요금제가 아니어서 여기서는 만들지 않았어요. 학교 서버는 바뀌지 않았어요.',
+ ownerRole:'로그인한 계정이 학교 서버 조직의 주인(Owner)이 아니에요. 학교 서버를 만든 계정으로 로그인해 주세요.',
+ paused:'학교 서버가 쉬는 상태(일시 중지)예요. Supabase에서 프로젝트를 다시 켠 뒤 눌러 주세요.',
+ schema:'고른 서버가 이 학교의 서버와 달라요. 학교 서버는 바뀌지 않았어요.',
+ tables:'학교 서버의 기본 표가 이 대시보드 판과 달라서 승인함을 만들지 않았어요. 학교 서버는 바뀌지 않았어요.',
+ inspect:'학교 서버의 상태를 읽지 못했어요. 학교 서버는 바뀌지 않았어요.',
+ install:'승인함을 만드는 중에 학교 서버가 거절했어요. 학교 서버는 바뀌지 않았어요.',
+ lost:'승인함을 만들었다는 답은 받았는데 서버에서 찾지 못했어요.',
+ cache:'승인함은 만들었는데 학교 서버가 아직 알아채지 못했어요. 1~2분 뒤 ‘다시 점검’을 눌러 주세요.',
  busy:'다른 확인이 진행 중이에요. 끝난 뒤 다시 눌러 주세요.',offline:'인터넷 연결을 확인한 뒤 다시 눌러 주세요.',denied:'관리자 로그인을 확인하지 못했어요. 다시 로그인해 주세요.'};
 const scServer=()=>!!schoolChannel&&!!window.dashApp?.setup,scDrive=()=>!!sheetApi&&!!drive.enabled;
 function scPaint(k,ok,text,fix){
@@ -17405,7 +17433,7 @@ async function scRun(){
   if(!a){scPaint('admit','skip');scPaint('link','skip')}
   else if(a?.state==='ready')scPaint('admit',true,'선생님이 처음 로그인하면 자동으로 승인돼요. 미리 승인 '+a.allow+'명'+(a.pending?' · 승인 대기 '+a.pending+'명':''));
   else if(a?.state==='unseeded')scPaint('admit',false,'승인함은 있고 이 학교 등록만 남았어요. 명단을 연결하면 함께 끝나요.',['명단 연결하기','link']);
-  else if(a?.state==='missing')scPaint('admit',false,'학교 서버에 승인함이 없어요. 여기서 바로 만들 수 있어요(학교 서버 주인 로그인 한 번).',['승인함 만들기','admit']);
+  else if(a?.state==='missing')scPaint('admit',false,'학교 서버에 승인함이 없어요. 여기서 바로 만들 수 있어요(학교 서버 주인 로그인 한 번).'+(a.code&&a.code!=='PGRST202'?' 서버 응답 '+a.code:''),['승인함 만들기','admit']);
   else scPaint('admit',false,SC_ISSUES[a?.error]||'승인함 상태를 확인하지 못했어요.');
   // 2. 교직원 로그인 연결
   const waiting=(setupState.unlinked||0)+(setupState.pending?1:0);
@@ -17449,7 +17477,8 @@ $('scList').addEventListener('click',async e=>{
    const r=await window.dashApp.setup('admissionInstall').catch(()=>({error:'setup'}));
    if(!isAdmin())return;
    if(r?.cancel){note.textContent='승인함 만들기를 그만뒀어요. 학교 서버는 바뀌지 않았어요.';return}
-   if(r?.error){note.textContent=SC_ISSUES[r.error]||'승인함을 만들지 못했어요. 학교 서버는 바뀌지 않았어요.';return}
+   // 어디서 막혔는지 알 수 있게, 서버가 준 짧은 답을 뒤에 붙인다(주소·번호는 본체에서 이미 지웠다).
+   if(r?.error){note.textContent=(SC_ISSUES[r.error]||'승인함을 만들지 못했어요. 학교 서버는 바뀌지 않았어요.')+(r.detail?' (서버 응답: '+String(r.detail).slice(0,140)+')':'');if(r.error==='cache')await scRun();return}
    note.textContent='승인함을 만들었어요. 이어서 저장된 명단을 연결해요.';
    await scRun();
    // 만든 뒤에는 명단 연결까지 이어서 한다(확인 창에서 학교와 인원을 한 번 더 본다).
@@ -19155,7 +19184,7 @@ const draftForms=[
  ['radd','rt rr rd rtm rc rk','rt'],
  ['plan','plantext','plantext'],
  ['trnewf','trn trd trh','trn trh'],
- ['teamForm','tfTitle tfDate tfTime tfPlace','tfTitle tfPlace']
+ ['teamForm','tfTitle tfBody tfDate tfTime tfPlace','tfTitle tfBody tfPlace']
 ];
 function takeForms(){
  const values={};
@@ -19182,7 +19211,7 @@ function restoreTeamForm(){
  if(!resumeTeam||!teamData||teamBusy||!$('teamForm').hidden)return;
  const v=resumeTeam;
  if(teamOpen(v.teamKind,null,v.tfDate)){
-  fillDraft('tfTitle tfDate tfTime tfPlace',v);
+  fillDraft('tfTitle tfBody tfDate tfTime tfPlace',v);tfRoom();
   $('tfMessage').textContent='입력을 복구했어요. 받는 분과 공유 내용을 다시 확인해 주세요.';
   resumeTeam=null;
  }
