@@ -17268,7 +17268,7 @@ function registrationResult(r){
  if(Number.isInteger(r?.registered))return '학교 로그인 등록 완료 · '+r.registered+'명. '+(r.excluded?r.excluded+'명은 교직원 승인함에서 기존 요청·계정 상태를 확인하세요.':'선생님은 오늘 화면에서 교직원 로그인을 누르세요.');
  if(r?.cancel)return '등록을 취소했어요.';
  return (r?.saved?'이 PC에만 저장됐어요. ':'')+(({
-  admission:'관리자 PC에서 설치 마법사 → 교직원 승인함 → 승인함 추가 후 다시 연결하세요.',
+  admission:'학교 서버에 ‘교직원 승인함’이 아직 없어요. 설치 마법사를 처음부터 다시 하는 것이 아니라, 관리자 PC에서 마법사 첫 화면의 ‘교직원 승인함’을 열어 ‘승인함 추가’를 한 번만 누르면 돼요. 그 뒤 여기서 다시 연결하세요.',
   account:'현재 대시보드에 로그인한 관리자 본인의 AIEP를 선택하세요.',
   desktop:'관리자 PC에 Google 데스크톱 앱 등록 정보가 없어요. 설치 마법사에서 학교 계정 연결을 확인하세요.',
   maskedRemoval:'가려진 주소가 있는 상태에서 기존 교직원이 빠졌어요. 잘못 제외하지 않도록 전체 이메일을 확인한 뒤 저장하세요.',
