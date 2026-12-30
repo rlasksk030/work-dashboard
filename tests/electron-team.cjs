@@ -41,9 +41,10 @@ ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';expo
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
 let applied=null,drafted=null,enrolled=null;
 // 교직원 승인함: 처음에는 없고, 관리자 설정에서 만들면 학교 등록 전(unseeded), 명단을 연결하면 준비됨.
-let admit={state:'missing'},installs=0,installFail='',enrollFail='';
+let admit={state:'missing'},installs=0,extras=0,extraFail='',installFail='',enrollFail='';
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
   op==='admission'&&input===undefined?admit:
+  op==='serverExtras'&&input===undefined?(extraFail?{error:extraFail}:(extras++,admit={...admit,extras:true},{installed:true,...admit})):
   op==='admissionInstall'&&input===undefined?(installFail?{error:installFail,detail:installFail==='install'?'400 ERROR: 42501: permission denied':''}:(installs++,admit={state:'unseeded'},{installed:true,...admit})):
   op==='enrollSaved'&&input===undefined?(enrollFail?{error:enrollFail}:(admit={state:'ready',allow:7,pending:1},{registered:7})):op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
@@ -289,7 +290,7 @@ async function check(width){
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
  await until('!!document.getElementById("roleEnroll").offsetWidth');
  // 학교 연결 점검: 승인함이 없으면 여기서 만들고, 이어서 저장된 명단까지 연결한다(설치 마법사를 다시 열지 않는다).
- admit={state:'missing'};installs=0;await js('document.getElementById("scRun").click();true');
+ admit={state:'missing'};installs=extras=0;await js('document.getElementById("scRun").click();true');
  const sc=(k,part)=>'document.querySelector("#scList [data-sc='+k+']'+(part?' '+part:'')+'")';
  await until(sc('admit','.sc-state')+'?.textContent==="안 됨"');
  assert.equal(await js(sc('admit','button')+'.textContent'),'승인함 만들기');
@@ -316,6 +317,13 @@ async function check(width){
  assert.equal(installs,1);
  assert.ok(await js(sc('admit','small')+'.textContent.includes("미리 승인 7명 · 승인 대기 1명")&&'+sc('admit','button')+'.hidden'));
  assert.equal(await js('document.getElementById("schoolCheck").scrollWidth<=document.getElementById("schoolCheck").clientWidth+1'),true);
+ // 승인함이 먼저 있던 학교 서버: ‘할 일 진행 상황 설정’만 한 번 맞춘다. 맞춘 뒤에는 다시 권하지 않는다.
+ assert.equal(await js(sc('extras','.sc-state')+'.textContent'),'한 번 필요');
+ extraFail='ownerRole';await click('#scList [data-sc=extras] button');
+ await until('document.getElementById("scNote").textContent.includes("조직의 주인(Owner)이 아니에요")');assert.equal(extras,0);
+ extraFail='';await click('#scList [data-sc=extras] button');
+ await until(sc('extras','.sc-state')+'.textContent==="됨"&&'+sc('extras','button')+'.hidden');
+ assert.equal(extras,1);assert.equal(installs,1);assert.equal(await js('document.getElementById("scNote").textContent'),'학교 서버를 맞췄어요.');
  await shot('check-ready','#schoolCheck');
  await js('document.getElementById("roleConnectResult").textContent="";true');
  await click('#roleEnroll');

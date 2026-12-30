@@ -1,7 +1,7 @@
 'use strict';
 // 대시보드 안에서 ‘교직원 승인함’ 만들기. 가짜 응답만 쓰고 실제 서버에는 가지 않는다.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {install,installSQL,inspectSQL,verifySQL,tidy}=require('../app/school-admission.cjs');
+const {install,installSQL,inspectSQL,verifySQL,progressSQL,tidy}=require('../app/school-admission.cjs');
 const sid='11111111-1111-4111-8111-111111111111',uid='22222222-2222-4222-8222-222222222222';
 const cfg={school:'예시초등학교',server:{project:'abcdefghijklmnopqrst',schoolId:sid}};
 const email='admin@school.example';
@@ -24,6 +24,7 @@ function world(change={}){
    const q=JSON.parse(opt.body).query;
    if(q===inspectSQL)return ok([w.state]);
    if(q===verifySQL)return ok([w.made||{fn:true,run:true,reach:true}]);
+   if(q===progressSQL)return ok([{progress:w.progress!==false}]);
    if(q.startsWith('notify '))return ok([]);
    if(w.failInstall)return {ok:false,status:400,json:async()=>({message:w.failInstall})};
    return ok([]);
@@ -34,7 +35,7 @@ function world(change={}){
  const io={signal:stop.signal,active:()=>true,send,wait:1,...(w.seen?{seen:w.seen}:{}),connect:async ref=>{assert.equal(ref,cfg.server.project);if(w.cancel)throw Error('cancel');return 'owner-token'}};
  return {calls,io,stop};
 }
-const writes=calls=>calls.filter(c=>c[0]==='POST'&&c[2]!==inspectSQL&&c[2]!==verifySQL);
+const writes=calls=>calls.filter(c=>c[0]==='POST'&&c[2]!==inspectSQL&&c[2]!==verifySQL&&c[2]!==progressSQL);
 test('앱에 넣은 승인함 SQL은 검사에서 쓰는 것과 같다',()=>{
  const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8');
  assert.equal(read('../app/admission.sql'),read('fixture-admission.sql'));
@@ -48,7 +49,7 @@ test('서버 주인과 학교를 확인한 다음에만 승인함을 추가한�
  const w=world();
  assert.deepEqual(await install({cfg,email,uid,io:w.io}),{ok:true});
  assert.deepEqual(w.calls.map(c=>c[1]),['projects/'+cfg.server.project,'organizations/school-org','organizations/school-org/members',
-  ...Array(3).fill('projects/'+cfg.server.project+'/database/query')]);
+  ...Array(4).fill('projects/'+cfg.server.project+'/database/query')]);
  assert.deepEqual(writes(w.calls).map(c=>c[2]),[installSQL(sid,uid)]);
  // 만든 뒤에는 정말 생겼는지 주인 권한으로 다시 본다.
  assert.equal(w.calls.at(-1)[2],verifySQL);
@@ -110,4 +111,19 @@ test('만들기 전 확인에서 걸린 까닭을 따로 알린다',async()=>{
   const w=world({failInstall:text});
   await assert.rejects(install({cfg,email,uid,io:w.io}),err=>err.message===code);
  }
+});
+test('할 일 진행 상황 설정은 승인함과 함께 들어가고, 먼저 만든 학교 서버에는 그것만 따로 넣는다',async()=>{
+ const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8'),extra=read('../app/progress.sql'),bare=t=>t.split('\n').filter(l=>l.trim()&&!/^(--|drop |begin;|commit;)/.test(l)).join('\n').replace('create or replace function','create function');
+ // 저장소의 서버 SQL과 내용이 같다. 다른 점은 다시 넣어도 되게 앞의 것을 지우는 줄뿐이다.
+ assert.equal(bare(extra),bare(read('../supabase/migrations/20261229023000_school_progress.sql')));
+ assert.ok(installSQL(sid,uid).includes(extra)&&!/^\s*(begin|commit);/m.test(extra));
+ const only=installSQL(sid,uid,'progress');
+ assert.ok(only.includes(extra)&&!only.includes('wd_admit')&&only.includes('wd_guard_admin')&&only.startsWith('begin;')&&only.trimEnd().endsWith('commit;'));
+ const w=world();
+ assert.deepEqual(await install({cfg,email,uid,io:w.io,only:'progress'}),{ok:true});
+ assert.deepEqual(writes(w.calls).map(c=>c[2]),[only]);
+ // 서버에 정말 생기지 않았으면 됐다고 하지 않고, 다른 학교 서버면 넣지 않는다.
+ await assert.rejects(install({cfg,email,uid,io:world({progress:false}).io,only:'progress'}),/^Error: lost$/);
+ const other=world({state:{marker:'wd-33333333-3333-4333-8333-333333333333',secured:6}});
+ await assert.rejects(install({cfg,email,uid,io:other.io,only:'progress'}),/^Error: schema$/);assert.deepEqual(writes(other.calls),[]);
 });

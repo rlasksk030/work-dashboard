@@ -533,6 +533,8 @@ function rosterEdits(before,addresses,last){
 const rosterPending=()=>privateFile(path.join(app.getPath('userData'),'school-roster-pending.bin'),safeStorage);
 // 이 PC에서 학교 로그인 연결을 마지막으로 확인받은 명단의 표식. 설치 마법사에서 넣은 명단처럼
 // 한 번도 연결하지 않은 명단이 있으면 관리자에게 알려 주는 데만 쓴다. 주소는 담지 않는다.
+// 학교 서버의 추가 설정(할 일 진행 상황 제한)을 이 PC에서 맞춘 적이 있는지. 서버에 물어볼 길이 없어 맞춘 서버를 적어 둔다.
+const serverExtras=()=>privateFile(path.join(app.getPath('userData'),'school-server-extras.bin'),safeStorage);
 const rosterLinked=()=>privateFile(path.join(app.getPath('userData'),'school-roster-linked.bin'),safeStorage);
 function rosterStamp(owner,doc){
   return require('node:crypto').createHash('sha256').update(JSON.stringify([owner,doc.schoolId,doc.server?.project,doc.server?.schoolId,
@@ -600,25 +602,31 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
       return {ok:true};
     }
     // 학교 연결 점검: 교직원 승인함이 있는지 묻고(admission), 없으면 관리자 설정에서 바로 만든다(admissionInstall).
-    if(op==='admission'||op==='admissionInstall'){
+    // 승인함은 있는데 할 일 진행 상황 설정이 없는 앞선 서버는 그것만 따로 맞춘다(serverExtras).
+    if(op==='admission'||op==='admissionInstall'||op==='serverExtras'){
       if(!user?.team||user.role!=='admin')return {error:'denied'};
-      const state=async()=>{try{return await user.team.admission()}catch(err){return {error:['offline','denied'].includes(err.message)?err.message:'setup'}}};
+      const project=()=>login.readConfig()?.server?.project;
+      const extras=()=>{try{const p=project();return !!p&&serverExtras().read()?.project===p}catch{return false}};
+      const state=async()=>{try{return {...await user.team.admission(),extras:extras()}}catch(err){return {error:['offline','denied'].includes(err.message)?err.message:'setup'}}};
       if(op==='admission')return state();
+      const only=op==='serverExtras'?'progress':undefined;
       if(attempt)return {error:'busy'};
       const request=attempt=new AbortController();
       const current=()=>attempt===request&&!request.signal.aborted&&canUse(e)&&account===user&&user.role==='admin'&&user.expires>Date.now();
       try{
         const cfg=login.readConfig();
         if(!cfg?.server)return {error:'setup'};
-        const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:['승인함 만들기','취소'],cancelId:1,defaultId:1,
-          message:cfg.school+' 학교 서버에 교직원 승인함을 추가할까요?',
-          detail:'브라우저가 열리면 학교 서버(Supabase)를 만든 주인 계정으로 로그인하고 이 학교 조직을 고르세요. 최초 한 번만 필요해요.\n기존 자료와 명단은 바뀌지 않습니다.'});
+        const confirm=await require('electron').dialog.showMessageBox(win,{type:'question',buttons:[only?'학교 서버 맞추기':'승인함 만들기','취소'],cancelId:1,defaultId:1,
+          message:only?cfg.school+' 학교 서버에 할 일 진행 상황 설정을 넣을까요?':cfg.school+' 학교 서버에 교직원 승인함을 추가할까요?',
+          detail:'브라우저가 열리면 학교 서버(Supabase)를 만든 주인 계정으로 로그인하고 이 학교 조직을 고르세요. 최초 한 번만 필요해요.\n기존 자료와 명단은 바뀌지 않습니다.'+(only?'\n선생님들 PC의 대시보드를 먼저 새 버전으로 업데이트해 주세요. 옛 버전에서는 진행 상황이 보이지 않게 돼요.':'')});
         if(confirm.response!==0||!current())return {cancel:true};
         const uid=await user.team.adminId();
         if(!current())return {cancel:true};
         // seen: 만든 승인함이 대시보드가 쓰는 길로 실제로 보이는가(서버가 새 함수를 알아채는 데 몇 초 걸릴 수 있다).
-        await require('./school-admission.cjs').install({cfg,email:user.email,uid,io:{signal:request.signal,open:url=>shell.openExternal(url),active:current,
+        await require('./school-admission.cjs').install({cfg,email:user.email,uid,only,io:{signal:request.signal,open:url=>shell.openExternal(url),active:current,
           seen:async()=>(await state()).state!=='missing'}});
+        // 적어 두지 못해도 서버에는 들어갔다. 다음 점검에서 한 번 더 권할 뿐이다.
+        try{serverExtras().write({project:cfg.server.project})}catch{}
         return {installed:true,...await state()};
       }catch(err){
         const known=['oauth','oauthUnavailable','oauthPort','oauthScope','owner','ownerMail','ownerProject','ownerPlan','ownerRole','paused','schema','tables','inspect','install','guardAdmin','guardOther','lost','cache','offline','denied'];

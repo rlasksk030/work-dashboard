@@ -97,7 +97,11 @@ const verifySQL=`select to_regprocedure('public.wd_admit(uuid,text,text[],text)'
 // 화면에 보일 서버 응답: 한 줄, 140자까지. 이메일·긴 번호처럼 보이는 것은 지운다.
 const tidy=text=>String(text).replace(/[^\x20-\x7e가-힣]/g,' ').replace(/[\w.+-]+@[\w.-]+/g,'…').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi,'…')
  .replace(/[A-Za-z0-9_-]{24,}/g,'…').replace(/\s+/g,' ').trim().slice(0,140);
-function installSQL(sid,uid){
+// 할 일 진행 상황 제한이 서버에 있는가.
+const progressSQL=`select exists(select from pg_policy where polname='wd_progress_client' and polrelid=to_regclass('public.wd_requests'))
+ and exists(select from pg_trigger where tgname='wd_progress_readonly' and tgrelid=to_regclass('public.wd_answers')) as progress`;
+// only==='progress'이면 승인함은 건드리지 않고 진행 상황 제한만 맞춘다.
+function installSQL(sid,uid,only){
  check(uuid(sid)&&uuid(uid),'schema');
  return `begin;
  set local lock_timeout='5s';
@@ -108,11 +112,12 @@ function installSQL(sid,uid){
  then raise exception 'wd_guard_admin'; end if;
  if exists(select from public.wd_members where school_id<>'${sid}') then raise exception 'wd_guard_other'; end if;
  end $guard$;
- ${fs.readFileSync(path.join(__dirname,'admission.sql'),'utf8')}
+ ${only==='progress'?'':fs.readFileSync(path.join(__dirname,'admission.sql'),'utf8')}
+ ${fs.readFileSync(path.join(__dirname,'progress.sql'),'utf8')}
  commit;`;
 }
 // cfg: 학교 설정(server.project, server.schoolId), email: 로그인한 관리자, uid: 학교 서버가 확인한 관리자 번호
-async function install({cfg,email,uid,io}){
+async function install({cfg,email,uid,io,only}){
  const s=cfg?.server;
  check(s&&/^[a-z0-9]{12,40}$/.test(s.project||'')&&uuid(s.schoolId)&&uuid(uid)&&typeof email==='string'&&email.includes('@'),'schema');
  const alive=()=>check(io.active()&&!io.signal.aborted,'cancel');
@@ -161,9 +166,11 @@ async function install({cfg,email,uid,io}){
   if(state?.secured!==6){detail='표 '+(Number.isInteger(state?.secured)?state.secured:'?')+'/6';check(false,'tables')}
   check(state.marker==='wd-'+s.schoolId||state.marker===null,'schema');
   alive();stage='install';
-  await sql(installSQL(s.schoolId,uid));
+  await sql(installSQL(s.schoolId,uid,only));
   // 정말 만들어졌는지 주인 권한으로 한 번 더 본다(만들었다고만 믿지 않는다).
   stage='verify';
+  if((await sql(progressSQL))[0]?.progress!==true){detail='할 일 진행 설정 없음';check(false,'lost')}
+  if(only==='progress')return {ok:true};
   const made=(await sql(verifySQL))[0];
   if(!(made?.fn&&made.run&&made.reach)){detail='함수 '+!!made?.fn+' · 실행 '+!!made?.run+' · 통로 '+!!made?.reach;check(false,'lost')}
   // 서버의 요청 창구가 새 함수를 알아챌 때까지 기다린다. 못 알아채면 다시 읽으라고 알린다.
@@ -179,4 +186,4 @@ async function install({cfg,email,uid,io}){
   throw Object.assign(Error(code),{detail});
  }
 }
-module.exports={install,installSQL,inspectSQL,verifySQL,login,tidy};
+module.exports={install,installSQL,inspectSQL,verifySQL,progressSQL,login,tidy};

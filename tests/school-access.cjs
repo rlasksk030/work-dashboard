@@ -99,6 +99,8 @@ const run=async()=>{
  await assert.rejects(post([other]));await rows('requests',0);
  await db.exec('reset role');
  await db.exec(readFileSync(join(__dirname,'..','supabase/migrations/20261229023000_school_progress.sql'),'utf8'));
+ // 대시보드의 ‘학교 서버 맞추기’는 이미 넣은 서버에도 다시 넣을 수 있고, 아래 제한이 그대로 지켜진다.
+ for(let i=0;i<2;i++)await db.exec('begin;'+readFileSync(join(__dirname,'..','app/progress.sql'),'utf8')+'commit;');
  await query("select set_config('request.headers',$1,false)",[JSON.stringify({'x-wd-progress':'1'})]);
  // 관리자도 받는 분이 아니면 주석을 볼 수 없어야 한다.
  const memo=randomUUID(),task=randomUUID();
