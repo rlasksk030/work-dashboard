@@ -53,11 +53,12 @@ app.whenReady().then(async()=>{
  const shot=async n=>{await wait(200);fs.writeFileSync(path.join(out,n+'.png'),(await w.webContents.capturePage()).toPNG())};
  // 1. 넣기 창에서 일정과 할 일을 고른다. 할 일은 달력이 아니라 내 체크리스트에 들어간다.
  const before=await state();
- await click('[data-p=todo] [data-quicktodo]');await until('!!document.getElementById("mform")');
+ assert.ok(await js('[...document.querySelectorAll("#homeX .plan-tasks [data-quicktodo],#homeX .plan-tasks [data-sharework]")].filter(b=>b.offsetWidth).length===2'),'오늘 화면 챙길 일 칸에 두 단추가 보인다');
+ await click('#homeX .plan-tasks [data-quicktodo]');await until('!!document.getElementById("mform")');
  assert.equal(await js('document.querySelector("[name=mfk]:checked").value'),'todo');
  assert.equal(await js('[...document.querySelectorAll("#mform .mcal,#mform .mxtra")].filter(x=>x.offsetWidth).length'),0,'할 일에는 달력 고르기가 없다');
  await type('#mft','평가 계획 내기');await shot('quick-todo');
- assert.match(await text('#mgo'),/할 일 넣기 · [\d.]+까지/);
+ assert.match(await text('#mgo'),/내 할 일 넣기 · [\d.]+까지/);
  await js('document.getElementById("mform").requestSubmit();true');await wait(300);
  let now=await state();
  assert.equal(now.events.length,before.events.length,'할 일은 달력에 넣지 않는다');
@@ -67,9 +68,12 @@ app.whenReady().then(async()=>{
  assert.equal(await js('document.querySelector("[name=mfk]:checked").value'),'event');
  await type('#mft','가상 협의회');await js('document.getElementById("mform").requestSubmit();true');await wait(300);
  now=await state();assert.equal(now.events.length,before.events.length+1,'일정은 달력에 들어간다');assert.equal(now.checklists.find(c=>c.mine).items.length,1);
- log('넣기 창에서 일정과 할 일을 골라 넣음');
+ // 오늘 화면에서는 ‘내 할 일’ 묶음에 따로 보인다.
+ const kinds=()=>js('Object.fromEntries([...document.querySelectorAll("#homeX .plan-tasks .kindGrp")].map(g=>[g.querySelector(".kindHead").innerText.trim(),g.innerText]))');
+ let k=await kinds();assert.match(k['내 할 일']||'',/평가 계획 내기/);assert.ok(!/평가 계획 내기/.test(k['업무 할 일']||''));
+ log('넣기 창에서 일정과 내 할 일을 골라 넣음');
  // 2. 일 나누기: 자리 이름으로 적어도 업무분장표에서 사람을 찾아 그 선생님에게 바로 보낸다.
- await click('[data-p=todo] [data-sharework]');await until('!!document.getElementById("shRows")');
+ await click('#homeX .plan-tasks [data-sharework]');await until('!!document.getElementById("shRows")');
  await type('#shName','졸업식');await type('#shDue',iso(day(10)));
  await type('#shRows','졸업식 사회, 교무\n의자 준비, 교무 실무사\n영상 준비, 6학년 담임\n방송 점검 나래솔');
  const prev=await text('#shPrev');
@@ -83,10 +87,29 @@ app.whenReady().then(async()=>{
  // 계정을 모르는 선생님 한 분은 고르는 칸이 남는다.
  await until('!!document.querySelector("[data-assign] [data-mate=라온결]")','계정 고르는 칸');
  assert.match(await text('#todo'),/졸업식 사회/);
+ // 오늘 화면: 내가 맡은 일과 내가 나눠 준 일의 진행이 ‘업무 할 일’에, 혼자 쓰는 일은 ‘내 할 일’에 따로 보인다.
+ await js("location.hash='home'");await wait(300);
+ k=await kinds();assert.match(k['업무 할 일'],/졸업식 사회/);assert.match(k['업무 할 일'],/0\/5[\s\S]*졸업식[\s\S]*남은 사람: 나, 나래솔, 다은결, 라온결/);
+ assert.match(k['내 할 일'],/평가 계획 내기/);assert.ok(!/졸업식/.test(k['내 할 일']));
+ await shot('two-kinds');
+ // 내 몫을 체크하면 진행이 바로 바뀌고, 진행 줄을 누르면 그 체크리스트가 열린다.
+ await js('(()=>{const b=[...document.querySelectorAll("#homeX .plan-tasks .kindGrp label.tk")].find(x=>x.innerText.includes("졸업식 사회")).querySelector("input");b.click();return true})()');await wait(400);
+ k=await kinds();assert.match(k['업무 할 일'],/1\/5[\s\S]*남은 사람: 나래솔, 다은결, 라온결/);
+ // 오늘 화면은 바로 가기이고, 일정 › 할 일 메뉴에서 같은 두 가지를 모두 본다.
+ assert.ok(await js('!!document.querySelector("a[href=\\"#sched-todo\\"]")'),'일정 메뉴에 할 일');
+ await js("location.hash='sched-todo'");await wait(400);
+ const page=await js('(()=>{const p=document.querySelector(".panel[data-p=todo]");return [p.offsetWidth>300,[...p.querySelectorAll("[data-quicktodo],[data-sharework]")].filter(b=>b.offsetWidth).length,Object.fromEntries([...p.querySelectorAll(".todoKind")].map(g=>[g.querySelector(".kindHead").innerText.trim(),g.innerText]))]})()');
+ assert.equal(page[0],true,'할 일 화면이 보인다');assert.equal(page[1],2);
+ assert.match(page[2]['업무 할 일'],/내가 맡은 일[\s\S]*졸업식 사회[\s\S]*내가 나눠 준 일[\s\S]*1\/5[\s\S]*남은 사람: 나래솔, 다은결, 라온결/);
+ assert.match(page[2]['내 할 일'],/평가 계획 내기/);
+ await shot('todo-page');
+ await js("location.hash='home'");await wait(300);
+ await click('#homeX .plan-tasks [data-ckopen]');await wait(400);
+ assert.equal(await js('location.hash'),'#req-ck');assert.match(await text('.ckl.on'),/졸업식 업무 분담[\s\S]*1\s*\/ 5 완료/);
  log('일 나누기: 자리 이름으로 찾아 바로 보내고, 모르는 계정만 남김');
  // 맡을 사람을 못 찾으면 만들지 않고 알려 준다.
  const count=sent.length;
- await js("location.hash='home'");await wait(200);await click('[data-p=todo] [data-sharework]');await until('!!document.getElementById("shRows")');
+ await js("location.hash='home'");await wait(300);await click('#homeX .plan-tasks [data-sharework]');await until('!!document.getElementById("shRows")');
  await type('#shName','가상 행사');await type('#shDue',iso(day(5)));await type('#shRows','안내장 만들기, 없는자리');
  await js('document.getElementById("sheetForm").requestSubmit();true');await wait(400);
  assert.match(await text('#sheetError'),/맡을 사람을 찾지 못했어요/);assert.equal(sent.length,count);

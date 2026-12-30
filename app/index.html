@@ -168,7 +168,11 @@ input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
 .ti b.hot{background:var(--bad);color:#fff}
 .ti.done .tt{text-decoration:line-through;opacity:.55}
 h4{margin:6px 0 0;font-size:0.96875rem;color:var(--mut)}
-.calbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#mform[data-kind=todo] :is(.mcal,.mcal+small,.mxtra){display:none!important}#mform .mkind{margin-top:8px}#mfkNote{display:block;margin:4px 0 8px}.todoAdd{gap:6px}#shareWork{display:grid;gap:12px}#shareWork label{display:grid;gap:4px}#shPrev div{padding:2px 0}
+.calbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#mform[data-kind=todo] :is(.mcal,.mcal+small,.mxtra){display:none!important}#mform .mkind{margin-top:8px}#mfkNote{display:block;margin:4px 0 8px}.todoAdd{gap:6px}.kindGrp{margin-top:12px}.kindGrp>.kindHead{font-size:.875rem;font-weight:700;margin:0;padding:8px 4px 4px;border-bottom:1px solid var(--line);opacity:.75}
+#homeX .tk.givenRow,.tk.givenRow{display:flex;text-decoration:none;color:inherit;cursor:pointer}.tk.givenRow .tt{flex:1;min-width:0}.tk.givenRow .givenCount{min-width:2.6em;text-align:center;font-variant-numeric:tabular-nums}.tk.givenRow:hover .tt{text-decoration:underline}.plan-head .todoAdd{margin-left:auto}
+.panel[data-p=todo] .todoKind{margin-top:18px}.panel[data-p=todo] .todoKind>h4.kindHead{font-size:1.125rem;font-weight:700;margin:0 0 4px;padding-bottom:6px;border-bottom:2px solid var(--line)}.panel[data-p=todo] .todoKind>h4:not(.kindHead){font-size:.875rem;font-weight:600;opacity:.7;margin:10px 0 0}
+.panel[data-p=todo] .ti.givenRow{display:flex;text-decoration:none;color:inherit;cursor:pointer}.ti.givenRow .tt{flex:1;min-width:0}.ti.givenRow .sub2{display:block}.ti.givenRow:hover .tt{text-decoration:underline}
+#shareWork{display:grid;gap:12px}#shareWork label{display:grid;gap:4px}#shPrev div{padding:2px 0}
 .sfRow{display:grid;grid-template-columns:minmax(6em,1fr) minmax(0,2.4fr) auto;gap:8px;margin:6px 0;align-items:center}.sfRow input{min-width:0;width:100%}#sfPeople>b{display:block}#sfPeopleNote{margin:4px 0}
 .caladd{display:inline-flex;gap:6px;margin-left:auto}.caladd button{min-height:40px;white-space:nowrap}
 .calbar strong{font-family:"Gowun Batang",serif;font-size:1.5rem;margin:0 6px}
@@ -4566,8 +4570,8 @@ html:not(#_):not(#_) body:not(.tb){
     <div class="ph"><h3>이번 주 일정</h3><span class="row small"><label class="row"><input type="checkbox" class="wsch" checked> <span class="dot sch"></span>학교 업무</label><label class="row"><input type="checkbox" class="wme" checked> <span class="dot me"></span>내 업무</label><a href="#sched-cal">달력 크게 보기</a></span></div>
     <div id="weeklist"></div>
    </div>
-<div data-v="home" class="panel" data-p="todo" data-name="할 일">
-    <div class="ph"><h3>할 일</h3><span class="scope my">나만 보는 칸</span><span class="row todoAdd"><button type="button" class="sm" data-quicktodo>＋ 할 일</button><button type="button" class="sm" data-sharework>일 나누기</button></span></div>
+<div data-v="home sched-todo" class="panel" data-p="todo" data-name="할 일">
+    <div class="ph"><h3>할 일</h3><span class="scope my">나만 보는 칸</span><span class="row todoAdd"><button type="button" class="sm" data-quicktodo>＋ 내 할 일</button><button type="button" class="sm" data-sharework>업무 할 일 나누기</button></span></div>
     <div id="todo"></div>
    </div>
 <div data-v="home" class="panel" data-p="memo" data-own="1" data-name="빠른 메모">
@@ -8274,7 +8278,7 @@ function startExtras(){
 /* ---------- menu (큰 메뉴 → 작은 메뉴) ---------- */
 const MENU=[
  ['home','오늘',[['home','오늘','']],'오늘'],
- ['sched','일정',[['sched-week','주간업무','주간업무계획을 여기서 바로 써요. 쓰면 학교 달력과 담당자 할 일에 바로 들어가요.'],['sched-cal','달력','3일·1주·월간으로 봐요. 출장은 날짜별 일정 맨 아래에 따로 모아 보여요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요. 일정을 누르면 옆에 자세한 내용이 열려요.'],['data-plan','계획서','한글 계획서를 올리면 일정과 담당자를 뽑아 확인한 뒤 등록해요.'],['set-repeat','반복 업무','매달·매주 되풀이되는 일이에요.'],['msg-log','쪽지 기록','붙여넣은 쪽지 원문을 모아 둬요.']],'일정'],
+ ['sched','일정',[['sched-week','주간업무','주간업무계획을 여기서 바로 써요. 쓰면 학교 달력과 담당자 할 일에 바로 들어가요.'],['sched-cal','달력','3일·1주·월간으로 봐요. 출장은 날짜별 일정 맨 아래에 따로 모아 보여요. 내가 맡은 일정은 ‘내 업무’와 ‘내 출장’으로 표시해요. 일정을 누르면 옆에 자세한 내용이 열려요.'],['sched-todo','할 일','업무 할 일(받은 일, 맡은 일, 내가 나눠 준 일의 진행)과 나만 쓰는 내 할 일을 한곳에서 보고 체크해요.'],['data-plan','계획서','한글 계획서를 올리면 일정과 담당자를 뽑아 확인한 뒤 등록해요.'],['set-repeat','반복 업무','매달·매주 되풀이되는 일이에요.'],['msg-log','쪽지 기록','붙여넣은 쪽지 원문을 모아 둬요.']],'일정'],
  ['req','요청·제출',[['req-ck','제출','행사 준비, 학년별 파일 제출처럼 나눠 하는 일이에요.'],['req-poll','참여 조사','회의·연수·워크숍 참여 여부를 모아요.'],['data-training','연수 이수','누구나 연수를 등록하고, 누가 이수했는지 이 PC에 기록해요.'],['req-team','공동 업무','학교 서버에서 함께 볼 일정과 요청을 관리해요.'],['req-cknew','새 체크리스트','이 PC에만 저장해요. 전송은 공동 업무에서 해 주세요.',1],['req-pollnew','새 조사','일정과 대상을 정해 참여 여부를 물어요.',1]],'요청'],
  ['data','공유 자료',[['data-folder','공유 폴더','학교 구글 드라이브 폴더의 파일을 보고 올려요.'],['data-sheet','업무 시트','시트를 만들고 학교 계정으로 함께 편집해요.'],['info-handover','인수인계','한 해 업무 자료를 다음 담당자에게 넘기기 좋게 묶어요.'],['data-sheetadd','시트 등록','새 구글 시트를 등록해요.',1],['data-folderadd','폴더 등록','새 드라이브 폴더를 등록해요.',1]],'자료'],
  ['budget','예산',[['data-budget','예산','업무 예산과 학급 예산, 그동안 쓴 내역이에요.']],'예산'],
@@ -8642,11 +8646,20 @@ function drawTodo(){const from=addD(TODAY,-14),t=ymd(TODAY);
  const item=e=>{const dd=dleft(e.date);const lab=dd<0?`${-dd}일 지남`:dd===0?'오늘':`D-${dd}`;
   return`<div class="ti ${e.done?'done':''}">${taskCheck(e)}<b data-tone="${e.done?'ok':e.kind==='마감'&&dd<=1?(dd<0?'late':'check'):''}" class="${e.kind==='마감'&&dd<=1&&!e.done?'hot':''}">${lab}</b><button type="button" class="tt taskOpen" data-eid="${esc(e.id)}">${esc(e.title)}<span class="sub2">${eventScope(e)}</span></button><span class="tag t-${e.cal}">${e.kind==='마감'?'마감':e.cal==='me'?'내 일':'학교'}</span>${!e.done&&!e.rep&&!e.external&&!String(e.id).startsWith('r:')&&V==='나'&&e.date<=t?`<button type="button" class="sm later" data-later="${esc(e.id)}" title="다음 근무일로 미루기">${offDay(addD(TODAY,1))?'다음 평일로':'내일로'}</button>`:''}</div>`+sheetAction('e:'+e.id,e.title)};
  const grp=(h,L)=>L.length?`<h4>${h}${h==='밀린 마감'&&V==='나'&&L.filter(x=>x.cal==='me'&&!x.external&&!x.rep).length>1?` <button type="button" class="sm" data-laterall="1">내 마감 모두 다음 평일로</button>`:''}</h4>${h==='밀린 마감'?overdueRows(L,item):L.map(item).join('')}`:'';
- const ckHtml=myCk.length?`<h4>내 체크리스트</h4>${myCk.map(({c,i})=>{const due=i.due||c.due,dd=due?dleft(due):null;
+ // 할 일은 두 가지다. 업무 할 일(받은 일, 맡은 일, 내가 나눠 준 일의 진행)과 내 할 일(나만 쓰는 체크리스트).
+ const day0=new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate()),fresh=i=>!i.done||!i.at||!(new Date(i.at)<day0);
+ const workCk=myCk.filter(x=>!x.c.mine),ownCk=myCk.filter(x=>x.c.mine&&fresh(x.i));
+ const given=givenLists();
+ const givenHtml=given.length?`<h4>내가 나눠 준 일</h4>${given.map(c=>{const n=c.items.length,d=c.items.filter(i=>i.done).length,left=[...new Set(c.items.filter(i=>!i.done).map(i=>i.who===V?'나':i.who))],dd=c.due?dleft(c.due):null;
+  return`<a href="#req-ck" class="ti givenRow" data-ckopen="${esc(c.id)}"><b data-tone="${d===n?'ok':dd!=null&&dd<0?'late':''}">${d}/${n}</b><span class="tt">${esc(c.title.replace(/\s*업무 분담$/,''))}<span class="sub2">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}${c.due?' · '+esc(md(pd(c.due)))+'까지':''}</span></span><span class="tag">진행 상황</span></a>`}).join('')}`:'';
+ const ckRows=(h,L,tag)=>L.length?`<h4>${h}</h4>${L.map(({c,i})=>{const due=i.due||c.due,dd=due?dleft(due):null;
  if(c.needFile&&!i.done)return`<div class="ti"><span class="tt">${esc(i.text)} · ${esc(c.title)}${c.due?' · '+esc(md(pd(c.due)))+' 마감':''}</span>${submitButton(c,i)}</div>`;
- return`<label class="ti ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''}><b data-tone="${i.done?'ok':dd!=null&&dd<=1?(dd<0?'late':'check'):''}" class="${dd!=null&&dd<=1&&!i.done?'hot':''}">${dd==null?'':dd<0?(-dd)+'일 지남':dd===0?'오늘':'D-'+dd}</b><span class="tt">${esc(i.text)}</span><span class="tag">${esc(c.title)}</span></label>`}).join('')}`:'';
- $('todo').innerHTML=caseInbox()+(pendingNotes().length?'<h4>기한 없는 내 할 일</h4>'+pendingNotes().map(noteRow).join(''):'')+teamTodo()+(V!=='나'?`<p class="muted small" style="margin:0">${esc(V)}${isBoss()?'':' 선생님'}의 할 일이에요.</p>`:'')+ckHtml+(myPolls.length?`<h4>답할 참여 조사</h4>${myPolls.map(p=>`<div class="ti"><b>${p.deadline?'D-'+Math.max(0,dleft(p.deadline)):'-'}</b><span class="tt">${esc(p.title)}</span><a class="small" href="#polls" data-openpoll="${esc(p.id)}">답하기</a></div>`).join('')}`:'')+
+ return`<label class="ti ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''}><b data-tone="${i.done?'ok':dd!=null&&dd<=1?(dd<0?'late':'check'):''}" class="${dd!=null&&dd<=1&&!i.done?'hot':''}">${dd==null?'':dd<0?(-dd)+'일 지남':dd===0?'오늘':'D-'+dd}</b><span class="tt">${esc(i.text)}</span>${tag?`<span class="tag">${esc(c.title.replace(/\s*업무 분담$/,''))}</span>`:''}</label>`}).join('')}`:'';
+ const team=teamTodo(),notes=pendingNotes(),workHtml=team+ckRows('내가 맡은 일',workCk,true)+givenHtml,ownHtml=ckRows('체크할 일',ownCk,false)+(notes.length?'<h4>기한 없는 내 할 일</h4>'+notes.map(noteRow).join(''):'');
+ const kind=(name,html)=>html?`<section class="todoKind"><h4 class="kindHead">${name}</h4>${html}</section>`:'';
+ $('todo').innerHTML=caseInbox()+(V!=='나'?`<p class="muted small" style="margin:0">${esc(V)}${isBoss()?'':' 선생님'}의 할 일이에요.</p>`:'')+kind('업무 할 일',workHtml)+kind('내 할 일',ownHtml)+(myPolls.length?`<h4>답할 참여 조사</h4>${myPolls.map(p=>`<div class="ti"><b>${p.deadline?'D-'+Math.max(0,dleft(p.deadline)):'-'}</b><span class="tt">${esc(p.title)}</span><a class="small" href="#polls" data-openpoll="${esc(p.id)}">답하기</a></div>`).join('')}`:'')+
   ((grp('밀린 마감',late)+grp('오늘',today)+grp('앞으로 7일',wk))||'<p class="muted">남은 할 일이 없어요.</p>')+(V==='나'?lastYearHtml():'')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ckopen]');if(!b)return;e.preventDefault();ckSel=b.dataset.ckopen;location.hash='req-ck';if($('ckmine'))$('ckmine').checked=false;drawChecklists();setTimeout(()=>document.querySelector('.ckl.on')?.scrollIntoView({block:'center'}),150)});
 function renderTop(){if(typeof drawMapp==='function')drawMapp();if(typeof drawLogin==='function')drawLogin();if(typeof drawSide==='function')drawSide(curView);drawTodo();drawCal();drawLogs();drawMemos();drawWeekList();drawNext();if(curView==='home')renderHome()}
 // 저장 실패 뒤 다른 메모나 설정을 저장해도 실패한 내용이 따라가지 않게 합니다.
 // 연결 항목과 제외 목록을 함께 저장해야 같은 자료가 다시 나타나지 않습니다.
@@ -16043,7 +16056,7 @@ async function autoAssign(id,shared){
 function openShare(){
  const lines=()=>$('shRows').value.split(/\n+/).map(shareLine).filter(Boolean);
  const show=()=>{const L=lines();$('shPrev').innerHTML=L.map(x=>'<div><b>'+esc(x.text)+'</b> → '+(x.who.length?esc(x.who.map(n=>n===V?'나':n).join(', ')):'<span data-tone="late">맡을 사람을 못 찾았어요</span>')+'</div>').join('')};
- sForm('일 나누기',
+ sForm('업무 할 일 나누기',
   '<div id="shareWork"><label>무슨 일인가요<input id="shName" maxlength="40" placeholder="예: 졸업식" required></label>'+
   '<label>언제까지<input type="date" id="shDue" min="'+ymd(TODAY)+'" required></label>'+
   '<label>할 일과 맡을 사람 (한 줄에 하나)<textarea id="shRows" class="workField" rows="5" maxlength="4000" placeholder="졸업식 사회, 교무&#10;의자 준비, 교무 실무사&#10;영상 준비, 6학년 담임" required></textarea></label>'+
@@ -18096,7 +18109,7 @@ function homePlanner(D){
  return `<div class="hx planner" style="${widths}">
  ${planCalendar()}${planDivider('calendar','달력')}${planAgenda()}
  ${planDivider('pair','할 일')+planDivider('tasks','할 일')}
- <section class="plan-tasks" aria-label="챙길 일"><div class="plan-head"><h2>챙길 일 <span>${n}</span></h2><button type="button" class="eodBtn" data-eod>퇴근 전 확인</button></div>
+ <section class="plan-tasks" aria-label="챙길 일"><div class="plan-head"><h2>챙길 일 <span>${n}</span></h2><span class="row todoAdd"><button type="button" class="sm" data-quicktodo>＋ 내 할 일</button><button type="button" class="sm" data-sharework>업무 할 일 나누기</button></span><button type="button" class="eodBtn" data-eod>퇴근 전 확인</button></div>
  <div class="taskScroll" role="region" aria-label="챙길 일 목록" tabindex="0"><div>${tidyHome(todoHtml(D,true,true))}<div class="taskLinks" title="학교 공유라고 적힌 것만 선생님들과 함께 보여요">${teamHome()}<a href="#req-ck">제출 현황</a></div>${D.wk.length?`<details class="plan-later"><summary>앞으로 7일 · ${D.wk.length}건</summary>${D.wk.map(tkRow).join('')}</details>`:''}</div></div><button type="button" class="taskBelow" hidden></button></section>
  <div class="plan-paste"><div id="capslot"></div><span class="snipHere">${snipShortcut()}</span></div>
  <div class="plan-memo"><div id="memoslot"></div></div>
@@ -18350,14 +18363,20 @@ function tkRow(e){
  const sub=[from==='직접 입력'?'':from,eventScope(e)==='이 PC'?'':eventScope(e)].filter(Boolean).join(' · ');
  return`<div class="tk ${e.done?'done':''}">${taskCheck(e)}<button type="button" class="tt taskOpen" data-eid="${esc(e.id)}" data-ink="${eventInk(e)}">${esc(e.title)}${sub?`<span class="sub2">${esc(sub)}</span>`:''}</button><span data-due="${e.kind==='마감'&&d<=1&&!e.done?(d<0?'past':'soon'):''}" class="dd ${e.kind==='마감'&&d<=1&&!e.done?'hot':e.cal==='me'?'me':''}">${ddLab(e.date)}</span></div>`+sheetAction('e:'+e.id,e.title)
 }
-function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}<span class="sub2">이 PC · ${esc(c.title)}${c.mine?'':' · '+esc(c.owner)+' 선생님 요청'}</span></span>${c.due?`<span data-due="${dleft(c.due)<0?'past':dleft(c.due)<=1?'soon':''}" class="dd ${dleft(c.due)<=1?'hot':''}">${ddLab(c.due)}</span>`:''}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
+// 내가 나눠 준 업무: 몇 건 중 몇 건이 끝났고 누가 남았는지 한 줄로. 누르면 그 체크리스트가 열린다.
+const givenLists=()=>S.checklists.filter(c=>c.owner===V&&!c.mine&&c.items.some(i=>i.who!==V));
+function givenRow(c){const n=c.items.length,d=c.items.filter(i=>i.done).length,left=[...new Set(c.items.filter(i=>!i.done).map(i=>i.who===V?'나':i.who))];
+ return`<a href="#req-ck" class="tk givenRow" data-ckopen="${esc(c.id)}"><b class="givenCount" data-tone="${d===n?'ok':''}">${d}/${n}</b><span class="tt">${esc(c.title.replace(/\s*업무 분담$/,''))}<span class="sub2">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</span></span>${c.due?`<span data-due="${d<n&&dleft(c.due)<0?'past':''}" class="dd">${ddLab(c.due)}</span>`:''}</a>`}
+function ckRow({c,i}){return`<label class="tk"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}"><span class="tt">${esc(i.text)}${c.mine?'':`<span class="sub2">${c.owner===V?'':'이 PC · '}${esc(c.title.replace(/\s*업무 분담$/,''))}${c.owner===V?'':' · '+esc(c.owner)+' 선생님 요청'}</span>`}</span>${(d=>d?`<span data-due="${dleft(d)<0?'past':dleft(d)<=1?'soon':''}" class="dd ${dleft(d)<=1?'hot':''}">${ddLab(d)}</span>`:'')(i.due||c.due)}</label>`+sheetAction('c:'+c.id,c.title+' '+i.text)}
 function pollRow(p){return`<div class="tk"><span class="tt">${esc(p.title)}<span class="sub2">${esc(md(pd(p.date)))} ${esc(p.time||'')} · 이 PC · 참여 여부 답하기</span></span><a href="#req-poll" data-openpoll="${esc(p.id)}" class="dd">답하기</a></div>`}
 // 오늘 화면에서 되풀이되는 '이 PC' 표시는 아래 안내 한 줄로 대신한다. '학교 공유'는 그대로 적는다.
 function tidyHome(html){return html.replace(/( · 학교 공유) · (?:참여 조사|제출 요청) · ([^·<]+?)(?: · [^<]*)?<\/small>/g,'$1 · $2</small>').replaceAll('<span class="sub2">이 PC</span>','').replaceAll(' · 이 PC</span>','</span>')}
 // 왼쪽 일정에 보이는 내 일정은 그 줄에서 바로 완료 표시한다. 왼쪽에 안 보이는 때는 여기에 그대로 둔다.
 function inAgenda(e){return e.time&&e.kind!=='마감'&&ymd(planDate)===ymd(TODAY)&&dayEvents(planDate).some(x=>x.id===e.id)}
 function todoHtml(D,compact,withMemo){const g=(h,L,f)=>L.length?`<div class="grp"><h3>${h}</h3>${L.map(f).join('')}</div>`:'';
- const body=caseInbox()+(D.late.length?'<div class="grp"><h3>밀린 마감</h3>'+(V==='나'&&D.late.filter(x=>x.cal==='me'&&!x.external&&!x.rep).length>=2?'<button type="button" class="sm" data-laterall="1">내 마감 모두 다음 평일로</button>':'')+overdueRows(D.late,lateTask)+'</div>':'')+g('오늘',D.today.filter(e=>!withMemo||!inAgenda(e)),tkRow)+(compact?g('내일 마감',D.wk.filter(e=>!e.done&&e.kind==='마감'&&dleft(e.date)===1),tkRow):'')+teamTodo()+g('내게 온 요청',D.cks,ckRow)+g('답할 조사',D.polls,pollRow)+g('기한 없는 내 할 일',pendingNotes().filter(m=>!withMemo||sheetAction('m:'+m.id,m.text)),noteRow)+(compact?'':g('이번 주',D.wk,tkRow));
+ // 할 일은 두 가지로 나눠 보인다: 업무 할 일(받은 일·맡은 일·내가 나눠 준 일의 진행)과 내 할 일(나만 쓰는 체크리스트).
+ const kind=(name,html)=>html?`<div class="kindGrp"><h3 class="kindHead">${name}</h3>${html}</div>`:'';
+ const body=caseInbox()+(D.late.length?'<div class="grp"><h3>밀린 마감</h3>'+(V==='나'&&D.late.filter(x=>x.cal==='me'&&!x.external&&!x.rep).length>=2?'<button type="button" class="sm" data-laterall="1">내 마감 모두 다음 평일로</button>':'')+overdueRows(D.late,lateTask)+'</div>':'')+g('오늘',D.today.filter(e=>!withMemo||!inAgenda(e)),tkRow)+(compact?g('내일 마감',D.wk.filter(e=>!e.done&&e.kind==='마감'&&dleft(e.date)===1),tkRow):'')+kind('업무 할 일',teamTodo()+g('내게 온 요청',D.cks.filter(x=>!x.c.mine),ckRow)+g('내가 나눠 준 일',givenLists(),givenRow)+g('답할 조사',D.polls,pollRow))+kind('내 할 일',g('체크할 일',D.cks.filter(x=>x.c.mine),ckRow)+g('기한 없는 내 할 일',pendingNotes().filter(m=>!withMemo||sheetAction('m:'+m.id,m.text)),noteRow))+(compact?'':g('이번 주',D.wk,tkRow));
  return (body||'<p class="empty">남은 할 일이 없어요.</p>')+'<div data-resume-box>'+resumeLink()+'</div>'}
 function hShow(){const u=S.ui;return{school:u.hs!==false,me:u.hm!==false&&V==='나'}}
 function togHtml(){const o=hShow();return`<span class="tog"><button type="button" class="s" data-htog="hs" aria-pressed="${o.school}">학교 업무</button><button type="button" class="m" data-htog="hm" aria-pressed="${o.me}">내 업무</button></span>`}
@@ -18670,7 +18689,7 @@ function mAddSheet(){const sch=canWeek(),online=schoolChannel&&sch&&weekReady();
  const picked=dd.findIndex(d=>ymd(d)===ymd(date));
  return`<div class="mback2" data-mclose="1"></div><form id="mform" data-origin="${ymd(date)}" class="msheet" autocomplete="off"><div class="msh"><b>새로 만들기</b><button type="button" data-discard-quick hidden>초안 지우기</button><button type="button" data-mclose="1">닫기</button></div>
  <input id="mft" aria-label="새 업무 제목" placeholder="무엇을 할까요? 예: 내일 2시 협의회" required aria-describedby="mfmsg"><div class="sub" id="mfmsg" role="status" hidden></div>
- <div class="mchips mkind" role="group" aria-label="무엇을 넣을까요"><label><input type="radio" name="mfk" value="event" checked><span>일정</span></label><label><input type="radio" name="mfk" value="todo"><span>할 일</span></label><button type="button" class="sm" data-sharework>일 나누기 ›</button></div><small class="muted" id="mfkNote">일정은 달력에 적는 스케줄이에요.</small>
+ <div class="mchips mkind" role="group" aria-label="무엇을 넣을까요"><label><input type="radio" name="mfk" value="event" checked><span>일정</span></label><label><input type="radio" name="mfk" value="todo"><span>내 할 일</span></label><button type="button" class="sm" data-sharework>업무 할 일 나누기 ›</button></div><small class="muted" id="mfkNote">일정은 달력에 적는 스케줄이에요.</small>
  <div class="mchips">${dd.map((d,i)=>`<label><input type="radio" name="mfd" value="${ymd(d)}" ${i===picked?'checked':''}><span>${nm[i]} ${d.getMonth()+1}.${d.getDate()}</span></label>`).join('')}<label class="mpick"><input type="date" id="mfdate" value="${picked<0?ymd(date):''}" aria-label="다른 날"></label></div>
  ${sch?`<div class="mchips mcal"><label><input type="radio" name="mfc" value="school" ${online?'checked':''}><span>학교 일정</span></label><label><input type="radio" name="mfc" value="me" ${online?'':'checked'}><span>내 일정</span></label></div><small class="muted">${online?'학교 일정은 주간업무에 올라가 교직원 모두에게 보여요. 내 일정은 나만 봐요.':schoolChannel?'학교 일정은 서버에 연결한 뒤 등록할 수 있어요. 내 일정은 나만 봐요.':'학교에 연결하지 않아 두 달력 모두 이 PC에 저장돼요.'}</small>`:''}
  ${sch?`<div class="mxtra"><select id="mfs" aria-label="구분">${WSEC.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="mfg" placeholder="대상 (예: 6학년)"><input id="mfp" placeholder="장소 (예: 강당)"></div>`:''}<button type="submit" class="pri mgo" id="mgo">넣기 · ${date.getMonth()+1}.${date.getDate()}</button>
@@ -18678,7 +18697,7 @@ function mAddSheet(){const sch=canWeek(),online=schoolChannel&&sch&&weekReady();
 /* 12-20 검토: 날짜 고르기는 마지막으로 누른 것 하나만 */
 document.addEventListener('change',e=>{const f=e.target.closest&&e.target.closest('#mform');if(!f)return;const t=e.target;
  if(t.name==='mfc'&&t.value==='me'&&$('mfs'))$('mfs').selectedIndex=0;
- if(t.name==='mfk'){f.dataset.kind=t.value;$('mfkNote').textContent=t.value==='todo'?'할 일은 끝내면 체크하는 일이에요. 달력에는 넣지 않고 내 할 일 목록에 담아요. 고른 날이 기한이에요.':'일정은 달력에 적는 스케줄이에요.';$('mft').placeholder=t.value==='todo'?'무엇을 해야 하나요? 예: 금요일까지 평가 계획 내기':'무엇을 할까요? 예: 내일 2시 협의회'}
+ if(t.name==='mfk'){f.dataset.kind=t.value;$('mfkNote').textContent=t.value==='todo'?'내 할 일은 나만 쓰는 체크리스트예요. 달력에는 넣지 않고, 고른 날이 기한이에요. 다른 선생님과 나누는 일은 ‘업무 할 일 나누기’로 넣어요.':'일정은 달력에 적는 스케줄이에요.';$('mft').placeholder=t.value==='todo'?'무엇을 해야 하나요? 예: 금요일까지 평가 계획 내기':'무엇을 할까요? 예: 내일 2시 협의회'}
  if(t.name==='mfd'){const d=$('mfdate');if(d)d.value=''}
  if(t.id==='mfdate'&&t.value)f.querySelectorAll('[name=mfd]').forEach(r=>r.checked=false);
  if(t.name==='mfd'||t.id==='mfdate')f.dataset.manual=t.value?'1':'';
@@ -18738,7 +18757,7 @@ function previewQuick(f){
  const msg=f.querySelector('#mfmsg');
  msg.textContent=error||(parsed.date&&date!==parsed.date?'직접 선택한 날짜로 넣어요.':'');msg.hidden=!msg.textContent;
  const btn=f.querySelector('#mgo');btn.disabled=!!error;
- btn.textContent=error?'입력 확인':f.dataset.kind==='todo'?'할 일 넣기 · '+date.slice(5).split('-').map(Number).join('.')+'까지':[parsed.kind==='마감'?'마감 넣기':'넣기',date.slice(5).replace('-','.'),parsed.ttxt].filter(Boolean).join(' · ');
+ btn.textContent=error?'입력 확인':f.dataset.kind==='todo'?'내 할 일 넣기 · '+date.slice(5).split('-').map(Number).join('.')+'까지':[parsed.kind==='마감'?'마감 넣기':'넣기',date.slice(5).replace('-','.'),parsed.ttxt].filter(Boolean).join(' · ');
  return {...parsed,date,error}
 }
 document.addEventListener('submit',e=>{if(e.target.id!=='mform')return;e.preventDefault();
@@ -18747,7 +18766,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='mform')return;e.prevent
   // 할 일은 달력이 아니라 내 체크리스트에 담는다.
   const mine=S.checklists.find(c=>c.mine&&c.owner===V),item={id:uid(),who:V,text:title,done:false,by:'',at:'',file:'',due:date};
   if(!saveLists({checklists:mine?S.checklists.map(c=>c===mine?{...c,items:[item,...c.items]}:c):[{id:uid(),title:'내 할 일',owner:V,due:'',needFile:false,mine:true,items:[item]},...S.checklists]}))return;
-  quickDraft=null;mAdd=false;qClose();renderTop();drawChecklists();toastMsg('할 일에 넣었어요. · '+md(pd(date))+'까지');return
+  quickDraft=null;mAdd=false;qClose();renderTop();drawChecklists();toastMsg('내 할 일에 넣었어요. · '+md(pd(date))+'까지');return
  }
  const c=e.target.querySelector('[name=mfc]:checked')?.value||'me';
  const ev={id:uid(),cal:c,date,time,ttxt,title,kind,from:c==='school'?'주간업무계획':'직접 입력',done:false,by:V};
