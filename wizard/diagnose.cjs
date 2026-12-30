@@ -37,27 +37,35 @@ async function diagnose(doc,client,io){
   tokens=!io.connect;
   requireOK(token,'cancel');
   if(!io.connect)requireOK(/^sbp_fc[a-zA-Z0-9_-]{20,250}$/.test(token),'owner');
-  async function mg(route,query){
+  // 2026-12-30 실제 Supabase로 확인: 브라우저 동의(OAuth)로 받은 허락은 '내 정보'를 읽지 못하고(401),
+  // 동의 화면에서 프로젝트만 고른 허락은 조직·구성원도 읽지 못한다(403). soft면 그때 null을 돌려준다.
+  const oauth=!!io.connect;
+  async function mg(route,query,soft){
    check();
    const res=await (io.send||fetch)('https://api.supabase.com/v1/'+route,{
     method:query?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     redirect:'error',signal:AbortSignal.any([io.signal,AbortSignal.timeout(45000)]),
     ...(query?{body:JSON.stringify({query})}:{})});
-   check();requireOK(res.ok,stage);
+   check();
+   if(soft&&(res.status===401||res.status===403))return null;
+   requireOK(res.ok,stage);
    return res.json();
   }
   io.progress('해당 학교의 Supabase 소유자와 표 확인 중');
   const base='projects/'+s.project;
-  const profile=await mg('profile');
-  requireOK(typeof profile.gotrue_id==='string'&&profile.gotrue_id&&profile.primary_email?.toLowerCase()===user.email,'owner');
+  const profile=oauth?null:await mg('profile');
+  if(!oauth)requireOK(typeof profile.gotrue_id==='string'&&profile.gotrue_id&&profile.primary_email?.toLowerCase()===user.email,'owner');
   const project=await mg(base);
   const slug=project.organization_slug;
   requireOK(project.ref===s.project&&project.status==='ACTIVE_HEALTHY'&&typeof slug==='string'&&/^[\w-]{1,100}$/.test(slug),'owner');
-  const org=await mg('organizations/'+slug);
-  requireOK(org.plan==='free'&&org.id&&org.id===project.organization_id,'owner');
-  const owners=await mg('organizations/'+slug+'/members');
-  requireOK(owners.some(x=>x.user_id===profile.gotrue_id&&x.role_name?.toLowerCase()==='owner'&&
-    (!x.email||x.email.toLowerCase()===user.email)),'owner');
+  // 조직을 읽지 못하는 허락이어도 아래 SQL의 만들기 전 확인(이 서버의 관리자인지)은 그대로 거친다.
+  const org=await mg('organizations/'+slug,null,oauth);
+  if(org){
+   requireOK(org.plan==='free'&&org.id&&org.id===project.organization_id,'owner');
+   const owners=await mg('organizations/'+slug+'/members',null,oauth);
+   if(owners)requireOK(Array.isArray(owners)&&owners.some(x=>(!profile||x.user_id===profile.gotrue_id)&&x.role_name?.toLowerCase()==='owner'&&
+     (!x.email||x.email.toLowerCase()===user.email)),'owner');
+  }
   stage='schema';
   const sql=q=>mg(base+'/database/query',q);
   const state=async()=>layout((await sql(inspectSQL))[0],s.schoolId,true);

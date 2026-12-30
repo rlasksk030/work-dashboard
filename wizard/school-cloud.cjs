@@ -110,9 +110,10 @@ async function provision(input,io){
     }
     const mg=(p,...args)=>api('https://api.supabase.com/v1/'+p,...args);
     step('owner','2 / 5　Supabase 가입 이메일과 본인 AIEP 대조 중');
-    const profile=await mg('profile');
-    must(uuid(profile.gotrue_id)&&profile.primary_email?.toLowerCase()===admin&&
-      admin!==cfg.sharedDriveManager,'owner');
+    // 2026-12-30 실제 Supabase로 확인: 브라우저 동의(OAuth)로 받은 허락은 '내 정보'(/v1/profile)를 읽지 못한다(401).
+    // 그때는 조직 구성원 목록의 가입 이메일로 본인 AIEP와 대조한다. 관리 토큰을 직접 넣는 길은 그대로 '내 정보'로 대조한다.
+    const profile=io.connect?null:await mg('profile');
+    must(admin!==cfg.sharedDriveManager&&(!profile||uuid(profile.gotrue_id)&&profile.primary_email?.toLowerCase()===admin),'owner');
     const orgs=(await mg('organizations')).filter(o=>/^[a-zA-Z0-9_-]{1,100}$/.test(o.slug));
     step('org','2 / 5　무료 요금제와 기존 서버 확인 중');
     const org=saved?orgs.find(o=>o.slug===saved.org):orgs.length===1?orgs[0]:orgs[await io.choose(orgs.map(o=>o.name))];
@@ -120,7 +121,7 @@ async function provision(input,io){
     const free=async()=>{
       stage='owner';
       const members=await mg('organizations/'+org.slug+'/members');
-      const self=members.find(m=>m.user_id===profile.gotrue_id);
+      const self=profile?members.find(m=>m.user_id===profile.gotrue_id):members.find(m=>m.email?.toLowerCase()===admin);
       must(self?.role_name?.toLowerCase()==='owner'&&(!self.email||self.email.toLowerCase()===admin),'owner');
       stage='org';
       const o=await mg('organizations/'+org.slug);

@@ -186,14 +186,17 @@ function managed(opts={}){
  const io={...base,active:()=>active,progress:()=>{},sleep:async()=>{},
   confirm:async()=>{track.questions++;return !opts.stop},
   secret:async()=>{track.secret++;return 'sbp_fc'+'z'.repeat(30)},
+  // 브라우저 동의(OAuth)로 받은 허락. 실제 Supabase(2026-12-30 확인)처럼 '내 정보'는 401, 프로젝트만 고르면 조직·구성원은 403.
+  ...(opts.grant?{connect:async r=>{assert.equal(r,ref);return opts.grant}}:{}),
   send:async(url,o)=>{
-   const u=new URL(url),reply=body=>({ok:true,json:async()=>body});
+   const u=new URL(url),reply=body=>({ok:true,json:async()=>body}),no=status=>({ok:false,status,json:async()=>({message:'Forbidden'})});
    if(u.hostname==='api.supabase.com'){
-    assert.equal(o.headers.Authorization,'Bearer sbp_fc'+'z'.repeat(30));
-    if(u.pathname==='/v1/profile')return reply({gotrue_id:id,primary_email:opts.email||admin});
-    if(u.pathname==='/v1/projects/'+ref)return reply({ref,organization_slug:'org',organization_id:'oid',status:'ACTIVE_HEALTHY'});
-    if(u.pathname==='/v1/organizations/org')return reply({id:'oid',plan:opts.plan||'free'});
-    if(u.pathname==='/v1/organizations/org/members')return reply([{user_id:id,email:admin,role_name:opts.role||'Owner'}]);
+    assert.equal(o.headers.Authorization,'Bearer '+(opts.grant||'sbp_fc'+'z'.repeat(30)));
+    track.routes?.push(u.pathname);
+    if(u.pathname==='/v1/profile')return opts.grant?no(401):reply({gotrue_id:id,primary_email:opts.email||admin});
+    if(u.pathname==='/v1/projects/'+ref)return opts.far?no(403):reply({ref,organization_slug:'org',organization_id:'oid',status:'ACTIVE_HEALTHY'});
+    if(u.pathname==='/v1/organizations/org')return opts.scoped?no(403):reply({id:'oid',plan:opts.plan||'free'});
+    if(u.pathname==='/v1/organizations/org/members')return opts.scoped?no(403):reply([{user_id:id,email:opts.email||admin,role_name:opts.role||'Owner'}]);
     assert.equal(u.pathname,'/v1/projects/'+ref+'/database/query');
     const {query}=JSON.parse(o.body);
     if(query===inspectSQL){
@@ -242,6 +245,20 @@ test('학교 불일치, 취소, 권한·소유자 불일치, 일부 적용, 연�
   const x=managed(opts),r=await x.run();
   assert.ok(r.error,JSON.stringify(opts));assert.equal(x.track.writes,0);
   assert.doesNotMatch(JSON.stringify(r),/session|sbp_|@school|google-test/);
+ }
+});
+test('브라우저 동의로 받은 허락 · 내 정보와 조직을 읽지 못해도 이 학교 서버면 보완하고, 닿지 않는 서버·유료 조직·다른 주인은 쓰지 않는다',async()=>{
+ for(const opts of [{grant:'sample-oauth-grant',scoped:true},{grant:'sample-oauth-grant'}]){
+  const x=managed(opts);x.track.routes=[];
+  const r=await x.run();
+  assert.deepEqual(r,{ok:true,week:'ready',repaired:true,tokens:false},JSON.stringify(opts));
+  assert.ok(!x.track.routes.includes('/v1/profile'));assert.equal(x.track.secret,0);assert.equal(x.track.writes,1);
+ }
+ for(const opts of [{grant:'sample-oauth-grant',far:true},{grant:'sample-oauth-grant',plan:'pro'},{grant:'sample-oauth-grant',role:'Developer'},
+  {grant:'sample-oauth-grant',email:'other@school.example'}]){
+  const x=managed(opts),r=await x.run();
+  assert.ok(r.error,JSON.stringify(opts));assert.equal(x.track.writes,0);
+  assert.doesNotMatch(JSON.stringify(r),/sample-oauth-grant|@school/);
  }
 });
 test('변경 후 응답이 끊기거나 서버가 새 칸을 아직 읽지 못하면 성공 표시를 하지 않는다',async()=>{

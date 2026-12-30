@@ -51,9 +51,10 @@ function lesson(t){
    assert.equal(init.headers.Authorization,'Bearer '+(db.grant||pat));
    const route=url.slice(mg.length);
    db.history.push(route);
-   if(route==='profile')return reply(profile);
+   // 실제 Supabase(2026-12-30 확인): 브라우저 동의로 받은 허락은 '내 정보'를 읽지 못한다.
+   if(route==='profile')return db.grant?{ok:false,status:401,json:async()=>({message:'GET /v1/profile does not support oauth access yet'})}:reply(profile);
    if(route==='organizations')return reply([org]);
-   if(route==='organizations/'+org.slug+'/members')return reply([{user_id:profile.gotrue_id,role_name:db.owner}]);
+   if(route==='organizations/'+org.slug+'/members')return reply([{user_id:profile.gotrue_id,role_name:db.owner,...(db.grant?{email:profile.primary_email}:{})}]);
    if(route==='organizations/'+org.slug)return reply({...org,plan:db.plan});
    if(route==='projects'&&!body)return reply(db.project?[db.project]:[]);
    if(route==='projects'){
@@ -105,6 +106,7 @@ test('OAuth 동의 후 관리자 대조, 취소와 다른 소유자는 생성 �
   const result=await x.run();
   assert.equal(result.ok,mode==='ok');assert.equal(x.create,mode==='ok'?1:0);
   if(mode==='cancel')assert.equal(result.code,'cancel');
+  if(mode!=='cancel')assert.ok(!x.history.includes('profile'),'브라우저 동의로 받은 허락으로는 내 정보를 부르지 않는다');
   assert.ok(!JSON.stringify([result,x.record,x.config,x.steps]).includes(x.grant));
  }
 });
