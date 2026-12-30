@@ -317,7 +317,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,saveDownlo
     const managed=!!(!f.driveId && !teamFile(f) && f.ownedByMe && f.appProperties?.wdSchool===user.school &&
       f.writersCanShare===false && f.capabilities?.canShare);
     return {id:f.id,name:f.name,team:teamFile(f),editable:!!f.capabilities?.canEdit,managed,
-      trashable:managed&&!!f.capabilities?.canTrash};
+      // 학교 폴더의 시트도 구글이 허락한 사람(만든 사람·폴더 관리자)은 휴지통으로 보낼 수 있다. 휴지통에서 30일 안에 되살릴 수 있다.
+      trashable:(managed||teamFile(f))&&!!f.capabilities?.canTrash};
   }
   async function meta(id){
     if(!validId(id)) fail('permission');

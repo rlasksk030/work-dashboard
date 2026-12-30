@@ -39,7 +39,7 @@ function fixture(){
   return {auth:{getSession:async()=>({data:{session:{user:{id:state.current},access_token:'test-only'}}}),signInWithIdToken:async args=>{
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
-   if(name==='wd_admit'){state.commands.push(body);return ok(state.admit)}
+   if(name==='wd_admit'){state.commands.push(body);if(state.admitReply)return state.admitReply(body);return ok(state.admit)}
    if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'},...(state.extra||[])]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
    if(name==='wd_manage_staff'){
@@ -73,7 +73,7 @@ function fixture(){
    };return q;
   },realtime:{disconnect(){}},channel(){return {on(type,opts,cb){assert.equal(opts.table,'wd_signal');state.ping=cb;return this},subscribe(){return this}}},removeChannel:async()=>{}};
  };
- const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient});
+ const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient,retryDelay:0});
  return {state,store,open};
 }
 test('학교 서버 Google 인증 실패와 명단 승인 대기는 서로 다르게 안내한다',async()=>{
@@ -357,6 +357,41 @@ test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용
  const merged=await team.registerRoster(addresses,()=>true,async()=>({registered:1,withdrawn:1,total:2}));
  assert.deepEqual(merged,{registered:1,withdrawn:1,total:2,excluded:2});
  assert.equal(state.commands[0].op,'allow');
+ // 승인함은 있는데 이 학교 준비만 빠졌으면 관리자 권한으로 준비(seed)한 뒤 다시 올린다. 마법사를 다시 열라고 하지 않는다.
+ state.commands.length=0;let ready=false;
+ state.admitReply=body=>{
+  if(body.op==='seed'){ready=true;return {data:'ready',status:200}}
+  return ready?{data:state.admit,status:200}:{error:{code:'P0001',message:'school'},status:400};
+ };
+ const healed=await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}));
+ assert.deepEqual(healed,{registered:2,withdrawn:0,total:3,excluded:2});
+ assert.deepEqual(state.commands.map(c=>c.op),['allow','seed','allow']);
+ assert.deepEqual(state.commands[1].items,addresses);
+ // 승인함 자체가 없을 때만 마법사 안내를 낸다.
+ state.admitReply=()=>({error:{code:'PGRST202',message:'not found'},status:404});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/^Error: admission$/);
+ // 방금 추가한 승인함을 서버가 아직 못 본 것이면 한 번 더 물어 이어 간다.
+ let asked=0;
+ state.admitReply=()=>asked++?{data:state.admit,status:200}:{error:{code:'PGRST202',message:'not found'},status:404};
+ assert.equal((await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}))).registered,2);
+ // 공용 계정 주소를 서버가 받지 않으면 공용 계정 없이 준비한다.
+ state.commands.length=0;ready=false;
+ state.admitReply=body=>{
+  if(body.op==='seed'){if(body.drive)return {error:{code:'P0001',message:'drive'},status:400};ready=true;return {data:'ready',status:200}}
+  return ready?{data:state.admit,status:200}:{error:{code:'P0001',message:'school'},status:400};
+ };
+ cfg.sharedDriveManager='shared@school.example';t.after(()=>{delete cfg.sharedDriveManager});
+ await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}));
+ delete cfg.sharedDriveManager;
+ assert.deepEqual(state.commands.map(c=>[c.op,!!c.drive]),[['allow',false],['seed',true],['seed',false],['allow',false]]);
+ // 준비를 해도 그대로면 따로 알리고, 서버가 주소를 거절하면 그 까닭을 알린다.
+ state.admitReply=()=>({error:{code:'P0001',message:'school'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/^Error: enrollment$/);
+ state.admitReply=()=>({error:{code:'P0001',message:'mail'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/admitMail/);
+ state.admitReply=()=>({error:{code:'P0001',message:'domain'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/admitDomain/);
+ delete state.admitReply;
  state.role='teacher';
  await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/denied/);
 });

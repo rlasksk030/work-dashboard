@@ -131,7 +131,7 @@ async function result(query){
  }
  return data;
 }
-async function schoolTeam({cfg,user,store,createClient,signal}){
+async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
  const server=serverPolicy(cfg.server);
  check(server&&user.proof?.token,'denied');
  const {project,schoolId:sid,key}=server;
@@ -189,8 +189,24 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
  // 학교 서버 승인 대상과 공통 찾기 명단을 구별한다. 거절·중지·대기 상태는 자동 승인하지 않는다.
  async function registerRoster(addresses,stillCurrent,publish){
   check(await verify()==='admin'&&stillCurrent(),'denied');
-  const response=await api.rpc('wd_admit',{sid,op:'allow',items:addresses,drive:null});
-  if(response.status===404||response.error?.code==='PGRST202'||response.error?.message==='school')throw Error('admission');
+  const call=(op,drive=null)=>api.rpc('wd_admit',{sid,op,items:addresses,drive});
+  const gone=r=>r.status===404||r.error?.code==='PGRST202';
+  let response=await call('allow');
+  // 마법사가 승인함을 막 추가한 직후에는 서버가 새 함수를 아직 못 볼 수 있어 한 번 더 묻는다.
+  if(gone(response)){await new Promise(done=>setTimeout(done,retryDelay));response=await call('allow')}
+  if(gone(response))throw Error('admission');
+  // 승인함은 있는데 이 학교의 준비만 빠진 경우(마법사가 중간에 멈춘 경우)에는 관리자 권한으로 여기서 준비하고 다시 올린다.
+  if(response.error?.message==='school'){
+   let seeded=await call('seed',cfg.sharedDriveManager||null);
+   // 공용 계정 주소를 서버가 받지 않으면 공용 계정 없이 준비한다.
+   if(seeded.error?.message==='drive')seeded=await call('seed');
+   if(gone(seeded))throw Error('admission');
+   response=seeded.error?seeded:await call('allow');
+   if(response.error?.message==='school')throw Error('enrollment');
+  }
+  // 서버가 거절한 까닭을 나눠 알린다(명단의 주소, 관리자 주소의 도메인).
+  const why={mail:'admitMail',domain:'admitDomain',drive:'admitDomain'}[response.error?.message];
+  if(why)throw Error(why);
   const list=await result(response);
   check(Array.isArray(list),'setup');
   const people=await result(api.rpc('wd_people'));

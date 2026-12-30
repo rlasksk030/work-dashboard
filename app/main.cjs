@@ -652,7 +652,7 @@ ipcMain.handle('school:setup',async(e,op,input)=>{
         }catch{}
         return {...result,masked};
       }catch(err){
-        return {saved,cancel:err.message==='cancel',error:err.setup||(['directory','busy','account','timeout','offline','changed','denied','admission'].includes(err.message)?err.message:'setup')};
+        return {saved,cancel:err.message==='cancel',error:err.setup||(['directory','busy','account','timeout','offline','changed','denied','admission','enrollment','admitMail','admitDomain'].includes(err.message)?err.message:'setup')};
       }finally{
         if(reload&&current()){
           const message=registered?'학교 전체 로그인 연결 '+registered.total+'명. 변경한 설정으로 다시 로그인하세요.':
