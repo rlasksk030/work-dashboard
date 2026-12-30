@@ -221,6 +221,9 @@ async function test() {
   await waitFor(()=>run(a2,'document.querySelector("[data-lv]").textContent==="demo-only"'),'열람');
   assert.equal(await run(a2,'JSON.stringify(localStorage).includes("demo-only")'),false);
   assert.equal(await run(a2,'document.querySelector("#lockf").offsetWidth'),0);
+  // 골라 둔 보기는 로그아웃했다가 같은 사람이 다시 들어와도 그대로다.
+  await go(a2,'sched-week');await run(a2,'document.querySelector("[data-wkmonth]").click();true');await wait(130);
+  await go(a2,'data-budget');await run(a2,'document.querySelector("[data-btab=cls]").click();true');
   await go(a2,'more');await click(a2,'logout');
   index=1;
   const next=await start(await view('gate',a2));
@@ -236,11 +239,17 @@ async function test() {
   assert.equal(await run(promoted,'window.dashApp.account.role'),'admin');
   assert.equal(await run(promoted,'localStorage.getItem("test-marker")'),'first');
   assert.ok(await run(promoted,'localStorage.getItem("work-dash-v2").includes("합성 업무 메모")'));
+  await go(promoted,'sched-week');
+  assert.deepEqual(await run(promoted,'[document.querySelector(".calbar").offsetWidth>0,document.getElementById("wkedit").offsetWidth,document.querySelector(".calbar [data-cv=month]").getAttribute("aria-pressed")]'),[true,0,'true'],'로그아웃 뒤에도 월간');
+  await go(promoted,'data-budget');
+  assert.equal(await run(promoted,'document.querySelector("[data-btab=cls]").getAttribute("aria-pressed")'),'true','로그아웃 뒤에도 고른 예산 탭');
   await go(promoted,'more');await click(promoted,'logout');
   index=2;
   const former=await start(await view('gate',promoted));
   assert.equal(await run(former,'window.dashApp.account.role'),'teacher');
   assert.equal(await run(former,'localStorage.getItem("test-marker")'),'original-admin');
+  // 다른 사람의 화면에는 옮겨 가지 않는다.
+  await go(former,'sched-week');assert.ok(await run(former,'document.getElementById("wkedit").offsetWidth>0'));
   assert.equal(calls,7);
   // 다시 로그인한 뒤에도 넘겨준 사람(설정에는 아직 관리자)은 교사로 시트를 쓴다.
   const stale=await run(former,'window.dashApp.sheets("status")');
