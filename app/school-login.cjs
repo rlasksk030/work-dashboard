@@ -121,8 +121,10 @@ function authorize(cfg, claims) {
 const fileScope = 'https://www.googleapis.com/auth/drive.file';
 function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false, picker = null) {
   // 고를 파일이 하나면 글자, 학교 폴더에서 함께 보는 파일 여럿이면 목록입니다.
-  const want=picker?[].concat(picker.id):[],many=Array.isArray(picker?.id);
-  if(picker&&(!files||!want.length||want.length>5||want.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(id))||
+  const setupFolder=files==='setup-folder'&&picker?.folder===true;
+  const browse=setupFolder&&picker.id===undefined;
+  const want=picker&&!browse?[].concat(picker.id):[],many=Array.isArray(picker?.id);
+  if(picker&&(!files||(!browse&&!want.length)||want.length>5||want.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{10,180}$/.test(id))||
      typeof picker.account!=='string'||!picker.account.endsWith('@'+cfg.domain)))fail('denied');
   const state = random(), rawNonce = random(), verifier = random();
   const nonce = cfg.server && !files ? createHash('sha256').update(rawNonce).digest('hex') : rawNonce;
@@ -154,10 +156,10 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
       // 여럿일 때는 쉼표로 이어 옵니다. 보여 준 것 가운데서 하나 이상 골랐을 때만 받습니다.
       const picked = many ? given.flatMap(x=>x.split(',')) : given;
       const ok = !error && code && url.searchParams.getAll('code').length === 1 &&
-        (!picker || (many ? picked.length>0 && picked.every(id=>want.includes(id)) : picked.length===1 && picked[0]===picker.id));
+        (!picker || (many ? picked.length>0 && picked.every(id=>want.includes(id)) : picked.length===1 && (browse?/^[A-Za-z0-9_-]{10,180}$/.test(picked[0]):picked[0]===picker.id)));
       const reason = error === 'access_denied' ? 'cancel' : googleError(error) || 'callback';
       res.writeHead(200, headers).end(picker?'업무 대시보드 창에서 파일 연결 결과를 확인해 주세요.':'업무 대시보드 창으로 돌아가 로그인 결과를 확인해 주세요.');
-      stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce });
+      stop(ok ? null : new Error(messages[reason]), { code, redirect, verifier, nonce, rawNonce, ...(setupFolder&&ok?{folder:picked[0]}:{}) });
     });
     // 일부 PC는 OS가 자동 할당한 포트(예: 6668)를 브라우저에서 차단한다.
     // 브라우저를 열기 전에 루프백의 동적 포트를 확보한다. 충돌해도 인증 요청은 한 번만 보낸다.
@@ -193,7 +195,7 @@ function receiveCode(cfg, openExternal, signal, timeout = 180000, files = false,
         // 데스크톱 파일 선택은 로그인과 분리합니다. Google은 이 흐름에서 drive.file만 받습니다.
         query.delete('nonce');
         for(const [k,v] of Object.entries({scope:fileScope,access_type:'online',prompt:'consent',
-          trigger_onepick:'true',login_hint:picker.account,file_ids:want.join(','),
+          trigger_onepick:'true',login_hint:picker.account,...(browse?{}:{file_ids:want.join(',')}),
           // 학교 공유 폴더는 폴더 선택을 켜고 종류 제한을 두지 않습니다.
           ...(many?{allow_multiple:'true'}:picker.folder?{allow_folder_selection:'true'}:{mimetypes:'application/vnd.google-apps.spreadsheet'}),
           include_granted_scopes:'false'}))query.set(k,v);

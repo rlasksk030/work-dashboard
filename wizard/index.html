@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>학교 설치 마법사</title>
+<link rel="stylesheet" href="style.css"><script defer src="view.js"></script></head>
+<body><main>
+<header><i aria-hidden="true"></i><b>업무 대시보드</b><span>학교 설치 마법사</span></header>
+<form id="steps" autocomplete="off">
+<div id="path" hidden><small id="stepText"></small><progress id="at" aria-label="설치 단계" max="5"></progress></div>
+<section id="welcome">
+<h1 tabindex="-1">이 PC에서 무엇을 준비할까요?</h1>
+<p id="status" class="sub" role="status">이 PC의 설치 정보를 확인하고 있어요.</p>
+<button type="button" id="enterSchool" class="primary" hidden>본인 AIEP로 로그인</button>
+<button type="button" id="launch" class="primary" hidden>설치된 정식판 열기</button>
+<div id="choices" hidden>
+<button type="button" class="row" id="resume" hidden><strong>중단한 설치 이어서 하기</strong><span>이 PC에서 입력한 학교와 담당자 정보를 불러옵니다.</span></button>
+<button type="button" class="row" id="sfAuto"><strong>학교 관리자입니다</strong><span>처음 한 번만 설정합니다. 학교 공용 계정으로 시작해 담당자 본인 계정으로 마칩니다.</span></button>
+<button type="button" class="row" id="teacher"><strong>교직원 로그인 준비</strong><span>학교 서버를 만든 뒤 담당자가 이 PC를 한 번 연결합니다.</span></button>
+<button type="button" class="row" id="legacy" hidden><strong>이전 마법사 설정 이어받기</strong><span>기존 학교와 서버를 유지합니다. 업무 자료와 로그인 세션은 옮기지 않아요.</span></button>
+<button type="button" class="row" id="reviewStaff" hidden><strong>교직원 승인함</strong><span>여러 명을 승인하거나 이메일을 미리 등록합니다. 승인한 교직원은 이 PC 명단에도 추가합니다.</span></button>
+<button type="button" class="row" id="issue" hidden><strong>교직원 초대하기</strong><span>학교 관리자 인증 후 교직원 한 분의 초대 파일을 만듭니다.</span></button>
+<button type="button" class="row" id="exportAgain" hidden><strong>교직원 PC용 학교 설정 저장</strong><span>학교 관리자 인증 후 학교 설정 파일을 준비합니다.</span></button>
+<button type="button" class="row" id="repairDrive" hidden><strong>공유 폴더와 시트 연결 점검</strong><span>학교 관리자 인증 후 공용 계정을 다시 연결하고 승인된 교직원의 편집 권한을 확인해요.</span></button>
+<button type="button" class="row" id="diagnose" hidden><strong>학교 서버 연결 점검</strong><span>공동 업무와 주간업무를 점검하고 빠진 설정을 추가합니다.</span></button>
+<details id="more"><summary>다른 설치 방법</summary>
+<button type="button" class="row" id="forget" hidden><strong>임시 입력 지우기</strong><span>이미 만든 서버는 유지합니다.</span></button>
+<button type="button" class="row" id="readyPC" hidden><strong>기존 초대 파일 사용</strong><span>연결 코드와 초대 파일을 이미 받은 경우에만 선택하세요.</span></button>
+<button type="button" class="row" id="pair"><strong>담당자가 교직원 PC 준비</strong><span>초대장 없이 학교 설정과 Google 앱 파일을 함께 선택합니다.</span></button>
+<button type="button" class="row" id="manual"><strong>기존 서버 직접 연결</strong><span>학교 설정 파일이 없고 이미 만든 서버가 있을 때 선택하세요.</span></button>
+<button type="button" class="row" id="update"><strong id="updateLabel">정식판만 설치</strong><span>학교 설정을 건드리지 않고 최신 정식판을 확인합니다.</span></button>
+</details>
+</div>
+<details id="handoff" hidden><summary>담당자가 바뀌었어요</summary><p>기존 관리자가 정식판의 관리자 설정에서 후임자에게 ‘내 권한 넘기기’를 실행합니다. 새 담당자는 본인 AIEP로 학교 서버 연결을 점검하세요. Supabase 소유권과 Google 관리 권한은 각 서비스에서 별도로 인계합니다.</p></details>
+<p class="note" id="tip">다른 학교에서 사용하던 PC라면 담당자에게 먼저 확인하세요. 학생 개인정보와 비공개 자료를 넣지 마세요.</p>
+</section>
+<section id="people" hidden>
+<h1 tabindex="-1">학교와 담당자를 확인하세요</h1>
+<div id="sfAuth">
+<label class="check"><input id="sfReady" type="checkbox" required>학교 공용 AIEP로 2단계 인증을 마치고 로그인할 수 있어요.</label>
+<details><summary>아직 학교 공용 계정으로 로그인할 수 없어요</summary>
+<p>전북은 교육청의 2단계 인증 승인이 필요합니다. 이미 승인받았다면 다시 신청하지 마세요. 다른 지역은 관할 교육청에 확인하세요.</p>
+<div class="links"><button type="button" class="link" data-link="two">전북 2단계 인증 신청하기 ↗</button><button type="button" class="link" data-link="signin">Google 로그인 확인 ↗</button></div>
+</details>
+</div>
+<div class="find"><label>학교 이름<input id="school" required maxlength="60" placeholder="학교 이름"></label>
+<button type="button" id="search">학교 찾기</button></div>
+<p class="sub">학교 찾기를 누르면 나이스에 학교 이름만 보냅니다. 직접 입력해도 됩니다.</p>
+<div id="schoolStatus" role="status"></div><div id="schoolList"></div>
+<label>담당자 본인의 교직원 AIEP 이메일<input id="admin" required type="email" maxlength="254" placeholder="본인 이메일 전체 주소" spellcheck="false"></label>
+<button type="button" id="domainHint" class="link" hidden></button>
+<label id="schoolCode">기존 학교 식별자<input id="code" maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}" placeholder="전에 쓰던 식별자 그대로"></label>
+<p id="nextHint" class="note">지금은 담당자 이메일만 적으세요. 로그인은 학교 공용 계정부터 시작합니다.</p>
+<details><summary>이메일 사전 등록 <em>선택 사항</em></summary>
+<p class="sub" id="rosterTip">명단을 비우면 첫 로그인 때 관리자에게 승인 요청이 갑니다. 여기 등록한 주소는 본인 인증 후 바로 입장합니다.</p>
+<label>교직원 이메일<textarea id="staff" rows="2" placeholder="본인과 공용 계정을 제외하고 한 줄에 한 명"></textarea></label></details>
+<p id="keep" class="sub">학교와 담당자 정보만 이 PC에 암호화해 24시간 보관합니다. 명단은 저장하지 않습니다.</p>
+</section>
+<section id="guide" hidden>
+<small id="guideAccount"></small>
+<h1 id="guideTitle" tabindex="-1"></h1>
+<ol id="instructions"></ol>
+<div class="links"><button id="exampleName" type="button" class="link" hidden></button><button id="hasProject" type="button" class="link" hidden>이미 학교 프로젝트가 있어요</button></div>
+<p class="note" id="returnHint"></p>
+<div class="links"><button type="button" class="link" id="reopen">공식 페이지 다시 열기 ↗</button>
+</div>
+</section>
+<section id="google" hidden>
+<h1 tabindex="-1">학교 공용 계정으로 업무 폴더를 고르세요</h1>
+<p>설정 파일은 열거나 옮기지 마세요. 마법사가 용도를 확인합니다.</p>
+
+<div id="fileHelp" hidden><p class="sub">다운로드 폴더를 최신순으로 정렬하세요. 이번에 받은 client_secret_으로 시작하는 .json 두 개를 고르세요. 순서는 상관없어요. 파일 확장자가 숨겨져 있으면 이름 끝에 .json이 보이지 않을 수 있어요.</p><button id="files" type="button" class="link">직접 선택</button><button id="howGoogle" type="button" class="link">파일 받는 방법 다시 보기</button></div>
+<p id="fileState" role="status" class="sub"></p>
+<div id="chosenFiles" hidden>
+<div class="downloadLine"><div><b>PC 로그인용</b> · 데스크톱 앱<span id="pcName"></span></div><button id="pcReveal" type="button" class="link" aria-label="PC 로그인용 파일을 폴더에서 보기">폴더에서 보기</button></div>
+<div class="downloadLine"><div><b>학교 서버용</b> · 웹 애플리케이션<span id="webName"></span></div><button id="webReveal" type="button" class="link" aria-label="학교 서버용 파일을 폴더에서 보기">폴더에서 보기</button></div>
+<p class="sub">학교 서버용 파일은 다른 사람에게 보내지 마세요.</p>
+</div>
+
+</section>
+<section id="connect" hidden>
+<h1 tabindex="-1" id="connectTitle">이제 담당자 본인 계정으로 바꾸세요</h1>
+<p class="note" id="review"></p>
+<div id="create">
+<p>지금부터 Google과 Supabase에서 쓸 계정<br><b id="adminNow"></b></p>
+<p><b>담당자 본인의 AIEP 이메일로도 Supabase에 가입할 수 있어요.</b></p>
+<p class="sub">처음이라면 가입 화면의 Email 칸에 위 담당자 주소를 넣고 이메일 인증을 마치세요. 이미 가입했다면 같은 이메일로 로그인만 하세요.</p>
+<div class="links"><button type="button" class="link" id="signup" data-link="signup">Supabase 가입하기 ↗</button><button type="button" class="link" data-link="org">무료 조직 확인 ↗</button></div>
+<ol class="setup-order">
+<li>Supabase에서 우리 학교만 쓸 빈 공간(무료 조직, Free)을 준비하세요. 이미 있다면 그대로 쓰세요.</li>
+<li>아래 ‘설치하고 연결’을 누르세요. Google 창이 열리면 내 AIEP로 로그인하세요.</li>
+<li>Supabase에서 우리 학교의 빈 조직을 고르고 <b>현재와 이후 프로젝트</b>를 허용하세요. 마법사로 돌아와 학교 이름과 내 이메일을 확인하세요.</li>
+</ol>
+<p class="sub">공용 계정 동의는 끝났습니다. 15분 안에 진행하세요. 편집 권한을 주거나 빈 시트를 만들기 전에 확인을 받습니다.</p>
+<label class="check"><input type="checkbox" id="stay">내 전용 PC에서 관리자 로그인을 유지합니다.</label>
+<p class="sub">공용 PC에서는 선택하지 마세요. 마법사는 서버 관리용 토큰을 저장하지 않습니다.</p>
+
+</div>
+<div id="existing">
+<p>기존 학교 서버에 연결합니다. 다음에 Google 데스크톱 앱 JSON 원본을 선택하세요.</p>
+<label>Supabase 프로젝트 주소<input id="url" type="url" placeholder="https://…supabase.co"></label>
+<label>서버 학교 번호<input id="sid" placeholder="기존 학교 UUID"></label>
+<label>공개 키<input id="public" placeholder="sb_publishable_ 로 시작하는 값만"></label>
+</div>
+</section>
+<details id="share" hidden open><summary>학교 공유 폴더와 시트 연결</summary>
+<label>학교 공용 AIEP 이메일<input id="manager" maxlength="254" placeholder="공용 아이디 또는 이메일" autocapitalize="none"></label>
+<div id="pickPanel">
+<p class="sub">폴더를 고른 뒤 동의 창이 한 번 더 열립니다. 두 창 모두 같은 학교 공용 계정을 고르세요. 공유 드라이브는 관리 권한이 필요합니다.</p>
+<div class="links"><button type="button" id="pickFolder" hidden>다른 폴더 선택</button><button type="button" class="link" data-link="drive">드라이브 열기 ↗</button></div>
+<p class="note" id="driveState" role="status" hidden></p>
+<p class="sub">관리자 전용 PC에서만 진행하세요. 서버가 담당자를 확인하면 이 PC에 폴더 연결을 저장합니다.</p>
+</div>
+<label id="folderInput">학교 업무 폴더 주소 또는 ID<input id="folder"></label>
+</details>
+<section id="confirm" hidden>
+<h1 id="confirmTitle" tabindex="-1"></h1>
+<p id="confirmText"></p>
+<div id="joining">
+<label>학교 연결 코드<input id="joinCode" type="password" maxlength="64" spellcheck="false" autocomplete="off" placeholder="담당자에게 받은 코드"></label>
+<p class="sub">24시간 안에 사용하세요. 다음에 초대 파일(.wdjoin)을 선택하고 본인 AIEP로 로그인합니다.</p>
+<button type="button" class="link" id="noInvite">담당자가 이 PC에서 직접 준비하기</button>
+</div>
+<div id="issuing">
+<label>초대할 교직원 AIEP 이메일<input id="to" type="email" maxlength="254"></label>
+<p class="note">학교 명단에 등록된 한 분만 초대합니다. 담당자 본인 계정으로 인증하세요. 이 PC에 등록된 Google 앱이 없을 때만 데스크톱 앱 JSON을 선택합니다. 초대 파일과 코드는 따로 전달하세요.</p>
+</div>
+</section>
+
+<section id="inbox" hidden>
+<h1 tabindex="-1">교직원 승인함</h1>
+<p id="inboxSchool" class="sub"></p>
+<p>같은 교육청의 다른 학교도 같은 이메일 도메인을 씁니다. 우리 학교 교직원인지 확인하고 선택하세요.</p>
+<div class="links"><button type="button" class="link" id="refresh">새로고침</button><span id="decision" role="status"></span></div>
+<p id="syncWarning" role="status" hidden>서버와 이 PC의 정식판 명단을 맞추지 못했어요. 승인 결과는 아래 목록에서 확인하세요. 새로고침 후에도 같다면 담당자가 PC 공통 설정을 확인하세요.</p>
+<h2 id="pendingCount"></h2>
+<div id="pendingRows" class="intake"></div>
+<div class="links" id="pendingActions"><button type="button" id="acceptStaff" class="primary">선택 승인</button><button type="button" id="rejectStaff">거절</button></div>
+<details><summary>이메일 사전 등록 · 선택 사항</summary>
+<p class="sub">처음 로그인할 때 바로 입장할 주소만 넣으세요. 이미 신청한 선생님은 위에서 승인하세요. 이용 중지한 계정은 다시 활성화되지 않습니다.</p>
+<label>교직원 이메일<textarea id="newStaff" rows="3" placeholder="한 줄에 한 주소"></textarea></label>
+<button type="button" id="addStaff">등록</button>
+<h2 id="allowCount"></h2><div id="allowRows" class="intake"></div>
+<button type="button" id="removeStaff">선택 주소 등록 해제</button></details>
+<details id="deniedList"><summary id="deniedCount"></summary><div id="deniedRows" class="intake"></div><button type="button" id="reconsider">다시 검토하고 승인</button></details>
+<p class="sub">관리자 확인 후 5분 동안 사용할 수 있어요. 사용 중인 계정은 정식판 관리자 설정에서 관리하세요.</p>
+</section>
+<section id="complete" hidden>
+<small id="completedLabel">설치 확인</small>
+<h1 tabindex="-1" id="finished"></h1><p id="after"></p>
+<dl id="report"></dl><button class="link" type="button" id="retryDrive" hidden>공유 폴더와 시트 다시 확인</button>
+<button type="button" class="link" id="saveSchool" hidden>교직원 PC용 학교 설정 저장</button>
+<p class="note" id="remaining" hidden></p><p class="note">매일 사용할 때는 시작 메뉴에서 <b>업무 대시보드</b>를 여세요. 업데이트마다 마법사를 다시 실행할 필요는 없어요.</p>
+</section>
+<div id="notice" hidden role="alert"></div>
+<button type="button" class="link" id="copy" hidden>개인정보 없는 점검 결과 복사</button>
+<button type="button" class="link" id="retryOpen" hidden>기존 정식판 열기</button>
+
+<div id="progress" hidden role="status"><span id="label"></span><progress aria-label="설치 진행률" id="bar" max="100"></progress></div>
+<footer hidden><button id="back" type="button">이전</button><button type="button" id="stop" hidden>중단</button><button class="primary" id="next" type="submit">다음</button></footer>
+</form></main></body></html>
