@@ -70,7 +70,9 @@ async function test(width,view){
  // 원본은 쪽지 칸 아래, 일정 후보 위에 놓인다. '오늘' 화면으로 옮겨 붙은 쪽지 칸에서도 같다.
  const top=id=>js('Math.round(document.getElementById('+JSON.stringify(id)+').getBoundingClientRect().top)');
  assert.ok(await js('document.querySelector("#handsrc").offsetWidth>200&&document.querySelector("#handimg").offsetHeight>60'));
- assert.ok(await top('drop')<await top('handsrc')&&await top('handsrc')<await top('cands'),[await top('drop'),await top('handsrc'),await top('cands')].join());
+ // 세 자리를 한 번에 잰다. 따로 재면 화면이 움직이는 사이에 순서가 뒤바뀌어 보일 수 있다.
+ const tops=await js('["drop","handsrc","cands"].map(id=>Math.round(document.getElementById(id).getBoundingClientRect().top))');
+ assert.ok(tops[0]<tops[1]&&tops[1]<tops[2],tops.join());
  assert.equal(await js('document.querySelector("#handsrc").parentElement===document.querySelector("#cands").parentElement'),true);
  assert.ok(await js('document.querySelector("#handimg").src.startsWith("blob:")'));
  assert.ok(await js('document.querySelector("#handsrc").innerText.includes("손글씨 읽기로 읽었어요")'));
