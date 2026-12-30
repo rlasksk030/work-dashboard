@@ -13,10 +13,13 @@ function world(change={}){
   assert.equal(opt.headers.Authorization,'Bearer owner-token');assert.equal(opt.redirect,'error');
   const route=url.replace('https://api.supabase.com/v1/','');calls.push([opt.method,route,opt.body?JSON.parse(opt.body).query:undefined]);
   const ok=v=>({ok:true,json:async()=>v});
-  if(route==='profile')return ok(w.profile);
+  // 실제 Supabase(2026-12-30 확인): 이 허락으로 ‘내 정보’는 읽지 못한다(401).
+  if(route==='profile')return {ok:false,status:401,json:async()=>({message:'GET /v1/profile does not support oauth access yet'})};
   if(route==='projects/'+cfg.server.project)return ok(w.project);
-  if(route==='organizations/school-org')return ok(w.org);
-  if(route==='organizations/school-org/members')return ok(w.members);
+  // 프로젝트를 골라 준 허락은 조직과 구성원을 읽지 못한다(403).
+  const no={ok:false,status:403,json:async()=>({message:'Forbidden'})};
+  if(route==='organizations/school-org')return w.org?ok(w.org):no;
+  if(route==='organizations/school-org/members')return w.members?ok(w.members):no;
   if(route==='projects/'+cfg.server.project+'/database/query'){
    const q=JSON.parse(opt.body).query;
    if(q===inspectSQL)return ok([w.state]);
@@ -44,15 +47,29 @@ test('앱에 넣은 승인함 SQL은 검사에서 쓰는 것과 같다',()=>{
 test('서버 주인과 학교를 확인한 다음에만 승인함을 추가한다',async()=>{
  const w=world();
  assert.deepEqual(await install({cfg,email,uid,io:w.io}),{ok:true});
- assert.deepEqual(w.calls.map(c=>c[1]),['profile','projects/'+cfg.server.project,'organizations/school-org','organizations/school-org/members',
+ assert.deepEqual(w.calls.map(c=>c[1]),['projects/'+cfg.server.project,'organizations/school-org','organizations/school-org/members',
   ...Array(3).fill('projects/'+cfg.server.project+'/database/query')]);
  assert.deepEqual(writes(w.calls).map(c=>c[2]),[installSQL(sid,uid)]);
  // 만든 뒤에는 정말 생겼는지 주인 권한으로 다시 본다.
  assert.equal(w.calls.at(-1)[2],verifySQL);
 });
+test('프로젝트만 골라 준 허락(조직·구성원·내 정보를 읽지 못함)으로도 승인함을 만든다',async()=>{
+ // 실제 학교 서버에서 멈추던 곳. 조직을 못 읽어도 이 서버에 닿는지와 서버 안의 관리자 확인(만들기 전 확인)은 그대로 거친다.
+ for(const change of [{org:null,members:null},{members:null}]){
+  const w=world(change);
+  assert.deepEqual(await install({cfg,email,uid,io:w.io}),{ok:true});
+  assert.ok(!w.calls.some(c=>c[1]==='profile'),'내 정보는 부르지 않는다');
+  assert.deepEqual(writes(w.calls).map(c=>c[2]),[installSQL(sid,uid)]);
+  assert.ok(installSQL(sid,uid).includes("raise exception 'wd_guard_admin'"));
+ }
+ // 다른 학교의 프로젝트이거나 허락이 닿지 않으면(프로젝트 읽기 403) 만들지 않는다.
+ const w=world({org:null,members:null});
+ const send=w.io.send;w.io.send=async(url,opt)=>url.endsWith('projects/'+cfg.server.project)?{ok:false,status:403,json:async()=>({message:'Forbidden'})}:send(url,opt);
+ await assert.rejects(install({cfg,email,uid,io:w.io}),/^Error: ownerProject$/);assert.deepEqual(writes(w.calls),[]);
+});
 test('주인이 다르거나 다른 서버면 아무것도 바꾸지 않는다',async()=>{
  // 까닭마다 다른 이름으로 알려서 화면이 무엇을 고치면 되는지 말할 수 있다.
- const cases=[[{profile:{gotrue_id:'owner-1',primary_email:'someone@else.example'}},'ownerMail'],
+ const cases=[[{members:[{user_id:'owner-1',role_name:'Owner',email:'someone@else.example'}]},'ownerRole'],
   [{project:{ref:'another',status:'ACTIVE_HEALTHY',organization_slug:'school-org',organization_id:'org1'}},'ownerProject'],
   [{project:{ref:cfg.server.project,status:'INACTIVE',organization_slug:'school-org',organization_id:'org1'}},'paused'],
   [{org:{plan:'pro',id:'org1'}},'ownerPlan'],[{members:[{user_id:'owner-1',role_name:'Developer',email}]},'ownerRole'],

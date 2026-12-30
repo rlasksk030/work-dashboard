@@ -147,14 +147,16 @@ app.whenReady().then(async()=>{
  assert.match(await js("location.hash='home';document.getElementById('todo').textContent"),/안내장 만들기/);
  log('계획서 글을 붙여넣으면 주간업무·내 할 일·선생님별 배정에 한 번에 등록');
  await js("location.hash='data-plan'");await wait(250);
- assert.equal(sent.length,0,'보여 주기 전에는 보내지 않음');
- assert.match(await text('#plansend'),/나래솔[\s\S]*대본 준비[\s\S]*다은결[\s\S]*선생님 1명에게 보내기/);
+ // 계정을 아는 선생님의 일은 등록하자마자 간다. 모르는 선생님만 고르는 칸에 남는다.
+ await until('document.querySelector("#plansend").innerText.includes("계정을 고르면 보낼 수 있어요")','아는 계정에는 바로 보냄');
+ assert.deepEqual(sent.map(x=>x.to.join()),['b@school.example','b@school.example']);
+ assert.match(await text('#plansend'),/다은결[\s\S]*동선 안내/);assert.doesNotMatch(await text('#plansend [data-assign]'),/나래솔/);
  fs.writeFileSync(path.join(out,'assign.png'),(await w.webContents.capturePage()).toPNG());
  // 계정을 모르는 선생님은 한 번 고르면 기억한다.
  await js("{const s=document.querySelector('[data-mate]');s.value='c@school.example';s.dispatchEvent(new Event('change',{bubbles:true}))}true");
- await until('document.querySelector("#plansend").innerText.includes("선생님 2명에게 보내기")');
+ await until('document.querySelector("#plansend").innerText.includes("선생님 1명에게 보내기")');
  offline=true;await click('#plansend [data-assigngo]');await wait(500);
- assert.equal((await state()).checklists[0].items.filter(i=>i.sent).length,0,'보내지 못했으면 보냈다고 적지 않음');
+ assert.equal((await state()).checklists[0].items.filter(i=>i.sent).length,2,'보내지 못했으면 보냈다고 적지 않음');
  offline=false;await until('!!document.querySelector("#plansend [data-assigngo]:not([disabled])")');await click('#plansend [data-assigngo]');
  await until('!document.querySelector("#plansend [data-assign]")','모두 보낸 뒤 사라짐');
  assert.deepEqual(sent.map(x=>[x.title,x.date,x.to.join()]).sort(),[['별빛 축제 · 사회 - 대본 준비',iso(day(20)),'b@school.example'],['별빛 축제 · 안전 - 동선 안내',iso(day(20)),'c@school.example'],['별빛 축제 · 음향 점검',iso(day(12)),'b@school.example']].sort());

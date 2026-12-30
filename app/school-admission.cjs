@@ -2,7 +2,10 @@
 // 본체(main)에서만 쓴다. 학교 서버(Supabase) 주인의 허락을 브라우저에서 받아 ‘교직원 승인함’을 추가한다.
 // 설치 마법사의 ‘승인함 추가’와 같은 절차·같은 SQL이다(나나 요청 2026-12-30: 마법사를 따로 열지 않고 관리자 설정에서 끝내기).
 // - 받은 허락(토큰)은 이 함수 안에서만 쓰고 저장하지 않으며 화면으로 보내지 않는다.
-// - 서버 주인이 지금 대시보드에 로그인한 관리자 본인인지, 고른 서버가 이 학교의 서버인지 확인한 다음에만 바꾼다.
+// - 받은 허락이 바로 이 학교의 서버에 닿는지, 그 서버 안에서 지금 로그인한 계정이 이 학교의 관리자인지 확인한 다음에만 바꾼다.
+//   (2026-12-30 실제 Supabase로 확인: 이 허락으로는 ‘내 정보’(/v1/profile)를 읽을 수 없고(401, OAuth 미지원),
+//    허용 화면에서 프로젝트를 골라 준 허락은 조직·구성원도 읽지 못한다(403). 그래서 그 둘에 기대지 않는다.
+//    조직을 읽을 수 있는 허락이면 무료 요금제와 주인(Owner) 여부까지 본다.)
 // - 바꾸는 것은 승인함(표 두 개와 함수) 추가뿐이다. 기존 자료와 명단은 건드리지 않는다.
 const fs=require('node:fs'),path=require('node:path');
 const http=require('node:http');
@@ -118,13 +121,15 @@ async function install({cfg,email,uid,io}){
   alive();
   const token=io.connect?await io.connect(s.project):await login(io,s.project);
   alive();stage='owner';
-  async function mg(route,query){
+  // soft: 이 허락으로는 읽을 수 없는 곳(401·403)이면 실패로 치지 않고 null을 돌려준다.
+  async function mg(route,query,soft){
    alive();
    const res=await (io.send||fetch)('https://api.supabase.com/v1/'+route,{
     method:query?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     redirect:'error',signal:AbortSignal.any([io.signal,AbortSignal.timeout(45000)]),
     ...(query?{body:JSON.stringify({query})}:{})});
    alive();
+   if(soft&&(res.status===401||res.status===403))return null;
    if(!res.ok){
     // 왜 안 됐는지 가려 알린다. 서버가 준 글은 짧게 줄이고 주소·번호처럼 보이는 것은 지운다.
     let text='';try{const body=await res.json();text=String(body?.message||body?.error||'')}catch{}
@@ -136,20 +141,20 @@ async function install({cfg,email,uid,io}){
    return res.json();
   }
   const base='projects/'+s.project;
-  const profile=await mg('profile');
-  check(typeof profile.gotrue_id==='string'&&profile.gotrue_id&&profile.primary_email?.toLowerCase()===email.toLowerCase(),'ownerMail');
   stage='ownerProject';
   const project=await mg(base);
   const slug=project.organization_slug;
   check(project.ref===s.project&&typeof slug==='string'&&/^[\w-]{1,100}$/.test(slug),'ownerProject');
   check(project.status==='ACTIVE_HEALTHY','paused');
+  // 조직은 읽을 수 있을 때만 본다. 읽지 못해도 아래에서 이 서버 안의 관리자 확인(만들기 전 확인)을 거친다.
   stage='owner';
-  const org=await mg('organizations/'+slug);
-  check(org.id&&org.id===project.organization_id,'ownerProject');
-  check(org.plan==='free','ownerPlan');
-  const owners=await mg('organizations/'+slug+'/members');
-  check(owners.some(x=>x.user_id===profile.gotrue_id&&x.role_name?.toLowerCase()==='owner'&&
-    (!x.email||x.email.toLowerCase()===email.toLowerCase())),'ownerRole');
+  const org=await mg('organizations/'+slug,null,true);
+  if(org){
+   check(org.id&&org.id===project.organization_id,'ownerProject');
+   check(org.plan==='free','ownerPlan');
+   const owners=await mg('organizations/'+slug+'/members',null,true);
+   if(owners)check(Array.isArray(owners)&&owners.some(x=>x.role_name?.toLowerCase()==='owner'&&(!x.email||x.email.toLowerCase()===email.toLowerCase())),'ownerRole');
+  }
   stage='schema';
   const sql=q=>mg(base+'/database/query',q);
   const state=(await sql(inspectSQL))[0];

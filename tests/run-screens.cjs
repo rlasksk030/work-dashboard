@@ -4,7 +4,7 @@
 // 사용: node tests/run-screens.cjs main wide rest
 const {spawnSync}=require('node:child_process'),path=require('node:path');
 const groups={
- main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','reset','rowmenu','ssopopup','ssofill','drivehold','inside','safe','batch','morning','print'],
+ main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','reset','rowmenu','share','ssopopup','ssofill','drivehold','inside','safe','batch','morning','print'],
  // 1366 너비 창이 필요하거나 Windows 글꼴로 캡처를 읽는 검사. 검사용 PC의 화면(1024×768)을 키운 뒤 돌린다.
  wide:['embed','sheets','original','docshapes','docread'],
  // PR 검사에서 main·wide와 나란히 도는 묶음. windows 작업은 24분 제한에 가까우므로 오래 걸리는 화면 검사는 여기에 적는다.
