@@ -17913,7 +17913,7 @@ $('roleEnroll').onclick=async()=>{
 let scBusy=false,scRound=0,scAgain=false;
 // 드라이브 연결이나 명단 연결 상태가 바뀌면, 관리자 설정을 보고 있을 때 조금 뒤 다시 점검한다.
 function scSoon(){clearTimeout(window.wdCheckSoon);window.wdCheckSoon=setTimeout(()=>{if(location.hash==='#set-accounts')scRun()},250)}
-const SC_ROWS=[['admit','교직원 승인함'],['link','교직원 로그인 연결'],['drive','학교 드라이브 연결'],['folder','학교 공유 폴더']];
+const SC_ROWS=[['admit','교직원 승인함'],['extras','할 일 진행 상황 설정'],['link','교직원 로그인 연결'],['drive','학교 드라이브 연결'],['folder','학교 공유 폴더']];
 const SC_ISSUES={oauth:'학교 서버(Supabase) 로그인을 확인하지 못했어요. 다시 눌러 주세요.',oauthUnavailable:'승인함을 만드는 연결 서비스가 지금 준비되지 않았어요. 학교 서버는 바뀌지 않았어요.',
  oauthPort:'다른 설치 창이 열려 있으면 닫고 다시 눌러 주세요.',oauthScope:'고른 학교 조직의 설정 권한이 부족해요. 브라우저에서 이 학교의 조직을 고르고 모두 허용해 주세요.',
  owner:'학교 서버(Supabase)의 조직 정보를 읽지 못했어요. 브라우저에서 이 학교의 조직을 고르고 모두 허용해 주세요. 학교 서버는 바뀌지 않았어요.',
@@ -17936,7 +17936,7 @@ function scPaint(k,ok,text,fix){
  const li=$('scList').querySelector('[data-sc="'+k+'"]');if(!li)return;
  li.querySelector('.sc-state').dataset.ok=String(ok);
  li.hidden=ok==='skip';
- li.querySelector('.sc-state').textContent=ok===true?'됨':ok===false?'안 됨':'확인 중';
+ li.querySelector('.sc-state').textContent=ok===true?'됨':ok===false?'안 됨':ok==='once'?'한 번 필요':'확인 중';
  li.querySelector('small').textContent=text||'';
  const b=li.querySelector('button');b.hidden=!fix;if(fix){b.textContent=fix[0];b.dataset.scfix=fix[1]}
 }
@@ -17962,6 +17962,10 @@ async function scRun(){
   else if(a?.state==='unseeded')scPaint('admit',false,'승인함은 있고 이 학교 등록만 남았어요. 명단을 연결하면 함께 끝나요.',['명단 연결하기','link']);
   else if(a?.state==='missing')scPaint('admit',false,'학교 서버에 승인함이 없어요. 여기서 바로 만들 수 있어요(학교 서버 주인 로그인 한 번).'+(a.code&&a.code!=='PGRST202'?' 서버 응답 '+a.code:''),['승인함 만들기','admit']);
   else scPaint('admit',false,SC_ISSUES[a?.error]||'승인함 상태를 확인하지 못했어요.');
+  // 승인함을 만들 때 함께 들어간다. 승인함이 먼저 있던 학교 서버만 따로 한 번 맞춘다.
+  if(!['ready','unseeded'].includes(a?.state))scPaint('extras','skip');
+  else if(a.extras)scPaint('extras',true,'옛 버전 PC에서도 진행 상황이 제출 요청처럼 보이지 않아요.');
+  else scPaint('extras','once','옛 버전 PC에서 진행 상황이 제출 요청처럼 보이지 않게, 학교 서버를 한 번만 맞춰 주세요.',['학교 서버 맞추기','extras']);
   // 2. 교직원 로그인 연결
   const waiting=(setupState.unlinked||0)+(setupState.pending?1:0);
   if(!a);
@@ -18010,6 +18014,14 @@ $('scList').addEventListener('click',async e=>{
    await scRun();
    // 만든 뒤에는 명단 연결까지 이어서 한다(확인 창에서 학교와 인원을 한 번 더 본다).
    const go=$('roleEnroll');if((r.state!=='ready'||setupState.unlinked||setupState.pending)&&!go.hidden&&!go.disabled)go.click();
+   return;
+  }
+  if(fix==='extras'){
+   note.textContent='브라우저에서 학교 서버(Supabase) 주인 계정으로 로그인하고 이 학교를 골라 주세요.';
+   const r=await window.dashApp.setup('serverExtras').catch(()=>({error:'setup'}));
+   if(!isAdmin())return;
+   note.textContent=r?.cancel?'그만뒀어요. 학교 서버는 바뀌지 않았어요.':r?.error?(SC_ISSUES[r.error]||'학교 서버를 맞추지 못했어요. 학교 서버는 바뀌지 않았어요.').replaceAll('승인함을','설정을')+(r.detail?' (서버 응답: '+String(r.detail).slice(0,140)+')':''):'학교 서버를 맞췄어요.';
+   if(!r?.cancel&&!r?.error)await scRun();
    return;
   }
   if(fix==='join'){
