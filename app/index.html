@@ -7896,7 +7896,11 @@ async function saveSchoolForm(fromRoster){
    }
    if(isAdmin()){
     report(result);
-    if((r?.saved||Number.isInteger(r?.registered))&&location.hash==='#set-accounts')loadRoster();
+    if((r?.saved||Number.isInteger(r?.registered))&&location.hash==='#set-accounts'){
+     loadRoster();
+     // 명단을 저장하면 새로 넣은 선생님을 학교 공유 폴더에도 이어서 넣는다(학교 공용 계정을 연결한 관리자 PC).
+     if(drive.connected&&drive.team&&drive.managerMode)setTimeout(()=>{if(curView==='set-accounts'&&!$('sheetCheck').disabled)$('sheetCheck').click()},0);
+    }
    }
    return;
   }
@@ -10882,8 +10886,13 @@ $('sheetCheck').onclick=async()=>{
  btn.disabled=true;note.hidden=false;note.textContent='공유 폴더와 편집 권한을 확인하고 있어요.';
  try{
   const r=await sheetCall('checkFolder');
-  const wait=Array.isArray(r.waiting)?r.waiting:[];
-  note.textContent=!r.verified?sErrors.folder:'학교 공유 폴더와 편집 권한을 확인했어요. 파일은 만들지 않았어요.'+
+  let wait=Array.isArray(r.waiting)?r.waiting:[],joined=0;
+  // 학교 공용 계정을 연결한 관리자 PC에서는 명단의 선생님을 학교 공유 폴더에 바로 넣는다. 못 넣은 사람만 아래 안내에 남는다.
+  if(r.verified&&wait.length&&drive.managerMode&&isAdmin()&&curView==='set-accounts'){
+   note.textContent='명단의 선생님 '+wait.length+'명을 학교 공유 폴더에 넣고 있어요.';
+   try{const j=await sheetCall('joinStaff',{confirmed:true,managerMode:true});joined=j.added.length;wait=j.waiting;r.waiting=wait.length?wait:0}catch{}
+  }
+  note.textContent=!r.verified?sErrors.folder:'학교 공유 폴더와 편집 권한을 확인했어요. '+(joined?'명단의 선생님 '+joined+'명을 학교 공유 폴더에 넣었어요. 이제 본인 학교 계정으로 폴더와 시트를 열 수 있어요.':'파일은 만들지 않았어요.')+
    (r.waiting?' 명단의 선생님 '+(wait.length||r.waiting)+'명은 아직 학교 공유 폴더에 들어 있지 않아 폴더를 볼 수 없어요'+(wait.length?' ('+wait.join(', ')+')':'')+'. 구글 드라이브에서 이 폴더를 그 선생님들에게 편집자로 공유해 주세요.':'');
   if(r.verified)offerFolderLink(false);
  }catch(err){
