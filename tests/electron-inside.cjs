@@ -99,6 +99,7 @@ app.whenReady().then(async()=>{
  assert.equal((await a.js('window.opened')).length,outBefore,'바깥 브라우저로 열지 않음');
  assert.equal(await a.js('document.getElementById("embedBox").parentElement.dataset.v'),'data-folder');
  assert.ok((await a.text('#embedName')).includes('학교 공유 폴더'));
+ assert.ok((await a.text('#embedState')).includes('구글 드라이브 화면 그대로')&&!(await a.text('#embedState')).includes('구글 시트에'));
  for(let i=0;i<40&&!embed.admin.bounds.visible;i++)await wait(50);
  assert.equal(embed.admin.bounds.visible,true);
  assert.equal(await a.js('[...document.querySelectorAll("[data-v=data-folder] button")].filter(b=>b.offsetWidth&&!b.closest("#embedBox")).length'),0,'뒤에 가려진 단추는 누를 수 없음');
