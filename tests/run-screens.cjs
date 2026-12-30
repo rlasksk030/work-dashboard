@@ -4,11 +4,11 @@
 // 사용: node tests/run-screens.cjs main wide rest
 const {spawnSync}=require('node:child_process'),path=require('node:path');
 const groups={
- main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','ssopopup','ssofill','drivehold','inside','safe','batch','morning','print'],
+ main:['calendar','imports','display','login','recovery','carry','team','usability','learning','pdfread','docfile','notes','repair','handnote','files','budget','clean','empty','reset','rowmenu','share','ssopopup','ssofill','drivehold','inside','safe','batch','morning','print'],
  // 1366 너비 창이 필요하거나 Windows 글꼴로 캡처를 읽는 검사. 검사용 PC의 화면(1024×768)을 키운 뒤 돌린다.
  wide:['embed','sheets','original','docshapes','docread'],
  // PR 검사에서 main·wide와 나란히 도는 묶음. windows 작업은 24분 제한에 가까우므로 오래 걸리는 화면 검사는 여기에 적는다.
- rest:['setup','oneinput','assign','dutysheet','week','daily','docs','google-errors','keep','staff','today','tree','windows','workday','workflow','taps']
+ rest:['setup','progress','oneinput','assign','dutysheet','week','daily','docs','google-errors','keep','roster','staff','today','tree','windows','workday','workflow','taps','oz','personal','early','own','motion']
 };
 function run(names){
  const bad=[];
@@ -22,6 +22,11 @@ function run(names){
 module.exports={groups};
 if(require.main===module){
  const pick=process.argv.slice(2);
+ if(pick.length===1&&pick[0]==='--access'){
+  const required=['login','keep','team','roster'];
+  if(!required.every(x=>Object.values(groups).flat().includes(x)))throw Error('로그인 필수 검사 누락');
+  process.exit(run(required).length?1:0);
+ }
  if(!pick.length||pick.some(g=>!Object.hasOwn(groups,g))){console.error('쓸 수 있는 묶음: '+Object.keys(groups).join(' '));process.exit(2)}
  const bad=run(pick.flatMap(g=>groups[g]));
  if(bad.length){console.error('실패: '+bad.join(', '));process.exit(1)}

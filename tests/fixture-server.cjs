@@ -21,25 +21,37 @@ function createServer({week=true}={}){
    if(q.insert){
     const list=[].concat(q.insert);
     if(list.some(missing))return {error:{code:'PGRST204'},status:400};
-    if(list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
+    if(key!=='answers'&&list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
     for(const x of list)db[key].push({event_time:null,place:'',...(db.week?{section:'업무',time_text:'',target:'',owner:'',note:'',deadline:false}:{}),...x,author_id:me.id,revision:1,updated_at:new Date().toISOString()});
-    touch();return {data:null,status:201};
+    touch();if(key==='answers'&&db.dropAfterAnswers){db.dropAfterAnswers=false;db.up=false}return {data:null,status:201};
    }
    const fields=(q.fields||'id').split(',');
    if(!db.week&&key==='events'&&fields.some(f=>WEEK.includes(f)))return {error:{code:'42703'},status:400};
    let rows=db[key].filter(x=>q.tests.every(t=>t(x)));
+   if(key==='answers')rows=rows.filter(x=>x.author_id===me.id||x.respondent_id===me.id);
+   if(key==='requests')rows=rows.filter(x=>x.author_id===me.id||db.answers.some(a=>a.request_id===x.id&&a.respondent_id===me.id));
    if(q.patch){
     if(missing(q.patch))return {error:{code:'PGRST204'},status:400};
-    rows=rows.filter(x=>x.author_id===me.id);for(const x of rows)Object.assign(x,q.patch,{revision:x.revision+1,updated_at:new Date().toISOString()});if(rows.length)touch();
+    rows=rows.filter(x=>(key==='answers'?x.respondent_id:x.author_id)===me.id);for(const x of rows)Object.assign(x,q.patch,{revision:x.revision+1,updated_at:new Date().toISOString()});if(rows.length)touch();
    }else if(q.gone){
     rows=rows.filter(x=>x.author_id===me.id||key==='events'&&me.role==='admin');db[key]=db[key].filter(x=>!rows.includes(x));if(rows.length)touch();
+    if(key==='requests')db.answers=db.answers.filter(a=>!rows.some(r=>r.id===a.request_id));
    }else if(q.head)return {data:null,count:rows.length,status:200};
    else if(key==='events')db.read+=rows.length;
    return ok(rows.map(x=>Object.fromEntries(fields.map(f=>[f,x[f]]))));
   };
   return {
    auth:{signInWithIdToken:async()=>({data:{user:{id:me.id,email:mailOf(name),app_metadata:{provider:'google'}}}})},
-   rpc:async()=>db.up?ok([...people].map(([n,p])=>({member_id:p.id,mail:mailOf(n),member_role:p.role}))):{error:{},status:0},
+   rpc:async(op,x)=>{
+    if(!db.up)return {error:{},status:0};
+    if(op==='wd_new_request'){
+     if(db.requests.some(r=>r.id===x.item))return {error:{code:'23505'},status:409};
+     const row={school_id:sid,author_id:me.id,revision:1,kind:x.category};
+     db.requests.push({...row,id:x.item,title:x.heading,due:x.deadline});
+     for(const respondent_id of x.targets)db.answers.push({...row,request_id:x.item,respondent_id,answer:null});
+     touch();return ok(null)
+    }
+    return ok([...people].map(([n,p])=>({member_id:p.id,mail:mailOf(n),member_role:p.role})))},
    from(name){
     const q={name,tests:[],eq(k,v){q.tests.push(x=>key(k)||x[k]===v);return q},gt(k,v){q.tests.push(x=>x[k]>v);return q},in(k,v){q.tests.push(x=>v.includes(x[k]));return q},
      order(){return q},range(){return q},select(f,o){q.fields=f;q.head=o?.head;return q},insert(v){q.insert=v;return q},update(v){q.patch=v;return q},delete(){q.gone=true;return q},

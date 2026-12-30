@@ -147,14 +147,16 @@ app.whenReady().then(async()=>{
  assert.match(await js("location.hash='home';document.getElementById('todo').textContent"),/안내장 만들기/);
  log('계획서 글을 붙여넣으면 주간업무·내 할 일·선생님별 배정에 한 번에 등록');
  await js("location.hash='data-plan'");await wait(250);
- assert.equal(sent.length,0,'보여 주기 전에는 보내지 않음');
- assert.match(await text('#plansend'),/나래솔[\s\S]*대본 준비[\s\S]*다은결[\s\S]*선생님 1명에게 보내기/);
+ // 계정을 아는 선생님의 일은 등록하자마자 간다. 모르는 선생님만 고르는 칸에 남는다.
+ await until('document.querySelector("#plansend").innerText.includes("계정을 고르면 보낼 수 있어요")','아는 계정에는 바로 보냄');
+ assert.deepEqual(sent.map(x=>x.to.join()),['b@school.example','b@school.example']);
+ assert.match(await text('#plansend'),/다은결[\s\S]*동선 안내/);assert.doesNotMatch(await text('#plansend [data-assign]'),/나래솔/);
  fs.writeFileSync(path.join(out,'assign.png'),(await w.webContents.capturePage()).toPNG());
  // 계정을 모르는 선생님은 한 번 고르면 기억한다.
  await js("{const s=document.querySelector('[data-mate]');s.value='c@school.example';s.dispatchEvent(new Event('change',{bubbles:true}))}true");
- await until('document.querySelector("#plansend").innerText.includes("선생님 2명에게 보내기")');
+ await until('document.querySelector("#plansend").innerText.includes("선생님 1명에게 보내기")');
  offline=true;await click('#plansend [data-assigngo]');await wait(500);
- assert.equal((await state()).checklists[0].items.filter(i=>i.sent).length,0,'보내지 못했으면 보냈다고 적지 않음');
+ assert.equal((await state()).checklists[0].items.filter(i=>i.sent).length,2,'보내지 못했으면 보냈다고 적지 않음');
  offline=false;await until('!!document.querySelector("#plansend [data-assigngo]:not([disabled])")');await click('#plansend [data-assigngo]');
  await until('!document.querySelector("#plansend [data-assign]")','모두 보낸 뒤 사라짐');
  assert.deepEqual(sent.map(x=>[x.title,x.date,x.to.join()]).sort(),[['별빛 축제 · 사회 - 대본 준비',iso(day(20)),'b@school.example'],['별빛 축제 · 안전 - 동선 안내',iso(day(20)),'c@school.example'],['별빛 축제 · 음향 점검',iso(day(12)),'b@school.example']].sort());
@@ -177,6 +179,30 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('#cands details').open=true");await click('#cands [data-assigngo]');await until('!document.querySelector("#cands [data-assign]")');
  assert.deepEqual([sent[3].title,sent[3].date,sent[3].to],['쪽지 · 의자 배치',iso(day(8)),['b@school.example']]);
  log('쪽지에서 내가 맡은 일만 내 할 일로, 다른 선생님 몫은 골라 보내기');
+
+ // 일을 먼저 적고 맡은 사람을 뒤에 적은 쪽지. 주제와 같은 제목은 겹쳐 쓰지 않고, 내 기한은 내 일에만 쓴다(다른 선생님 일은 행사 날을 따른다).
+ // 주말이면 기한을 한 번 확인받으므로 평일을 고른다.
+ const wd=n=>{let t=day(n);while([0,6].includes(t.getDay()))t=day(++n);return t},d18=wd(18),d22=wd(22),d26=wd(26);
+ await click('#clear');let had=(await state()).events.map(e=>e.id),n0=sent.length;
+ await paste('별빛 발표회 안내드립니다. '+ko(d22)+' 10시 강당에서 별빛 발표회를 합니다. 상장은 나래솔 선생님이 준비하고, 무대는 다은결 선생님이 준비해 주세요. 가온별 선생님은 '+ko(d18)+'까지 사회 원고를 보내 주세요.');
+ s=await state();
+ assert.deepEqual(s.events.filter(e=>!had.includes(e.id)).map(e=>[e.cal,e.date,e.time,e.title]).sort((x,y)=>x[1].localeCompare(y[1])),
+  [['me',iso(d18),'','사회 원고 보내기'],['school',iso(d22),'10:00','별빛 발표회']],await text('#cands'));
+ assert.match(await text('#cands'),/다른 선생님이 맡은 일 2건/);
+ await js("document.querySelector('#cands details').open=true");
+ assert.match(await text('#cands [data-assign]'),/상장 준비[\s\S]*무대 준비/);
+ await click('#cands [data-assigngo]');await until('!document.querySelector("#cands [data-assign]")');
+ assert.deepEqual(sent.slice(n0).map(x=>[x.title,x.date,x.to]),[['쪽지 · 상장 준비',iso(d22),['b@school.example']],['쪽지 · 무대 준비',iso(d22),['c@school.example']]]);
+ assert.deepEqual(await js('noteRoles("자료는 나래솔 선생님이 보내셨습니다. 내일은 다은결 선생님이 출장입니다.",["나래솔","다은결"])'),[],'이미 한 일과 부재는 맡긴 일이 아니다');
+ log('‘○○은 △△ 선생님이 준비’라고 풀어 쓴 쪽지에서도 맡은 일을 읽음');
+ // 기한 없이 역할만 적힌 안내에서도 내 몫은 내 할 일로 담는다.
+ await click('#clear');had=(await state()).events.map(e=>e.id);
+ await paste(['한마음 잔치 준비 역할 안내 ('+ko(d26)+')','- 조명: 나래솔','- 사회: 가온별'].join('\n'));
+ s=await state();
+ assert.deepEqual(s.events.filter(e=>!had.includes(e.id)).map(e=>[e.cal,e.kind,e.date,e.title]).sort(),
+  [['me','마감',iso(d26),'사회 · 한마음 잔치 준비 역할 안내'],['school','일정',iso(d26),'한마음 잔치 준비 역할 안내']],await text('#cands'));
+ await click('#clear');
+ log('역할만 적힌 안내에서도 내 몫은 내 할 일로');
 
  // 쓴 돈을 쪽지 칸이나 예산 칸에 말로 적기
  await paste('어제 학습 지원에서 색종이 12,000원 샀어');
@@ -240,12 +266,23 @@ app.whenReady().then(async()=>{
   await paste(mark(plus(1))+' 나래솔 연가입니다');await paste('나래솔 쌤 '+mark(plus(2))+' 조퇴입니다');await paste(mark(plus(3))+' 병가입니다');await wait(200);
   const own=(await state()).events.filter(e=>/(?:연가|조퇴|병가)$/.test(e.title)).map(e=>e.title+'|'+e.cal).sort();
   assert.deepEqual(own,['나래솔 연가|school','나래솔 쌤 조퇴|school','병가|me'].sort());
+  const localState=await state();
+  for(const e of localState.events.filter(e=>/^나래솔.*(?:연가|조퇴)$/.test(e.title))){
+   assert.equal(localState.ui.weekPc[e.id],2,'연결 전 다른 교사의 일정은 내 업무로 바꾸지 않고 이 PC에만 둔다');
+   assert.equal(localState.ui.weekSent?.at?.[e.id],undefined)
+  }
   // ‘…, 안 합니다’는 여러 번 그대로 등록해도 배우지 않는다.
   assert.deepEqual(await js("[okTeach('동아리 활동, 안 합니다.'),okTeach('독서 활동. 하지 않습니다.'),okTeach('체육대회 (비 오면 강당)'),okTeach('준비물 없음')].map(x=>x.length)"),[0,0,0,1]);
   log('받는 사람·연가의 주인을 가리고, 날씨에 달린 일정은 묻고, 짧은 기간은 날마다 등록');
 
   // 바깥 검토(v0.1.78) 2차: 백 원 단위, 조사 없는 다른 사람 지출, 학년 범위, 띄어 쓴 이름, 모르는 이름, 예산표
   const say=t=>js('spendSay('+JSON.stringify(t)+').map(x=>x.title+x.amt)');
+  // 물건마다 금액 뒤에 적은 사업은 그 물건의 것이다. 끝에 한 번 적은 사업은 전처럼 모두에 쓰고, 하나에만 적었으면 나머지는 묻는다.
+  const biz=t=>js('spendSay('+JSON.stringify(t)+').map(x=>[x.title,x.amt,x.biz,x.doubt.length])');
+  assert.deepEqual(await biz('어제 색도화지 32,000원 학급운영비로 샀고 동화책 12권 148,000원은 독서교육으로 결제했어'),[['색도화지',32000,'cls|학급운영비',0],['동화책 12권',148000,'work|독서교육',0]]);
+  assert.deepEqual((await biz('자석 3,000원, 깃발 5,000원 학습 지원에서 샀어')).map(x=>x[2]),['work|학습 지원','work|학습 지원']);
+  assert.deepEqual((await biz('자석 3,000원 학습 지원으로 샀고 깃발 5,000원 샀어')).map(x=>x[2]),['work|학습 지원','']);
+  assert.deepEqual((await biz('자석 3,000원 문구점에서 샀고 깃발 5,000원 독서교육으로 샀어')).map(x=>x[2]),['work|독서교육','work|독서교육']);
   assert.deepEqual(await say('풀 3천원, 가위 5천5백원, 도화지 1.2만원 오늘 샀어'),['풀3000','가위5500','도화지12000']);
   assert.deepEqual(await say('풀 오천원, 가위 만 이천원, 도화지 3만5천5백원, 색지 5백원 샀어'),['풀5000','가위12000','도화지35500','색지500']);
   assert.equal(await js("plainWon('몇천원 수만원 만원 버스비')"),'몇천원 수만원 10000원 버스비');

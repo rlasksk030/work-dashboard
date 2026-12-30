@@ -115,6 +115,7 @@ function mock(options={}){
   if(path.endsWith('/files/'+id)){
    if(options.missing)return {ok:false,status:404};
    if(options.race)file.version=String(+file.version+1);
+   if(url.searchParams.get('addParents'))file.parents=[url.searchParams.get('addParents')];
    if(body)Object.assign(file,body);return ok(file);
   }
   if(path.endsWith('/spreadsheets/'+id))return ok({properties:{title:file.name},sheets:options.tabs||[{properties:{sheetId:0,title:"탭'1",sheetType:'GRID',gridProperties:{rowCount:1000,columnCount:26}}}]});
@@ -122,6 +123,7 @@ function mock(options={}){
   if(path.endsWith(':getByDataFilter')){
     assert.equal(opt.method,'POST');assert.equal(body.includeGridData,true);
     const g=body.dataFilters[0].gridRange;
+    if(options.weekGrid)return ok({sheets:options.grid});
     // 탭 크기(1000줄·26칸)를 넘지 않게 맞춘 범위만 청한다.
     assert.deepEqual([g.startRowIndex,g.startColumnIndex,g.endRowIndex,g.endColumnIndex],[0,0,400,26]);
     assert.ok(url.searchParams.get('fields').startsWith('sheets(properties('));
@@ -141,7 +143,7 @@ function mock(options={}){
   if(path.endsWith('/values:batchGetByDataFilter')){
     // namedTabs: 요청한 탭 번호의 이름으로 범위를 돌려준다(이름이 여러 꼴인 탭 검사용).
     const asked=options.namedTabs&&options.tabs?.find(t=>t.properties.sheetId===body.dataFilters?.[0]?.gridRange?.sheetId)?.properties.title;
-    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:[['구분','4'],['교육활동','시작']]}}]});
+    return ok({valueRanges:[{valueRange:{range:"'"+(asked||'내년(1월)').replace(/'/g,"''")+"'!A1:H160",values:options.weekGrid||[['구분','4'],['교육활동','시작']]}}]});
   }
   if(path.includes('/values/'))return ok({values:base.rows});
   if(path.endsWith(':batchUpdate'))return ok({});
@@ -175,6 +177,63 @@ test('만든 사람만 공유와 회수 가능, 바뀐 명단이면 재확인, �
  assert.equal((await other.run('share',change(all,[]))).error,'permission');
  assert.equal((await other.run('trash',{id,name:base.name,confirmed:true})).error,'permission');
  assert.equal(other.calls.some(c=>c.method!=='GET'),false);
+});
+test('명단에 없는 계정은 관리자가 확인한 주소만 학교 폴더에서 뺀다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example',team={role:'admin'};
+ const m=mock({folder,manager,user:{...user,email:emails[2],role:'admin',team}});
+ const row=(emailAddress,role='writer',idx)=>({id:'perm'+idx,type:'user',role,emailAddress});
+ assert.equal((await m.run('connect',{managerMode:true})).connected,true);
+ m.permissions.push(row(manager,'organizer',0),row(emails[0],'writer',1),row(emails[2],'writer',2),
+   row('moved@school.example','writer',3),row('guest@outside.example','writer',4),{id:'perm5',type:'domain',role:'reader'});
+ // 명단 밖 사람이 있으면 저장 위치 확인은 멈춘다. 누구인지는 관리자에게만 알려 준다.
+ assert.equal((await m.run('checkFolder')).error,'outsider');
+ assert.deepEqual(await m.run('folderOthers',{managerMode:true}),{emails:['moved@school.example','guest@outside.example'],other:1});
+ assert.equal((await m.run('folderOthers',{})).error,'confirm');
+ const before=m.calls.length;
+ // 확인하지 않았거나, 화면에서 본 주소와 다르면 빼지 않는다.
+ assert.equal((await m.run('dropStaff',{managerMode:true,emails:['moved@school.example','guest@outside.example']})).error,'confirm');
+ assert.equal((await m.run('dropStaff',{confirmed:true,managerMode:true,emails:['moved@school.example']})).error,'confirm');
+ assert.equal(m.calls.slice(before).some(c=>c.method==='DELETE'),false);
+ const done=await m.run('dropStaff',{confirmed:true,managerMode:true,emails:['guest@outside.example','moved@school.example']});
+ assert.deepEqual(done,{removed:['moved@school.example','guest@outside.example'],left:[],other:1});
+ assert.deepEqual(m.permissions.map(p=>p.id),['perm0','perm1','perm2','perm5']);
+ // 명단의 선생님과 공용 계정, 사람이 아닌 공유는 건드리지 않았다.
+ assert.deepEqual(m.calls.filter(c=>c.method==='DELETE').map(c=>c.path.split('/').pop()),['perm3','perm4']);
+ // 교사는 볼 수도 뺄 수도 없다.
+ const teacher=mock({folder,manager});
+ assert.equal((await teacher.run('folderOthers',{})).error,'permission');
+ assert.equal((await teacher.run('dropStaff',{confirmed:true,emails:[]})).error,'permission');
+});
+test('내 드라이브의 시트를 학교 공유 폴더로 옮긴다',async()=>{
+ const folder='sharedFolder10';
+ const m=mock({folder,file:{parents:['myRootFolder01']}});
+ m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+ assert.equal((await m.run('toSchool',{id,name:m.file.name})).error,'confirm');
+ assert.equal((await m.run('toSchool',{id,name:'다른 이름',confirmed:true})).error,'permission');
+ assert.equal(m.calls.some(c=>c.method==='PATCH'),false);
+ const r=await m.run('toSchool',{id,name:m.file.name,confirmed:true});
+ assert.equal(r.file.team,true);assert.equal(r.file.managed,false);
+ const patch=m.calls.find(c=>c.method==='PATCH');
+ assert.equal(patch.params.get('addParents'),folder);assert.equal(patch.params.get('removeParents'),'myRootFolder01');
+ // 이미 학교 폴더에 있거나 남이 만든 파일은 옮기지 않는다.
+ assert.equal((await m.run('toSchool',{id,name:m.file.name,confirmed:true})).error,'permission');
+ const other=mock({folder,file:{parents:['x'],ownedByMe:false}});
+ assert.equal((await other.run('toSchool',{id,name:other.file.name,confirmed:true})).error,'permission');
+ assert.equal(other.calls.some(c=>c.method==='PATCH'),false);
+});
+test('학교 폴더의 시트도 구글이 허락한 사람은 휴지통으로 보낼 수 있다',async()=>{
+ const folder='sharedFolder10';
+ const make=canTrash=>{
+  const m=mock({folder,file:{driveId:'teamDrive01',parents:[folder],ownedByMe:false,capabilities:{canShare:false,canEdit:true,canTrash}}});
+  m.permissions.push(...emails.map(emailAddress=>({type:'user',role:'writer',emailAddress})));
+  return m;
+ };
+ const yes=make(true);
+ assert.equal((await yes.run('trash',{id,name:yes.file.name})).error,'permission');
+ assert.equal((await yes.run('trash',{id,confirmed:true,name:yes.file.name})).trashed,true);
+ const no=make(false);
+ assert.equal((await no.run('trash',{id,confirmed:true,name:no.file.name})).error,'permission');
+ assert.equal(no.calls.some(c=>c.method!=='GET'),false);
 });
 test('원본 삭제는 소유자, 파일 이름, 명시적 확인을 모두 요구하며 휴지통만 사용',async()=>{
  const {run,file}=mock();
@@ -393,6 +452,40 @@ test('저장 위치 확인은 조회만 수행하고 공용 관리자와 편집 
  m.permissions.push({type:'anyone',role:'reader'});
  assert.equal((await m.run('checkFolder')).error,'outsider');
  assert.ok(m.calls.every(c=>c.method==='GET'&&c.path.includes('/files/'+folder)));
+});
+test('명단의 선생님을 학교 공유 폴더에 넣기: 공용 계정을 연결한 관리자만, 명단에 있는 주소만, 알림 메일 없이',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example';
+ const team={role:'admin'},ask={confirmed:true,managerMode:true};
+ // 일반 교원은 못 한다.
+ const teacher=mock({folder,manager});
+ teacher.permissions.push({type:'user',role:'organizer',emailAddress:manager});
+ assert.equal((await teacher.run('joinStaff',ask)).error,'permission');
+ assert.ok(teacher.calls.every(c=>c.method==='GET'));
+ const m=mock({folder,manager,user:{...user,email:emails[2],role:'admin',team}});
+ assert.equal((await m.run('connect',{managerMode:true})).connected,true);
+ m.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+ // 확인 표시 없이는 하지 않는다.
+ assert.equal((await m.run('joinStaff',{managerMode:true})).error,'confirm');
+ assert.equal((await m.run('joinStaff',{confirmed:true})).error,'confirm');
+ assert.equal(m.permissions.length,2);
+ const wait=(await m.run('checkFolder')).waiting;
+ assert.ok(Array.isArray(wait)&&wait.length>0&&!wait.includes(emails[2])&&!wait.includes(manager));
+ const r=await m.run('joinStaff',ask);
+ assert.deepEqual([...r.added].sort(),[...wait].sort());assert.deepEqual(r.waiting,[]);
+ const posts=m.calls.filter(c=>c.method==='POST'&&c.path.endsWith('/files/'+folder+'/permissions'));
+ assert.equal(posts.length,wait.length);
+ // 공유 드라이브에서는 콘텐츠 관리자로, 사람별로만, 알림 메일 없이 넣는다.
+ assert.ok(posts.every(c=>c.body.type==='user'&&c.body.role==='fileOrganizer'&&wait.includes(c.body.emailAddress)&&
+  c.params.get('sendNotificationEmail')==='false'&&c.params.get('supportsAllDrives')==='true'));
+ assert.equal((await m.run('checkFolder')).waiting,undefined);
+ // 다시 눌러도 더 넣지 않는다.
+ const before=m.permissions.length;
+ assert.deepEqual(await m.run('joinStaff',ask),{added:[],waiting:[]});
+ assert.equal(m.permissions.length,before);
+ // 명단에 없는 사람이 폴더에 있으면 넣지 않고 멈춘다.
+ m.permissions.pop();m.permissions.push({type:'user',role:'writer',emailAddress:'guest@other.example'});
+ assert.equal((await m.run('joinStaff',ask)).error,'outsider');
+ assert.equal(m.permissions.length,before);
 });
 test('공용 계정 지정 시 교사 내 드라이브와 다른 폴더로 전환 금지, 일반 교사는 승인 폴더에 생성 가능',async()=>{
  const folder='sharedFolder10',manager='drive@school.example';
@@ -851,4 +944,37 @@ test('주간업무 탭 이름에 작은따옴표나 느낌표가 있어도 읽�
   const got=await m.run('weekly',{...choose,tab:7,month:5,year:2026,chosen:true});
   assert.equal(got.error,undefined,title);assert.deepEqual(got.rows,[['구분','4'],['교육활동','시작']]);
  }
+});
+
+test('연결된 주간업무 원본에는 승인된 내 일정만 해당 날짜에 한 번 추가한다',async()=>{
+ const folder='sharedFolder10',manager='drive@school.example',eventId=randomUUID();
+ const tabs=[{properties:{sheetId:7,title:'12월',sheetType:'GRID'}}];
+ const event={event_date:'2026-12-29',title:'협의회',owner:'가온',place:'서관',section:'업무',revision:1};
+ const team={role:'admin',dispatch:async()=>({links:[{id}]}),publishedWeek:async key=>key===eventId?event:null};
+ const rows=[['구분','28(월)','29(화)'],['교육활동','','기존'],['출장','','']];
+ const grid=[{...tabs[0],data:[{rowData:rows.map(row=>({values:row.map(t=>({formattedValue:t,userEnteredValue:{stringValue:t}}))}))}]}];
+ const o=mock({folder,manager,tabs,grid,weekGrid:rows,namedTabs:true,user:{email:emails[2],role:'admin',team},approved:()=>new Set([emails[2]]),
+   file:{name:'2026학년도 주간업무계획',driveId:'teamDrive01',ownedByMe:false,parents:[folder]}});
+ o.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[2]});
+ await o.run('connect',{managerMode:true});
+ const x={...choose,month:12,year:2026,tab:7,eventId,revision:1};
+ const send=more=>o.run('weeklyAppend',{...x,...more});
+ const writes=()=>o.calls.filter(c=>c.path.endsWith('batchUpdateByDataFilter'));
+ for(const change of [{confirmed:false},{eventId:randomUUID()},{revision:2},{month:1},{year:2025}])assert.ok((await send(change)).error);
+ const cell=grid[0].data[0].rowData[1].values[2];
+ cell.userEnteredValue={formulaValue:'=B2'};assert.equal((await send()).error,'formula');
+ cell.userEnteredValue={stringValue:'다른 글'};assert.equal((await send()).error,'changed');
+ cell.userEnteredValue={stringValue:'기존'};assert.equal(writes().length,0);
+ assert.deepEqual(await send({title:'다른 내용'}),{saved:true});
+ assert.equal(grid[0].data[0].rowData[1].values[2].formattedValue,'기존\n협의회 / 서관 / 가온');
+ assert.equal((await send()).already,true);
+ assert.equal(writes().length,1);
+ assert.equal(writes()[0].body.valueInputOption,'RAW');
+ const teacher=mock({folder,manager,tabs,grid,weekGrid:rows,namedTabs:true,
+    user:{team:{...team,role:'teacher'}},approved:()=>new Set([emails[0]]),file:o.file});
+ teacher.permissions.push({type:'user',role:'organizer',emailAddress:manager},{type:'user',role:'writer',emailAddress:emails[0]});
+ event.section='출장';
+ assert.deepEqual(await teacher.run('weeklyAppend',{...x,managerMode:false}),{saved:true});
+ assert.equal(grid[0].data[0].rowData[2].values[2].formattedValue,'협의회 / 서관 / 가온');
+ assert.ok((await teacher.run('weeklyAppend',{...x,id:'notAssigned001',chosen:true})).error);
 });

@@ -4,11 +4,12 @@ const fs=require('node:fs'),path=require('node:path');
 const folder=path.join(__dirname,'..','supabase','migrations');
 const weekFile='20261226090000_school_shared_week.sql';
 const migrations=['20261220153919_school_shared_work.sql','20261220155528_school_member_query_plan.sql',
- '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql',weekFile];
+ '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql',weekFile,'20261229023000_school_progress.sql'];
 function sources(){
  const found=fs.readdirSync(folder).filter(f=>f.endsWith('.sql')).sort();
  if(JSON.stringify(found)!==JSON.stringify(migrations))throw Error('manifest');
- return migrations.map(f=>fs.readFileSync(path.join(folder,f),'utf8'));
+ // 파일이 스스로 여닫는 트랜잭션 줄(begin; commit;)은 뺀다. 마법사가 한 묶음으로 감싸 실행하므로, 남겨 두면 도중에 확정돼 버린다.
+ return migrations.map(f=>fs.readFileSync(path.join(folder,f),'utf8').replace(/^(begin|commit);[ \t]*\r?$/gim,''));
 }
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const lock="select pg_advisory_xact_lock(hashtext('wd_initial_setup'));";

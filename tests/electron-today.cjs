@@ -18,10 +18,13 @@ async function exercise(width){
  const js=code=>w.webContents.executeJavaScript(code);
  const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click();true');
  const plan=selector=>click(root+selector);
+ // PC에서는 ‘화면 구성’을 눌러야 칸 옮기기 손잡이와 너비 조절선이 보이고 움직인다.
+ const editOn=()=>js('(()=>{const b=document.getElementById("pedit");if(b&&b.offsetWidth&&b.getAttribute("aria-pressed")!=="true")b.click();return true})()');
  const setFont=n=>js('document.getElementById("fontScale").value="'+n+'";document.getElementById("fontScale").dispatchEvent(new Event("change"));true');
  const state=()=>js('JSON.parse(localStorage.getItem("work-dash-v2")).ui');
  const date=()=>js('document.querySelector("'+root+'[data-planday][aria-pressed=true]").dataset.planday');
- const load=async()=>{await w.loadFile(path.resolve('app/index.html'));await wait(150)};
+ // 이 검사는 로그인 없이 쓰는 화면을 본다. 처음 나오는 로그인 카드에서 ‘로그인 없이 쓰기’를 고른 것으로 둔다.
+ const load=async()=>{await w.loadFile(path.resolve('app/index.html'));await wait(150);if(await js('!document.getElementById("loginx").hidden')){await js('document.getElementById("lglocal").click();true');await wait(80)}};
  const shot=async tag=>{
   await wait(160);
   const img=await w.webContents.capturePage();
@@ -30,7 +33,17 @@ async function exercise(width){
    const b=e=>e.getBoundingClientRect(),bad=[],vw=document.documentElement.clientWidth;
    const nodes=[...document.querySelectorAll('.hgrip,#drop,#memoin,.block-menu button,.plan-head button,.plan-grid button,.planner .ev2,.hbar button,.hbar input,.hbar time,#deskSummary,#deskCount,#deskNext,.hbar .brand,.plan-head h2,.plan-range strong,.plan-head .tog button,.mtop button,.mvsel button')].filter(e=>e.offsetWidth);
    for(const [i,a] of nodes.entries()){
+    if(a.matches('[data-planday][aria-pressed=true]')){
+     const css=getComputedStyle(a);
+     // 고른 날은 바탕으로만 알린다. 줄마다 있는 구분선은 고르지 않은 날과 같아야 한다.
+     const plain=document.querySelector('[data-planday][aria-pressed=false]'),line=plain?getComputedStyle(plain).borderBottomWidth:'0px';
+     if(css.boxShadow!=='none'||css.borderBottomWidth!==line)bad.push('선택 날짜 하단선 '+css.boxShadow+' / '+css.borderBottomWidth);
+     if(css.backgroundColor==='rgba(0, 0, 0, 0)')bad.push('선택 날짜 바탕 없음');
+    }
     const r=b(a);
+    // 담백 화면에서는 '화면 구성'을 눌렀을 때 손잡이가 보인다. 그 단추가 없는 화면에서는 늘 보여야 한다.
+    if(a.matches('#homeX .planner .hgrip')&&Number(getComputedStyle(a).opacity)===0&&!document.getElementById('pedit')?.offsetWidth)bad.push('숨은 이동 손잡이');
+    if(a.matches('.plan-range .hgrip')&&r.left<b(document.getElementById('pedit')?.offsetWidth?a.closest('main'):a.closest('.plan-head')).left-1)bad.push('달력 이동 손잡이 왼쪽 넘침');
     // 알림 수는 단추의 오른쪽 위에 걸쳐 있다. 단추와 숫자 모두 화면 안에 있어야 한다.
     const badge=a.id==='bell'&&b(document.getElementById('belln'));
     if(r.x< -1||r.right>vw+1||(badge?badge.top<0||badge.right>vw:a.scrollWidth>a.clientWidth+2||a.scrollHeight>a.clientHeight+2))bad.push('넘침 '+(a.id||a.className)+' '+a.textContent.slice(0,8));
@@ -44,7 +57,9 @@ async function exercise(width){
    if(vw>=900){
     const box=q=>b(document.querySelector(q));
     if(Math.abs(box('#bell').right-box('#homeX').right)>1)bad.push('오른쪽 기준선');
-    if(!document.body.classList.contains('sideoff')&&Math.abs(box('#deskClock').x-box('#homeX').x)>1)bad.push('왼쪽 기준선');
+    // 맨 위 줄의 첫 글자와 본문의 왼쪽이 맞아야 한다. 담백 화면에서는 시계 대신 바로가기가 맨 앞이다.
+    const lead=document.getElementById('deskClock').offsetWidth?'#deskClock':'#links>:first-child';
+    if(!document.body.classList.contains('sideoff')&&Math.abs(box(lead).x-box('#homeX').x)>1)bad.push('왼쪽 기준선');
    }
    return bad;
   }.toString()+')()');
@@ -73,8 +88,9 @@ async function exercise(width){
  await js('document.getElementById("mft").value="합성 일정 확인";document.getElementById("mform").requestSubmit();true');
  await wait(150);
  assert.equal(await date(),selected);
- const added=await js('(()=>{const e=[...document.querySelectorAll("'+root+'.event-lines[data-personal] .event-name")].find(n=>n.textContent==="합성 일정 확인"&&n.offsetWidth);if(!e)return null;const at=e.parentElement.querySelector(".evT");return getComputedStyle(at||e).color})()');
- assert.equal(added,'rgb(52, 86, 121)');
+ const added=await js('(()=>{const e=[...document.querySelectorAll("'+root+'.event-lines[data-personal] .event-name")].find(n=>n.textContent==="합성 일정 확인"&&n.offsetWidth);if(!e)return null;const at=e.parentElement.querySelector(".evT"),tag=e.closest("[data-ink]")?.querySelector(".preview-tag");const p=document.createElement("i");p.style.color="var(--pl-mine)";document.body.append(p);const mine=getComputedStyle(p).color;p.remove();return [getComputedStyle(tag||at||e).color,mine]})()');
+ // 내 일정은 색으로 구별된다. 담백 화면에서는 '내 업무' 꼬리표가 초록이다.
+ assert.ok(added&&['rgb(52, 86, 121)',added[1]].includes(added[0]),String(added));
  await plan('[data-planstep="0"]');
  assert.equal(await date(),today);
  if(!phone){
@@ -91,6 +107,17 @@ async function exercise(width){
   const handle=await js('[...document.querySelectorAll("[data-split]")].find(n=>n.offsetWidth)?.dataset.split');
   assert.ok(handle);
   const q='[data-split='+handle+']';
+  // 누르기 전: 손잡이가 없고, 조절선은 눌리지도 초점을 받지도 않으며 방향키로도 안 바뀐다.
+  assert.deepEqual(await js('[document.body.classList.contains("pl-edit"),[...document.querySelectorAll("#homeX .hgrip")].filter(n=>n.offsetWidth).length,document.querySelector("'+q+'").tabIndex,getComputedStyle(document.querySelector("'+q+'")).pointerEvents]'),[false,0,-1,'none']);
+  // 평소에는 손잡이 자리로 비워 두던 왼쪽 여백이 없어, 쪽지 칸·메모 칸이 위아래 칸과 같은 줄에서 시작한다.
+  assert.ok(await js('[...document.querySelectorAll("#homeX .grip-edge")].filter(e=>e.offsetWidth).every(e=>e.closest(".planner")&&e.dataset.hk==="paste"||parseFloat(getComputedStyle(e).paddingLeft)<1)'),'칸 왼쪽 여백');
+  const idle=await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")');
+  await js('document.querySelector("'+q+'").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
+  assert.equal(await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")'),idle,'화면 구성 전에는 너비가 바뀌지 않는다');
+  // 접힌 칸은 제목 앞에 ▸가 늘 보인다.
+  assert.ok(await js('(()=>{const d=document.querySelector("#homeX details.plan-later");if(!d)return true;const c=()=>getComputedStyle(d.querySelector("summary"),"::before").content;const shut=c();d.open=true;const open=c();d.open=false;return shut===\'"▸"\'&&open===\'"▾"\'})()'),'접힌 칸 표시');
+  await editOn();
+  assert.deepEqual(await js('[document.getElementById("pedit").textContent,[...document.querySelectorAll("#homeX .hgrip")].filter(n=>n.offsetWidth).length>0,document.querySelector("'+q+'").tabIndex,!document.getElementById("peditNote").hidden]'),['구성 마치기',true,0,true]);
   const old=await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")');
   await js('document.querySelector("'+q+'").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
   const afterKey=(await state()).planWidths[handle];
@@ -102,6 +129,7 @@ async function exercise(width){
   const changed=(await state()).planWidths[handle];
   assert.ok(Math.abs(changed-afterKey)>=1,JSON.stringify({width,handle,old,afterKey,changed,x,y,at:await js('document.elementFromPoint('+x+','+y+').outerHTML.slice(0,80)')}));
   await load();
+  assert.equal(await js('document.body.classList.contains("pl-edit")'),false,'다시 켜면 화면 구성은 꺼져 있다');
   assert.equal(await js('document.querySelector("'+q+'").getAttribute("aria-valuenow")'),String(changed));
   assert.equal(await js('document.getElementById("side").offsetWidth'),0);
   await click('#sideSwitch');
@@ -129,6 +157,7 @@ async function exercise(width){
  const modeSet=async mode=>js('(()=>{const sel=document.getElementById("homesel");sel.value="'+mode+'";sel.dispatchEvent(new Event("change"));return true})()');
  const order=()=>js('Array.from(document.querySelectorAll("'+root+'[data-hgrip]"),b=>b.dataset.hgrip)');
  const swap=async (from,to,tag)=>{
+  await editOn();
   await plan('[data-hgrip="'+from+'"]');
   if(tag)await shot(tag);
   assert.equal(await js('document.querySelectorAll(".block-menu").length'),1,'이동창은 하나만 연다');
@@ -162,6 +191,7 @@ async function exercise(width){
   await load();
   assert.deepEqual(await order(),changed);
   // 메뉴를 연 사이 홈이 다시 그려져도 고른 대로 옮긴다.
+  await editOn();
   for(let i=0;i<2;i++){await plan('[data-hgrip="'+from+'"]');await js('renderHome();true');await click('.block-menu button[data-target="'+to+'"]');await wait(100);assert.deepEqual(await order(),i?changed:orig)}
   assert.equal((await state()).planMode,'month');
   await shot(mode+'-changed');
@@ -169,7 +199,7 @@ async function exercise(width){
   assert.deepEqual(await order(),orig);
   await plan('[data-planview=week]');
   if(small&&[1920,1366,390,320].includes(width)){
-   await js('window.scrollTo(0,0);true');await wait(120);
+   await editOn();await js('window.scrollTo(0,0);true');await wait(120);
    const point=async key=>js('(()=>{const r=document.querySelector('+JSON.stringify(root+'[data-hgrip="'+key+'"]')+').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]})()');
    const [x,y]=await point('cal'),[u,v]=await point('day');
    for(const [type,dx,dy] of [['mouseMove',x,y],['mouseDown',x,y],['mouseMove',x+8,y],['mouseMove',u,v],['mouseUp',u,v]]){
@@ -216,7 +246,9 @@ async function exercise(width){
    localStorage.setItem('work-dash-v2',JSON.stringify(s));
   }.toString()+')()');
   await load();
-  const inks=['rgb(86, 109, 132)','rgb(83, 111, 105)','rgb(52, 86, 121)','rgb(47, 96, 89)'];
+  // 담백 화면은 구분색을 둘만 쓴다: 내 업무 초록, 내 출장 보라. 나머지는 회색 글씨이고 색 띠나 색 상자는 없다.
+  const plain=await js('getComputedStyle(document.documentElement).getPropertyValue("--pl-mine")?["--pl-sub","--pl-sub","--pl-mine","--pl-trip"].map(v=>{const p=document.createElement("i");p.style.color="var("+v+")";document.body.append(p);const c=getComputedStyle(p).color;p.remove();return c}):null');
+  const inks=plain||['rgb(86, 109, 132)','rgb(101, 90, 115)','rgb(52, 86, 121)','rgb(81, 67, 100)'];
   const labels=['교육활동','출장','내 업무','내 출장'];
   const days=await js('Array.from(document.querySelectorAll("'+root+'[data-planday]"),d=>d.dataset.planday)');
   for(const [i,index] of [0,1,2,3,3,2].entries()){
@@ -229,13 +261,13 @@ async function exercise(width){
     const css=n=>getComputedStyle(n);
     // PC 오늘 화면은 구분색을 시간 글자에 두고 이름은 먹색이다(v0.1.38).
     return {c:css(line.querySelector('.evT')||line.querySelector('.event-name')).color,name:own?.textContent||'',marked:!!own&&css(own).backgroundImage.includes('gradient'),
-     pc:css(preview).color,tag:tag.textContent,mark:css(tag).backgroundImage.includes('gradient'),
+     pc:css(preview).color,tagc:css(tag).color,tag:tag.textContent,mark:css(tag).backgroundImage.includes('gradient'),
      row:css(preview).backgroundImage,filter:host.querySelector('[data-htog=hm]')&&css(host.querySelector('[data-htog=hm]')).color};
    }.toString()+')()');
-   assert.equal(row.c,inks[index]);assert.equal(row.name,index>=2?labels[index]:'');assert.equal(row.marked,index>=2);
+   assert.equal(row.c,inks[index],'시각 글자 색 '+index);assert.equal(row.name,index>=2?labels[index]:'');assert.equal(row.marked,!plain&&index>=2);
    if(!phone)assert.equal(row.filter,inks[2]);
    if(width===1920){
-    assert.equal(row.pc,inks[index]);assert.equal(row.tag,labels[index]);assert.equal(row.mark,index>=2);assert.equal(row.row,'none');
+    assert.equal(plain?row.tagc:row.pc,inks[index],'꼬리표 색 '+index);assert.equal(row.tag,labels[index]);assert.equal(row.mark,!plain&&index>=2);assert.equal(row.row,'none');
    }
    if(i===3)await shot('inks');
   }
@@ -249,6 +281,33 @@ async function exercise(width){
   }
   console.log('INK',width,'교육활동, 출장, 내 업무, 내 출장, 구분 없는 옛 출장, 출장 신청서');
  }
+ // 남은 시간이 있는 일정도 일반 일정과 같은 열에 놓이고 목록 안에서 끝나야 한다.
+ if(!phone){
+  await js('('+function(day){
+   const key='work-dash-v2',s=JSON.parse(localStorage.getItem(key));
+   s.events=['23:59',''].map((time,i)=>({id:'align-'+i,date:day,time,kind:'일정',title:'일정 정렬 확인',place:'회의실',sec:'업무',owner:'나래',cal:'school'}));
+   s.repeats=[];s.ui.design='P';s.ui.planMode='week';
+   localStorage.setItem(key,JSON.stringify(s));
+  }.toString()+')('+JSON.stringify(today)+')');
+  await load();
+  await plan('[data-planstep="0"]');
+  for(const scale of [100,120]){
+   await setFont(scale);await wait(160);
+   const layout=await js('('+function(){
+    const list=document.querySelector('#homeX .plan-events');
+    const box=e=>e.getBoundingClientRect();
+    const frame=box(list);
+    const next=list.querySelector('.nextEvent'),normal=list.querySelector('[data-eid="align-1"]');
+    const gap=sel=>box(next.querySelector(sel)).left-box(normal.querySelector(sel)).left;
+    const timer=box(next.querySelector('.nextIn'));
+    return {left:box(next).left-frame.left,right:frame.right-box(next).right,
+     time:gap('.evT'),title:gap('.event-name'),info:gap('.event-info'),timer:frame.right-timer.right};
+   }.toString()+')()');
+   console.log('AGENDA',width,scale,JSON.stringify(layout));
+   assert.ok(layout.left>=-1&&layout.right>=-1&&layout.timer>=-1,'다음 일정이 칸 밖으로 나감');
+   for(const col of ['time','title','info'])assert.ok(Math.abs(layout[col])<=1,'다음 일정의 열 어긋남 '+col);
+  }
+ }
  w.destroy();console.log('PASS',width,'주간·월간, 날짜 이동, 글씨와 설정 복원',phone?'폰':'시계, 검색, 메뉴, 칸 조절, 입력 보존');
 }
-app.whenReady().then(async()=>{for(const width of [1366,900,390,320,1920,2560])await exercise(width);app.exit(0)}).catch(e=>{console.error(e);app.exit(1)});
+app.whenReady().then(async()=>{for(const width of (process.env.WD_WIDTHS||'1366,900,390,320,1920,2560').split(',').map(Number))await exercise(width);app.exit(0)}).catch(e=>{console.error(e);app.exit(1)});

@@ -116,7 +116,7 @@ function safeResult(result){
   const a=document.createElement('dt'),b=document.createElement('dd');
   a.textContent=label;b.textContent=value;$('report').append(a,b);
  }
- diagnostic='학교 설치 마법사 0.7.3\n'+checks.map(a=>a.join(' · ')).join('\n');
+ diagnostic='학교 설치 마법사 0.7.4\n'+checks.map(a=>a.join(' · ')).join('\n');
 }
 async function action(kind,value){
  if(busy)return;
@@ -131,7 +131,7 @@ async function action(kind,value){
   if(kind==='prepare'||kind==='downloads'||r.reason==='files'){clearFiles();project='';show('chosenFiles',false);show('fileHelp',true);$('fileState').textContent=''}
   if(r.reason==='consent')clearFiles();
   if(['files','consent'].includes(r.reason)&&mode==='auto'&&page==='connect')screen('google');
-  diagnostic='학교 설치 마법사 0.7.3 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
+  diagnostic='학교 설치 마법사 0.7.4 · '+kind+' · '+(/^[a-z]{1,20}$/.test(r.reason)?r.reason:'check');
   show('copy',true);show('retryOpen',!!base.version&&kind==='update');controls();
   if(page!=='google'&&['join','manual','teacher','auto','legacy','diagnose','issue','update'].includes(kind))$('next').textContent='다시 시도';
   warn(r.error);return;

@@ -97,8 +97,9 @@ async function test(width){
  await swap();assert.equal((await state()).memos.length,0);
  assert.equal(await js('document.querySelector("#intro").open'),false);
  const snip=async()=>{
-  const selector='#side .sidelinks [data-snip]';
-  if(width===1366)assert.ok(await js("document.querySelector('#side .sidelinks [data-snip]').offsetWidth>0"));
+  // 담백 화면에서는 왼쪽 메뉴 대신 맨 위 바로가기 줄의 첫 번째에 있다.
+  const selector=await js("document.getElementById('side').offsetWidth>0")?'#side .sidelinks [data-snip]':'#links [data-snip]';
+  if(width===1366)assert.ok(await js('document.querySelector('+JSON.stringify(selector)+').offsetWidth>0'));
   const hash=await js('location.hash'),n=snips;
   await click(selector);await wait(100);
   assert.equal(snips,n+1);assert.equal(await js('location.hash'),hash);
@@ -146,9 +147,9 @@ async function test(width){
    return c.toDataURL().split(',')[1];
  })()`);
  fs.writeFileSync(path.join(out,width+'-fixture.png'),Buffer.from(image,'base64'));
- await until('!!document.getElementById("spans")');
- const result=await js(`[document.getElementById('spans').value,...[...document.querySelectorAll('[data-sp]')].map(i=>i.value)]`);
- console.log('OCR',JSON.stringify(result));await shot('budget','#spconf');
+ await until('!!document.getElementById("spgo")');
+ const result=await js(`[document.querySelector('#spRaw details')?.open,...[...document.querySelectorAll('[data-sp]')].map(i=>i.value)]`);
+ assert.equal(result[0],false);console.log('OCR',JSON.stringify(result));await shot('budget','#spconf');
  assert.equal((await state()).spends.length,0);
  assert.equal(result[1].replace(/\s/g,''),'도서구입');assert.equal(result[2],'work|독서교육');assert.equal(result[3],'125,000');assert.equal(result[4],'2027-04-08');
  await snip();assert.ok(await js("document.querySelector('#mini-toast').textContent.includes('Shift + S')"));

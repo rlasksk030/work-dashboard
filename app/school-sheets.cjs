@@ -140,8 +140,45 @@ function plan(base, local, remote, deletes=[]) {
   if (requests.length>3000) fail('size');
   return {requests,rows:grid(merged),name,height:Math.max(height,mine.length),width:Math.max(width,mine[0].length)};
 }
-const folderOps=['folderFiles','makeFolder','uploadFile','forgetUpload','renameItem','trashItem','restoreItem'];
-function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor=0,send=fetch}) {
+// 월별 주간업무 표의 날짜 줄과 업무 구분이 하나로 정해질 때만 그 칸에 한 줄 추가한다.
+function weekSlot(rows,event){
+  const clean=s=>String(s??'').replace(/\s/g,'');
+  const [y,m,d]=event.event_date.split('-').map(Number),day=new Date(Date.UTC(y,m-1,d));
+  const wd='일월화수목금토'[day.getUTCDay()];
+  const section={업무:/^(?:교육활동|교육업무|업무|학교업무|주간업무|일정)$/,출장:/^(?:출장|복무|출장및복무|출장·복무)$/,참고:/^(?:특별사항|참고사항|주요참고사항|참고)$/}[event.section||'업무'];
+  if(!section||day.toISOString().slice(0,10)!==event.event_date)fail('tab');
+  const dates=s=>clean(s).match(/^(?:(20\d\d)[.년/-])?(?:(\d{1,2})[.월/-])?(\d{1,2})일?\.?(?:\(?([일월화수목금토])(?:요일)?\)?)?$/);
+  let header=[],hits=[];
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i],a=clean(r[0]);
+    if(/^[일월](요일)?$/.test(clean(r[1]))&&/^[월화](요일)?$/.test(clean(r[2])))header=r.map(s=>clean(s)[0]);
+    if(!/^(구분|날짜|일자|요일)$/.test(a))continue;
+    const labels=r.map(dates);
+    for(let c=1;c<labels.length;c++){
+      const z=labels[c];if(!z||+z[3]!==d||z[1]&&+z[1]!==y||z[2]&&+z[2]!==m)continue;
+      if(z[4]&&z[4]!==wd||header[c]&&header[c]!==wd)continue;
+      if(!z[4]&&!header[c]&&!z[2])continue;
+      for(let j=i+1;j<rows.length;j++){
+        const h=clean(rows[j][0]);
+        if(/^(구분|날짜|일자|요일)$/.test(h)||/입력방법/.test(h))break;
+        if(section.test(h))hits.push({row:j,col:c,dayRow:i})
+      }
+    }
+  }
+  if(hits.length!==1)fail('tab');
+  const {row,col,dayRow}=hits[0],before=String(rows[row]?.[col]??'');
+  const line=[event.title,event.target,event.time_text||event.event_time?.slice(0,5),event.place,event.owner,event.note]
+    .map(v=>String(v||'').trim()).filter(Boolean).join(' / ');
+  if(!line||/[\x00-\x1f]/.test(line)||line.length>400)fail('size');
+  const lines=before.split(/\r?\n/).map(t=>t.replace(/^\s*\d+[.)]\s*/,'').trim());
+  if(lines.includes(line))return {already:true};
+  if(lines.some(s=>s===event.title||s.startsWith(event.title+' / ')))fail('changed');
+  const value=before+(before&&!before.endsWith('\n')?'\n':'')+line;
+  if(value.length>2000)fail('size');
+  return {row,col,dayRow,before,value}
+}
+const folderOps=['downloadFile','folderFiles','makeFolder','uploadFile','forgetUpload','renameItem','trashItem','restoreItem'];
+function schoolSheets({login,user,signal,active,approved,openExternal,saveDownload,refreshFor=0,send=fetch}) {
   let access, pending, storagePolicy, began;
   const locks=new Set();
   function check(){
@@ -269,7 +306,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     // 일반 드라이브의 폴더는 빈 값으로 돌려줍니다.
     return folder.driveId||'';
   }
-  const files=schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,base:DRIVE});
+  const files=schoolFiles({api,driveRequest,saveDownload,check,checkDestination,teamAccess,within,base:DRIVE});
   const surveys=schoolSurveys({api,check,checkDestination,teamAccess,within,base:DRIVE,sheets:SHEETS,user});
   function allowed(f) {
     const cfg=check();
@@ -280,7 +317,8 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     const managed=!!(!f.driveId && !teamFile(f) && f.ownedByMe && f.appProperties?.wdSchool===user.school &&
       f.writersCanShare===false && f.capabilities?.canShare);
     return {id:f.id,name:f.name,team:teamFile(f),editable:!!f.capabilities?.canEdit,managed,
-      trashable:managed&&!!f.capabilities?.canTrash};
+      // 학교 폴더의 시트도 구글이 허락한 사람(만든 사람·폴더 관리자)은 휴지통으로 보낼 수 있다. 휴지통에서 30일 안에 되살릴 수 있다.
+      trashable:(managed||teamFile(f))&&!!f.capabilities?.canTrash};
   }
   async function meta(id){
     if(!validId(id)) fail('permission');
@@ -456,15 +494,20 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       catch(e){if(e.code==='weeklyPick')fail('picker');throw e}
     }
     // 관리자에게 지정됐거나 관리자가 연결한 주간업무에서 선택한 달의 표시값만 한 번 읽습니다.
-    if(op==='weekly'){
-      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin')fail('permission');
-      if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
+    if(op==='weekly'||op==='weeklyAppend'){
+      const append=op==='weeklyAppend',admin=managerMode(cfg)&&user.role==='admin'&&user.team?.role==='admin';
+      if(!admin&&!append)fail('permission');
+      if(x.confirmed!==true||!append&&x.managerMode!==true)fail('confirm');
+      if(append){
+        if(!user.team?.publishedWeek||!cfg.sharedDriveManager)fail('permission');
+        if(!admin||!x.chosen)await requireAssignment(x.id);
+      }
       const {year,month,tab,id}=x;
       if(!Number.isInteger(year)||year<2000||year>2100||!Number.isInteger(month)||month<1||month>12||!Number.isInteger(tab))fail('tab');
       const {book,assigned}=await weeklyBook(id);
       const years=book.name.match(/20\d{2}(?=\s*학년도)/g)||[];
       // 설정에서 직접 연결한 시트는 이름에 학년도가 없어도 받되, 적혀 있으면 그 학년도만 읽습니다.
-      const chosen=x.chosen===true;
+      const chosen=x.chosen===true&&admin;
       if(chosen?(years.length>1||(years.length===1&&+years[0]!==year-Number(month<3))):
          (!/주간\s*업무/.test(book.name)||years.length!==1||+years[0]!==year-Number(month<3)))fail('permission');
       // ‘12월’ 탭이 하나 있으면 그것만 읽는다. 없으면 이름에 그 달이 들어 있는 탭(‘12월 2주’, ‘2026년 12월’) 가운데 고른 탭을 읽는다(화면의 weekTabs와 같은 규칙).
@@ -503,7 +546,39 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       if(!Array.isArray(rows)||rows.length>500)fail('weeklyLimit');
       if(rows.some(r=>!Array.isArray(r)||r.length>8)||
           JSON.stringify(rows).length>250000)fail('size');
-      return {rows};
+      if(!append)return {rows};
+      if(loose.length!==1||!assigned&&!chosen)fail('tab');
+      // 학교 승인 명단 밖에 공유된 문서나 다른 사람의 일정은 쓰지 않는다.
+      const event=await user.team.publishedWeek(x.eventId);
+      if(!event||event.event_date.slice(0,7)!==year+'-'+String(month).padStart(2,'0')||event.revision!==x.revision)fail('changed');
+      const slot=weekSlot(rows,event);if(slot.already)return {saved:true,already:true};
+      const {row,col,dayRow,before,value}=slot;
+      const file=async()=>{
+        const f=assigned?await linkedFile(id):await chosenFile(id);
+        if(f.name!==book.name||!f.capabilities?.canEdit)fail('readOnly');
+        await teamAccess(id);
+      };
+      await file();
+      const gridRange={sheetId:tab,startRowIndex:row,endRowIndex:row+1,startColumnIndex:col,endColumnIndex:col+1};
+      const read=async()=>{
+        const doc=await api(SHEETS+id+':getByDataFilter',{fields:'sheets(properties(sheetId,title,hidden),merges,data(startRow,startColumn,rowMetadata(hiddenByUser,hiddenByFilter),columnMetadata(hiddenByUser),rowData(values(formattedValue,userEnteredValue,textFormatRuns,hyperlink))))'},'POST',
+          {dataFilters:[{gridRange:{sheetId:tab,startRowIndex:0,startColumnIndex:0,endRowIndex:rows.length,endColumnIndex:8}}],includeGridData:true});
+        const sh=doc.sheets?.find(s=>s.properties.sheetId===tab),g=sh?.data?.[0];
+        if(!g||g.startRow||g.startColumn||sh.properties.hidden||sh.properties.title!==title||
+           [dayRow,row].some(k=>g.rowMetadata?.[k]?.hiddenByUser||g.rowMetadata?.[k]?.hiddenByFilter)||
+           g.columnMetadata?.[col]?.hiddenByUser||sh.merges?.some(r=>row>=(r.startRowIndex||0)&&row<r.endRowIndex&&col>=(r.startColumnIndex||0)&&col<r.endColumnIndex))fail('tab');
+        const live=(g.rowData||[]).map(r=>(r.values||[]).map(v=>v.formattedValue||''));
+        const target=weekSlot(live,event),cell=g.rowData?.[row]?.values?.[col]||{};
+        if(cell.userEnteredValue&&typeof cell.userEnteredValue.stringValue!=='string'||cell.textFormatRuns?.length||cell.hyperlink)fail('formula');
+        if(target.already&&cell.userEnteredValue?.stringValue===value)return true;
+        if(target.row!==row||target.col!==col||target.before!==before||(cell.userEnteredValue?.stringValue??'')!==before)fail('changed');
+        return false
+      };
+      if(await read())return {saved:true,already:true};
+      await api(SHEETS+id+'/values:batchUpdateByDataFilter',{},'POST',{
+        valueInputOption:'RAW',data:[{dataFilter:{gridRange},majorDimension:'ROWS',values:[[value]]}]});
+      if(!await read())fail('unverified');
+      return {saved:true};
     }
     if(op==='view'){
       if(!Number.isInteger(x.tab))fail('tab');
@@ -588,6 +663,64 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
       else if(!L.length&&managerMode(cfg))await dispatchSafely.safe.tell('duty',null);
       return {ok:true};
     }
+    // 명단의 선생님을 학교 공유 폴더에 넣습니다. 학교 공용 계정을 연결한 관리자가 설정 화면에서 진행할 때만 하고, 명단에 없는 주소는 넣지 않습니다.
+    if(op==='joinStaff'){
+      if(!managerMode(cfg)||user.role!=='admin'||user.team?.role!=='admin'||!cfg.sharedFolder)fail('permission');
+      if(x.confirmed!==true||x.managerMode!==true)fail('confirm');
+      await checkDestination(cfg.sharedFolder);
+      const folder=await api(DRIVE+'/'+cfg.sharedFolder,{...driveParams,fields:'id,driveId'});
+      // 공유 드라이브에서는 휴지통으로 옮길 수 있는 ‘콘텐츠 관리자’, 일반 폴더에서는 ‘편집자’로 넣습니다. 알림 메일은 보내지 않습니다.
+      const role=folder.driveId?'fileOrganizer':'writer',added=[],left=[];
+      for(const emailAddress of rootWaiting.slice(0,300)){
+        if(!check().members.has(emailAddress))continue;
+        try{
+          await api(DRIVE+'/'+cfg.sharedFolder+'/permissions',{...driveParams,sendNotificationEmail:false},'POST',{type:'user',role,emailAddress});
+          added.push(emailAddress);
+        }catch(e){if(e?.code==='network')throw e;left.push(emailAddress)}
+      }
+      rootWaiting=left;
+      return {added,waiting:left};
+    }
+    // 학교 공유 폴더에 있지만 교직원 명단에는 없는 계정(전출 간 선생님 등). 관리자만 보고, 확인한 주소만 뺀다.
+    if(op==='folderOthers'||op==='dropStaff'){
+      const lead=user.role==='admin'&&user.team?.role==='admin'&&(managerMode(cfg)||!cfg.sharedDriveManager);
+      if(!lead||!cfg.sharedFolder)fail('permission');
+      if((x?.managerMode===true)!==managerMode(cfg))fail('confirm');
+      const {permissions,nextPageToken}=await api(DRIVE+'/'+cfg.sharedFolder+'/permissions',{
+        ...driveParams,pageSize:100,fields:'nextPageToken,permissions(id,type,role,emailAddress,deleted)'});
+      if(nextPageToken||!permissions?.length)fail('folder');
+      const gone=[];let other=0;
+      for(const row of permissions){
+        const email=row.emailAddress?.toLowerCase();
+        // 사람이 아닌 공유(그룹·도메인·링크)와 폴더 주인은 여기서 빼지 않는다. 몇 개인지만 알린다.
+        if(row.deleted||row.type!=='user'||!email){other++;continue}
+        if(email===cfg.sharedDriveManager||email===user.email||cfg.members.has(email))continue;
+        if(row.role==='owner'||typeof row.id!=='string'){other++;continue}
+        gone.push({id:row.id,email});
+      }
+      if(op==='folderOthers')return {emails:gone.map(g=>g.email),other};
+      // 화면에서 확인한 주소와 지금 폴더의 상태가 같을 때만 뺀다.
+      const asked=Array.isArray(x.emails)?x.emails:[];
+      if(x.confirmed!==true||!gone.length||asked.length!==gone.length||gone.some(g=>!asked.includes(g.email)))fail('confirm');
+      const removed=[],left=[];
+      for(const g of gone.slice(0,300)){
+        try{await api(DRIVE+'/'+cfg.sharedFolder+'/permissions/'+encodeURIComponent(g.id),{...driveParams},'DELETE');removed.push(g.email)}
+        catch(e){if(e?.code==='network')throw e;left.push(g.email)}
+      }
+      return {removed,left,other};
+    }
+    // 내 드라이브에 만든 시트를 학교 공유 폴더로 옮긴다. 이 앱으로 만든 내 파일만, 이름을 확인한 뒤에.
+    if(op==='toSchool'){
+      if(x?.confirmed!==true||!validId(x.id)||!cfg.sharedFolder)fail('confirm');
+      const f=await api(DRIVE+'/'+x.id,{...driveParams,fields:keys});
+      if(f.id!==x.id||f.trashed||f.mimeType!==MIME||f.driveId||teamFile(f)||!f.ownedByMe||
+        f.appProperties?.wdSchool!==cfg.school||x.name!==f.name)fail('permission');
+      await checkDestination(cfg.sharedFolder);
+      const moved=await api(DRIVE+'/'+f.id,{...driveParams,addParents:cfg.sharedFolder,
+        ...(f.parents?.length?{removeParents:f.parents.join(',')}:{}),fields:keys},'PATCH',{});
+      if(moved.id!==f.id||!teamFile(moved))fail('rejected');
+      return {file:summary(moved)};
+    }
     if(op==='checkFolder'){
       if(!cfg.sharedFolder)fail('folder');
       await checkDestination(cfg.sharedFolder);
@@ -641,7 +774,7 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     return {doc:{...doc,name:changes.name,rows:changes.rows,height:changes.height,width:changes.width}};
   }
   const dispatchSafely=async (op,x={})=>{
-    const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'?op:folderOps.includes(op)?'school-folder':x?.id;
+    const lock=op==='pickSheet'||op==='pickFolder'?'pickSheet':['tabs','linkedTabs','view'].includes(op)?null:op==='create'||op==='makeSurvey'||op==='dropStaff'?op:folderOps.includes(op)?'school-folder':x?.id;
     if(lock && locks.has(lock)) return {error:'busy'};
     if(lock)locks.add(lock);
     try {return await dispatch(op,x);}
@@ -655,4 +788,4 @@ function schoolSheets({login,user,signal,active,approved,openExternal,refreshFor
     manager:()=>managerMode(check()),pick:ids=>grant(ids,false)});
   return dispatchSafely;
 }
-module.exports={schoolSheets,plan,audience};
+module.exports={schoolSheets,plan,audience,weekSlot};

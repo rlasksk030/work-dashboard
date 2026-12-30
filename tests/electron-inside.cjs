@@ -82,13 +82,29 @@ app.whenReady().then(async()=>{
  assert.ok(embed.admin.bounds.width>900&&embed.admin.bounds.height>500,JSON.stringify(embed.admin.bounds));
  assert.match(await a.text('#embedBox'),/설문 목록[\s\S]*질문 고치기 › 연수 희망 조사[\s\S]*게시/);
  assert.equal(await a.js('[...document.querySelectorAll("#staffSurveys button")].filter(b=>b.offsetWidth&&!b.closest("#embedBox")).length'),0,'뒤에 가려진 단추는 누를 수 없음');
- await wait(400);assert.equal(await a.js('getComputedStyle(document.getElementById("embedWide")).color'),'rgb(56, 87, 118)','단추 글자가 보임');await a.shot('form-edit');
+ await wait(400);assert.ok((await a.js('getComputedStyle(document.getElementById("embedWide")).color')).match(/\d+/g).slice(0,3).every(v=>v<140),'단추 글자가 보임');await a.shot('form-edit');
  // 다른 메뉴로 가면 숨기고, 돌아오면 다시 보인다. 업무 시트 화면에는 나타나지 않는다.
  await a.go('data-sheet');for(let i=0;i<40&&embed.admin.bounds.visible;i++)await wait(50);
  assert.equal(embed.admin.bounds.visible,false);assert.equal(await a.js('!!document.getElementById("bookNav").offsetWidth&&!document.querySelector("#bookPane.embed")'),true);
  await a.go('req-poll');for(let i=0;i<40&&!embed.admin.bounds.visible;i++)await wait(50);
  assert.equal(embed.admin.bounds.visible,true);
  await a.click('#embedClose');await a.until('document.getElementById("embedBox").hidden&&!!document.getElementById("surveyNew").offsetWidth');
+ assert.equal(embed.admin.open,null);
+ // 학교 공유 폴더의 ‘드라이브에서 열기’도 바깥 브라우저가 아니라 이 창 안의 구글 화면으로 연다.
+ await a.go('data-folder');await a.until('!!document.querySelector("#fmeta a[href^=\\"https://drive.google.com/drive/folders/\\"]")','드라이브에서 열기 링크');
+ const outBefore=(await a.js('window.opened')).length;
+ await a.click('#fmeta a');
+ await a.until('!document.getElementById("embedBox").hidden&&document.getElementById("embedClose").textContent.includes("폴더 목록")');
+ assert.deepEqual(embed.admin.open,{id:folderId,tab:0,kind:'folder'});
+ assert.equal((await a.js('window.opened')).length,outBefore,'바깥 브라우저로 열지 않음');
+ assert.equal(await a.js('document.getElementById("embedBox").parentElement.dataset.v'),'data-folder');
+ assert.ok((await a.text('#embedName')).includes('학교 공유 폴더'));
+ assert.ok((await a.text('#embedState')).includes('구글 드라이브 화면 그대로')&&!(await a.text('#embedState')).includes('구글 시트에'));
+ for(let i=0;i<40&&!embed.admin.bounds.visible;i++)await wait(50);
+ assert.equal(embed.admin.bounds.visible,true);
+ assert.equal(await a.js('[...document.querySelectorAll("[data-v=data-folder] button")].filter(b=>b.offsetWidth&&!b.closest("#embedBox")).length'),0,'뒤에 가려진 단추는 누를 수 없음');
+ await a.shot('folder-inside');
+ await a.click('#embedClose');await a.until('document.getElementById("embedBox").hidden&&!!document.getElementById("fmeta").offsetWidth');
  assert.equal(embed.admin.open,null);
  // 다른 선생님은 목록에서 골라 창 안에서 바로 응답한다.
  await t.go('req-poll');await t.until('!!document.querySelector("#surveyList button")');

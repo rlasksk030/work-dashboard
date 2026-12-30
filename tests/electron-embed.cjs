@@ -204,6 +204,8 @@ async function check(width,height){
  await until(()=>embed.snapshot().open&&shown(),'다시 열기');
  assert.equal(embed.snapshot().created,made+2);
  // 돌아가는 단추는 화면 왼쪽 위에 있어 창이 좁아도 가려지지 않는다(전에는 오른쪽 끝 ‘닫기’가 화면 밖으로 밀렸다).
+ assert.ok(await run(`(()=>{const b=document.querySelector('#embedClose'),r=b.getBoundingClientRect(),n=document.querySelector('#embedName');
+ return r.width>=126&&r.height>=44&&parseFloat(getComputedStyle(b).fontSize)>=17&&parseFloat(getComputedStyle(n).fontSize)>=19&&n.title===n.textContent&&n.getBoundingClientRect().left>=r.right})()`));
  assert.equal(await run('document.getElementById("embedClose").textContent'),'‹ 시트 목록');
  assert.equal(await run('(()=>{const b=document.getElementById("embedClose"),r=b.getBoundingClientRect(),bar=b.closest(".embedBar");return bar.firstElementChild===b&&r.width>0&&r.left>=0&&r.right<=document.documentElement.clientWidth})()'),true);
  // 통합 로그인 화면일 때만 ‘아이디 저장’ 줄이 보인다(상태는 본체가 보낸 것으로 꾸민다. 실제로 넣는 길은 electron-ssofill이 본다).
@@ -265,6 +267,15 @@ async function check(width,height){
  assert.equal(await run('document.body.classList.contains("embedOn")||document.body.classList.contains("sideoff")'),false);
  assert.equal(await run('document.getElementById("embedBox").hidden'),true);
  assert.equal(await run('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),true);
+ // 12. 업무 시트 화면의 ‘구글에서 열기’ 링크는 기본 브라우저(크롬·엣지) 대신 이 창 안의 구글 화면으로 연다.
+ externals=[];
+ await run('(()=>{const a=document.createElement("a");a.id="fixtureOpen";a.target="_blank";a.rel="noopener noreferrer";a.textContent="구글에서 열기 ↗";a.href="https://docs.google.com/spreadsheets/d/'+id+'/edit?gid=62#gid=62";document.getElementById("smeta").append(a);a.click();return true})()');
+ await until(()=>embed.snapshot().open&&embed.snapshot().id===id&&embed.snapshot().tab===62,'구글에서 열기를 창 안에서');
+ assert.deepEqual(externals,[]);
+ assert.equal(await run('document.getElementById("embedBox").hidden'),false);
+ await click('#embedClose');
+ await until(()=>embed.snapshot().open===false,'창 안 구글 화면 닫기');
+ await run('document.getElementById("fixtureOpen").remove();true');
  w.destroy();w=null;return true;
 }
 app.on('window-all-closed',()=>{});

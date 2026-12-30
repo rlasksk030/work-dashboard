@@ -203,13 +203,109 @@ function proposal(rows,digits,all){
   return {kind:'품의',title,bizTxt:names[0]||'',bizNames:[names[0],names[1],names[3],names[2]].filter(Boolean),amt,choices,date,dates,help};
 }
 
+// 인쇄 품의서에는 품의일자 외에도 납품 기한, 잔액, 예상금액이 있다.
+// 예산내역에서 품의금액 열의 내역 합과 합계가 일치할 때만 채운다.
+function printForm(rows){
+  const line=r=>flat(r.map(c=>c.t).join(''));
+  const at=rows.findIndex(r=>line(r).includes('순번')&&r.some(c=>flat(c.t)==='품의금액'));
+  const head=rows[at]||[],k=head.findIndex(c=>flat(c.t)==='품의금액');
+  const note=rows.slice(0,at).map(line).join('|'),m=note.match(/품의일자[^\d|]{0,6}(20\d\d)년(\d{1,2})월(\d{1,2})일/);
+  let date='',amt=0,title='',bizTxt='';
+  if(m){
+    const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3]));
+    if(d.getUTCMonth()===m[2]-1&&d.getUTCDate()===+m[3])date=d.toISOString().slice(0,10);
+  }
+  const section=rows.findIndex(r=>line(r).includes('품목내역'));
+  const item=section<0?null:rows.slice(section+1).find(r=>/^\d+-\d+/.test(line(r)));
+  if(item)title=tidy(item.map(c=>c.t).join(' ').replace(/^\s*\d+\s*-\s*\d+\s*[,，]?\s*/, '').split(/\s+\d/)[0]);
+  if(at>=0&&k>0&&head[k+1]){
+    const mid=c=>(c.x+c.x2)/2,lo=(mid(head[k-1])+mid(head[k]))/2,hi=(mid(head[k])+mid(head[k+1]))/2;
+    const sectionRows=rows.slice(at+1,section>=0?section:undefined);
+    const sum=sectionRows.findIndex(r=>/^합계/.test(line(r)));
+    const money=r=>{
+      const cells=r.filter(c=>mid(c)>lo&&mid(c)<hi);
+      return cells.length===1?amountOf(cells[0].t):null;
+    };
+    if(sum>0){
+      const parts=sectionRows.slice(0,sum),vals=parts.map(money),total=money(sectionRows[sum]);
+      if(parts.length===1)bizTxt=tidy(parts[0].map(c=>c.t).join(' ').replace(/^\s*\d+\s*/,'').split(/[[【\d(]/)[0]);
+      if(total&&vals.every(v=>v!==null)&&vals.reduce((a,b)=>a+b,0)===total)amt=total;
+    }
+  }
+  return {kind:'품의',title,bizTxt,bizNames:bizTxt?[bizTxt]:[],amt,choices:[],date,dates:date?[{date,label:'품의일자'}]:[],
+   help:['인쇄 품의서',title?'첫 품목을 건명으로 제안했어요.':'건명을 확인하세요.',amt?'품의금액과 합계가 일치해요.':'금액을 원본과 대조하세요.']};
+}
+
+
+// 제목과 품의일이 잘린 에듀파인 화면. 어두운 머리글과 작은 숫자를 칸별로 다시 읽는다.
+// 품목 표의 단가와 수량, 예산잔액은 요구금액의 근거로 쓰지 않는다.
+function itemForm(rows){
+ const key=r=>flat(r.map(c=>c.t).join(''));
+ const head=rows.findIndex(r=>/세부사업.*예산현액.*요구금액/.test(key(r)));
+ const detail=rows.findIndex((r,i)=>i>head&&/수량.*단가.*금액/.test(key(r)));
+ if(head<0||detail<head+3)return null;
+ const sum=rows.findIndex((r,i)=>i>head&&/^합계/.test(key(r)));
+ if(sum<=head+1||sum>=detail)return null;
+ const data=rows.slice(head+1,sum),one=data.length===1?data[0]:null;
+ const lastMoney=r=>{
+   const s=flat(r.at(-1)?.t||'');
+   return /^[₩￦]?\d[\d,.]*원?$/.test(s)?amountOf(s.replace(/원$/,'')):null
+ };
+ const total=lastMoney(rows[sum]),same=(rs)=>{
+   const values=rs.map(lastMoney);
+   return values.length&&values.every(v=>v!==null)&&values.reduce((a,b)=>a+b,0)===total
+ };
+ const items=[];
+ for(const row of rows.slice(detail+1)){
+   if(!/^\d+$/.test(flat(row[0]?.t))||row.length<4)break;
+   items.push(row)
+ }
+ const ok=total>0&&same(data)&&same(items);
+ const names=one?.length===8?[one[0],one[2],one[3],one[4]].map(c=>tidy(c.t)):[];
+ const left=flat(rows[sum].at(-2)?.t||'');
+ const have=one?.length===8&&rows[sum].length===4&&amountOf(one[5].t);
+ const allocation=have&&have===amountOf(rows[sum][1].t)?have:0;
+ // 이 화면에는 건명이 없다. 품목이 읽혔으면 학교에서 쓰는 대로 ‘첫 품목 외 몇 건’으로 제안한다.
+ const first=tidy(items[0]?.[1]?.t||''),named=hangul(first)>=2?first+(items.length>1?' 외 '+(items.length-1)+'건':''):'';
+ // 예산잔액은 사업 줄과 합계 줄에 같은 값이 두 번 적힌다. 둘이 같게 읽혔을 때만 숫자로 넘긴다(초과하면 음수).
+ const signed=t=>{const s=flat(t||''),m=/^[-−－]/.test(s),v=/^[-−－]?\d[\d,.]*$/.test(s)?amountOf(s.replace(/^[-−－]/,'')):null;return v===null?null:m?-v:v};
+ const bal=rows[sum].length===4?signed(rows[sum].at(-2)?.t):null;
+ const balance=allocation&&bal!==null&&one?.length===8&&signed(one[6].t)===bal?bal:null;
+ const help=['에듀파인 요구금액',allocation?'예산현액 '+comma(allocation)+'원 · 전체 사업 예산인지 확인하세요.':'',ok?'요구금액과 품목 '+items.length+'건의 합계가 일치해요.':'요구금액과 품목 합계를 확인하세요.',
+  /^[-−]?\d[\d,.]*$/.test(left)&&rows[sum].length===4?'예산잔액 '+left+'원':'',
+  named?'첫 품목을 건명으로 제안했어요.':'건명은 원본을 확인해 주세요.'].filter(Boolean);
+ return {kind:'품의',allocation,title:named||names[3]||'',bizTxt:names[0]||'',bizNames:names,amt:ok?total:0,
+  // 세부사업 › 세부항목 › 산출내역. 예산현액은 이 줄의 예산이라, 새 사업으로 넣을 때 이 이름으로 제안한다.
+  ...(names.length===4&&names[0]&&names[1]&&names[3]?{path:{unit:names[0],project:names[1],leaf:names[3]}}:{}),
+  ...(balance!==null?{balance}:{}),undated:true,
+  choices:!ok&&total?[total]:[],date:'',dates:[],help};
+}
+async function readItemTable(table,pixels,width,height,reader){
+ const rows=table.rows,plain=rows.map(r=>flat(r.map(c=>c.t).join('')));
+ if(!reader||!plain.some(t=>/수량.*단위|단가.*금액/.test(t))||!plain.some(t=>/사업|예산|통계비목/.test(t)))return null;
+ const cells=rows.flat();
+ if(!cells.length||cells.length>400)return null;
+ const heights=cells.map(c=>c.h).sort((a,b)=>a-b);
+ const h=Math.max(8,heights[Math.floor(heights.length/2)]);
+ const unit=Math.max(1,Math.min(h/18,width/2560));
+ const boxes=cells.map(c=>({cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x+7*unit,h:Math.min(24*unit,c.h+6*unit),ux:1,uy:0}));
+ const read=await reader(pixels,width,height,boxes);
+ if(!read||read.length!==cells.length)return null;
+ let j=0;
+ const corrected=rows.map(r=>r.map(c=>({...c,t:read[j++]?.text||c.t})));
+ const fields=itemForm(corrected);
+ if(!fields)return null;
+ const text=corrected.map(r=>r.map(c=>c.t).filter(Boolean).join(' | ')).join('\n');
+ return {fields:{...fields,help:fields.help.join(' · ')},text}
+}
 function budgetFromTable(table){
   const rows=(table?.rows||[]).filter(r=>r.length),digits=(table?.digits||[]).filter(r=>r.length);
   const text=rows.map(r=>r.map(c=>c.t).join(' | ')).join('\n').slice(0,12000);
   const whole=flat(text);
   const all=slots(rows,digits);
-  let fields=null;
-  if(/세부항목명세서|예산세부항목/.test(whole)||/정책사업/.test(whole)&&/단위사업/.test(whole))fields=statement(rows,all);
+  let fields=itemForm(rows);
+  if(/품의일자/.test(whole)&&/품의금액/.test(whole)&&/예산내역|품목내역/.test(whole))fields=printForm(rows);
+  else if(/세부항목명세서|예산세부항목/.test(whole)||/정책사업/.test(whole)&&/단위사업/.test(whole))fields=statement(rows,all);
   else if(/품의번호|요구일자|세부사업잔액/.test(whole)&&/제목/.test(whole))fields=proposal(rows,digits,all);
   if(fields){
     if(!fields.amt&&fields.choices.length)fields.help.push('금액이 '+fields.choices.map(v=>comma(v)+'원').join(' / ')+'으로 읽혔어요. 원본과 대조해 골라 주세요.');
@@ -229,10 +325,167 @@ function namesFromGrid(grid){
   return biz.length===3&&item.length===3?{biz,item}:null;
 }
 // 캡처 하나를 읽어 예산 칸을 채운다. 사업 이름이 두 줄로 꺾인 명세서만 칸마다 한 번 더 읽는다(몇 초 더 걸린다).
-async function readBudget(pixels,width,height,{readTable,readGrid}){
+// 열 제목이 잘린 집행 현황. 오른쪽 정렬된 다섯 열이 반복되는 경우에만 후보를 만든다.
+// 두 번째 글자 칸이 없는 줄은 사업 합계/소계이므로 세부 항목과 함께 더하지 않는다.
+function ledgerRows(table,width,work){
+ const list=[],parents=[],labels=table.rows||[],digits=(table.digits||[]).flat();
+ for(const r of labels){
+  const cells=r.filter(c=>c.x2>width*.52);
+  if(cells.length!==5)continue;
+  const stride=(cells[4].x2-cells[0].x2)/4;
+  if(stride<width*.065||stride>width*.14||cells[4].x2<width*.93||
+    cells.some((c,i)=>Math.abs(c.x2-cells[0].x2-i*stride)>stride*.34))continue;
+  const name=r.find(c=>c.x>=width*.17&&c.x<width*.42&&c.x2<cells[0].x&&hangul(c.t)>=2);
+  const lead=r.find(c=>c.x<width*.13&&c.x2<(name||cells[0]).x);
+  // 둘째 글자 칸이 없는 줄은 합계이거나 상위 사업이다. 금액은 쓰지 않고, 아래 세부 내역의 묶음 이름으로만 쓴다.
+  if(!name&&lead&&hangul(lead.t)>=2)parents.push({at:list.length,cell:lead});
+  if(!name||!lead)continue;
+  const other=cells.map(c=>digits.find(x=>overlap(c,x))?.t||'');
+  list.push({name,cells,other,lead});
+  if(list.length>80)break;
+ }
+ if((!work&&list.length<2)||!list.some(r=>[...r.other,...r.cells.map(c=>c.t)].some(t=>/\d[,.]\d{3}/.test(t))))return [];
+ return Object.assign(list,{parents})
+}
+// 나무 모양 표에서는 접기 단추가 글자로 읽혀 이름 앞에 붙는다(‘ㅁ 교육복지’, ‘모[초]통학’). 닫는 괄호가 어긋난 ‘[초)’도 바로잡는다.
+const groupName=t=>close(String(t||'').replace(/[|›]/g,' ').replace(/^[^\[［(（가-힣A-Za-z0-9]+/,'').replace(/^\S{1,2}\s*(?=[\[［])/,'')
+ .replace(/^\S\s+(?=[가-힣(（])/,'').replace(/^([\[［][^\]］)）\s]{1,4})[)）]/,'$1]')).slice(0,80);
+// 세부 내역마다 바로 위 묶음(세부사업 › 세부항목)을 붙인다. 들여쓰기가 가장 깊은 상위 줄이 바로 위 묶음이고, 그보다 한 단계 얕은 줄이 그 위다.
+// 세부 내역과 같은 깊이에 있는 줄은 묶음이 아니라 소계이므로 쓰지 않는다.
+// 접기 단추의 왼쪽 끝을 그림에서 직접 잰다. 글자 읽기는 단추를 글자로 읽기도 하고 빼기도 해서, 읽힌 칸의 왼쪽 끝은 한 단계씩 흔들린다.
+// 거의 모든 줄에 있는 세로 선(표 테두리)은 뺀다. 그림이 없으면 읽힌 칸의 위치를 그대로 쓴다.
+function inkEdges(cells,pixels,width,height){
+ if(!pixels||pixels.length<width*height)return cells.map(c=>c.x);
+ const cols=cells.map(c=>{
+  const a=Math.max(0,Math.round(c.y+c.h*.2)),b=Math.min(height,Math.round(c.y+c.h*.8)),end=Math.max(0,Math.min(width,Math.round(c.x2))),out=new Uint8Array(end);
+  let bg=0,n=0;
+  for(let y=a;y<b;y++)for(let x=end;x<Math.min(width,end+20);x++){bg+=pixels[y*width+x];n++}
+  bg=n?bg/n:255;
+  for(let x=0;x<end;x++){let d=0;for(let y=a;y<b&&d<2;y++)if(pixels[y*width+x]<bg-45)d++;out[x]=d>=2?1:0}
+  return out
+ });
+ const lim=Math.min(...cols.map(a=>a.length)),border=new Uint8Array(lim);
+ if(cells.length>=4)for(let x=0;x<lim;x++)border[x]=cols.filter(a=>a[x]).length>=cells.length*.8?1:0;
+ return cols.map((a,i)=>{const x=a.findIndex((d,j)=>d&&!border[j]);return x<0?cells[i].x:x})
+}
+async function ledgerGroups(list,pixels,width,height,reader,normal){
+ const from=list.parents||[];
+ if(!from.length)return [];
+ // 한 단계의 들여쓰기는 글자 높이쯤이다.
+ const tol=Math.max(3,normal*.35),edge=inkEdges([...list.map(r=>r.lead),...from.map(p=>p.cell)],pixels,width,height);
+ const leaf=Math.min(...edge.slice(0,list.length));
+ const ps=from.map((p,i)=>({...p,x:edge[list.length+i]})).filter(p=>p.x<leaf-tol);
+ if(!ps.length)return [];
+ let texts=ps.map(p=>p.cell.t);
+ if(reader){
+  const boxes=ps.map(({cell:c})=>{const pad=Math.max(2,c.h*.18);return {cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x+2*pad+normal*.28,h:Math.min(c.h+pad*2,normal),ux:1,uy:0}});
+  const read=await reader(pixels,width,height,boxes);
+  // 접기 단추가 이름에 붙어 읽힌 것(‘다교육복지’)은 처음 읽기에서 단추가 따로 떨어져 읽혔을 때(‘도 교육복지’) 그 한 글자를 뗀다.
+  const pick=(t,r)=>{
+   r=String(r||'').trim();
+   if(hangul(r)<2)return t;
+   return /^\S\s+\S/.test(String(t).trim())&&!/^\S\s/.test(r)&&flat(r).length===flat(t).length?r.slice(1):r
+  };
+  if(read?.length===boxes.length)texts=texts.map((t,i)=>pick(t,read[i]?.text));
+ }
+ const named=ps.map((p,i)=>({...p,n:groupName(texts[i])})).map(p=>({...p,total:/(?:합|총|소)계$/.test(flat(p.n))&&flat(p.n).length<=4}));
+ const levels=[];
+ for(const x of named.filter(p=>!p.total).map(p=>p.x).sort((a,b)=>a-b))if(!levels.length||x-levels.at(-1)>tol)levels.push(x);
+ const depth=p=>levels.filter(x=>x<p.x-tol).length,deep=levels.length-1;
+ const out=[];let unit='',project='',k=0;
+ for(let i=0;i<list.length;i++){
+  for(;k<named.length&&named[k].at<=i;k++){
+   const p=named[k],d=p.total?-1:depth(p);
+   if(d===deep)project=p.n;
+   else if(d===deep-1){unit=p.n;project=''}
+   else unit=project='';
+  }
+  out.push({unit,project})
+ }
+ return out
+}
+async function readLedger(table,pixels,width,height,reader,work){
+ const list=ledgerRows(table,width,work);
+ if(!list.length)return null;
+ const boxes=[],uncropped=[];
+ // 표 선까지 잡은 칸은 높이가 두 배 가까워진다. 같은 표의 작은 숫자 칸을 기준으로 자른다.
+ const hs=list.flatMap(r=>r.cells.map(c=>c.h)).sort((a,b)=>a-b);
+ const normal=hs[Math.floor(hs.length*.2)]*1.45;
+ for(const {name,cells} of list.slice(0,80)){
+  for(const c of [name,cells[0],cells[1],cells[3]]){
+   const pad=Math.max(2,c.h*.18);
+   if(c!==name)uncropped.push({cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x+2*pad,h:c.h+pad*2,ux:1,uy:0});
+   boxes.push({cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x+2*pad+normal*.28,h:Math.min(c.h+pad*2,normal),ux:1,uy:0})
+  }
+ }
+ // 가는 숫자와 테두리가 붙을 때는 여백을 바꾼 결과와 대조한다.
+ const alt=boxes.filter((_,i)=>i%4).map(c=>({...c,h:c.h*1.08,w:Math.max(4,c.w-normal*.2)}));
+ const extra=reader?await reader(pixels,width,height,boxes.concat(alt,uncropped)):null;
+ const retry=[];
+ const rows=list.slice(0,80).map(({name,cells,other},i)=>{
+  const read=k=>extra?.[i*4+k]?.text||'';
+  const second=k=>extra?.[boxes.length+i*3+k-1]?.text||'';
+  const original=k=>extra?.[boxes.length+alt.length+i*3+k-1]?.text||'';
+  const negative=(col,k)=>[cells[col].t,other[col],read(k),second(k),original(k)].some(t=>/[-－−–—△▲▽▼]|[（(].*\d.*[）)]/.test(t));
+  // 집행표의 잔액만 음수를 허용한다. 부호를 보지 못한 숫자에 임의로 붙이지 않는다.
+  const money=(text,k)=>{
+   const raw=String(text||'').trim();
+   const minus=k===3&&/^[-−－]/.test(raw);
+   const digits=minus?raw.slice(1).trim():raw;
+   if(!/^[₩￦]?\s*[\d,. ]+$/.test(digits))return null;
+   const n=amountOf(digits);
+   return n===null?null:minus?-n:n
+  };
+  const values=(col,k)=>{
+   const signed=negative(col,k);
+   if(signed&&k!==3)return [];
+   return [...new Set([read(k),second(k),original(k),other[col],cells[col].t]
+    .map(t=>money(t,k)).filter(v=>v!==null&&(!signed||v<0)))]
+  };
+  const bs=values(0,1),xs=values(1,2),ls=values(3,3);
+  const fits=bs.flatMap(b=>xs.filter(x=>ls.includes(b-x)).map(x=>[b,x]));
+  const matches=fits.filter(([b,x])=>[b,x,b-x].every((v,j)=>[read(j+1),second(j+1),original(j+1)].some(t=>money(t,j+1)===v)));
+  // 서로 다른 판독에서 숫자를 섞어 두 가지 합이 만들어지면, 한 번에 세 칸이 맞은 경우만 제안한다.
+  const together=matches.filter(([b,x])=>[read,second,original].some(get=>
+   [b,x,b-x].every((v,j)=>money(get(j+1),j+1)===v)));
+  // 한 번에 완성된 서로 다른 두 합이 있으면 그대로 보류한다.
+  if(extra&&!together.length&&fits.length!==1&&!negative(0,1)&&!negative(1,2)&&!negative(3,3))
+   retry.push({i,values:[bs,xs,ls],fits});
+  const only=fits.length===1?fits[0]:together.length===1?together[0]:[];
+  return {n:close(hangul(read(0))>=2?read(0):name.t),b:only[0]??null,x:only[1]??null,
+   left:only.length?only[0]-only[1]:ls.length===1?ls[0]:null,top:Math.max(0,(name.y-name.h*.5)/height),bottom:Math.min(1,(name.y+name.h*1.5)/height)};
+ });
+ // 세로 표 선이 1로 붙은 경우, 맞지 않은 줄만 여백을 두 가지로 바꿔 다시 읽는다.
+ // 두 판독의 세 금액이 모두 같고 기존 두 칸 이상과 일치할 때만 제안한다. 빈칸을 역산하지 않는다.
+ if(retry.length){
+  const crops=retry.flatMap(({i})=>[.85,1].flatMap(m=>boxes.slice(i*4+1,i*4+4).map(c=>({...c,h:c.h*m,w:c.w*1.12}))));
+  const again=await reader(pixels,width,height,crops);
+  if(again?.length===crops.length)retry.forEach(({i,values,fits},k)=>{
+   const v=again.slice(6*k,6*k+6).map(c=>/^[₩￦]?\s*[\d,. ]+$/.test(c?.text)?amountOf(c.text):null);
+   const [b,x,left]=v;
+   if(v.includes(null)||b-x!==left||!v.slice(3).every((n,j)=>n===v[j]))return;
+   if(values.filter((a,j)=>a.includes(v[j])).length<2)return;
+   if(fits.length&&!fits.some(([a,c])=>a===b&&c===x))return;
+   Object.assign(rows[i],{b,x,left});
+  })
+ }
+ const groups=await ledgerGroups(list,pixels,width,height,reader,normal);
+ rows.forEach((r,i)=>Object.assign(r,groups[i]||{unit:'',project:''}));
+ return {ledger:rows,more:list.length>rows.length}
+}
+
+async function readBudget(pixels,width,height,{readTable,readGrid,readBudgetCells},work=false){
   const table=await readTable(pixels,width,height);
   if(!table)return null;
   const out=budgetFromTable(table),f=out.fields;
+  if(!f&&width&&height){
+    const item=await readItemTable(table,pixels,width,height,readBudgetCells);
+    if(item)return item;
+  }
+  if(!f&&width&&height&&!/품의금액|요구일자|요구금액/.test(flat(out.text))&&(work||!/예산현액|배정액|집행액/.test(flat(out.text)))){
+    const ledger=await readLedger(table,pixels,width,height,readBudgetCells,work);
+    if(ledger)Object.assign(out,ledger);
+  }
   if(f?.folded){
     const found=namesFromGrid(await readGrid(pixels,width,height));
     if(found){

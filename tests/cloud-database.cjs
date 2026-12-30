@@ -18,6 +18,9 @@ async function exercise(existing){
   if(existing)await db.exec(sources().slice(0,4).join('\n'));
   else await db.exec(schemaSQL(sid));
   assert.equal(layout(await inspect(),sid,true),existing?'old':'ready');
+  // 새 학교에는 저장소의 서버 SQL이 모두 들어간다(진행 상황 제한 포함). 한 묶음 안에서 도중에 확정되지 않는다.
+  assert.ok(sources().every(x=>!/^(begin|commit);/im.test(x)));
+  if(!existing)assert.deepEqual((await db.query("select (select count(*)::int from pg_policy where polname='wd_progress_client') as policy,(select count(*)::int from pg_trigger where tgname='wd_progress_readonly') as rule")).rows,[{policy:1,rule:1}]);
   await db.query("insert into auth.users values($1,$2,now())",[id,email]);
   await db.query("insert into auth.identities values ($1,'google','verified')",[id]);
   await db.query(adminSQL,[id,sid,email,'wrong']);
@@ -54,7 +57,7 @@ async function exercise(existing){
   await db.exec('revoke update(owner) on public.wd_events from authenticated');
   const partial=await inspect();
   assert.throws(()=>layout(partial,sid,true),/partial/);
-  console.log('PASS',existing?'기존 4개 변경 → 주간업무, 실패 복구 및 재실행':'첫 설치 SQL 5개, 6개 표 RLS','일정·명단·요청·판 번호 보존, 권한 누락 감지');
+  console.log('PASS',existing?'기존 4개 변경 → 주간업무, 실패 복구 및 재실행':'첫 설치 SQL 6개, 6개 표 RLS','일정·명단·요청·판 번호 보존, 권한 누락 감지');
  }finally{await db.close()}
 }
 exercise(false).then(()=>exercise(true)).catch(e=>{console.error(e.message,e.position);process.exitCode=1});

@@ -16,6 +16,64 @@ function text(value,max){
  check(typeof value==='string'&&value.length<=max&&!/[\x00-\x1f]/.test(value));
  return value.trim();
 }
+// 제목·설명·선택한 준비 항목만 별도 행으로 둔다. 각 행은 같은 대상자 정책을 쓴다.
+// 헤더에는 일정 구분값, 나머지 행에는 이 공유의 고유 번호만 넣는다.
+const casePrefix='[일정진행] ';
+function parseProgress(requests,answers,actor){
+ const ids=new Set(),groups=new Map(),targets=new Map();
+ for(const a of answers){
+  if(!targets.has(a.request_id))targets.set(a.request_id,[]);
+  targets.get(a.request_id).push(a.respondent_id)
+ }
+ const parts=[];
+ for(const r of requests){
+  if(r.kind!=='check'||!r.title.startsWith(casePrefix))continue;
+  ids.add(r.id);
+  const to=targets.get(r.id)||[];
+  if(r.author_id!==actor&&!to.includes(actor))continue;
+  const m=/^([a-f0-9-]+) ([HN01]) (.+)$/.exec(r.title.slice(casePrefix.length));
+  if(!m)continue;
+  const [,key,type,label]=m;
+  if(type==='H')groups.set(r.id,{id:r.id,author_id:r.author_id,date:r.due,title:label,tag:key,to,items:[],note:'',ids:[r.id]});
+  else parts.push({key,type,label,r,to})
+ }
+ for(const {key,type,label,r,to} of parts){
+  const g=groups.get(key);
+  if(!g||r.author_id!==g.author_id||g.date!==r.due)continue;
+  g.ids.push(r.id);
+  if(type==='N')g.note=label;
+  else g.items.push({id:r.id,label,done:type==='1',revision:r.revision,to})
+ }
+ return {progress:[...groups.values()],requests:requests.filter(r=>!ids.has(r.id)),answers:answers.filter(a=>!ids.has(a.request_id))};
+}
+function checkAudience(targets,people,actor){
+ check(Array.isArray(targets)&&targets.length>=1&&targets.length<=2);
+ const ids=targets.map(t=>{
+  check(uuid(t?.id)&&t.id!==actor&&people.has(t.id)&&people.get(t.id).email===t.email);
+  return t.id
+ });
+ check(new Set(ids).size===ids.length);return ids
+}
+function progressRows(x,people,actor,sid){
+ const {date,tag,items}=x,targets=checkAudience(x.targets,people,actor);
+ check(x.reviewed===true&&day(date)&&typeof tag==='string'&&/^[a-f0-9]{24}$/.test(tag));
+ const title=text(x.title,110),note=text(x.note,100);
+ check(title&&Array.isArray(items)&&items.length<=40&&(items.length||note));
+ const requests=[],answers=[],itemIds=[];
+ function row(content){
+  const id=randomUUID(),kind='check',school_id=sid;
+  requests.push({id,school_id,kind,title:casePrefix+content,due:date});
+  for(const respondent_id of targets)answers.push({request_id:id,school_id,kind,respondent_id});
+  return id
+ }
+ const id=row(tag+' H '+title);
+ if(note)row(id+' N '+note);
+ for(const item of items){
+  const label=text(item?.label,100);check(label&&typeof item.done==='boolean');
+  itemIds.push(row(id+' '+Number(item.done)+' '+label))
+ }
+ return {id,requests,answers,itemIds};
+}
 // 전송 허용 목록입니다. 화면 상태나 로컬 일정 객체 전체를 받지 않습니다.
 function command(input,people){
  const {op,id,revision}=input;
@@ -31,6 +89,7 @@ function command(input,people){
  check(input.reviewed===true&&day(input.date));
  const title=text(input.title,150);
  check(title);
+ if(op==='newRequest'||op==='editRequest')check(!title.replace(/^\[취소\] /,'').startsWith(casePrefix));
  if(op==='editRequest'){
   check(uuid(id)&&Number.isSafeInteger(revision)&&revision>0);
   return {op,key,id,title,date:input.date,revision};
@@ -72,14 +131,14 @@ async function result(query){
  }
  return data;
 }
-async function schoolTeam({cfg,user,store,createClient,signal}){
+async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
  const server=serverPolicy(cfg.server);
  check(server&&user.proof?.token,'denied');
  const {project,schoolId:sid,key}=server;
  const stop=new AbortController();
  const api=createClient('https://'+project+'.supabase.co',key,{
    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-   global:{fetch:(url,opts={})=>fetch(url,{...opts,redirect:'error',signal:AbortSignal.any(
+   global:{headers:{'x-wd-progress':'1'},fetch:(url,opts={})=>fetch(url,{...opts,redirect:'error',signal:AbortSignal.any(
      [stop.signal,AbortSignal.timeout(12000),opts.signal].filter(Boolean))})}
  });
  let closed=false, channel, actor, role, members=new Map(), pending=[], tail=Promise.resolve();
@@ -126,6 +185,63 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    // 변경 신호를 받지 못해도 앱의 주기적인 동기화는 계속됩니다.
    channel=null;
   }
+ }
+ // 학교 서버 승인 대상과 공통 찾기 명단을 구별한다. 거절·중지·대기 상태는 자동 승인하지 않는다.
+ async function registerRoster(addresses,stillCurrent,publish){
+  check(await verify()==='admin'&&stillCurrent(),'denied');
+  const call=(op,drive=null)=>api.rpc('wd_admit',{sid,op,items:addresses,drive});
+  const gone=r=>r.status===404||r.error?.code==='PGRST202';
+  let response=await call('allow');
+  // 마법사가 승인함을 막 추가한 직후에는 서버가 새 함수를 아직 못 볼 수 있어 한 번 더 묻는다.
+  if(gone(response)){await new Promise(done=>setTimeout(done,retryDelay));response=await call('allow')}
+  if(gone(response))throw Error('admission');
+  // 승인함은 있는데 이 학교의 준비만 빠진 경우(마법사가 중간에 멈춘 경우)에는 관리자 권한으로 여기서 준비하고 다시 올린다.
+  if(response.error?.message==='school'){
+   let seeded=await call('seed',cfg.sharedDriveManager||null);
+   // 공용 계정 주소를 서버가 받지 않으면 공용 계정 없이 준비한다.
+   if(seeded.error?.message==='drive')seeded=await call('seed');
+   if(gone(seeded))throw Error('admission');
+   response=seeded.error?seeded:await call('allow');
+   if(response.error?.message==='school')throw Error('enrollment');
+  }
+  // 서버가 거절한 까닭을 나눠 알린다(명단의 주소, 관리자 주소의 도메인).
+  const why={mail:'admitMail',domain:'admitDomain',drive:'admitDomain'}[response.error?.message];
+  if(why)throw Error(why);
+  const list=await result(response);
+  check(Array.isArray(list),'setup');
+  const people=await result(api.rpc('wd_people'));
+  const eligible=new Set([...list.filter(x=>x.state==='allow').map(x=>x.email),
+    ...people.filter(x=>x.member_role==='teacher').map(x=>x.mail.toLowerCase())]);
+  check(await verify()==='admin'&&stillCurrent(),'denied');
+  const session=(await api.auth.getSession()).data?.session;
+  check(session?.access_token&&session.user?.id===actor&&stillCurrent(),'denied');
+  const accepted=addresses.filter(x=>eligible.has(x));
+  const r=await publish(accepted,session.access_token);
+  check(Number.isInteger(r?.registered)&&r.registered>=0&&Number.isInteger(r.withdrawn)&&r.withdrawn>=0&&
+    r.registered+r.withdrawn===accepted.length&&Number.isInteger(r.total)&&r.total>=r.registered&&r.total<=2000,'directory');
+  return {registered:r.registered,total:r.total,withdrawn:r.withdrawn,excluded:addresses.length-accepted.length};
+ }
+ // 교직원 승인함 상태(관리자만). 주소는 돌려주지 않고 몇 명인지만 돌려준다.
+ async function admission(){
+  check(await verify()==='admin','denied');
+  const r=await api.rpc('wd_admit',{sid,op:'list',items:[],drive:null});
+  // code: 서버가 ‘없다’고 한 까닭(PGRST202=함수가 안 보임, 42883·42P01=함수 안에서 쓰는 것이 없음). 원인을 가리는 데만 쓴다.
+  if(r.status===404||r.error?.code==='PGRST202')return {state:'missing',code:/^[A-Z0-9]{5,8}$/.test(r.error?.code||'')?r.error.code:'404'};
+  const rows=await result(r);
+  if(rows==='setup')return {state:'unseeded'};
+  check(Array.isArray(rows),'setup');
+  return {state:'ready',allow:rows.filter(x=>x.state==='allow').length,pending:rows.filter(x=>x.state==='pending').length};
+ }
+ // 승인함을 만들 때 서버가 다시 대조할 관리자 번호. 로그인 값(토큰)은 내보내지 않는다.
+ async function adminId(){check(await verify()==='admin','denied');return actor}
+ // 실행 중 저장한 명단을 반영한다. 서버가 승인하기 전에는 공동 업무 수신자로 올리지 않는다.
+ function updateRoster(next){
+  active();
+  check(next.school===cfg.school&&next.domain===cfg.domain&&next.clientId===cfg.clientId&&
+    next.server?.project===project&&next.server.schoolId===sid&&next.server.key===key&&next.members.has(user.email),'changed');
+  cfg={...cfg,members:new Map(next.members)};
+  kept=null;
+  for(const [id,m] of members)if(!cfg.members.has(m.email))members.delete(id);
  }
  async function manage(op,email,expected){
   check(await verify()==='admin','denied');
@@ -197,7 +313,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    list('requests','id,author_id,kind,title,due,revision','id'),
    list('answers','request_id,respondent_id,answer,revision','request_id')]);
   active();
-  return {actor,role,people:[...members.values()],events:events_,requests,answers,week:week===true};
+  return {actor,role,people:[...members.values()],events:events_,...parseProgress(requests,answers,actor),week:week===true};
  }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){
@@ -267,6 +383,94 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
     throw e;
    }
   }
+  // 학교 일정과 같은 UUID로 제출 요청을 한 번만 만든다. 제목이 같은 다른 일정과 섞지 않는다.
+  if(op==='eventTask'||op==='fileDone'){
+   check(input.reviewed===true&&uuid(input.id)&&day(input.date));
+   await verify();kept=null;
+   const d=await refresh(),id=input.id;
+   const r=d.requests.find(x=>x.id===id);
+   check(!pending.some(x=>x.id===id),'pending');
+   active();kept=null;
+   if(op==='eventTask'){
+    const e=d.events.find(x=>x.id===id&&x.author_id===actor);
+    check(e&&e.title===input.title&&e.event_date===input.date&&e.revision===input.revision&&
+     !e.title.startsWith('[취소] ')&&Array.isArray(input.targets)&&input.targets.length>0);
+    const targets=[actor,...input.targets];
+    const c=command({op:'newRequest',reviewed:true,kind:'check',title:e.title,date:e.event_date,targets},members);
+    if(!r)await write({...c,id});
+    else{
+     check(r.author_id===actor&&r.kind==='check'&&r.title===e.title&&r.due===e.event_date,'conflict');
+     const old=d.answers.filter(a=>a.request_id===id).map(a=>a.respondent_id);
+     const more=targets.filter(k=>!old.includes(k));
+     check(old.includes(actor)&&old.length+more.length<=200);
+     if(more.length)await result(table('answers').insert(more.map(respondent_id=>({request_id:id,school_id:sid,kind:'check',respondent_id}))));
+    }
+   }else{
+    const a=d.answers.find(x=>x.request_id===id&&x.respondent_id===actor);
+    check(r&&a&&r.kind==='check'&&r.author_id===input.author&&r.title===input.title&&r.due===input.date&&
+     r.revision===input.revision&&!r.title.startsWith('[취소] '),'conflict');
+    if(a.answer!=='done'){
+     check(a.revision===input.answerRevision,'conflict');
+     await write({op:'answer',id,answer:'done',revision:a.revision});
+    }
+   }
+   const data=await refresh();
+   const rows=data.answers.filter(a=>a.request_id===id);
+   check(op==='eventTask'?[actor,...input.targets].every(k=>rows.some(a=>a.respondent_id===k)):
+    rows.some(a=>a.respondent_id===actor&&a.answer==='done'),'retry');
+   return {data,drafts:drafts(),queued:false};
+  }
+  if(['shareProgress','stopProgress','progressStatus'].includes(op)){
+   let published=null;
+   try{
+   // 대상 변경이나 중단을 오프라인 대기열에 넣지 않는다. 직전 명단과 공유 번호를 다시 확인한다.
+   await verify();kept=null;
+   const {progress}=await refresh(),mine=progress.filter(p=>p.author_id===actor);
+   active();kept=null;
+   if(op==='shareProgress'){
+    const pack=progressRows(input,members,actor,sid);
+    check(!mine.some(g=>g.tag===input.tag),'conflict');
+    // 첫 INSERT로는 본인만 볼 수 있다. 두 번째 INSERT 한 번으로 모든 행의 열람권을 부여한다.
+    await result(table('requests').insert(pack.requests));
+    try{active();await result(table('answers').insert(pack.answers))}
+    catch(e){
+     // 응답만 잃은 경우를 포함해 불확실한 공개를 원복한다. 미완료 묶음도 작성자가 중단할 수 있다.
+     try{active();await result(table('requests').delete().eq('school_id',sid).eq('author_id',actor).in('id',pack.requests.map(r=>r.id)))}catch{}
+     throw e
+    }
+    published={id:pack.id,itemIds:pack.itemIds};
+   }else{
+    const g=mine.find(p=>p.id===input.id);check(g,'conflict');
+    if(op==='stopProgress'){
+     check(input.confirm===true);
+     const removed=await result(table('requests').delete().eq('school_id',sid).eq('author_id',actor).in('id',g.ids).select('id'));
+     check(removed.length===g.ids.length,'conflict')
+    }else{
+     const ids=checkAudience(input.targets,members,actor);
+     const same=to=>to.length===ids.length&&ids.every(id=>to.includes(id));
+     check(same(g.to)&&Array.isArray(input.changes)&&input.changes.length<=40);
+     for(const change of input.changes){
+      active();
+      const item=g.items.find(i=>i.id===change.id);
+      check(item&&same(item.to)&&item.revision===change.revision&&typeof change.done==='boolean','conflict');
+      const title=casePrefix+g.id+' '+Number(change.done)+' '+item.label;
+      const rows=await result(table('requests').update({title}).eq('school_id',sid).eq('author_id',actor).eq('id',item.id).eq('revision',item.revision).select('id'));
+      check(rows.length===1,'conflict')
+     }
+    }
+   }
+   const data=await refresh();
+   if(published)check(data.progress.some(g=>g.id===published.id&&g.to.length===input.targets.length),'retry');
+   if(op==='stopProgress')check(!data.progress.some(g=>g.id===input.id),'retry');
+   return {data,published,drafts:drafts(),queued:false}
+   }catch(e){
+    if(published||e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError'){
+     kept=null;
+     return {offline:true,published,drafts:drafts(),queued:false}
+    }
+    throw e
+   }
+  }
   // 삭제는 대기열에 넣지 않는다. 재연결 뒤 의도하지 않은 삭제를 막는다.
   if(op==='deleteRequest'||op==='deleteEvent'){
    const c=command({...input,op},members);
@@ -279,7 +483,7 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
    check(gone?.length===1,'conflict');
    return {data:await refresh(),drafts:drafts(),queued:false};
   }
-  let queued=false;
+  let queued=false;const newSchoolIds=[];
   if(op==='discard'){
    check(input.confirm===true&&pending.some(c=>c.key===input.key));
    persist(pending.filter(c=>c.key!==input.key));
@@ -300,9 +504,10 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
       persist(pending.map(x=>x===c?{...x,conflict:true}:x));continue;
      }
     }
+    if(c.op==='newEvent')newSchoolIds.push(c.id);
     persist(pending.filter(x=>x!==c));
    }
-   return {data:await refresh(),drafts:drafts(),queued};
+   return {data:await refresh(),drafts:drafts(),queued,...(newSchoolIds.length?{newSchoolIds}:{})};
   }catch(e){
    if(e.message==='offline'||e.name==='TypeError'||e.name==='TimeoutError')return {offline:true,drafts:drafts(),queued};
    throw e;
@@ -316,7 +521,15 @@ async function schoolTeam({cfg,user,store,createClient,signal}){
   await verify();await directory();
   const old=store.read();
   if(old){check(old.actor===actor&&old.sid===sid&&old.project===project&&Array.isArray(old.items),'storage');pending=old.items}
-  return {get role(){return role},watch,close,refreshPeople:()=>serial(directory),verify:()=>serial(verify),
+  return {get role(){return role},watch,close,refreshPeople:()=>serial(directory),verify:()=>serial(verify),admission:()=>serial(admission),adminId:()=>serial(adminId),
+   // 원본에 옮길 내용은 화면에서 받지 않고 이 계정이 등록한 학교 일정에서 다시 읽는다.
+   publishedWeek:id=>serial(async()=>{
+    check(uuid(id));await verify();active();
+    const [event]=await result(table('events').select(WEEK).eq('school_id',sid).eq('author_id',actor).eq('id',id).range(0,0));
+    active();return event?.author_id===actor&&event.id===id?event:null
+   }),
+   updateRoster:next=>serial(()=>updateRoster(next)),
+   registerRoster:(...args)=>serial(()=>registerRoster(...args)),
    approved:()=>new Set([...members.values()].map(m=>m.email)),
    renew:proof=>serial(async()=>{await authenticate(proof);return verify()}),
    manage:(...args)=>serial(()=>manage(...args)),dispatch:(...args)=>serial(()=>run(...args))};

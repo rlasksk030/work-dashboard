@@ -8,6 +8,8 @@ const {randomUUID}=require('node:crypto');
 const db=new PGlite();
 const [a,b,c,other,unlisted,school,second,event,request]=Array.from({length:9},()=>randomUUID());
 const run=async()=>{
+ await require('./roster-sql.cjs')();
+ await require('./roster-login.cjs')();
  await db.exec(`create role anon;create role authenticated;create schema auth;
  create table auth.users(id uuid primary key);
  create function auth.jwt() returns jsonb language sql stable as $$select nullif(current_setting('test.claims', true),'')::jsonb$$;
@@ -95,6 +97,38 @@ const run=async()=>{
  await login(a);
  const post=ids=>query("select wd_new_request($1,$2,'check','모의 제출',current_date,$3::uuid[])",[request,school,ids]);
  await assert.rejects(post([other]));await rows('requests',0);
+ await db.exec('reset role');
+ await db.exec(readFileSync(join(__dirname,'..','supabase/migrations/20261229023000_school_progress.sql'),'utf8'));
+ await query("select set_config('request.headers',$1,false)",[JSON.stringify({'x-wd-progress':'1'})]);
+ // 관리자도 받는 분이 아니면 주석을 볼 수 없어야 한다.
+ const memo=randomUUID(),task=randomUUID();
+ await login(c);
+ await query("insert into wd_requests(id,school_id,kind,title,due) values($1,$2,'check','[일정진행] 협의 준비',current_date),($3,$2,'check','[일정진행] 자료 준비',current_date)",[memo,school,task]);
+ await rows('requests',2);
+ await login(b);await rows('requests',0);
+ await login(c);
+ await query("insert into wd_answers(request_id,school_id,kind,respondent_id) values($1,$2,'check',$3),($4,$2,'check',$3)",[memo,school,b,task]);
+ for(const id of [a,other,unlisted]){await login(id);await rows('requests',0);await rows('answers',0)}
+ await login(b);await rows('requests',2);await rows('answers',2);
+ const respond=()=>query("update wd_answers set answer='done' where request_id=$1 returning request_id",[task]);
+ assert.equal((await respond()).length,0);
+ await query("select set_config('request.headers','{}',false)");
+ await rows('requests',0);assert.equal((await respond()).length,0);
+ await query("select set_config('request.headers',$1,false)",[JSON.stringify({'x-wd-progress':'1'})]);
+ await rows('requests',2);
+ console.log('PASS · 구버전 진행 요청 숨김 · 신구 버전 모두 수신자가 진행 행에 응답하지 못함');
+ await login(c);await query('delete from wd_requests where id in ($1,$2)',[memo,task]);
+ await login(b);await rows('requests',0);await rows('answers',0);
+ await login(a);
+ // 작성자와 받는 사람이 각자 제출하고, 개인별 상태가 구분되는지 본다.
+ await post([a,b]);await rows('answers',2);
+ await login(c);await rows('requests',0);
+ await login(b);await query("update wd_answers set answer='done' where request_id=$1",[request]);
+ await login(a);
+ const states=await query('select respondent_id,answer from wd_answers where request_id=$1',[request]);
+ assert.equal(states.find(x=>x.respondent_id===a).answer,null);
+ assert.equal(states.find(x=>x.respondent_id===b).answer,'done');
+ await query('delete from wd_requests where id=$1',[request]);
  await post([b,c]);await rows('requests',1);await rows('answers',2);
  await assert.rejects(post([b,c]));await rows('requests',1);
  await act('grant',b,'teacher');await act('revoke',b,'admin');

@@ -42,14 +42,14 @@ async function readGrid(pixels,width,height){
 }
 // 손으로 쓴 쪽지를 읽습니다. 설치 파일에 함께 든 모델로 이 PC에서만 읽고, 줄마다 글·자리·또렷함을 돌려줍니다.
 let handBusy=false;
-async function readHand(pixels,width,height){
+async function readHand(pixels,width,height,cells=null){
   if(handBusy||![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=4200)||
      !(pixels instanceof Uint8Array)||pixels.length!==width*height||pixels.length>8000000)return null;
   handBusy=true;
   let worker,timer;
   try{
     const root=__dirname.replace(/([\\/])app\.asar([\\/])/,'$1app.asar.unpacked$2');
-    worker=new Worker(path.join(root,'hand-worker.cjs'),{workerData:{pixels,width,height}});
+    worker=new Worker(path.join(root,'hand-worker.cjs'),{workerData:{pixels,width,height,cells}});
     const raw=await new Promise(resolve=>{
       timer=setTimeout(()=>resolve(''),60000);
       worker.once('message',value=>resolve(typeof value==='string'?value:''));
@@ -57,6 +57,7 @@ async function readHand(pixels,width,height){
       worker.once('exit',()=>resolve(''));
     });
     const lines=raw?JSON.parse(raw).lines:null;
+    if(cells)return lines?.length===cells.length?lines:null;
     // 종이 결이나 그림자가 글자로 읽힌 흐릿한 줄은 버린다.
     return Array.isArray(lines)?lines.filter(l=>l&&typeof l.text==='string'&&l.text&&l.sure>=50).slice(0,400):null;
   }catch{return null}
@@ -112,4 +113,4 @@ function settleNote(print,hand){
     return text?{text,hand:false,check:true}:{text:'',hand:false};
   }
 }
-module.exports={readCapture,readTable,readGrid,readHand,readNote,settleNote};
+module.exports={readBudgetCells:(p,w,h,boxes)=>readHand(p,w,h,boxes),readCapture,readTable,readGrid,readHand,readNote,settleNote};

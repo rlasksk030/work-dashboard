@@ -116,6 +116,8 @@ async function check(width){
  await wait(200);assert.deepEqual(wrote.log.map(x=>[x.who,x.name,x.act]),[['teacher@school.example','과학실 문','보기'],['teacher@school.example','과학실 문','복사'],['teacher@school.example','비상연락망','보기']]);
  // 3. 함께 보는 업무분장표: 업무 시트 화면에서도 선생님은 볼 수만 있다.
  await t.go('data-sheet');await t.run('switchFile(dutySheet().id);true');await t.until('!!document.querySelector("#ownbox .owntbl")','업무분장표');
+ // 표 머리는 스크롤해도 위에 붙고 바탕이 채워져 아래 글자와 겹치지 않는다. 시트 도구 줄은 표 위에 있다.
+ assert.deepEqual(await t.run('(()=>{const th=document.querySelector("#ownbox .owntbl thead th:nth-child(2)"),c=getComputedStyle(th),bar=document.querySelector("#ownbox .ownbar"),wrap=document.querySelector("#ownbox .ownwrap");return [c.position,!/rgba\\(0, 0, 0, 0\\)|transparent/.test(c.backgroundColor),!!(bar.compareDocumentPosition(wrap)&Node.DOCUMENT_POSITION_FOLLOWING)]})()'),['sticky',true,true]);
  assert.deepEqual(await t.run('({edit:[...document.querySelectorAll("#ownbox input")].filter(e=>!e.readOnly).length,tools:[...document.querySelectorAll("#ownbox [data-ownadd],#ownbox .ox")].filter(e=>e.offsetWidth).length,why:/관리자만 고칠 수 있어요/.test(document.getElementById("ownbox").innerText)})'),{edit:0,tools:0,why:true});
  await t.run('(()=>{const n=document.querySelector("#ownbox [data-ownname]"),c=document.querySelector("#ownbox td input");for(const x of [n,c]){x.readOnly=false;x.value="바꿈";x.dispatchEvent(new Event("change",{bubbles:true}))}document.querySelector("#ownbox [data-owndr]").click();document.querySelector("#ownbox [data-owndr]").click();return true})()');
  await wait(400);assert.deepEqual(wrote.sheet,[]);

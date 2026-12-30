@@ -39,9 +39,13 @@ ipcMain.handle('school:find-school',(_,x)=>{
 });
 ipcMain.handle('dash:save-file',(_,name,text)=>{if(existing)return 'exists';exported={name,cfg:JSON.parse(text)};return 'ok'});
 // 학교 설정 보관은 가짜로 받는다. 실제 보관 규칙은 school-apply.test.cjs와 electron-login.cjs에서 본다.
-let applied=null,drafted=null;
+let applied=null,drafted=null,enrolled=null;
+// 교직원 승인함: 처음에는 없고, 관리자 설정에서 만들면 학교 등록 전(unseeded), 명단을 연결하면 준비됨.
+let admit={state:'missing'},installs=0,installFail='',enrollFail='';
 ipcMain.handle('school:setup',(_,op,input)=>op==='fields'?{fields:null,source:'file',used:true,previous:!!applied,draft:null}:
-  op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
+  op==='admission'&&input===undefined?admit:
+  op==='admissionInstall'&&input===undefined?(installFail?{error:installFail,detail:installFail==='install'?'400 ERROR: 42501: permission denied':''}:(installs++,admit={state:'unseeded'},{installed:true,...admit})):
+  op==='enrollSaved'&&input===undefined?(enrollFail?{error:enrollFail}:(admit={state:'ready',allow:7,pending:1},{registered:7})):op==='enroll'?(enrolled=input,{registered:1}):op==='apply'?(applied=input,{ok:true,reload:false}):op==='draft'?(drafted=input,{ok:true}):{error:'failed'});
 ipcMain.handle('school:team',(_,op,x)=>{
  if(op==='newEvent')data.events.push({id:randomUUID(),revision:1,author_id:actor,event_date:x.date,title:x.title,place:x.place});
  if(op==='newRequest'){
@@ -64,7 +68,9 @@ ipcMain.handle('school:team',(_,op,x)=>{
   assert.equal(a.revision,x.revision);a.answer=x.answer;a.revision++;
  }
  if(delay)return {offline:true,drafts:[{key:randomUUID(),title:'전송 대기 중인 가상 일정'}]};
- return {data,drafts:[]};
+ // 관리자가 볼 수 있지만 작성자도 대상자도 아닌 요청은 내 목록에 섞이지 않는다.
+ const unrelated={id:'other-only',kind:'check',title:'다른 사람 전용 요청',author_id:other,due:date};
+ return {data:{...data,requests:[...data.requests,unrelated,...(!data.events.length?[{...unrelated,id:'sent-only',title:'보내기만 한 요청',author_id:actor}]:[])]},drafts:[]};
 });
 async function check(width){
  delay=false;alerts=[];exported=null;
@@ -99,7 +105,7 @@ async function check(width){
     if(el.tagName==='BUTTON'&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2))bad.push('글자 잘림 '+name);
     for(const other of controls.slice(i+1)){
      const z=other.getBoundingClientRect();
-     if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+name);
+     if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>2&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>2)bad.push('겹침 '+(name||el.textContent)+' / '+(other.id||other.textContent));
     }
    }
    return bad;
@@ -147,6 +153,10 @@ async function check(width){
  await js('window.confirm=()=>false;true');await tap('#linkedPolls [data-reply=no]');
  assert.equal(data.answers[0].answer,'yes');await js('window.confirm=()=>true;true');
  console.log('FLOW',width,'오늘 참여 1회, 목록 반영, 변경 취소');
+ await nav('req-ck');
+ const sentOnly=()=>js('!!document.querySelector("#linkedChecks [data-teamrow=sent-only]")');
+ assert.ok(await sentOnly());await click('#ckmine');assert.equal(await sentOnly(),false);
+ await click('#ckmine');assert.ok(await sentOnly());
  await nav('req-team');await shot('work','[data-p=team] .wdteam');
  const aligned=await js(`(()=>{
    const row=document.querySelector('#teamRequests .teamrequest').getBoundingClientRect(),q=document.querySelector('#teamRequests .teamquestion').getBoundingClientRect();
@@ -155,11 +165,40 @@ async function check(width){
  })()`);
  assert.deepEqual(aligned.slice(0,3),[true,true,true]);if(width<701)assert.ok(aligned[3]>=44);
  console.log('RIGHT',width,aligned);
+ assert.equal(await js('document.getElementById("teamCalendar").open'),false);
+ assert.equal(await js('document.querySelectorAll("[data-teamrow=other-only]").length'),0);
+ assert.equal(await js('document.querySelector("#teamRequests").innerText.includes("받은 요청")'),true);
  await click('[data-teamnew="event"]');await value('tfTitle','가상 협의회');await value('tfPlace','회의실');
  await click('#tfSafe');await click('#tfSend');await until('document.querySelector("#teamEvents").innerText.includes("가상 협의회")');
- await click('[data-teamnew="check"]');await value('tfTitle','예시 자료 확인');await click('#tfAll');await click('#tfSafe');
+ await click('[data-teamnew="check"]');await tap('#tfTitle');
+ assert.equal(await js('document.activeElement.id'),'tfTitle');
+ await w.webContents.insertText('예시 자료 확인');
+ assert.equal(await js('document.getElementById("tfTitle").value'),'예시 자료 확인');
+ await tap('#tfDate');
+ assert.ok(await js('document.getElementById("wdDateGrid").open'));
+ await js('document.getElementById("wdDateGrid").close()');await wait(80);
+ // 내용 칸: 제목과 함께 보내고, 받은 쪽에서는 제목 아래에 따로 보인다.
+ assert.equal(await js('document.getElementById("tfBodyBox").hidden'),false);
+ await tap('#tfBody');assert.equal(await js('document.activeElement.id'),'tfBody');
+ await w.webContents.insertText('1월 5일까지 올려 주세요.');
+ await js('(()=>{const b=document.getElementById("tfBody");b.value+="\\n파일 이름은 과목과 이름으로";b.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ assert.ok((await js('document.getElementById("tfBodyNote").textContent')).includes('내용 31 / 136자'));
+ await click('#tfAll');await click('#tfSafe');
  await shot('request','#teamForm');await click('#tfSend');await until('document.querySelector("#teamRequests").innerText.includes("예시 자료 확인")');
  assert.equal(data.requests.length,2);
+ if(width===1366){
+  await nav('ask');
+  await click('#aipick [data-aipk]:not([data-aipk=inside])');
+  for(const q of ['이번 주 내가 할 일은?','아직 제출 안 한 사람은?','업무 예산 얼마 남았어?']){
+   await value('q',q);await click('#askf button');
+   const a=await js('document.getElementById("ans").textContent');
+   assert.match(a,/대시보드에서 확인한 내용/);
+   assert.doesNotMatch(a,/다른 사람 전용 요청/);
+   if(q.includes('제출'))assert.match(a,/예시 자료 확인/);
+   assert.ok(await js('document.getElementById("aiext").hidden&&!document.getElementById("aiq").value'));
+  }
+  console.log('PASS 대시보드 직접 답변과 제출 대상 격리')
+ }
  await goHome();
  await until('!!document.querySelector("'+home+' [data-reply=done]")');
  if(width===1366){
@@ -187,19 +226,25 @@ async function check(width){
  await nav('req-team');
  console.log('FLOW',width,'오늘 제출 완료 1회, 제출 목록·달력 연결, 마감에서 요청 1회, 학교 일정 반영');
  const own=data.requests.find(r=>r.author_id===actor);
- const row='#teamRequests [data-teamrow="'+own.id+'"] ';
+ const row='#teamRequests [data-teamrow="'+own.id+'"] ',packed='\u20281월 5일까지 올려 주세요.\u2028파일 이름은 과목과 이름으로';
+ assert.equal(own.title,'예시 자료 확인'+packed);
+ assert.equal(await js('document.querySelector('+JSON.stringify(row+'strong')+').textContent'),'예시 자료 확인');
+ assert.equal(await js('document.querySelector('+JSON.stringify(row+'.teambody')+').textContent'),'1월 5일까지 올려 주세요.\n파일 이름은 과목과 이름으로');
  assert.equal(await js('document.querySelectorAll("#teamRequests [data-requestedit]").length'),1);
  await click(row+'summary');await shot('manage','#teamRequests');await click(row+'[data-requestedit]');
+ // 수정 창에는 보낸 내용이 그대로 들어 있고, 제목만 바꿔도 내용은 남는다.
+ assert.equal(await js('document.getElementById("tfBody").value'),'1월 5일까지 올려 주세요.\n파일 이름은 과목과 이름으로');
  await value('tfTitle','변경한 요청');await value('tfDate','2027-05-17');await click('#tfSafe');await click('#tfSend');
  await until('document.querySelector("#teamRequests").innerText.includes("변경한 요청")');
+ assert.equal(own.title,'변경한 요청'+packed);
  assert.equal(own.due,'2027-05-17');assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  const toggle=async()=>{
   await click(row+'summary');await click(row+'[data-requestpause]');
   await until('!document.querySelector("#teamRequests details[open]")');
  };
- await toggle();assert.equal(own.title,'[취소] 변경한 요청');
+ await toggle();assert.equal(own.title,'[취소] 변경한 요청'+packed);
  assert.equal(await js('!!document.querySelector("#teamRequests [data-reply=done]")'),false);
- await toggle();assert.equal(own.title,'변경한 요청');
+ await toggle();assert.equal(own.title,'변경한 요청'+packed);
  assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  await toggle();
  console.log('FLOW',width,'요청 취소와 복구 뒤 기존 응답 유지');
@@ -242,6 +287,40 @@ async function check(width){
  assert.deepEqual(await js('JSON.parse(localStorage.getItem("wd-approve-later"))'),[]);
  assert.ok(!await js('!!document.querySelector("[data-op=approve],[data-op=unreserve]")'));
  assert.ok(await js('!!document.querySelector("#adminDrive #schoolSetup")?.offsetWidth'));
+ await until('!!document.getElementById("roleEnroll").offsetWidth');
+ // 학교 연결 점검: 승인함이 없으면 여기서 만들고, 이어서 저장된 명단까지 연결한다(설치 마법사를 다시 열지 않는다).
+ admit={state:'missing'};installs=0;await js('document.getElementById("scRun").click();true');
+ const sc=(k,part)=>'document.querySelector("#scList [data-sc='+k+']'+(part?' '+part:'')+'")';
+ await until(sc('admit','.sc-state')+'?.textContent==="안 됨"');
+ assert.equal(await js(sc('admit','button')+'.textContent'),'승인함 만들기');
+ assert.ok(await js(sc('link','button')+'.hidden&&'+sc('link','small')+'.textContent.includes("승인함을 만든 다음")'));
+ // 업무 시트를 쓰지 않는 학교에는 드라이브·공유 폴더 줄이 보이지 않는다.
+ assert.ok(await js(sc('drive')+'.hidden&&'+sc('folder')+'.hidden&&!'+sc('admit')+'.hidden'));
+ await js('document.getElementById("schoolCheck").scrollIntoView();true');
+ await shot('check-missing','#schoolCheck');
+ // 승인함이 없는데 명단 연결을 먼저 누르면, 설치 마법사가 아니라 위쪽 점검의 ‘승인함 만들기’로 이끈다.
+ enrollFail='admission';await click('#roleEnroll');
+ await until('document.getElementById("roleConnectResult").textContent.includes("‘학교 연결 점검’에서 ‘승인함 만들기’")');
+ assert.ok(!(await js('document.getElementById("roleConnectResult").textContent')).includes('마법사 첫 화면'));
+ enrollFail='';await js('document.getElementById("roleConnectResult").textContent="";true');
+ // 서버 주인이 다르면 아무것도 바꾸지 않고 까닭을 알린다.
+ installFail='ownerRole';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("scNote").textContent.includes("조직의 주인(Owner)이 아니에요")');
+ // 서버가 거절하면 그 답을 짧게 붙여 보여 준다.
+ installFail='install';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("scNote").textContent.includes("(서버 응답: 400 ERROR: 42501: permission denied)")');
+ assert.equal(installs,0);assert.equal(await js(sc('admit','.sc-state')+'.textContent'),'안 됨');
+ installFail='';await click('#scList [data-sc=admit] button');
+ await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');
+ await until(sc('admit','.sc-state')+'.textContent==="됨"&&'+sc('link','.sc-state')+'.textContent==="됨"');
+ assert.equal(installs,1);
+ assert.ok(await js(sc('admit','small')+'.textContent.includes("미리 승인 7명 · 승인 대기 1명")&&'+sc('admit','button')+'.hidden'));
+ assert.equal(await js('document.getElementById("schoolCheck").scrollWidth<=document.getElementById("schoolCheck").clientWidth+1'),true);
+ await shot('check-ready','#schoolCheck');
+ await js('document.getElementById("roleConnectResult").textContent="";true');
+ await click('#roleEnroll');
+ await until('document.getElementById("roleConnectResult").textContent.includes("등록 완료 · 7명")');
+ assert.ok(await js('!document.getElementById("schoolSetup").open'));
  await click('#schoolSetup summary');
  await js('document.getElementById("schoolSetup").scrollIntoView();true');
  await shot('school','#schoolSetup');
@@ -371,11 +450,11 @@ async function check(width){
  await shot('roster','#schoolSetup');
  await value('sfStaff',people[1].email);
  await click('#sfSheets');await value('sfDriveManager','drive@school.example');
- await click('#schoolForm button.pri');
+ await click('#sfApply');
  assert.ok(await js('document.activeElement.id==="sfFolder"&&document.getElementById("sfStatus").textContent.includes("업무 폴더")'));
  await value('sfFolder','https://drive.google.com/drive/u/1/folders/fixtureFolder01?usp=sharing');
  await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
- await click('#schoolForm button.pri');
+ await click('#sfApply');
  assert.ok(await js('document.activeElement.id==="sfSchool"'));
  await click('#sfServer');
  existing=true;await click('#sfExport');
@@ -387,19 +466,33 @@ async function check(width){
  assert.equal(await js('document.getElementById("sfFolder").value'),'fixtureFolder01');
  // '이 PC에 저장'은 파일로 내보내지 않고 프로그램 안에 보관한다. 저장한 뒤에도 칸은 그대로다.
  exported=null;applied=null;
- await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
+ await click('#sfApply');await until('document.getElementById("sfStatus").innerText.includes("이 PC에 저장했어요")');
  assert.equal(exported,null);assert.equal(applied.members.length,2);assert.equal(applied.sheets.sharedFolderId,'fixtureFolder01');
  assert.equal(await js('document.getElementById("sfStaff").value'),people[1].email);
  assert.equal(await js('!document.getElementById("sfUndo").hidden'),true);
  // 설정은 저장됐는데 이름의 짝만 저장하지 못했으면 저장했다고만 알리지 않는다(WD-070).
  await js('document.getElementById("sfStaff").focus();true');await paste('나래솔\t'+people[1].email);await js('window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("full","QuotaExceededError")};true');
- await click('#schoolForm button.pri');await until('document.getElementById("sfStatus").innerText.includes("연결은 저장하지 못했어요")');await js('Storage.prototype.setItem=window.__set;true');
- await click('#schoolForm button.pri');await until('!document.getElementById("sfStatus").innerText.includes("못했어요")&&!document.getElementById("sfApply").disabled');assert.equal(await mail('나래솔'),people[1].email);await setMates(had||undefined);
+ await click('#sfApply');await until('document.getElementById("sfStatus").innerText.includes("연결은 저장하지 못했어요")');await js('Storage.prototype.setItem=window.__set;true');
+ await click('#sfApply');await until('!document.getElementById("sfStatus").innerText.includes("못했어요")&&!document.getElementById("sfApply").disabled');assert.equal(await mail('나래솔'),people[1].email);await setMates(had||undefined);
  exported={name:'school-login.json',cfg:applied};
  assert.deepEqual(exported.cfg.sheets,{enabled:true,sharedFolderId:'fixtureFolder01',sharedDriveManager:'drive@school.example'});
  assert.ok(!exported.cfg.members.some(m=>m.email==='drive@school.example'));
  assert.equal(exported.name,'school-login.json');assert.equal(exported.cfg.members.length,2);assert.equal(exported.cfg.server,undefined);
  assert.deepEqual(exported.cfg.neis,{office:'Z00',code:'0000001'});
+ assert.ok(await js('!document.getElementById("sfConnect").hidden'));
+ await click('#sfServer');await value('sfUrl','https://abcdefghijklmnopqrst.supabase.co');
+ await value('sfSchool',randomUUID());await value('sfPublic','sb_publishable_'+'f'.repeat(24));
+ await click('#sfEnroll');
+ await until('document.getElementById("sfConnectResult").textContent.includes("등록 완료 · 1명")');
+ assert.equal(enrolled.members[1].email,people[1].email);
+ // 설정을 연 채로 학교에서 일반 교원으로 전환되어도 이전 관리 메뉴가 남지 않아야 한다.
+ await nav('more');
+ assert.ok(await js(`!document.querySelector('#tabs2 a[href="#set-accounts"]')&&!document.getElementById('adminEntry').hidden`));
+ data.role='teacher';w.webContents.send('school:changed');
+ await until('document.getElementById("staffRole").textContent==="교직원"');
+ assert.ok(await js('document.getElementById("adminEntry").hidden'));
+ assert.equal(await js(`document.querySelectorAll('#tabs2 a[href="#set-accounts"],#subnav a[href="#set-accounts"],#mapp [data-mgo="set-accounts"]').length`),0);
+ assert.ok(await js('document.getElementById("schoolSetup").hidden&&document.getElementById("adminDrive").hidden'));
  assert.deepEqual(errors,[]);w.destroy();console.log('PASS · 공동 업무, 응답, 등록, 대기, 달력, 승인, 설정 · '+width);
 }
 app.on('window-all-closed',()=>{});

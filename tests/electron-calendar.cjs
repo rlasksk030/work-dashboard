@@ -124,7 +124,10 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
   await seed();await click('#dayview [data-eid="case1"]');
   assert.equal(await js('document.activeElement.id'),'evdx');
   assert.ok(await js('document.getElementById("evdb").innerText.includes("이 PC에만")'));
-  await click('#wvp');assert.equal((await state()).events[0].vp,true);
+  assert.ok(!await visible('#wvp'));
+  await click('#evdb [data-case-event]');
+  assert.equal(await js('document.getElementById("caseSend").disabled'),true);
+  await click('#caseBack');
   await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
   assert.equal(await js('document.activeElement.dataset.eid'),'case1');
  });
@@ -200,6 +203,30 @@ exercise('calendar',async({width,js,load,wait,until,value,click,goto,today,shot}
   await table(tall('다 협의','라 행사'));assert.equal(await mapShown(),false);
   await click('#sheetAccept');assert.deepEqual((await state()).events.map(e=>[e.date,e.time,e.place,e.title]),[['2026-12-21','14:00','회의실','다 협의'],['2026-12-22','','','라 행사']]);
   await table(tall('마','바'),'2026-11');assert.match(await errorText()+await js('document.querySelector("#wiStatus").textContent'),/연월이 달라요|찾지 못했어요/);
+ });await stop();
+ await check('35 달력 화면에서 바로 일정 넣기',async()=>{
+  await seed([]);
+  // 달력 위쪽 줄에 ‘＋ 내 일정’과 ‘＋ 학교 일정’이 보이고, 고른 날에도 넣기 단추가 있다.
+  assert.ok(await visible('.calbar [data-caladd=me]'));assert.ok(await visible('.calbar [data-caladd=school]'));
+  assert.ok(await visible('#dayview [data-caladd]'));
+  assert.equal(await js('document.querySelector(".calbar").scrollWidth<=document.querySelector(".calbar").clientWidth+1'),true);
+  await shot('caladd','.calbar');
+  await click('.calbar [data-caladd=school]');
+  assert.equal(await js('document.querySelector("#qadd [name=mfc]:checked").value'),'school');
+  assert.ok((await js('document.querySelector("#qadd .mcal").innerText')).includes('학교 일정'));
+  await click('#qadd [data-mclose]');
+  await click('.calbar [data-caladd=me]');
+  assert.equal(await js('document.querySelector("#qadd [name=mfc]:checked").value'),'me');
+  assert.equal(await js('document.activeElement.id'),'mft');
+  await shot('caladd-open','#mform');
+  await value('#mft','달력에서 넣은 내 일정');await click('#mgo');await wait(250);
+  const mine=(await state()).events.find(e=>e.title==='달력에서 넣은 내 일정');
+  assert.ok(mine&&mine.cal==='me'&&mine.date===today,JSON.stringify(mine));
+  assert.ok(await js('document.getElementById("dayview").innerText.includes("달력에서 넣은 내 일정")'));
+  // 고른 날의 단추는 그 날짜로 연다.
+  await click('#dayview [data-caladd]');
+  assert.ok((await js('document.getElementById("mgo").textContent')).includes(today.slice(5).split('-').map(Number).join('.')));
+  await click('#qadd [data-mclose]');
  });await stop();
  assert.deepEqual(failures,[]);
 });

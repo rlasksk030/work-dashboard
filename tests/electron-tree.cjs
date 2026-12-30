@@ -236,7 +236,8 @@ async function check(width,online=true,linksOnly=false){
   assert.ok(wide.bottom<=wide.win+1&&wide.w>wide.ww*.85,JSON.stringify(wide));
   assert.ok(wide.h>=small-1,JSON.stringify([small,wide]));
   // 넓은 창에서는 좁은 시트를 키워 보여 주고(1.5배까지), 좁은 폰 폭에서는 원본 크기 그대로 둔다.
-  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small*1.2,JSON.stringify([small,wide]));
+  // 담백 화면은 본문 안의 표도 창 높이를 거의 다 쓰므로, 크게 보기는 그보다 조금이라도 더 높으면 된다.
+  if(width>=1200)assert.ok(wide.zoom>1.2&&wide.zoom<=1.5&&wide.h>small+20,JSON.stringify([small,wide]));
   if(width<=400)assert.equal(wide.zoom,1);
   const before=edits.length;await pick(5,1);
   await run('(()=>{const i=document.getElementById("origInput");i.value="크게 보며 고침";document.getElementById("origEdit").requestSubmit();return true})()');
@@ -284,7 +285,8 @@ async function check(width,online=true,linksOnly=false){
   // 연결만으로는 달력에 들어가지 않는다고 알리고, 이번 달 탭이 있으면 바로 가져오는 단추를 붙인다. 누르면 그 시트의 이번 달을 읽어 보여 준다.
   assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("아직 달력에는 넣지 않았어요")'));
   assert.equal(await run('document.getElementById("weeklyGo").textContent'),CM+'월 일정 가져오기');
-  await run('window.confirm=()=>true;true');await click('#weeklyGo');
+  // 단추를 누르지 않아도 연결하자마자 가져오기 창이 열린다.
+  await run('window.confirm=()=>true;true');
   await until("document.getElementById('sheetDialog').open&&document.querySelector('#wiRows input')?.checked",'연결 직후 이번 달 읽기');
   assert.equal(reads.at(-1),'now'+nowTab);
   assert.ok(await run('document.getElementById("wiDoc").selectedOptions[0].textContent.startsWith("주간 계획 › '+CM+'월")'));
@@ -312,6 +314,7 @@ async function check(width,online=true,linksOnly=false){
   assert.equal(oldPicked,1);
   // 이번 달 탭이 없는 시트에는 바로 가져오는 단추 대신 어디에서 가져오는지 알려 준다.
   assert.equal(await run('!!document.getElementById("weeklyGo")'),CM===5);
+  if(CM===5){await until("document.getElementById('sheetDialog').open",'5월 탭 가져오기 창');await click('#sheetCancel')}
   if(CM!==5)assert.ok(await run('document.getElementById("weeklyResult").textContent.includes("주간업무 가져오기")'));
   assert.deepEqual(await run('JSON.parse(localStorage.getItem("work-dash-v2")).ui.sheetFolders.weeklyBooks'),[wid,oldId]);
   assert.deepEqual(await run('[...document.querySelectorAll("#weeklyList [data-weeklydrop]")].map(b=>b.dataset.weeklydrop)'),[wid,oldId]);

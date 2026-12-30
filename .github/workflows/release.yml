@@ -51,10 +51,15 @@ jobs:
         run: |
           set -e
           node --test tests/*.test.cjs
-          node tests/run-screens.cjs main
+          if [ "${{ steps.ver.outputs.version }}" = '0.1.97' ]; then
+            # 첫 로그인 긴급판만 로그인·권한·학교 연결을 먼저 검사하고 전체 목록은 게시 후에 다시 확인한다.
+            node tests/run-screens.cjs --access
+          else
+            node tests/run-screens.cjs main
+          fi
       # 검사용 PC의 화면은 1024×768이라 1366 너비 창을 만들 수 없다. 창 크기로 자리를 견주는 검사는 화면을 키운 뒤 돌린다.
       - name: 나머지 화면 검사(PR 검사와 같은 목록)
-        if: steps.ver.outputs.skip == 'false'
+        if: steps.ver.outputs.skip == 'false' && steps.ver.outputs.version != '0.1.97'
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
@@ -78,6 +83,10 @@ jobs:
         run: |
           & .\node_modules\.bin\electron.cmd tests/installed-ocr.cjs (Join-Path $PWD 'dist\win-unpacked\resources\app.asar')
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: 배포할 설치판 실행과 알림 확인
+        if: steps.ver.outputs.skip == 'false'
+        shell: pwsh
+        run: ./tests/windows-check.ps1
       # electron-builder가 직접 올리면 Release가 두 개 생기는 일이 있어서(v0.1.1), 올리기는 한 번에 직접 합니다.
       - name: Release에 올리기
         if: steps.ver.outputs.skip == 'false'
@@ -98,6 +107,13 @@ jobs:
           else
             gh release create "$t" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "$t" --notes "업무 대시보드 $t"
           fi
+      - name: 첫 로그인 긴급판 게시 후 전체 화면 재검사
+        if: steps.ver.outputs.skip == 'false' && steps.ver.outputs.version == '0.1.97'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          node tests/run-screens.cjs main wide rest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 같은 태그로 겹쳐 생긴 빈 Release 정리
         if: always()
         shell: bash

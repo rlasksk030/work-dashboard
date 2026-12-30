@@ -62,7 +62,7 @@ async function sendPart(request,state,meta,x,guard){
   state.offset=next;state.pending=null;
   return {next};
 }
-function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,base}){
+function schoolFiles({api,driveRequest,saveDownload,check,checkDestination,teamAccess,within,base}){
   const attempts=new Map();
   return async function files(op,x){
     const {school,sharedFolder:root}=check();
@@ -92,8 +92,37 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,
     const entry=f=>({driveId:f.id,name:f.name,mod:String(f.modifiedTime||'').slice(0,10),
       url:'https://drive.google.com/file/d/'+f.id+'/view'});
     const params={supportsAllDrives:true};
+    if(op==='downloadFile'){
+      if(x.confirmed!==true||!valid(x.id)||typeof saveDownload!=='function')fail('confirm');
+      async function inspect(){
+        const driveId=await destination();
+        const f=await api(base+'/'+x.id,{...params,fields:fields+',capabilities(canDownload)'});
+        if(!visible(f)||f.id!==x.id||(f.driveId||'')!==driveId)fail('missing');
+        if(f.capabilities?.canDownload!==true||f.mimeType?.startsWith('application/vnd.google-apps.'))fail('permission');
+        if(!Number.isSafeInteger(+f.size)||+f.size<1||+f.size>MAX_FILE)fail('fileSize');
+        await teamAccess(x.id);guard();return f
+      }
+      const f=await inspect();
+      return saveDownload(f.name,async write=>{
+        const current=await inspect();
+        if(current.name!==f.name||current.modifiedTime!==f.modifiedTime||current.size!==f.size||current.sha256Checksum!==f.sha256Checksum)fail('changed');
+        const url=new URL(base+'/'+x.id);url.search='alt=media&supportsAllDrives=true';
+        const res=await driveRequest(url,'GET',undefined,{},guard,true);
+        if(!res.ok||!res.body)fail('network');
+        let size=0;const hash=createHash('sha256');
+        for await(const chunk of res.body){
+          guard();size+=chunk.byteLength;if(size>+f.size)fail('fileSize');
+          hash.update(chunk);await write(chunk)
+        }
+        if(size!==+f.size||f.sha256Checksum&&hash.digest('hex')!==f.sha256Checksum)fail('unverified');
+        const end=await inspect();
+        if(end.modifiedTime!==f.modifiedTime||end.sha256Checksum!==f.sha256Checksum)fail('changed')
+      })
+    }
     if(op==='folderFiles'||op==='makeFolder'){
       const creating=op==='makeFolder';
+      const validEvent=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
+      if(creating&&x.eventId!=null&&!validEvent(x.eventId))fail('confirm');
       const name=typeof x.name==='string'?x.name.trim():'';
       if(creating){
         if(x.confirmed!==true||typeof x.key!=='string'||!/^[a-f0-9-]{36}$/.test(x.key))fail('confirm');
@@ -115,14 +144,14 @@ function schoolFiles({api,driveRequest,check,checkDestination,teamAccess,within,
         if(pageToken&&++pages>=20)fail('tooMany');
       }while(pageToken);
       guard();
-      const describe=f=>({fid:f.id,name:f.name});
+      const describe=f=>({fid:f.id,name:f.name,...(validEvent(f.appProperties?.wdEvent)?{eventId:f.appProperties.wdEvent}:{})});
       if(!creating)return {files:list,folders:folders.map(describe)};
       const match=folders.find(f=>f.appProperties.wdKey===x.key);
-      if(match&&match.name!==name)fail('confirm');
+      if(match&&(match.name!==name||match.appProperties.wdEvent!==x.eventId))fail('confirm');
       if(!match&&folders.some(f=>f.name.trim()===name))fail('exists');
       const created=match||await api(base,{...params,fields},'POST',{name,mimeType:DIR,parents:[folder],
-        appProperties:{wdSchool:school,wdKind:'folder',wdKey:x.key}},undefined,guard);
-      if(!child(created,folder,driveId)||created.name!==name||created.appProperties.wdKey!==x.key)fail('unverified');
+        appProperties:{wdSchool:school,wdKind:'folder',wdKey:x.key,...(x.eventId?{wdEvent:x.eventId}:{})}},undefined,guard);
+      if(!child(created,folder,driveId)||created.name!==name||created.appProperties.wdKey!==x.key||created.appProperties.wdEvent!==x.eventId)fail('unverified');
       await teamAccess(created.id);guard();
       return {folder:describe(created)};
     }

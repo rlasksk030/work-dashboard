@@ -81,14 +81,26 @@ function audit(){
  const px=e=>e.getBoundingClientRect(),all=[...document.querySelectorAll('body *')].filter(e=>e.offsetWidth>0&&e.offsetHeight>0&&!e.closest('[hidden]')&&(!e.closest('details:not([open])')||e.matches('details:not([open])>summary'))&&getComputedStyle(e).visibility==='visible');
  const key=e=>e.tagName+'#'+(e.id||'')+'.'+e.className.toString().slice(0,32);
  const lum=s=>s.split(/[^0-9.]+/).filter(Boolean).slice(0,3).reduce((a,x,i)=>a+[.2126,.7152,.0722][i]*(x<=10?x/3294.6:((x/255+.055)/1.055)**2.4),0);
+ // 내부 목록을 벗어난 행은 실제로 보이는 구간만 비교한다. 스크롤 영역 자체와 다음 버튼의 경계도 별도로 검사한다.
+ const home=document.getElementById('homeX');
+ if(home?.clientWidth&&home.scrollWidth>home.clientWidth+2)result.clip.push('homeX');
+ const tasks=document.querySelector('#homeX .taskScroll'),more=tasks?.nextElementSibling;
+ if(tasks?.offsetHeight&&more?.offsetHeight&&px(tasks).bottom>px(more).top+1)result.overlap.push('taskScroll taskBelow');
+ const bounds=b=>{
+  const r=px(b);
+  if(!tasks?.contains(b)||!['auto','scroll'].includes(getComputedStyle(tasks).overflowY))return r;
+  const box=px(tasks);
+  return {top:Math.max(box.top,r.top),bottom:Math.min(box.bottom,r.bottom),left:r.left,right:r.right};
+ };
  const btns=all.filter(e=>e.matches('button,a,select,summary,input[type="submit"]'));
+ const rects=new Map(btns.map(b=>[b,bounds(b)]));
  for(const [i,b] of btns.entries()){
-  const r=px(b),k=key(b);
-  if(r.height<30&&vw<701)result.small[k]=(result.small[k]||0)+1;
+  const r=rects.get(b),k=key(b);
+  if(b.offsetHeight<30&&vw<701)result.small[k]=(result.small[k]||0)+1;
   if((b.scrollWidth>b.clientWidth+3||b.scrollHeight>b.clientHeight+3)&&getComputedStyle(b).display!=='inline'&&getComputedStyle(b).overflow!=='visible'&&!b.closest('.scrollx,.mnav,.wkt,.ownwrap'))result.clip.push(k);
   for(const c of btns.slice(i+1)){
    if(b.contains(c)||c.contains(b)||b.closest('header,aside,#side,#mtop2,.mnav')||c.closest('header,aside,#side,#mtop2,.mnav'))continue;
-   const z=px(c);
+   const z=rects.get(c);
    if(Math.min(r.right,z.right)-Math.max(r.left,z.left)>3&&Math.min(r.bottom,z.bottom)-Math.max(r.top,z.top)>3)result.overlap.push(k+' '+key(c));
   }
  }
@@ -136,9 +148,66 @@ app.whenReady().then(async()=>{
     if(!await js("document.getElementById('extract').offsetWidth>0"))throw Error('일정 추출 단추');
     await js("document.activeElement.blur();window.scrollTo(0,0);true");await wait(150);
    }
+   if(id==='home'&&width<701){
+    const widths=await js(`[...document.querySelectorAll('#mapp .mtodo .tk>a[data-openpoll]')].filter(a=>a.offsetWidth).map(a=>{
+     const row=a.parentElement,t=row.querySelector('.tt').getBoundingClientRect();
+     return t.width>=row.clientWidth/2&&t.right<=a.getBoundingClientRect().left+1;
+    })`);
+    if(!widths.length||!widths.every(Boolean))throw Error(idw+' 참여 조사 제목과 답하기 너비');
+   }
+   if(id==='data-folder'&&width<701){
+    const names=await js(`[...document.querySelectorAll('#files .fdir .fopen')].filter(b=>b.offsetWidth).map(b=>b.offsetWidth/b.parentElement.clientWidth)`);
+    if(!names.length||names.some(n=>n<.8))throw Error(idw+' 폴더 이름 너비');
+   }
+   if(id==='data-budget'&&!await js("document.querySelectorAll('#balanceTop .amount strong').length===2"))throw Error(idw+' 업무·학급 잔액 구분');
    report[idw]=await js('('+audit.toString()+')()');
    const img=await w.webContents.capturePage();
    fs.writeFileSync(path.join(out,idw+'.png'),img.resize({width}).toPNG());
+   if(id==='data-folder'){
+    await js('('+function(){
+     const names=[...document.querySelectorAll('#files .file .tt')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect().left);
+     if(names.length<2||Math.max(...names)-Math.min(...names)>1)throw Error('폴더와 파일명 시작 위치 '+names.join(','));
+     for(const el of document.querySelectorAll('#side [aria-current=page],#folderTree .fnLine:has([aria-current])')){
+      const css=getComputedStyle(el);
+      if(el.offsetWidth&&(css.boxShadow.includes('inset')||parseFloat(css.borderLeftWidth)>1))throw Error('선택한 줄 왼쪽 강조선');
+     }
+     const toggle=document.getElementById('folderNavToggle');
+     if(toggle.offsetWidth)toggle.click();
+     const child=document.querySelector('#folderTree ul ul .fnArrow');
+     if(!child?.offsetWidth)throw Error('폴더 펼치기 없음');
+     child.focus();child.click();
+     if(!document.activeElement.matches('.fnArrow[aria-expanded=true]'))throw Error('펼친 뒤 초점');
+     if(!document.querySelector('#fcrumb').innerText.includes('2026 업무 공유 폴더')||document.querySelector('#fcrumb [data-fup]'))throw Error('펼치기만 했는데 폴더 이동');
+    }+')()');
+    await wait(120);
+    const key=idw+'-tree';
+    report[key]=await js('('+audit.toString()+')()');
+    fs.writeFileSync(path.join(out,key+'.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+    await js('('+function(){
+     const $=s=>document.querySelector(s),toggle=$('#folderNavToggle');
+     const open=()=>{if(toggle.offsetWidth&&toggle.getAttribute('aria-expanded')==='false')toggle.click()};
+     const go=name=>{
+      open();
+      const item=[...document.querySelectorAll('#folderTree .fnName')].find(b=>b.textContent===name);
+      if(!item?.offsetWidth)throw Error(name+' 폴더 없음');
+      item.click();
+      if($('#folderTree [aria-current]').textContent!==name||$('#fcrumb [aria-current]').textContent!==name||$('#fq').value)throw Error(name+' 선택·경로·검색 초기화');
+      if(toggle.offsetWidth&&$('#folderTree').offsetWidth)throw Error('좁은 창의 폴더 목록 닫기');
+     };
+     $('#folderTree ul ul .fnArrow').click();
+     if($('#folderTree ul ul ul'))throw Error('접기 실패');
+     $('#folderTree ul ul .fnArrow').click();
+     $('#fq').value='검색어';$('#fq').dispatchEvent(new Event('input'));
+     go('영상·사진');
+     if(document.querySelectorAll('#fcrumb [data-fup]').length!==2)throw Error('세 단계 경로');
+     $('#files [data-fup]').click();
+     if($('#folderTree [aria-current]').textContent!=='졸업식'||!$('#files').innerText.includes('좌석 배치'))throw Error('위 폴더로 이동');
+     go('학년말 업무');
+     if(!$('#files').innerText.includes('성적 처리')||$('#files').innerText.includes('좌석 배치'))throw Error('다른 폴더의 파일');
+     go('2학기 평가 파일 제출');
+     if($('#fcrumb [data-fup]'))throw Error('다른 등록 위치로 이동');
+    }+')()');
+   }
   }
   if(width!==1366){
    await js("document.querySelector('#mback').click();true");

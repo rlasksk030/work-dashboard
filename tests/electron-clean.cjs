@@ -39,6 +39,15 @@ app.whenReady().then(async()=>{
   await run('window.confirm=()=>true;setTimeout(()=>document.getElementById("spaceSwitch").click(),20);true');
   await Promise.race([reloaded,new Promise((_,reject)=>setTimeout(()=>reject(Error("reload timeout")),5000))]);
  };
+ const meal=before.polls.find(p=>p.q);
+ const oldMeal={...meal,place:'가상면 식당 (예시)'};
+ const custom=[{...oldMeal,id:'new-people',targets:['나']},{...oldMeal,id:'real-place',place:'학교 식당'},{...oldMeal,id:'new-menu',q:{...meal.q,opts:['도시락']}}];
+ await set({ui:{emptyStart:1},polls:[oldMeal,...custom],events:[{id:'custom',title:'수정한 저녁 일정',date:meal.date,poll:meal.id,kind:'일정',cal:'me'}]});
+ assert.deepEqual((await read()).polls,custom);
+ assert.equal((await read()).events[0].poll,undefined);
+ assert.equal((await read()).events[0].title,'수정한 저녁 일정');
+ assert.equal(await run('JSON.parse(localStorage.getItem("work-dash-removed-examples")).at(-1).polls[0].id'),meal.id);
+ await load();assert.deepEqual((await read()).polls,custom);
  await set(before);
  assert.equal(await run('localStorage.getItem("work-dash-space-v1")'),'live');
  const cleaned=await live();assert.ok(cleaned);

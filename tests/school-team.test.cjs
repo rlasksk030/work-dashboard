@@ -36,10 +36,11 @@ function fixture(){
   assert.equal(url,'https://'+cfg.server.project+'.supabase.co');
   assert.equal(options.auth.persistSession,false);
   const ok=data=>({data,status:200}),missing=()=>({error:{},status:0});
-  return {auth:{signInWithIdToken:async args=>{
+  return {auth:{getSession:async()=>({data:{session:{user:{id:state.current},access_token:'test-only'}}}),signInWithIdToken:async args=>{
    assert.equal(args.provider,'google');if(state.authFailed)return {error:{message:'not for display'}};return {data:{user:{id:state.current,email:mail,app_metadata:{provider:'google'}}}};
   }},rpc:(name,body)=>{
-   if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'}]);
+   if(name==='wd_admit'){state.commands.push(body);if(state.admitReply)return state.admitReply(body);return ok(state.admit)}
+   if(name==='wd_people')return ok([{member_id:a,mail,member_role:state.role},{member_id:b,mail:other,member_role:'teacher'},...(state.extra||[])]);
    if(name==='wd_new_request'){state.requests.push(body);return ok(null)}
    if(name==='wd_manage_staff'){
     state.commands.push(body);
@@ -72,7 +73,7 @@ function fixture(){
    };return q;
   },realtime:{disconnect(){}},channel(){return {on(type,opts,cb){assert.equal(opts.table,'wd_signal');state.ping=cb;return this},subscribe(){return this}}},removeChannel:async()=>{}};
  };
- const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient});
+ const open=()=>schoolTeam({cfg,user:{proof:{token:'test'},email:mail,expires:Date.now()+360000},store,createClient,retryDelay:0});
  return {state,store,open};
 }
 test('학교 서버 Google 인증 실패와 명단 승인 대기는 서로 다르게 안내한다',async()=>{
@@ -244,6 +245,9 @@ test('주간업무: 두 선생님이 함께 보고, 고치기는 넣은 사람�
  const db=createServer({week:true}),ana=await db.open('ana'),bo=await db.open('bo','admin'),cy=await db.open('cy');
  const x=weekRow(),y=weekRow({title:'예시 행사',section:'업무'});
  const first=await ana.dispatch('week',{puts:[x,y],dels:[]});
+ assert.equal((await ana.publishedWeek(x.id)).title,x.title);
+ assert.equal(await cy.publishedWeek(x.id),null);
+ assert.equal(await bo.publishedWeek(x.id),null);
  assert.equal(first.data.week,true);assert.equal(first.data.events.length,2);assert.equal(first.data.events[0].updated_at,undefined);
  // 보냈는데 답을 못 받아 다시 보내도 겹치지 않고, 함께 보낸 새 줄은 들어간다.
  const z=weekRow({title:'새 줄'});
@@ -284,4 +288,133 @@ test('주간업무 칸이 아직 없는 학교 서버에서는 예전처럼 공�
  const w=await ana.dispatch('week',{puts:[weekRow()],dels:[{id:db.events[0].id,revision:1}]});
  assert.equal(w.data.week,false);assert.equal(db.events.length,1);
  db.up=false;assert.equal((await ana.dispatch('week',{puts:[],dels:[]})).offline,true);ana.close();
+});
+
+test('일정 공유는 명시한 사람만 받고, 공개 범위를 바꾸거나 멈출 때 다른 일정은 유지된다',async()=>{
+ const db=createServer(),me=db.add('writer'),vice=db.add('vice'),boss=db.add('boss'),other=db.add('other','admin');
+ const [a,b,c,d]=await Promise.all(['writer','vice','boss','other'].map(n=>db.open(n)));
+ const v={id:vice.id,email:'vice@school.example'},p={id:boss.id,email:'boss@school.example'};
+ const input={tag:'d'.repeat(24),date:'2027-03-09',title:'준비 회의',reviewed:true,targets:[v],items:[{done:false,label:'안내문 작성',file:'첨부 제외'}],note:'',src:'원문 제외'};
+ for(const patch of [{reviewed:false},{targets:[]},{targets:[p,p]},{targets:[{id:me.id,email:'writer@school.example'}]},
+  {targets:[{...p,email:v.email}]},{date:'2027-02-30'},{note:'a\nb'},{items:[]},{items:[{label:'a'.repeat(101),done:true}]}])
+  await assert.rejects(a.dispatch('shareProgress',{...input,...patch}),{message:'input'});
+ db.up=false;assert.equal((await a.dispatch('shareProgress',input)).offline,true);db.up=true;
+ assert.equal((await a.dispatch('sync')).drafts.length,0);assert.equal(db.requests.length,0);
+ const {published,data}=await a.dispatch('shareProgress',input);
+ assert.equal(data.progress.length,1);assert.equal(data.requests.length,0);assert.equal(data.answers.length,0);
+ assert.doesNotMatch(JSON.stringify(db.requests),/제외/);
+ await assert.rejects(a.dispatch('shareProgress',input),{message:'conflict'});
+ const get=async pc=>(await pc.dispatch('sync')).data.progress;
+ assert.equal((await get(b)).length,1);for(const pc of [c,d])assert.deepEqual(await get(pc),[]);
+ const status={id:published.id,targets:[v],changes:[{id:published.itemIds[0],revision:1,done:true,label:'변경 금지'}]};
+ await assert.rejects(a.dispatch('progressStatus',{...status,targets:[p]}));
+ await assert.rejects(b.dispatch('progressStatus',status));
+ await a.dispatch('progressStatus',status);
+ const item=(await get(b))[0].items[0];assert.ok(item.done);assert.equal(item.label,'안내문 작성');
+ await assert.rejects(a.dispatch('progressStatus',status));
+ await a.dispatch('shareProgress',{...input,tag:'a'.repeat(24),title:'두 번째',targets:[v,p],items:[],note:'한 줄'});
+ assert.equal((await get(c))[0].note,'한 줄');assert.equal((await get(b)).length,2);
+ const stop={confirm:true,id:published.id};
+ await assert.rejects(d.dispatch('stopProgress',stop));await assert.rejects(b.dispatch('stopProgress',stop));
+ await a.dispatch('stopProgress',stop);assert.deepEqual((await get(b)).map(x=>x.title),['두 번째']);
+ for(const pc of [a,b,c,d])pc.close()
+});
+
+test('진행 공개 뒤 조회가 끊겨도 바인딩 정보를 보관하고 다시 연결하면 같은 항목을 갱신한다',async()=>{
+ const db=createServer(),v={id:db.add('vice').id,email:'vice@school.example'},a=await db.open('writer');
+ try{
+  db.dropAfterAnswers=true;
+  const out=await a.dispatch('shareProgress',{reviewed:true,date:'2027-01-05',title:'협의',tag:'b'.repeat(24),targets:[v],items:[{label:'자료',done:false}],note:''});
+  assert.equal(out.offline,true);assert.equal(out.published.itemIds.length,1);
+  db.up=true;
+  const ready=await a.dispatch('progressStatus',{id:out.published.id,targets:[v],changes:[{id:out.published.itemIds[0],revision:1,done:true}]});
+  assert.equal(ready.data.progress[0].items[0].done,true);assert.equal(db.requests.length,2)
+ }finally{a.close()}
+});
+
+test('제출을 철회하면 자동 완료만 되돌리고 직접 확인한 항목은 남긴다',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app/index.html'),'utf8');
+ const start=src.indexOf('function linkAssign(){');
+ const rows=[1,2].map(id=>({sent:true,who:'가상',to:'colleague',req:id,done:false}));
+ const teamData={actor:'author',requests:rows.map(i=>({author_id:'author',id:i.req})),answers:rows.map(i=>({request_id:i.req,respondent_id:i.to,answer:'done'}))};
+ const check=require('node:vm').runInNewContext(src.slice(start,src.indexOf('document.addEventListener',start))+';linkAssign',{S:{checklists:[{items:rows}]},teamData,V:'나',save:()=>true,drawChecklists:()=>{}});
+ check();assert.ok(rows.every(i=>i.done));rows[1].by='나';
+ teamData.answers.forEach(a=>a.answer='pending');check();
+ assert.equal(rows[0].done,false);assert.equal(rows[1].done,true);
+ teamData.answers=[];check();assert.equal(rows[0].done,false)
+});
+
+test('학교 로그인 등록은 기존 교사와 사전 등록 주소만 허용한다',async t=>{
+ const {state,open}=fixture(),team=await open();t.after(()=>team.close());
+ const add='new@school.example',deny='blocked@school.example',wait='waiting@school.example';
+ state.admit=[{state:'allow',email:add},{state:'denied',email:deny},{state:'pending',email:wait}];
+ const addresses=[other,add,deny,wait];
+ const out=await team.registerRoster(addresses,()=>true,async (xs,token)=>{
+  assert.deepEqual(xs,[other,add]);assert.equal(token,'test-only');return {registered:2,total:3,withdrawn:0}
+ });
+ assert.deepEqual(out,{registered:2,total:3,withdrawn:0,excluded:2});
+ await assert.rejects(team.registerRoster(addresses,()=>true,async()=>({registered:2})),/directory/);
+ const merged=await team.registerRoster(addresses,()=>true,async()=>({registered:1,withdrawn:1,total:2}));
+ assert.deepEqual(merged,{registered:1,withdrawn:1,total:2,excluded:2});
+ assert.equal(state.commands[0].op,'allow');
+ // 승인함은 있는데 이 학교 준비만 빠졌으면 관리자 권한으로 준비(seed)한 뒤 다시 올린다. 마법사를 다시 열라고 하지 않는다.
+ state.commands.length=0;let ready=false;
+ state.admitReply=body=>{
+  if(body.op==='seed'){ready=true;return {data:'ready',status:200}}
+  return ready?{data:state.admit,status:200}:{error:{code:'P0001',message:'school'},status:400};
+ };
+ const healed=await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}));
+ assert.deepEqual(healed,{registered:2,withdrawn:0,total:3,excluded:2});
+ assert.deepEqual(state.commands.map(c=>c.op),['allow','seed','allow']);
+ assert.deepEqual(state.commands[1].items,addresses);
+ // 승인함 자체가 없을 때만 마법사 안내를 낸다.
+ state.admitReply=()=>({error:{code:'PGRST202',message:'not found'},status:404});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/^Error: admission$/);
+ // 방금 추가한 승인함을 서버가 아직 못 본 것이면 한 번 더 물어 이어 간다.
+ let asked=0;
+ state.admitReply=()=>asked++?{data:state.admit,status:200}:{error:{code:'PGRST202',message:'not found'},status:404};
+ assert.equal((await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}))).registered,2);
+ // 공용 계정 주소를 서버가 받지 않으면 공용 계정 없이 준비한다.
+ state.commands.length=0;ready=false;
+ state.admitReply=body=>{
+  if(body.op==='seed'){if(body.drive)return {error:{code:'P0001',message:'drive'},status:400};ready=true;return {data:'ready',status:200}}
+  return ready?{data:state.admit,status:200}:{error:{code:'P0001',message:'school'},status:400};
+ };
+ cfg.sharedDriveManager='shared@school.example';t.after(()=>{delete cfg.sharedDriveManager});
+ await team.registerRoster(addresses,()=>true,async()=>({registered:2,withdrawn:0,total:3}));
+ delete cfg.sharedDriveManager;
+ assert.deepEqual(state.commands.map(c=>[c.op,!!c.drive]),[['allow',false],['seed',true],['seed',false],['allow',false]]);
+ // 준비를 해도 그대로면 따로 알리고, 서버가 주소를 거절하면 그 까닭을 알린다.
+ state.admitReply=()=>({error:{code:'P0001',message:'school'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/^Error: enrollment$/);
+ state.admitReply=()=>({error:{code:'P0001',message:'mail'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/admitMail/);
+ state.admitReply=()=>({error:{code:'P0001',message:'domain'},status:400});
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/admitDomain/);
+ // 승인함 상태: 없음 → 학교 등록 전 → 있음(몇 명인지만).
+ state.admitReply=()=>({error:{code:'PGRST202',message:'not found'},status:404});
+ assert.deepEqual(await team.admission(),{state:'missing',code:'PGRST202'});
+ state.admitReply=body=>{assert.deepEqual([body.op,body.items],['list',[]]);return {data:'setup',status:200}};
+ assert.deepEqual(await team.admission(),{state:'unseeded'});
+ state.admitReply=()=>({data:[{state:'allow',email:add},{state:'pending',email:wait},{state:'denied',email:deny}],status:200});
+ assert.deepEqual(await team.admission(),{state:'ready',allow:1,pending:1});
+ assert.equal(await team.adminId(),a);
+ delete state.admitReply;
+ state.role='teacher';
+ await assert.rejects(team.admission(),/denied/);await assert.rejects(team.adminId(),/denied/);
+ await assert.rejects(team.registerRoster(addresses,()=>true,()=>assert.fail()),/denied/);
+});
+
+test('명단 저장 직후 관리자 목록 갱신, 서버 승인 전에는 수신자 제외, 복원하면 제외',async t=>{
+ const {state,open}=fixture(),team=await open();t.after(()=>team.close());
+ const extra='new@school.example',next={...cfg,members:new Map(cfg.members).set(extra,{role:'teacher'})};
+ const status=async()=>(await team.manage('list')).members.find(m=>m.email===extra)?.role;
+ await assert.rejects(team.updateRoster({...next,server:{...cfg.server,schoolId:randomUUID()}}),/changed/);
+ assert.equal(await status(),undefined);
+ await team.updateRoster(next);assert.equal(await status(),'pending');
+ assert.ok(!team.approved().has(extra));
+ state.extra=[{member_id:randomUUID(),mail:extra,member_role:'teacher'}];
+ assert.equal(await status(),'teacher');assert.ok(team.approved().has(extra));
+ await team.updateRoster(cfg);assert.ok(!team.approved().has(extra));
+ assert.equal(await status(),undefined);
 });

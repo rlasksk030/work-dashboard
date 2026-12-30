@@ -30,6 +30,9 @@ function fixture(shared=true,extra={}){
    if(x.lose)throw Error('lost response');
    return ok({id});
   }
+  if(route.endsWith('/'+id)&&url.searchParams.get('alt')==='media'){
+   x.reads=(x.reads||0)+1;return {ok:true,status:200,body:[x.corrupt||x.binary]}
+  }
   if(route.endsWith('/'+id)){if(opts.method==='PATCH')Object.assign(x.saved,JSON.parse(opts.body));return ok(x.saved)}
   if(route.endsWith('/files')&&opts.method==='POST'){
    // 폴더 만들기: 구글이 번호를 붙여 돌려준다.
@@ -45,7 +48,8 @@ function fixture(shared=true,extra={}){
   throw Error('unknown');
  }
  const login={readConfig:()=>cfg,fileToken:async()=>({key:'test',until:Date.now()+5000})};
- x.run=schoolSheets({login,user,active:()=>!x.inactive,signal:new AbortController().signal,send});
+ x.run=schoolSheets({login,user,active:()=>!x.inactive,signal:new AbortController().signal,send,
+  saveDownload:async(name,read)=>{if(x.cancel)return {cancel:true};const chunks=[];await read(c=>chunks.push(c));x.download=Buffer.concat(chunks);return {saved:true}}});
  x.upload=d=>x.run('uploadFile',d);
  return x;
 }
@@ -231,6 +235,16 @@ test('지우기는 확인을 거친 휴지통 이동만 하고, 학교 공유 �
  assert.equal(x.saved.trashed,false);
 });
 
+test('평가 폴더의 주간업무 번호는 새로 불러와도 유지하고 재시도로 다른 일정에 덮어쓰지 않는다',async()=>{
+ const x=fixture(false),eventId=randomUUID(),input={folder,name:'평가',key:randomUUID(),confirmed:true,eventId};
+ assert.equal((await x.run('makeFolder',{...input,eventId:'평가'})).error,'confirm');
+ const made=await x.run('makeFolder',input);
+ assert.equal(made.folder.eventId,eventId);
+ assert.equal(x.made.appProperties.wdEvent,eventId);
+ assert.deepEqual((await x.run('folderFiles',{folder})).folders,[made.folder]);
+ assert.equal((await x.run('makeFolder',{...input,eventId:randomUUID()})).error,'confirm')
+});
+
 test('학교 공유 폴더가 일반 드라이브(내 드라이브)의 폴더여도 폴더를 만들고, 올리고, 이름을 바꾸고, 휴지통으로 옮긴다',async()=>{
  const x=fixture(false),d=data();
  // 폴더 만들기: 드라이브에 실제로 만들고 그 번호를 돌려준다. 다시 눌러도 하나만 만든다.
@@ -275,4 +289,15 @@ test('일반 드라이브의 학교 폴더도 명단 밖 사람·전체 공개�
  assert.equal((await z.run('folderFiles',{folder})).error,'manager');
  z.acl.pop();z.acl.push({type:'user',role:'organizer',emailAddress:manager});
  assert.equal((await z.run('folderFiles',{folder})).error,undefined);
+});
+
+test('다운로드는 허용된 학교 파일만, 취소·잘린 파일·권한 변경은 저장하지 않음',async()=>{
+ const x=fixture(),d=data(),req={id,folder,confirmed:true};await x.upload(d);
+ x.saved.capabilities.canDownload=true;
+ x.cancel=true;assert.deepEqual(await x.run('downloadFile',req),{cancel:true});assert.equal(x.reads,undefined);
+ x.cancel=false;assert.deepEqual(await x.run('downloadFile',req),{saved:true});assert.deepEqual(x.download,Buffer.from(d.bytes));
+ x.corrupt=Buffer.of(1,2,3,4);assert.equal((await x.run('downloadFile',req)).error,'unverified');
+ x.saved.capabilities.canDownload=false;assert.equal((await x.run('downloadFile',req)).error,'permission');
+ x.saved.parents=['otherFolderId'];assert.equal((await x.run('downloadFile',req)).error,'missing');
+ assert.equal(x.reads,2);
 });
