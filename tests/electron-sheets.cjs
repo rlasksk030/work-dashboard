@@ -16,6 +16,8 @@ const staff=['second@school.example','third@school.example'];
 const id='fixtureFileId1234';
 let schoolOnly=false,managerMode=false;
 let waitStaff=[],joins=[];
+// 학교 폴더에 남아 있는 명단 밖 계정(전출 간 선생님 등)과, 내 드라이브에서 학교 폴더로 옮긴 시트.
+let outsiders=[],drops=[],moved=[],teamOn=false;
 let file,connected=false,offline=false,people=[],writes=0,mode='school',errors=[],delay=0;
 ipcMain.on('school:state',e=>{e.returnValue={mode,role:managerMode?'admin':'teacher',email:'first@school.example'}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
@@ -23,7 +25,10 @@ ipcMain.handle('school:roles',()=>({members:[{email:'first@school.example',role:
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
- if(op==='status')return {enabled:true,connected,staff:managerMode?[]:staff,schoolOnly,managerMode,team:schoolOnly,folderId:schoolOnly?'fixtureFolder01':undefined};
+ if(op==='status')return {enabled:true,connected,staff:managerMode?[]:staff,schoolOnly,managerMode,team:schoolOnly||teamOn,folderId:schoolOnly?'fixtureFolder01':undefined};
+ if(op==='checkFolder'&&schoolOnly&&connected&&outsiders.length)return {error:'outsider'};
+ if(op==='folderOthers'){assert.ok(managerMode&&connected);assert.deepEqual(x,{managerMode:true});return {emails:[...outsiders],other:1}}
+ if(op==='dropStaff'){assert.ok(managerMode&&connected);assert.deepEqual(x,{confirmed:true,managerMode:true,emails:outsiders});drops.push([...outsiders]);const removed=outsiders;outsiders=[];return {removed,left:[],other:1}}
  if(op==='checkFolder'&&schoolOnly&&connected)return waitStaff.length?{verified:true,waiting:managerMode?[...waitStaff]:waitStaff.length}:{verified:true};
  if(op==='joinStaff'){assert.ok(managerMode&&connected);assert.deepEqual(x,{confirmed:true,managerMode:true});joins.push([...waitStaff]);const added=waitStaff;waitStaff=[];return {added,waiting:[]}}
  if(op==='connect'){assert.equal(x.managerMode,managerMode);return {connected:connected=true}}
@@ -34,6 +39,7 @@ ipcMain.handle('school:sheets',async(e,op,x)=>{
   file={id,name:x.name,editable:true,team:schoolOnly,managed:!schoolOnly,trashable:true,tab:0,tabName:'첫 탭',tabs:[{tab:0,name:'첫 탭'}],height:1000,width:26,rows:[['']]};
   return {file};
  }
+ if(op==='toSchool'){assert.deepEqual(x,{id:file.id,name:file.name,confirmed:true});file={...file,team:true,managed:false};moved.push(file.id);return {file:{...file}}}
  if(op==='trash'){assert.deepEqual(x,{id:file.id,name:file.name,confirmed:true});trashedFiles.push(file.id);return {trashed:true}}
  if(op==='list')return {files:[file]};
  if(op==='audience')return {people};
@@ -130,6 +136,26 @@ async function check(width,local=false){
   }
   assert.equal(file,null);
   if(managerMode){
+   // 학교 연결 점검: 드라이브와 공유 폴더 줄이 ‘됨’. 학교 서버를 쓰지 않는 학교라 승인함 줄은 보이지 않는다.
+   const sc=(k,part)=>'document.querySelector("#scList [data-sc='+k+']'+(part?' '+part:'')+'")';
+   await click('#scRun');
+   await until(sc('drive','.sc-state')+'?.textContent==="됨"&&'+sc('folder','.sc-state')+'.textContent==="됨"');
+   assert.ok(await run(sc('admit')+'.hidden&&'+sc('link')+'.hidden'));
+   // 명단에 없는 계정이 폴더에 남아 있으면 누구인지 보여 주고, 확인한 뒤에만 뺀다.
+   outsiders=['moved@school.example'];drops=[];
+   await click('#scRun');
+   await until(sc('folder','.sc-state')+'.textContent==="안 됨"&&'+sc('folder','small')+'.textContent.includes("명단에 없는 계정 1개")');
+   assert.equal(await run(sc('folder','button')+'.textContent'),'폴더에서 빼기');
+   await run('document.getElementById("schoolCheck").scrollIntoView();true');
+   await shot('manager-outsider','#schoolCheck');
+   await click('#scList [data-sc=folder] button');
+   await until("document.getElementById('sheetHeading')?.textContent.includes('학교 공유 폴더에서 뺄까요')");
+   assert.ok(await run("document.getElementById('sheetForm').textContent.includes('moved@school.example')"));
+   await shot('manager-drop');
+   assert.deepEqual(drops,[]);await click('#sheetAccept');
+   await until("document.getElementById('scNote').textContent.includes('1개 계정을 학교 공유 폴더에서 뺐어요')");
+   await until(sc('folder','.sc-state')+'.textContent==="됨"');
+   assert.deepEqual(drops,[['moved@school.example']]);
    await run('location.hash="data-sheet"');
    await until("document.querySelector('#ownnew')?.offsetWidth>0");
   }
@@ -220,6 +246,22 @@ async function check(width,local=false){
  await run("document.getElementById('schoolFiles').selectedIndex=1");await click('#sheetForm input[type=checkbox]');await click('#sheetAccept');
  await until('!!document.querySelector("[data-cloud=sync]")');
  assert.equal(await run('document.querySelector('+JSON.stringify(cell)+').value'),'다른 교사');
+ // 내 계정 드라이브에 만든 시트는 학교 공유 폴더로 옮길 수 있다(학교 폴더가 있는 학교에서만 단추가 보인다).
+ assert.equal(await run('!!document.querySelector("[data-cloud=toSchool]")'),false);
+ if(width===1366){
+  teamOn=true;moved=[];await w.reload();
+  await until("document.querySelector('#sheetOpen')?.offsetWidth>0");
+  await click('#sheetOpen');await until("document.getElementById('schoolFiles')?.options.length===2");
+  await run("document.getElementById('schoolFiles').selectedIndex=1");await click('#sheetForm input[type=checkbox]');await click('#sheetAccept');
+  await until('!!document.querySelector("[data-cloud=toSchool]")');
+  await run("document.querySelector('#smeta').scrollIntoView({block:'center'});true");
+  await shot('to-school');
+  await click('[data-cloud=toSchool]');
+  await until("document.getElementById('sheetHeading')?.textContent.includes('학교 공유 폴더로 옮길까요')");
+  assert.deepEqual(moved,[]);await click('#sheetAccept');
+  await until('!document.querySelector("[data-cloud=toSchool]")');
+  assert.deepEqual(moved,[id]);teamOn=false;
+ }
  w.destroy();
 }
 app.on('window-all-closed',()=>{});

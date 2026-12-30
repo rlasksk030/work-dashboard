@@ -90,6 +90,22 @@ app.whenReady().then(async()=>{
  assert.equal(embed.admin.bounds.visible,true);
  await a.click('#embedClose');await a.until('document.getElementById("embedBox").hidden&&!!document.getElementById("surveyNew").offsetWidth');
  assert.equal(embed.admin.open,null);
+ // 학교 공유 폴더의 ‘드라이브에서 열기’도 바깥 브라우저가 아니라 이 창 안의 구글 화면으로 연다.
+ await a.go('data-folder');await a.until('!!document.querySelector("#fmeta a[href^=\\"https://drive.google.com/drive/folders/\\"]")','드라이브에서 열기 링크');
+ const outBefore=(await a.js('window.opened')).length;
+ await a.click('#fmeta a');
+ await a.until('!document.getElementById("embedBox").hidden&&document.getElementById("embedClose").textContent.includes("폴더 목록")');
+ assert.deepEqual(embed.admin.open,{id:folderId,tab:0,kind:'folder'});
+ assert.equal((await a.js('window.opened')).length,outBefore,'바깥 브라우저로 열지 않음');
+ assert.equal(await a.js('document.getElementById("embedBox").parentElement.dataset.v'),'data-folder');
+ assert.ok((await a.text('#embedName')).includes('학교 공유 폴더'));
+ assert.ok((await a.text('#embedState')).includes('구글 드라이브 화면 그대로')&&!(await a.text('#embedState')).includes('구글 시트에'));
+ for(let i=0;i<40&&!embed.admin.bounds.visible;i++)await wait(50);
+ assert.equal(embed.admin.bounds.visible,true);
+ assert.equal(await a.js('[...document.querySelectorAll("[data-v=data-folder] button")].filter(b=>b.offsetWidth&&!b.closest("#embedBox")).length'),0,'뒤에 가려진 단추는 누를 수 없음');
+ await a.shot('folder-inside');
+ await a.click('#embedClose');await a.until('document.getElementById("embedBox").hidden&&!!document.getElementById("fmeta").offsetWidth');
+ assert.equal(embed.admin.open,null);
  // 다른 선생님은 목록에서 골라 창 안에서 바로 응답한다.
  await t.go('req-poll');await t.until('!!document.querySelector("#surveyList button")');
  assert.match(await t.text('#surveyList'),/구글폼 · 연수 희망 조사/);
