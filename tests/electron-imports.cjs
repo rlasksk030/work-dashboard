@@ -163,11 +163,12 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  await click('[data-wkgo="0"]');await wait(100);
  assert.ok(await visible('#wkedit .weekend [data-eid=sat]'));
  await shot('saturday','#wkedit .weekend');
- await click('[data-wkmonth]');await until('location.hash==="#sched-cal"');await wait(100);
- assert.equal(await js('document.querySelector("[data-calscope=week]").getAttribute("aria-pressed")'),'true');
+ await click('[data-wkmonth]');await until('document.querySelector(".calbar").offsetWidth>0');await wait(100);
+ assert.equal(await js('location.hash'),'#sched-week');
+ assert.equal(await js('document.querySelector(".calbar [data-cv=month]").getAttribute("aria-pressed")'),'true');
  assert.ok(await js('!!document.querySelector("#g-one .owe [data-eid=sat]")'));
  assert.ok(await js('document.querySelector("#g-one .omd").offsetHeight>=32'));
- await click('#g-one .omd');await until('location.hash==="#sched-week"');
+ await click('#g-one .omd');await until('document.querySelector("#wkedit").offsetWidth>0');
  assert.ok(await js('!!document.querySelector("#wkedit .wktab")'));
  log('주간업무 주말과 월간 날짜 터치 영역 확인');
  await goto('data-plan');
