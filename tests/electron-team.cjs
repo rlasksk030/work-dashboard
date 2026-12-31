@@ -240,8 +240,10 @@ async function check(width){
  assert.equal(own.title,'변경한 요청'+packed);
  assert.equal(own.due,'2027-05-17');assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  const toggle=async()=>{
-  await click(row+'summary');await click(row+'[data-requestpause]');
-  await until('!document.querySelector("#teamRequests details[open]")');
+  const label='document.querySelector('+JSON.stringify(row+'[data-requestpause]')+')?.textContent',was=await js(label);
+  await click(row+'[data-requestpause]');await until('(t=>t&&t!=='+JSON.stringify(was)+')('+label+')');
+  // 펴 둔 관리 칸은 취소하거나 되살린 뒤에도 펴진 채로 남는다.
+  assert.equal(await js('document.querySelector('+JSON.stringify(row+'details')+').open'),true);
  };
  await toggle();assert.equal(own.title,'[취소] 변경한 요청'+packed);
  assert.equal(await js('!!document.querySelector("#teamRequests [data-reply=done]")'),false);
@@ -249,7 +251,7 @@ async function check(width){
  assert.ok(data.answers.some(y=>y.request_id===own.id&&y.answer==='done'));
  await toggle();
  console.log('FLOW',width,'요청 취소와 복구 뒤 기존 응답 유지');
- await click(row+'summary');await js('window.confirm=()=>false;true');await click(row+'[data-requestremove]');
+ await js('window.confirm=()=>false;true');await click(row+'[data-requestremove]');
  assert.ok(data.requests.includes(own));await js('window.confirm=()=>true;true');await click(row+'[data-requestremove]');
  await until('!document.querySelector("#teamRequests [data-requestremove]")');
  await click('#teamEvents [data-eventremove]');await until('!document.querySelector("#teamEvents [data-eventremove]")');
