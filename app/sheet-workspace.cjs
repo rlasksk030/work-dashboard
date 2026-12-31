@@ -458,7 +458,7 @@ function embedSheets({window,partition,openExternal,notify,View,keep,trusted=goo
       try{url=urlFor(x.id,x.tab,x.kind)}catch{return {error:'invalid'}}
       const name=partition();
       if(typeof name!=='string'||!name)return {error:'account'};
-      if(!alive()||space!==name)make(win,name);
+      if(!alive()||space!==name){make(win,name);if(ZOOMS.includes(x.zoom))zoom=x.zoom}
       const same=doc?.id===x.id&&doc.kind===x.kind&&!fail;
       if(!same||doc.tab!==x.tab){
         // 같은 문서의 다른 탭은 주소의 # 뒤만 바뀌므로 화면을 새로 읽지 않습니다.

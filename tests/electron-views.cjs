@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const {exercise}=require('./electron-teacher.cjs');
 exercise('views',async({width,js,load,wait,until,click,goto,shot,today})=>{
+ const date=n=>{const d=new Date(today+'T12:00');d.setDate(d.getDate()+n);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')};
  const get=()=>js('JSON.parse(localStorage.getItem("work-dash-v2"))');
  const panels=()=>js('[...document.querySelectorAll("[data-grid=home]>.panel:not(.off)")].map(p=>p.dataset.p).join()');
  const pressed=q=>js('document.querySelector('+JSON.stringify(q)+').getAttribute("aria-pressed")==="true"');
@@ -90,4 +91,56 @@ exercise('views',async({width,js,load,wait,until,click,goto,shot,today})=>{
  await js('(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2"));s.spends=s.spends.filter(x=>x.id!=="sp1").concat({...s.spends[0],id:"sp3",biz:"과학 행사",title:"건전지"});localStorage.setItem("work-dash-v2",JSON.stringify(s));return true})()');
  await load();await wait(300);await pc();await goto('data-budget');
  assert.equal(await js('document.getElementById("splogf").value'),'');assert.ok(await js('document.getElementById("bview").innerText.includes("건전지")'));
+ // 모든 화면을 돌며 접고 펴는 칸을 반대로 바꾸고, 고른 폴더·안내·업무·표도 바꾼 다음 나갔다 오거나 다시 켜도 그대로인지 본다.
+ await js('('+((d,week,past)=>{
+  const s=JSON.parse(localStorage.getItem('work-dash-v2')),row=(id,t)=>({id,own:true,owner:'나',name:t,live:false,rows:[['제목','장소'],[t,'교실']]});
+  Object.assign(s,{ui:{...s.ui,views:{}},
+   events:s.events.concat(Array.from({length:7},(_,i)=>({id:'late'+i,cal:'me',date:past,title:'밀린 일 '+i,kind:'마감',from:'나'})),
+    Array.from({length:3},(_,i)=>({id:'next'+i,cal:'me',date:week,title:'다가올 일 '+i,kind:'마감',from:'나'}))),
+   folders:[{id:'fa',name:'가 폴더',files:[],subs:[]},{id:'fb',name:'나 폴더',files:[],subs:[{id:'fb1',name:'안쪽 폴더',files:[],subs:[{id:'fb2',name:'더 안쪽',files:[],subs:[]}]}]}],
+   guides:[{id:'ga',title:'첫 안내',owner:'',steps:'하나',links:'',faq:''},{id:'gb',title:'둘째 안내',owner:'',steps:'둘',links:'',faq:''}],
+   works:[{id:'wa',name:'독서 업무',owner:'나',members:['나']},{id:'wb',name:'과학 업무',owner:'나',members:['나']}],
+   sheets:[row('sa','첫 표'),row('sb','둘째 표'),row('ba','예산 하나'),row('bb','예산 둘')],
+   trainings:[{id:'ta',name:'안전 연수',due:d,target:'전체',mgr:'나',done:{},at:d}],
+   polls:[{id:'pa',title:'점심 조사',type:'행사',owner:'나',targets:['나','김가람'],answers:{},opts:[]}],
+   plans:[{id:'pl',title:'독서 계획',file:'plan.hwpx',rows:[['날짜','내용']],eids:[],at:d}]});
+  localStorage.setItem('work-dash-v2',JSON.stringify(s));return true}).toString()+')('+[today,date(3),date(-3)].map(x=>JSON.stringify(x)).join()+')');
+ await load();await wait(300);await pc();
+ const pages=['home','sched-week','sched-cal','sched-todo','data-plan','req-ck','req-poll','data-training','req-team','data-folder','data-sheet','data-budget','info-duty','info-guide','info-works','info-handover','more','set-backup','set-accounts','home-layout'];
+ const folds=()=>js('Object.fromEntries([...document.querySelectorAll("details[data-fold]")].filter(d=>d.checkVisibility()&&d.querySelector("summary")).map(d=>[d.dataset.fold,d.open]))');
+ // 다른 화면에서 그 항목을 여는 단추를 누른 것과 같다.
+ const press=async(k,id)=>{await js('(()=>{const b=document.createElement("button");b.dataset['+JSON.stringify(k)+']='+JSON.stringify(id)+';document.body.append(b);b.click();b.remove();return true})()');await wait(120)};
+ const want={},seen=new Set();
+ for(const h of pages){
+  await goto(h);
+  for(const k of Object.keys(await folds())){
+   if(seen.has(k))continue;seen.add(k);
+   const q='details[data-fold='+JSON.stringify(k)+']';
+   const was=await js('(()=>{const d=[...document.querySelectorAll('+JSON.stringify(q)+')].find(d=>d.checkVisibility()),o=d.open;d.querySelector("summary").click();return o})()');
+   await wait(40);assert.equal((await folds())[k],!was,h+' '+k);
+  }
+ }
+ for(const k of [...(width<700?[]:['paste']),'sheetFilters','datePrefs','yearPanel','ck:ck1','poll:pa','plan:pl','training:ta','budgetAdd','weekEntry'])assert.ok(seen.has(k),k+' 칸을 만나지 못함: '+[...seen].join());
+ await goto('data-folder');
+ for(const name of ['나 폴더','안쪽 폴더','더 안쪽'])await js('[...document.querySelectorAll("#folderTree .fnName")].find(b=>b.textContent==='+JSON.stringify(name)+').click();true');
+ await js('[...document.querySelectorAll("#folderTree .fnLine")].find(b=>b.textContent==="나 폴더").querySelector(".fnArrow").click();true');
+ await goto('info-guide');await click('[data-gopen=gb]');
+ await goto('info-handover');await pick('#howork','wb');
+ await goto('data-budget');await pick('#bsel','bb');
+ await press('sheetopen','sb');
+ const same=async why=>{
+  for(const h of pages){await goto(h);const now=await folds();for(const k in now){if(!(k in want))want[k]=now[k];assert.equal(now[k],want[k],why+' '+h+' '+k)}}
+  await goto('data-folder');assert.equal(await js('document.querySelector("#fcrumb b").textContent'),'더 안쪽',why);
+  assert.equal(await js('[...document.querySelectorAll("#folderTree .fnLine")].find(b=>b.textContent==="나 폴더").querySelector(".fnArrow").getAttribute("aria-expanded")'),'false',why);
+  await goto('info-guide');assert.ok(await js('document.getElementById("gbody").innerText.includes("둘째 안내")'),why);
+  await goto('info-handover');assert.equal(await js('document.getElementById("howork").value'),'wb',why);
+  await goto('data-budget');assert.equal(await js('document.getElementById("bsel").value'),'bb',why);
+  await goto('data-sheet');assert.ok(await js('document.getElementById("ownbox").innerText.includes("둘째 표")||[...document.querySelectorAll("#ownbox input,#ownbox textarea,#ownbox td")].some(n=>(n.value||n.textContent)==="둘째 표")'),why)
+ };
+ await same('나갔다 옴');await load();await wait(400);await pc();await same('다시 켬');
+ // 접어 둔 체크리스트라도 다른 화면에서 콕 집어 열면 펴진다.
+ const ck=()=>js('document.querySelector("details[data-fold=\\"ck:ck1\\"]").open');
+ await goto('req-ck');if(await ck())await click('details[data-fold="ck:ck1"] summary');assert.equal(await ck(),false);
+ await press('ckopen','ck1');
+ assert.equal(await ck(),true);
 },[1366,390]);
