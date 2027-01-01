@@ -203,6 +203,13 @@ async function test(width){
  const request=header+'공모사업을 희망하는 경우 미리 알려 주세요. 다음 주 2차 워크숍에서 논의합니다.\n붙임1. 사업목록.xlsx';
  await drop(request);await click('[data-undated]');assert.equal((await state()).memos[0].task,true);
  await click('#todo [data-note-check]');assert.equal((await state()).memos[0].done,true);
+ // 기한 없는 부탁에 이어 적은 조건은 할 일 아래와 빠른 메모에 함께 보이고, 달력으로 옮겨도 남는다.
+ await drop(header+'독서우수아 추천 부탁드려요.\n학급당 3명이고 1학기에 선정된 학생 말고 다른 학생 추천 바랍니다.');await click('[data-undated]');
+ {const m=(await state()).memos[0];assert.match(m.text,/독서우수아 추천/);assert.equal(m.more,'학급당 3명이고 1학기에 선정된 학생 말고 다른 학생 추천 바랍니다.');
+  for(const q of ['#todo','#memos'])assert.ok(await js('[...document.querySelectorAll("'+q+' .memoMore")].some(n=>n.textContent.includes("학급당 3명"))'),q);
+  await js('document.querySelector(\'[data-mto="'+m.id+'"]\').click();true');
+  const s=await state();assert.ok(!s.memos.some(x=>x.id===m.id));assert.equal(s.events.at(-1).etc,m.more);
+  }
  const school=async(d,title)=>{
   await js("document.getElementById('drop').value='"+d+" 14:30 "+title+"';document.getElementById('defcal').value='school';document.getElementById('extract').click();document.getElementById('reg').click();document.getElementById('defcal').value='auto';true");
  };

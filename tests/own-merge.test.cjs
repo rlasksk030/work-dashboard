@@ -163,3 +163,52 @@ test('바로가기 같은 하나뿐인 묶음은 나중에 켠 PC가 드라이�
  sync(b,drive,6000);sync(a,drive,7000);
  assert.deepEqual(a.items['u:links'].list.map(l=>l.name),['가상 누리집','처음 바로가기']);assert.deepEqual(a.items,b.items);
 });
+// 두 PC가 같은 내용을 본 뒤 따로 고친 상황을 만든다.
+function parted(one){
+ const a=pc(),b=pc(),drive={};
+ a.items['e:1']=one;sync(a,drive,1000);sync(b,drive,1100);
+ return {a,b,drive,both(){sync(a,drive,5000);sync(b,drive,5100);assert.deepEqual(a.items,b.items);return a.items['e:1']}};
+}
+test('같은 할 일의 다른 칸을 두 PC에서 고치면 두 내용을 모두 남긴다',()=>{
+ const {a,b,drive,both}=parted(todo('1','강당 점검',{place:'강당',etc:'열쇠 받기'}));
+ a.items['e:1']={...a.items['e:1'],title:'강당 음향 점검',etc:undefined};
+ b.items['e:1']={...b.items['e:1'],done:true,time:'14:00'};
+ sync(a,drive,2000);const r=sync(b,drive,2100);
+ assert.deepEqual(r.clash,[]);
+ const got=both();
+ assert.deepEqual([got.title,got.done,got.time,got.place,'etc' in got],['강당 음향 점검',true,'14:00','강당',false]);
+ const writes=drive.writes;sync(a,drive,6000);sync(b,drive,6100);assert.equal(drive.writes,writes,'다시 맞춰도 더 쓰지 않는다');
+});
+test('같은 칸을 두 PC에서 다르게 고치면 나중 것을 남기고 알린다',()=>{
+ for(const order of ['ab','ba']){
+  const {a,b,drive,both}=parted(todo('1','점검'));
+  a.items['e:1']={...a.items['e:1'],title:'먼저 고친 제목',place:'도서실'};b.items['e:1']={...b.items['e:1'],title:'나중 고친 제목'};
+  // 고친 시각은 그 PC에서 맞추기를 한 때로 적힌다. 인터넷이 늦게 이어져도 나중에 고친 쪽이 이긴다.
+  const s=p=>M.stamp(p.led,p.items,p===a?2000:2100).led;a.led=s(a);b.led=s(b);
+  const [p,q]=order==='ab'?[a,b]:[b,a];
+  sync(p,drive,3000);const r=sync(q,drive,3100);
+  assert.deepEqual(r.clash,[{k:'e:1',name:'나중 고친 제목'}],order);
+  assert.deepEqual([both().title,a.items['e:1'].place],['나중 고친 제목','도서실'],order);
+ }
+});
+test('한 PC에서 지우고 다른 PC에서 고쳤으면 고친 내용을 남기고 알린다',()=>{
+ for(const late of ['edit','delete']){
+  const {a,b,drive,both}=parted(todo('1','점검'));
+  delete a.items['e:1'];b.items['e:1']={...b.items['e:1'],title:'점검 시각 바뀜'};
+  let r;if(late==='edit'){sync(a,drive,2000);r=sync(b,drive,2100)}else{sync(b,drive,2000);r=sync(a,drive,2100)}
+  assert.deepEqual(r.clash,[{k:'e:1',kept:1,name:'점검 시각 바뀜'}],late);assert.equal(both().title,'점검 시각 바뀜',late);
+ }
+ // 상대가 고친 것을 받아 본 뒤에 지웠으면 지운 것이 맞다. 고치지 않은 PC의 사본 때문에 되살아나지도 않는다.
+ const {a,b,drive}=parted(todo('1','점검'));
+ a.items['e:1']={...a.items['e:1'],title:'고침'};sync(a,drive,2000);sync(b,drive,2100);
+ delete b.items['e:1'];sync(b,drive,2200);assert.deepEqual(sync(a,drive,2300).clash,[]);
+ assert.deepEqual([a.items,b.items],[{},{}]);
+});
+test('칸별 기록이 없는 예전 장부는 지금처럼 나중 것을 남기고, 다음부터 칸별로 합친다',()=>{
+ const {a,b,drive,both}=parted(todo('1','점검'));
+ for(const p of [a,b])for(const k in p.led)delete p.led[k].b;
+ a.items['e:1']={...a.items['e:1'],title:'먼저'};b.items['e:1']={...b.items['e:1'],done:true};
+ sync(a,drive,2000);assert.deepEqual(sync(b,drive,2100).clash,[]);
+ assert.deepEqual([both().title,a.items['e:1'].done],['점검',true]);
+ assert.ok(a.led['e:1'].b&&b.led['e:1'].b);
+});

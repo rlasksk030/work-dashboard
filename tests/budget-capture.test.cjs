@@ -1,7 +1,7 @@
 'use strict';
 // 품의 화면과 예산 명세서 캡처에서 내용 뽑기. 가상 자료만 씁니다(예시초등학교, (주)예시상사).
 const test=require('node:test'),assert=require('node:assert/strict');
-const {budgetFromTable,amountOf,hangulNumber,readBudget}=require('../app/budget-capture.cjs');
+const {budgetFromTable,amountOf,hangulNumber,readBudget,budgetWords}=require('../app/budget-capture.cjs');
 const {flatten,derule,rows,text}=require('../app/capture-table.cjs');
 // 줄(y)과 칸(x)을 주면 읽기 엔진이 돌려주는 것과 같은 모양의 칸을 만든다.
 const cell=(x,t,y)=>({x,x2:x+t.length*22,y,h:24,t});
@@ -355,6 +355,8 @@ test('집행표의 세로 선을 1로 읽은 줄은 두 번 재판독해 대조�
     if(mixed){words[1]='10,000';words[9]='10,000';words[15]='100,000'}
     return words.map(text=>({text}))
    }
+   // 두 번 더 읽어도 맞지 않으면 한 번 더 읽어 본다. 거기서도 못 읽으면 비워 둔다.
+   if(boxes.length===9)return boxes.map(()=>({text:''}));
    assert.equal(boxes.length,6);
    return ['100,000','100,000','0',...last].map(text=>({text}))
   }});
@@ -398,4 +400,51 @@ test('제목이 잘린 요구금액 화면은 첫 품목으로 건명을 제안�
  rows[2][2].t='-890';assert.equal('balance' in read(),false);
  rows=make();rows.splice(5,1);assert.equal(read().title,'연필','품목이 하나면 그 이름만');
  rows=make();rows[4][1].t='1';assert.equal(read().title,'재료비','품목 이름을 못 읽으면 산출내역');assert.match(read().help,/건명은 원본을 확인해 주세요/);
+});
+test('낱말이 아닌 꼴로 읽힌 사업 이름만 바로잡고, 진짜 이름은 비슷해도 바꾸지 않는다',()=>{
+ for(const [read,want] of [['교육복지무선지원','교육복지우선지원'],['학생맞출통합지원','학생맞춤통합지원'],['태불릿 구입','태블릿 구입'],['통학차랑 운영비','통학차량 운영비'],
+  ['학교문영비','학교운영비'],['물업일범 제작','졸업앨범 제작'],['특서활동운영','독서활동운영'],['독서논을 활성화','독서논술 활성화'],['사제동병 활동','사제동행 활동'],
+  ['체험버스(입차)','체험버스(임차)'],['급식(직명)','급식(직영)'],['지원금(출액)','지원금(총액)']])assert.equal(budgetWords(read),want,read);
+ for(const real of ['교내 연주비','연구학교 운영','연계학교 운영','독도교육 주간','특수교육 운영','복지관 협력','창문 영상 제작','차량 임차','직영 급식','총액 배분','입차 관리 시스템','목적사업비'])assert.equal(budgetWords(real),real,real);
+});
+test('품의 화면과 명세서는 사업의 윗단계와 사용처를 따로 넘긴다',()=>{
+ const f=proposal().fields;
+ assert.deepEqual(f.path,{unit:'과학교육운영',project:'과학실험 활성화',leaf:'실험 재료 구입'});
+ const s=statement();
+ assert.deepEqual(s.path,{unit:'과학교육지원',above:['교과 활동','기본적 교육활동']});assert.equal(s.vendor,'(주)예시상사');
+ assert.match(statement({people:2}).vendor,/^\(주\)예시상사 외 1곳$/);
+});
+test('흐리게 읽힌 품목 머리칸이 있어도 요구금액 화면을 품의로 본다',()=>{
+ const rows=[['세부사업','예산현액','예산잔액','요구금액'],['가상 사업','100,000','가상 항목','운영비','재료비','60,000','-390','12,000'],
+  ['합계','60,000','-390','12,000'],['품목','수랑','난위','예싱금액'],['1','연필','2','5,000','10,000'],['2','공책','1','2,000','2,000']]
+  .map((r,i)=>r.map((t,j)=>({x:j*100,x2:j*100+60,y:i*20,h:15,t})));
+ const f=budgetFromTable({rows}).fields;
+ assert.equal(f?.kind,'품의');assert.equal(f.amt,12000);assert.equal(f.balance,-390);
+});
+test('품의 화면의 사업 이름 칸은 다른 인식기로 한 번 더 읽어 쓴다',async()=>{
+ const asked=[];
+ const table=()=>({rows:[row(40,[100,'세부사업'],[500,'세부항목'],[900,'원가통계비목'],[1300,'산출내역']),
+  row(80,[100,'가상활둥운영'],[500,'가상 항목'],[900,'운영비'],[1300,'재료 구입']),row(120,[100,'합계'])]});
+ const reads=['가상활동운영','가상항목','운영비','재료 구입'];
+ let seen;
+ await readBudget(new Uint8Array(4),1600,300,{readTable:async()=>seen=table(),readBudgetCells:async(p,w,h,boxes)=>{asked.push(boxes.length);return boxes.map((_,i)=>({text:reads[i]||''}))}});
+ assert.equal(asked[0],4);
+ assert.deepEqual(seen.rows[1].map(c=>c.again),['가상활동운영',undefined,undefined,undefined],'글자가 같으면 띄어쓰기가 나은 처음 것을 둔다');
+});
+test('집행표: 표 선이 글자로 붙거나 앞쪽만 잘려 읽힌 금액을 바로 읽는다',async()=>{
+ const at=(y,n,...v)=>[cell(0,'운영비',y),cell(255,n,y),...v.map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y,t}))];
+ const rows=[at(0,'교구','800,000|','300,000]','37','500,000','0'),at(40,'버스','1,000,000','400,000','40','600,000','0')];
+ const out=await readBudget(null,1000,200,{readTable:async()=>({rows}),readBudgetCells:async(p,w,h,boxes)=>boxes.map(()=>({text:''}))},true);
+ assert.deepEqual(out.ledger.map(r=>[r.n,r.b,r.x]),[['교구',800000,300000],['버스',1000000,400000]]);
+});
+test('집행표: 아홉 칸을 더 읽어도 맞는 합이 하나뿐일 때만 넣는다',async()=>{
+ const rows=[[cell(0,'운영비',0),cell(255,'인쇄비',0),...['50,000','20,460','40','29,520','0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y:0,t}))]];
+ const run=async nine=>{const sizes=[];
+  const r=await readBudget(null,1000,200,{readTable:async()=>({rows}),readBudgetCells:async(p,w,h,boxes)=>{sizes.push(boxes.length);
+   if(boxes.length===9)return nine.map(text=>({text}));
+   if(boxes.length===6)return ['50,000','20,460','29,520','50,000','20,480','29,520'].map(text=>({text}));
+   return boxes.map(()=>({text:''}))}},true);
+  return [r.ledger[0].b,r.ledger[0].x,sizes.slice(-2)]};
+ assert.deepEqual(await run(['50,000','20,480','29,520','50,000','20,480','29,520','50,000','20,480','29,520']),[50000,20480,[6,9]]);
+ assert.deepEqual(await run(['50,000','','29,520','','','','','','']),[null,null,[6,9]],'한 번만 맞으면 비워 둔다');
 });

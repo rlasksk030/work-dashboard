@@ -18,7 +18,7 @@ const {noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choo
  section('// DATE-MODEL-START','// DATE-MODEL-END'),
  section('function nearBook(','// 쪽지에 적혀 있던 링크'),
  '({noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit,rosterRows})'
-].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
+].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],budParts:()=>({work:{items:[]}}),budPath:(...a)=>a.filter(Boolean).join(' › '),uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
 const note=s=>parseText(s,'auto');
 test('품의 단위와 숫자가 온전할 때만 원으로 환산한다',()=>{
@@ -318,7 +318,7 @@ test('붙여 쓴 빗금(업무명/대상/시간/장소/담당자)을 나누고, 
 const parsePlan=vm.runInNewContext([
  section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),
  section('function gradeOwner(','const PLANEX='),'parsePlan'
-].join('\n'),{TODAY:new Date(2026,11,21),staff:()=>[]});
+].join('\n'),{TODAY:new Date(2026,11,21),staff:()=>[],roleNamed:t=>t});
 test('계획서의 미정인 날짜는 고르지 않은 채 보여 주고, 장소만 미정이면 그대로 둔다',()=>{
  const plan=parsePlan([['체험학습 계획'],['일시','내용','담당'],['2027. 1. 5.(화)','사전 협의 (장소 미정)','나'],['2027. 1. 6.(수)','현장 체험 (미정)','나'],['2027. 1. 7.(목)','평가회 추후 확정','나']]);
  assert.deepEqual(Array.from(plan.events,e=>[e.on,!!e.warn].join()),['true,false','false,true','false,true']);
@@ -1204,4 +1204,32 @@ test('캡처에서 읽은 시트 번호는 닮은 글자와 두 글자까지의 
  const id='1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcdE';
  assert.equal(nearBook(id,id.replace('1A','lA').replace('I','l').replace('O','0')),true);
  assert.equal(nearBook(id,id.replace('CdE','XyZ')),false);assert.equal(nearBook(id,id.slice(0,-3)),false);assert.equal(nearBook('',''),false);
+});
+// 아래 이름은 모두 지어낸 것이다.
+test('한 명씩 줄을 나눈 학생 명단도 쪽지 원문에 남기지 않는다',()=>{
+ const gone='(학생 이름 명단은 저장하지 않았어요)',trip='5월 18일 오전 10시 체험학습 출발';
+ const keep=(...l)=>noteKeep(l.join('\n')).split('\n');
+ assert.deepEqual(keep('학생 명단','학년 반 번호 성명','6학년 1반 1번 가상별','6학년 1반 2번 모의별',trip),['학생 명단','학년 반 번호 성명',gone,trip]);
+ assert.deepEqual(keep('6-1-3번 가상별',trip),[gone,trip]);
+ assert.deepEqual(keep('1-1 3번 가상별 (여)','1-1 4번 모의별 남'),[gone]);
+ assert.deepEqual(keep('번호\t성명\t성별','1\t가상별\t여','','2\t모의별\t남',trip),['번호\t성명\t성별',gone,'',trip]);
+ assert.deepEqual(keep('독서우수아 명단','6-1 가상별','6-2 모의별','문의: 연구부'),['독서우수아 명단',gone,'문의: 연구부']);
+ assert.deepEqual(keep('학생 명단 (담당: 연구부)','1 가상별'),['학생 명단 (담당: 연구부)',gone]);
+ assert.deepEqual(keep('학년 반 번호 이름 보호자 전화','6 1 1 가상별 010-0000-0000'),['학년 반 번호 이름 보호자 전화',gone]);
+ // 교직원 배정과 일정, 번호를 매긴 안내는 그대로 둔다.
+ for(const l of [['6학년 담임 가온별: 안전 지도','5학년 담임 나래솔: 명단 확인'],['교직원 명단','1 가온별','2 나래솔'],['번호 성명 담당 업무','1 가온별','2 나래솔'],['학생 명단을 확인해 주세요.','1. 안전점검','2. 준비물 챙기기'],
+  ['6학년 1반 교실 이동','1. 급식실','2. 도서실'],['학생 명단','1. 안전교육 실시',trip]])assert.deepEqual(keep(...l),l);
+ const cs=note('학생 명단\n학년 반 번호 성명\n6학년 1반 1번 가상별\n'+trip);
+ assert.deepEqual(Array.from(cs,c=>c.title),['체험학습 출발']);assert.doesNotMatch(JSON.stringify(cs),/가상별/);
+});
+test('같은 부탁을 이어 적은 문장의 조건은 할 일과 함께 남긴다',()=>{
+ const asks=noteAsks('2026 2학기 독서우수아 추천 부탁드려요.\n학급당 3명이고 1학기에 선정된 학생 말고 다른 학생 추천 바랍니다.\n학생 이름과 추천 사유 간단히 부탁드립니다.');
+ assert.equal(asks.length,1);assert.match(asks[0].title,/독서우수아 추천/);
+ assert.deepEqual(Array.from(asks[0].more),['학급당 3명이고 1학기에 선정된 학생 말고 다른 학생 추천 바랍니다.','학생 이름과 추천 사유 간단히 부탁드립니다.']);
+ assert.equal(noteAsks('자료를 제출해 주세요. 자료를 제출해 주세요.')[0].more.length,0);
+ // 좁은 쪽지 창에서 말끝이 다음 줄로 넘어간 캡처
+ for(const [a,b] of [['추천 바랍','니다.'],['추천 부탁드','립니다.'],['추천 부탁드립니','다.'],['추천해 주','세요.'],['추천','바랍니다.']]){
+  const [one,...rest]=noteAsks('독서우수아 추천 부탁드려요.\n학급당 3명이고 다른 학생 '+a+'\n'+b+'\n회의실은 2층입니다.');
+  assert.equal(rest.length,0);assert.deepEqual(Array.from(one.more),['학급당 3명이고 다른 학생 '+a+(b==='바랍니다.'?' ':'')+b],a+b);
+ }
 });

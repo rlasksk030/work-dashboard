@@ -270,4 +270,55 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   await click('#spno');
  }finally{mockLedger=false;mockFields=null}
  console.log('PASS',width,'집행 현황 다시 넣기 → 달라진 줄만, 다르게 읽힌 사업 이름 맞추기');
+ // 7. 다른 사업에서 차감하지 않기. 원가통계비목(교육운영비)이나 세부사업만 같은 예산은 미리 고르지 않는다.
+ try{
+  const keep=(await state()).bud.items.length;
+  for(const [unit,project,leaf] of [['글숲 활동','글숲 논술','도서 구입'],['교실 지원','교육운영비','사진 인화'],['나눔 우선','마음 맞춤','음료류'],
+   ['통학 운영','통학차량(임차)운영','태블릿 통신비'],['통학 운영','통학차량(직영)운영','태블릿 통신비']]){
+   await js(`(()=>{const f=document.querySelector('[data-bnew=work]'),put=(q,v)=>f.querySelector(q).value=v;put('[data-unit]',${JSON.stringify(unit)});put('[data-project]',${JSON.stringify(project)});put('[name=n]',${JSON.stringify(leaf)});put('[name=b]','900,000');f.requestSubmit();return true})()`);
+   await wait(120);
+  }
+  assert.equal((await state()).bud.items.length,keep+5);
+  const capture=(path,title,more)=>({kind:'품의',title,bizTxt:path.unit,bizNames:[path.unit,path.project,path.leaf,'교육운영비'].filter(Boolean),path,amt:1000,choices:[],date:today,dates:[],help:'가상 품의',...more});
+  const options=()=>js('[...document.querySelectorAll("#spconf [data-under] option")].map(o=>o.value.slice(5))');
+  // 세부사업·세부항목이 같아도 산출내역이 다르면 비워 두고, 같은 사업 아래 예산을 맨 위에 보인다.
+  mockFields=capture({unit:'글숲 활동',project:'글숲 논술',leaf:'아침 독서 물품'},'독서 기록장');await feed(shots.proposal);
+  assert.equal(await field('biz'),'');assert.deepEqual(await options(),['글숲 활동 › 글숲 논술 › 도서 구입']);
+  assert.match(await js('document.querySelector("#spconf small").textContent'),/글숲 활동 › 글숲 논술 › 아침 독서 물품/);
+  // 한 번 고르면 산출내역까지 같은 캡처에서만 그 짝을 다시 쓴다.
+  await js(`(()=>{const b=document.querySelector('#spconf [data-sp=biz]');b.value='work|글숲 활동 › 글숲 논술 › 도서 구입';b.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await click('#spgo');await wait(200);
+  mockFields={...mockFields,title:'독서 공책'};await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|글숲 활동 › 글숲 논술 › 도서 구입');await click('#spno');
+  mockFields=capture({unit:'글숲 활동',project:'글숲 논술',leaf:'작가 강연료'},'강연료');await feed(shots.proposal);
+  assert.equal(await field('biz'),'');await click('#spno');
+  // ‘교육운영비’라는 과목 이름만 같은 다른 사업은 후보도 아니다.
+  mockFields=capture({unit:'별난 사업',project:'별난 항목',leaf:'별난 내역'},'별난 물건');await feed(shots.proposal);
+  assert.equal(await field('biz'),'');assert.deepEqual(await options(),[]);await click('#spno');
+  // 명세서처럼 세부사업만 적힌 캡처: 그 아래 예산이 하나면 골라 두고, 둘이면 고르게 한다. 사용처가 읽히면 함께 적는다.
+  mockFields=capture({unit:'교실 지원',above:['교과 활동']},'현상 비용',{kind:'명세서',vendor:'(주)예시사진'});await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|교실 지원 › 교육운영비 › 사진 인화');assert.equal(await field('who'),'(주)예시사진');
+  await click('#spgo');await wait(200);
+  assert.equal((await state()).spends[0].who,'(주)예시사진');
+  assert.match(await js('document.querySelector(".splog").textContent'),/현상 비용 · \(주\)예시사진/);
+  mockFields=capture({unit:'통학 운영'},'통신비');await feed(shots.proposal);
+  assert.equal(await field('biz'),'');assert.equal((await options()).length,2);assert.equal(await js('!!document.querySelector("#spconf [data-sp=who]")'),false);await click('#spno');
+  // 괄호 안만 다른 두 세부항목은 다른 예산이다. 앞 꼬리표(‘[초]’, ‘(목적)’)는 떼고 견준다.
+  mockFields=capture({unit:'통학 운영',project:'[초]통학차량(직영)운영',leaf:'(목적)태블릿 통신비'},'태블릿 요금');await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|통학 운영 › 통학차량(직영)운영 › 태블릿 통신비');await click('#spno');
+  mockFields=capture({unit:'나눔 우선',project:'[초]마음 맞춤'},'음료류');await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|나눔 우선 › 마음 맞춤 › 음료류');await click('#spno');
+  // 잘라서 다시 넣은 집행표: 이름이 세 글자 다르게 읽혀도 같은 묶음에서 예산과 쓴 돈이 같으면 같은 사업이다.
+  mockFields=null;
+  await pasteLedger([{n:'(총역)위원회 문영물품 구입',b:100000,x:90000,left:10000,top:0,bottom:1,unit:'돌봄 지원',project:'[초]마음돌봄'}]);
+  await click('#ledgerAdd');await wait(150);
+  const count=(await state()).bud.items.length;
+  assert.equal(count,keep+6);
+  await pasteLedger([{n:'(출액)위원회 운영물풀 구입',b:100000,x:90000,left:10000,top:0,bottom:.5,unit:'돌봄 지원',project:'[초]마음돌봄'},
+   {n:'위원회 간식',b:30000,x:10000,left:20000,top:.5,bottom:1,unit:'돌봄 지원',project:'[초]마음돌봄'}]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,f.dataset.change||""])'),[[false,'same'],[true,'']]);
+  await click('#ledgerAdd');
+  assert.equal((await state()).bud.items.length,count+1,'같은 사업을 두 번 만들지 않는다');
+ }finally{mockLedger=false;mockFields=null}
+ console.log('PASS',width,'엉뚱한 사업에서 차감하지 않기 · 사용처 · 잘라 넣은 집행표');
 },[1366,1008,390]);
