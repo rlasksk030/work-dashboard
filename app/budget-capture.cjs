@@ -221,8 +221,7 @@ function proposal(rows,digits,all){
   // 예산현액과 예산잔액은 두 줄에 같은 값이 적힌다. 둘이 같을 때만 새 사업의 예산으로 제안한다.
   const twice=i=>{const a=agreed(right[i]),b=agreed(sumNums[i]);return a&&a===b?a:0};
   const allocation=names.length===4&&right.length===3&&sumNums.length===3?twice(0):0,balance=allocation?twice(1):0;
-  const shop=rows.map(r=>r.map(c=>c.t).join(' ')).join('\n').match(/구\s*[매배]\s*처\s*[:：;]?\s*([^\n|]{2,60})/)?.[1]||'';
-  const vendor=tidy(shop.replace(/[(（]?(?:[가-힣]{2,5}(?:시|도|군|구)|[가-힣]{1,6}(?:읍|면|동|로|길)\s).*$/,'').replace(/[(（]\s*$/,'')).slice(0,60);
+  const vendor=shopName(rows.map(r=>r.map(c=>c.t).join(' ')).join('\n'));
   return {kind:'품의',title,bizTxt:names[0]||'',bizNames:[names[0],names[1],names[3],names[2]].filter(Boolean),...(path?{path}:{}),
     ...(allocation?{allocation}:{}),...(balance&&allocation>=balance+amt?{balance}:{}),...(hangul(vendor)>=2?{vendor}:{}),amt,choices,date,dates,help};
 }
@@ -580,4 +579,33 @@ async function readBudget(pixels,width,height,{readTable,readGrid,readBudgetCell
   }
   return out;
 }
-module.exports={budgetFromTable,readBudget,namesFromGrid,amountOf,hangulNumber,budgetWords};
+// ‘구매처: 가온문구(가온시 나래읍 나래남로 1)’에서 상호만 남긴다. ‘문구’의 ‘구’, ‘도서’의 ‘도’를 주소로 보지 않도록,
+// 행정구역 이름이 잇달아 나오거나 길 이름 뒤에 번호가 있을 때만 주소로 본다. 주소인지 분명하지 않으면 적힌 그대로 둔다.
+const AREA=/^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)(?:특별자치도|특별자치시|특별시|광역시|도|시)?$|^[가-힣]{1,5}(?:특별시|광역시|시|도|군|구|읍|면|동|리)$/;
+const WARES=/(?:문구|도구|가구|공구|완구|교구|기구|침구|용구|농구|축구|배구|야구|탁구|피구|친구|식구)$/;
+function shopName(text){
+  const line=String(text||'').match(/(?:구\s*[매배]\s*처\s*[:：;]?|(?:구\s*입\s*처|사\s*용\s*처|거\s*래\s*처|업\s*체(?:\s*명)?|상\s*호(?:\s*명)?)\s*[:：;])\s*([^\n|]{2,80})/)?.[1]||'';
+  // 뒤따르는 다음 항목(‘라. 납품기한’)과 전화번호는 상호가 아니다.
+  let t=line.replace(/\s[가-하]\s*[.,]\s.*$/,'').replace(/[［\[{〔【〈]/g,'(').replace(/[］\]}〕】〉]/g,')').replace(/[(]?\s*[☎☏]?\s*(?:전화|연락처|TEL)?\s*[:：]?\s*[(]?0\d{1,2}\s*[)\-.\s]\s*\d{3,4}\s*[-.\s]\s*\d{4}\s*[)]?.*$/i,'');
+  const words=u=>u.split(/[\s,，]+/).filter(Boolean),place=w=>AREA.test(w)&&!WARES.test(w),road=w=>/^[가-힣\d]+(?:대로|로|길)(?:\d+(?:번)?길)?$/.test(w),number=w=>/^(?:산)?\d+(?:-\d+)?(?:번지|번|층|호)?$/.test(w);
+  // 몇 번째 낱말부터 몇 개가 주소인지. 주소가 아니면 0.
+  const length=(L,i)=>{
+    let n=i,areas=0,sure=false;
+    while(n<L.length){
+      if(place(L[n])){areas++;n++;continue}
+      const joined=L[n].match(/^([가-힣\d]+(?:대로|로|길|동|리))(\d+(?:-\d+)?)$/);
+      if(joined||road(L[n])&&number(L[n+1]||'')||number(L[n])&&n>i){if(!number(L[n])||areas)sure=true;n++;continue}
+      break
+    }
+    return sure||areas>1?n-i:0
+  };
+  t=t.replace(/[(]([^()]*)(?:[)]|$)/g,(all,inner)=>{const L=words(inner);return !L.length||length(L,0)===L.length||length(L,0)>1?' ':all});
+  const L=words(t);
+  for(let i=0;i<L.length;i++){
+    const n=length(L,i);if(!n)continue;
+    return tidy(i?L.slice(0,i).join(' '):hangul(L.slice(n).join(''))>=2?L.slice(n).join(' '):'').slice(0,60)
+  }
+  t=t.replace(/[^가-힣A-Za-z0-9)]+$/,'').trim();
+  return hangul(t)>=2&&!/(?:습니다|합니다|바랍니다|하고자|구입하|조사\s)/.test(t)?tidy(t).slice(0,60):''
+}
+module.exports={budgetFromTable,shopName,readBudget,namesFromGrid,amountOf,hangulNumber,budgetWords};

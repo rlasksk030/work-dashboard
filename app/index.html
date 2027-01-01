@@ -13701,7 +13701,7 @@ function drawBudget(){const L=S.sheets.filter(s=>/예산/.test(s.name));
  }
 }
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-spfix]');if(!f)return;e.preventDefault();const x=(S.spends||[]).find(y=>y.id===f.dataset.spfix);if(!x)return;const a=spendWon(f.a.value);if(!a){toastMsg('금액을 다시 확인해 주세요. 예) 12만 원 또는 120,000');f.a.focus();return}
- const item={...x,date:f.d.value||x.date,title:f.t.value.trim()||x.title,amt:a,...(f.w?{who:f.w.value.trim()}:{})};
+ const item={...x,date:f.d.value||x.date,title:f.t.value.trim()||x.title,amt:a,...(f.w.value.trim()||x.who?{who:f.w.value.trim()}:{})};
  if(duplicateSpend(item,x)||!saveLists({spends:S.spends.map(r=>r===x?item:r)}))return;
  drawBudget();toastMsg('쓴 내역을 고쳤어요.')});
 function spendLog(){if(spLog&&!(S.spends||[]).some(x=>x.biz===spLog&&(!bTab||(x.kind||'work')===bTab)))spLog='';const L=(S.spends||[]).filter(x=>!bTab||(x.kind||'work')===bTab).filter(x=>!spLog||x.biz===spLog).slice().sort((a,b)=>b.date.localeCompare(a.date));const tot=L.reduce((a,x)=>a+x.amt,0);
@@ -16159,11 +16159,23 @@ const spHas=(text,word)=>{
  const c=[...String(word).replace(/[^가-힣A-Za-z0-9]/g,'')];
  return c.length>1&&new RegExp('(?<![가-힣A-Za-z0-9])'+c.join('[^가-힣A-Za-z0-9]*')+'(?:예산|사업|비)?(?:에서|에|으로|로|의|은|는|을|를)?(?![가-힣A-Za-z0-9])').test(text)
 };
+// 글에 적힌 학년·차수가 사업 이름과 어긋나는지. ‘1학년 체험 2차’나 ‘2학년 체험’에 쓴 돈은 ‘1학년 체험’에서 빼지 않는다.
+function spOdd(text,n){
+ const name=n.split('|').slice(1).join('|'),nums=t=>{const m={};for(const [,d,u] of String(t).matchAll(/(\d+)\s*(학년(?!도)|학기|차시|차|기|회|단계|분기|팀)/g))(m[u]??=new Set()).add(d);return m};
+ const a=nums(name),b=nums(text);
+ if(Object.keys(a).some(u=>b[u]&&![...a[u]].some(d=>b[u].has(d))))return true;
+ const c=[...name.replace(/[^가-힣A-Za-z0-9]/g,'')],next=c.length>1&&text.match(new RegExp(c.join('[^가-힣A-Za-z0-9]*')+'\\s*[(（]?\\s*(?:제\\s*)?\\d+\\s*(차시|차|기|회|단계|분기|팀)(?![가-힣]*(?:샀|썼|결제|구입|구매))'));
+ return !!next&&!a[next[1]]
+}
 // 사업 이름이 적혀 있으면 그것, 없으면 전에 같은 물건을 넣은 사업, 그다음 이름의 한 부분. 하나로 정해질 때만 고른다.
 function spendBiz(text,title){
+ const b=spendFind(text,title);
+ return b.biz&&!b.cue&&spOdd(text,b.biz)?{biz:'',near:b.biz}:b
+}
+function spendFind(text,title){
  const N=spNames(),flat=spKey(text),name=n=>spKey(n.split('|').slice(1).join('|'));
  const one=L=>{const u=[...new Set(L)].filter(n=>N.includes(n));return u.length===1?u[0]:''};
- const full=N.filter(n=>name(n).length>=4?flat.includes(name(n)):spHas(text,name(n))),top=Math.max(0,...full.map(n=>name(n).length));
+ const full=N.filter(n=>!spOdd(text,n)&&(name(n).length>=4?flat.includes(name(n)):spHas(text,name(n)))),top=Math.max(0,...full.map(n=>name(n).length));
  if(full.length)return {biz:one(full.filter(n=>name(n).length===top)),full:true};
  if(/학급비|학급\s*예산/.test(text)){const b=one(N.filter(n=>n.startsWith('cls|')));if(b)return {biz:b,cue:/학급비|학급\s*예산/}}
  const words=spWords(title),kept=one(words.map(w=>S.ui.spWords?.[w]).filter(Boolean));if(kept)return {biz:kept};
@@ -16257,7 +16269,7 @@ function spendSay(text){
    t=t.split(/\s+/).filter(w=>w&&!/^(?:오늘|나|내가|나는|좀|그리고|또|랑|하고|총|합계|합쳐서|약|정도|모두|다|에서|으로|로|에|을|를|예산|돈|어치|원|짜리|씩)$/.test(w))
     .map(w=>/(?:마을|가을|노을|고을)$/.test(w)?w:w.replace(/^(.{2,}?)(?:에서|으로|이랑|하고|을|를|값|에)$/,'$1')).join(' ').trim();
    if(!t)doubt.push('무엇에 썼는지 적어 주세요.');
-   out.push({title:t.slice(0,60),amt,choices,date,biz:b.biz,...(!b.biz&&lineBiz?{near:lineBiz}:{}),bizTxt:'',doubt,file:'',how:'직접'})
+   out.push({title:t.slice(0,60),amt,choices,date,biz:b.biz,...(!b.biz&&(lineBiz||b.near)?{near:lineBiz||b.near}:{}),bizTxt:'',doubt,file:'',how:'직접'})
   })
  }
  return out
@@ -17627,42 +17639,109 @@ function nearName(a,b){
  // 짧은 이름은 한 글자, 긴 이름은 두 글자까지 다르게 읽힌 것으로 본다.
  return apart(x,y)<=(Math.min(x.length,y.length)>=8?2:1)
 }
+// 띄어쓰기와 괄호·가운뎃점 모양만 다른 이름은 같은 이름으로 본다. 숫자 사이의 줄표(1-2학년)는 남긴다.
+const spPlain=t=>String(t||'').replace(/(?<=\d)\s*[-~∼–—]\s*(?=\d)/g,'~').normalize('NFKC').replace(/[\[【〔{]/g,'(').replace(/[\]】〕}]/g,')').replace(/[\s·・•ㆍᆞ‧.,、'’‘"“”_\-–—]/g,'');
+const spTag=t=>{const m=spPlain(t).match(/^((?:\([^()]{1,4}\))*)(.*)$/);return m[2]?[m[1],m[2]]:['',spPlain(t)]};
+// 두 이름이 얼마나 확실히 같은지. 3은 똑같은 이름, 2는 앞 꼬리표(‘[초]’)가 한쪽에만 없는 것, 1은 비슷하기만 한 것, 0은 다른 것.
+function nameSure(a,b){
+ const x=spPlain(a),y=spPlain(b);if(!x||!y)return 0;
+ if(x===y)return 3;
+ const [ta,ra]=spTag(a),[tb,rb]=spTag(b);
+ return ra===rb&&(!ta||!tb)?2:nearName(a,b)?1:0
+}
+// 작은 글자에서 서로 잘못 읽히기 쉬운 첫소리·가운뎃소리·끝소리.
+const LOOKS=[['ㅇㅁㅎㅂ','ㄱㄲㅋ','ㄴㄷㄸㄹㅌ','ㅅㅆㅈㅉㅊ','ㅂㅃㅍㅁ'],['ㅏㅑㅓㅕㅣㅐㅒㅔㅖ','ㅗㅛㅜㅠㅡ','ㅘㅙㅚㅗ','ㅝㅞㅟㅜ','ㅢㅡㅣ'],['ㅁㅂㅇㄹㄷㅌㅍ','ㄴㄹㄷㅁ','ㄱㄲㅋ','ㅅㅆㅈㅊㅎ']];
+const JAMO=['ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ','ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ',' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
+// 닮은 글자로만 다르면 다른 글자 수, 모양이 다른 글자가 하나라도 있으면 -1. 숫자와 영문은 똑같아야 한다.
+function looksLike(a,b){
+ const x=[...spPlain(a)],y=[...spPlain(b)];if(x.length!==y.length)return -1;
+ const part=c=>{const n=c.charCodeAt(0)-0xAC00;return n>=0&&n<11172?[JAMO[0][Math.floor(n/588)],JAMO[1][Math.floor(n/28)%21],JAMO[2][n%28]]:null};
+ let count=0;
+ for(let i=0;i<x.length;i++){
+  if(x[i]===y[i])continue;
+  const p=part(x[i]),q=part(y[i]);
+  if(!p||!q||!p.every((c,k)=>c===q[k]||LOOKS[k].some(g=>g.includes(c)&&g.includes(q[k]))))return -1;
+  count++
+ }
+ return count
+}
+// 캡처에서 읽은 예산표의 줄(rows)이 이미 넣어 둔 사업(saved, 넣은 차례대로) 가운데 무엇인지 찾는다.
+// 같은 줄이 확실하면 old, 닮은 이름이라 선생님이 정해야 하면 ask를 적고, 나머지는 새 사업으로 둔다.
+// 이름이 비슷하거나 금액이 같다는 것만으로는 합치지도 빼지도 않는다. memo는 전에 이렇게 읽힌 줄을 어느 사업에 이었는지다.
+function ledgerMatch(rows,saved,memo={}){
+ const key=(u,p,n)=>spKey([u,p,n].filter(Boolean).join('›')),leaf=i=>i.leaf||i.name,used=new Set(),names=new Set(rows.map(r=>key(r.unit,r.project,r.n)));
+ const take=(r,i)=>{r.old=i;used.add(i)},open=()=>rows.filter(r=>!r.old),free=()=>saved.filter(i=>!used.has(i));
+ for(const r of rows){const k=key(r.unit,r.project,r.n),i=saved.find(i=>!used.has(i)&&key(i.unit,i.project,leaf(i))===k);if(i)take(r,i)}
+ for(const r of open()){const n=Object.hasOwn(memo,key(r.unit,r.project,r.n))?memo[key(r.unit,r.project,r.n)]:'',i=n&&free().find(i=>i.name===n);if(i)take(r,i)}
+ // 두 줄의 이름이 얼마나 다른지. 상위 사업이 잘려 안 보이면 lost, 모양이 다른 글자가 있으면 null.
+ const gap=(r,i)=>{
+  let count=0,lost=false;
+  for(const [a,b] of [[r.unit,i.unit],[r.project,i.project],[r.n,leaf(i)]]){
+   if(!a&&!b)continue;if(!a||!b){lost=true;continue}
+   const n=looksLike(a,b),m=n<0&&nameSure(a,b)===2?0:n;if(m<0)return null;count+=m
+  }
+  return {count,lost}
+ };
+ const money=(r,i)=>r.b===i.b&&r.x===i.x&&r.b>0,alone=i=>saved.filter(j=>j.b===i.b&&j.x===i.x).length===1;
+ const at=new Map(saved.map((i,n)=>[i,n])),fits=(r,i)=>!!r&&!!i&&(r.old?r.old===i:!used.has(i)&&!!gap(r,i))&&money(r,i);
+ // 앞뒤 줄과 이름·금액·차례가 함께 맞으면 같은 표를 다시 넣은 것이다. 이름이 똑같은 줄이 곁에 하나는 있어야 하고, 금액이 같은 다른 사업이 있으면 이것으로 정하지 않는다.
+ const firm=(r,i)=>fits(r,i)&&spKey(r.n)===spKey(leaf(i));
+ const row=(n,d)=>rows[n+d],book=(i,d)=>saved[at.get(i)+d];
+ const beside=(r,i)=>{const n=rows.indexOf(r);for(const way of [-1,1])for(let d=way;fits(row(n,d),book(i,d));d+=way)if(firm(row(n,d),book(i,d)))return true;return false};
+ const settled=open().map(r=>{
+  const L=free().map(i=>({i,g:gap(r,i)})).filter(x=>x.g&&money(r,x.i));
+  // 닮은 글자가 세 곳 넘게 흩어져 바뀌고 금액까지 같으면 잘못 읽힌 것이다. 한두 글자만 다르면 정말 다른 사업일 수 있다.
+  const hit=L.filter(x=>alone(x.i)&&beside(r,x.i)||x.g.count>2&&!x.g.lost);
+  return hit.length===1?[r,hit[0].i]:null
+ }).filter(Boolean);
+ for(const [r,i] of settled)if(settled.filter(x=>x[1]===i).length===1)take(r,i);
+ for(const r of open()){
+  const L=free().map(i=>({i,g:gap(r,i)})).filter(x=>x.g&&(!x.g.lost||money(r,x.i)||x.g.count===0)&&!names.has(key(x.i.unit,x.i.project,leaf(x.i))));
+  L.sort((a,b)=>money(r,b.i)-money(r,a.i)||a.g.count-b.g.count);
+  // 한두 글자가 빠지거나 더 읽힌 이름은 금액까지 같을 때만 묻는다.
+  const near=L.length?null:free().find(i=>money(r,i)&&spPlain(leaf(i)).length!==spPlain(r.n).length&&nearName(leaf(i),r.n)&&[[r.unit,i.unit],[r.project,i.project]].every(([a,b])=>looksLike(a,b)>=0));
+  if(L.length||near)r.ask=L[0]?.i||near
+ }
+ return rows
+}
 // 캡처에 적힌 세부사업 › 세부항목 › 산출내역. 원가통계비목(교육운영비)과 목·세목은 어느 사업에나 있으므로 근거로 쓰지 않는다.
 const captureLine=f=>{const [unit,project,leaf]=f.bizNames||[];return f.path||(unit?{unit,project,leaf}:{})};
 const captureKey=p=>[p.unit,p.project,p.leaf].map(spKey).filter(Boolean).join('›');
-// 캡처에 적힌 사업을 이 PC의 예산 사업과 잇는다.
-// biz: 미리 골라 둘 사업(확실할 때만). how: 그렇게 고른 까닭(near 비슷한 이름, only 그 사업 아래에 하나뿐). under: 선생님이 골라야 하는, 같은 사업 아래의 예산들.
+// 캡처에 적힌 사업을 이 PC의 예산 사업과 잇는다. 캡처와 예산에 적힌 단계가 모두 같을 때만 biz로 미리 고른다.
+// guess: 비슷하거나 하나뿐이어서 선생님께 맞는지 물을 사업. under: 같은 사업 아래의 예산들(고르기 쉽게 맨 위에 모은다).
 function findSpendBiz(fields){
  const N=spNames(),path=captureLine(fields),has=t=>spKey(t).length>0;
  const ups=[path.unit,path.project,...(path.above||[])].filter(has),leaves=[path.leaf||path.project,path.leaf?'':fields.title].filter(has);
- if(!ups.length)return {biz:'',under:[]};
+ if(!ups.length)return {biz:'',guess:'',under:[]};
+ const hit=(list,v)=>Math.max(0,...list.map(n=>nameSure(n,v)));
  const rows=budParts().work.items.filter(i=>i.unit||i.project||String(i.name).includes(' › ')).map(i=>{
   const parts=i.unit||i.project?[i.unit,i.project].filter(Boolean):i.name.split(' › ').slice(0,-1),leaf=i.leaf||i.name.split(' › ').pop();
-  const hit=(list,v)=>list.some(n=>spKey(n)===spKey(v))?2:list.some(n=>nearName(n,v))?1:0;
-  const up=parts.map(v=>hit(ups,v)),end=hit(leaves,leaf),seen=[path.unit,path.project].filter(has).every(n=>hit([...parts,leaf],n));
-  return {v:'work|'+i.name,up,end,seen,full:end&&up.every(Boolean)?(end+up.reduce((a,b)=>a+b,0)===2*(up.length+1)?2:1):0}
+  const up=parts.map(v=>hit(ups,v)),seen=[path.unit,path.project].filter(has).map(n=>hit([...parts,leaf],n));
+  return {v:'work|'+i.name,up,seen,sure:Math.min(hit(leaves,leaf),...up,...seen)}
  });
- // 선생님이 고른 짝을 먼저 쓴다. 세부사업만 기억한 짝은 그 아래 여러 예산 가운데 무엇인지 알려 주지 못한다.
- const under=rows.filter(r=>r.up.some(Boolean)),kept=S.ui?.spBiz||{},whole=kept[captureKey(path)],short=kept[spKey(path.unit)];
- if(N.includes(whole)&&(path.project||path.leaf||under.length<2))return {biz:whole,under:[]};
- for(const level of [2,1]){const full=rows.filter(r=>r.full>=level);if(full.length===1)return {biz:full[0].v,how:level===1?'near':'',under:[]};if(full.length)return {biz:'',under:full.map(r=>r.v)}}
- if(N.includes(short)&&!under.length)return {biz:short,under:[]};
- const names=[path.unit,path.project,path.leaf,...(path.above||[])].map(spKey).filter(Boolean),flat=N.filter(v=>!rows.some(r=>r.v===v)),name=v=>spKey(v.slice(v.indexOf('|')+1));
- const one=test=>{for(const k of names){const hit=flat.filter(v=>test(name(v),k));if(hit.length===1)return hit[0]}return ''};
- const plain=one((a,k)=>a===k)||one((a,k)=>k.length>=3&&a.length>=3&&(a.includes(k)||k.includes(a)));
- if(!under.length)return {biz:plain,under:[]};
- // 아래 항목이 적혀 있지 않은 캡처(명세서, 인쇄 품의서)는 그 사업 아래 예산이 하나뿐일 때만 골라 둔다.
- if(!plain&&!path.leaf&&under.length===1&&under[0].seen)return {biz:under[0].v,how:'only',under:[]};
- const first=[short,plain].filter(v=>v&&N.includes(v));
- return {biz:'',under:[...new Set([...first,...under.map(r=>r.v)])]}
+ const flat=N.filter(v=>!rows.some(r=>r.v===v)).map(v=>({v,n:v.slice(v.indexOf('|')+1)}));
+ const under=rows.filter(r=>r.up.some(Boolean)),only=!path.leaf&&under.length===1&&Math.min(...under[0].seen)>=2?under[0].v:'';
+ // 단계 없이 적어 둔 사업은 세부사업 이름이 똑같을 때만 그 사업이다. 세부항목·산출내역 이름이나 이름의 한 부분만 같으면 묻는다.
+ const same=level=>flat.filter(f=>nameSure(f.n,path.unit)>=level),plain=[3,2].map(same).find(L=>L.length)||[];
+ const near=flat.filter(f=>!plain.includes(f)&&[path.unit,path.project,path.leaf,...(path.above||[])].filter(has).some(n=>{const a=spPlain(f.n),b=spPlain(n);return nameSure(f.n,n)||a.length>=3&&b.length>=3&&(a.includes(b)||b.includes(a))}));
+ const order=first=>[...new Set([first,...plain.map(f=>f.v),...near.map(f=>f.v),...under.map(r=>r.v)].filter(Boolean))];
+ const ask=guess=>({biz:'',guess,under:order(guess)}),sure=biz=>({biz,guess:'',under:[]});
+ // 선생님이 고른 짝을 먼저 쓴다. 예전 판이 비슷하다고 알아서 골랐던 짝(spSure에 없음)은 선생님이 고른 것인지 알 수 없어 한 번 묻는다.
+ const kept=S.ui?.spBiz||{},key=captureKey(path),whole=kept[key],short=kept[spKey(path.unit)];
+ const shaky=v=>S.ui?.spSure?.[key]!==v&&(v===only||rows.some(r=>r.v===v&&r.sure===1)||near.some(f=>f.v===v));
+ if(N.includes(whole)&&(path.project||path.leaf||under.length<2))return shaky(whole)?ask(whole):sure(whole);
+ for(const level of [3,2]){const L=rows.filter(r=>r.sure>=level);if(L.length===1)return sure(L[0].v);if(L.length)return ask('')}
+ if(plain.length===1&&!under.length)return sure(plain[0].v);
+ const close=rows.filter(r=>r.sure===1).map(r=>r.v),choices=[N.includes(short)?short:'',close.length===1?close[0]:'',only,!under.length&&!plain.length&&near.length===1?near[0].v:''];
+ return ask(choices.find(Boolean)||'')
 }
 function spendFromCapture(fields){
  // 명세서와 품목만 보이는 품의 화면에는 날짜가 적혀 있지 않다. 직접 적을 때처럼 오늘 날짜를 넣어 두고 알린다.
  const today=!fields.date&&(fields.kind==='명세서'||fields.undated===true);
- const path=fields.path,found=findSpendBiz(fields),match=found.biz,under=found.under;
+ const path=fields.path,found=findSpendBiz(fields),match=found.biz,{under,guess}=found;
  // 예산현액까지 읽힌 품의 화면인데 그 세부사업과 비슷한 이름의 예산이 하나도 없으면 새 사업으로 넣도록 미리 골라 둔다.
  // 비슷한 것이 있으면 같은 사업을 두 번 만들지 않도록 선생님이 고르게 둔다.
- const fresh=!match&&path&&fields.allocation>0&&!budParts().work.items.some(i=>[i.unit,i.project,i.leaf,i.name].some(v=>v&&nearName(v,path.unit)));
+ const fresh=!match&&!guess&&path&&fields.allocation>0&&!budParts().work.items.some(i=>[i.unit,i.project,i.leaf,i.name].some(v=>v&&nearName(v,path.unit)));
  return {title:fields.title||'',biz:match||(fresh?'new':''),bizTxt:fields.bizTxt||'',bizNames:fields.bizNames||[],amt:fields.amt||0,
   // 다음에 같은 사업이 적힌 캡처를 알아보도록, 읽은 이름을 세부항목·산출내역까지 이어 기억한다.
   bizKey:captureKey(captureLine(fields)),bizPath:path?budPath(path.unit,path.project,path.leaf):'',...(fields.vendor?{who:fields.vendor}:{}),
@@ -17671,8 +17750,8 @@ function spendFromCapture(fields){
   ...(path?.leaf?{unit:path.unit,project:path.project,newName:path.leaf}:path?.project?{unit:path.unit,newName:path.project}:{}),
   ...(Number.isSafeInteger(fields.balance)?{balance:fields.balance}:{}),
   choices:fields.amt?[]:(fields.choices||[]),date:today?ymd(TODAY):fields.date||'',dates:fields.dates||[],
-  ...(under.length?{under}:{}),
-  help:(fields.help||'')+(found.how==='near'?' · 사업 이름을 저장된 ‘'+match.slice(5)+'’에 맞췄어요. 다르면 고쳐 주세요.':found.how==='only'?' · 이 사업 아래 예산이 하나라 골라 두었어요. 다르면 고쳐 주세요.':under.length?' · 품의서에 적힌 사업 아래 예산이 '+under.length+'개예요. 사업 칸 맨 위에서 고르세요.':'')+(today?fields.kind==='명세서'?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':' · 캡처에 품의일이 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
+  ...(under.length?{under}:{}),...(guess?{guess}:{}),
+  help:(fields.help||'')+(under.length>1&&!guess?' · 품의서에 적힌 사업 아래 예산이 '+under.length+'개예요. 사업 칸 맨 위에서 고르세요.':'')+(today?fields.kind==='명세서'?' · 명세서에는 날짜가 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':' · 캡처에 품의일이 없어 오늘 날짜를 넣었어요. 다르면 고쳐 주세요.':''),how:'캡처'};
 }
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,...parts]=String(D.biz||'').split('|'),dn=parts.join('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
  const first=!P.work.items.length&&!P.cls.items.length;
@@ -17683,10 +17762,11 @@ function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';retu
  const first2=under.length?`<optgroup label="품의서에 적힌 사업 아래" data-under>${under.map(v=>`<option value="${esc(v)}">${esc(v.slice(v.indexOf('|')+1))}</option>`).join('')}</optgroup>`:'';
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'표에서 바로 고친 뒤 품의 등록을 누르세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
-  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizPath||D.bizTxt)}</small>`:''}</label>
+  <label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizPath||D.bizTxt)}</small>`:''}</label>${!D.biz&&D.guess&&spNames().includes(D.guess)?`
+  <p class="small" data-guess style="margin:0;overflow-wrap:anywhere">이름이 똑같은 사업이 없어요. ‘${esc(D.guess.slice(D.guess.indexOf('|')+1))}’에서 쓴 것인가요? <button type="button" class="sm" data-spguess>이 사업이 맞아요</button></p>`:''}
   <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
-  <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>${D.who===undefined?'':`
-  <label>사용처<input aria-label="사용처" data-sp="who" maxlength="60" value="${esc(D.who)}"></label>`}
+  <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>${D.who===undefined&&D.how==='직접'?'':`
+  <label>사용처<input aria-label="사용처" data-sp="who" maxlength="60" placeholder="구매처를 적어 주세요 (선택)" value="${esc(D.who||'')}"></label>`}
  </div>
  ${adding?`<div class="row bitem">${budParents(D.unit,D.project)}<label>새 업무 사업명 · 세부항목<input data-new-biz maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.${Number.isSafeInteger(D.balance)?' 남은 돈이 에듀파인 예산잔액 '+esc(won(D.balance))+'과 같아지도록 앞서 쓴 돈도 함께 적어요.':''}</small></div>`:''}
  <p id="spProblem" role="alert" class="small" style="margin:0"></p>
@@ -17718,6 +17798,7 @@ $('spconf').addEventListener('change',e=>{
 $('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spRead++;$('spmsg').textContent='입력을 취소했어요.';spDraft=null;drawSpConf();finishSpendFile();return}
  // 금액이 두 가지로 읽혔을 때 원본과 맞는 쪽을 한 번 눌러 고른다.
  const pick=e.target.closest('[data-spamt]');if(pick&&spDraft){spDraft.amt=Number(pick.dataset.spamt);delete spDraft.amtText;spDraft.choices=[];drawSpConf();return}
+ if(e.target.closest('[data-spguess]')&&spDraft){spDraft.biz=spDraft.guess;spDraft.help=(spDraft.help||'')+' · 사업 이름을 저장된 ‘'+spDraft.guess.slice(spDraft.guess.indexOf('|')+1)+'’에 맞췄어요.';drawSpConf();return}
  if(e.target.id!=='spgo'||!spDraft)return;
  const D=spDraft,sh=budgetSheet(),form=$('spconf'),field=k=>form.querySelector('[data-sp="'+k+'"]');
  const issue=(why,node)=>{$('spProblem').textContent=why;node.focus();node.scrollIntoView({block:'nearest'})};
@@ -17746,10 +17827,10 @@ $('spconf').addEventListener('click',e=>{if(e.target.id==='spno'){spRead++;$('sp
  if(adding)S.bud={...oldBud,items:[...oldBud.items,{id:uid(),kind:k,name:n,...line,b:spendWon(limit.value),...(prior>0?{x0:prior}:{})}]};
  S.spends.unshift({id:uid(),kind:k,...(k==='work'&&sh?{sheet:sh.id}:{}),biz:n,title:D.title||'(내용 없음)',...(D.who?.trim()?{who:D.who.trim().slice(0,60)}:{}),amt:D.amt,date:D.date,file:D.file||'',how:D.how||(D.file&&/\.(png|jpe?g|gif|webp)$/i.test(D.file)?'캡처':'품의서')});
  // 캡처에 적힌 사업 이름과 선생님이 고른 사업을 짝지어 기억한다. 다음에는 사업 칸이 미리 골라진다.
- // 아래 단계가 있는 예산을 골랐으면 세부항목·산출내역까지 같은 캡처에서만 그 짝을 쓴다.
- const learnKey=D.bizKey&&biz.includes(' › ')?D.bizKey:spKey(D.bizTxt),learned=D.how!=='직접'&&learnKey&&S.ui?{k:learnKey,old:S.ui.spBiz?.[learnKey]}:null;
- if(learned)(S.ui.spBiz??={})[learned.k]=biz;
- if(!save()){S.bud=oldBud;S.spends.shift();if(learned){if(learned.old)S.ui.spBiz[learned.k]=learned.old;else delete S.ui.spBiz[learned.k]}return issue('저장하지 못했어요. 저장 공간을 확인한 뒤 다시 등록해 주세요.',$('spgo'))}spRead++;spDraft=null;drawSpConf();finishSpendFile();bTab='';spLog='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`;
+ // 세부항목·산출내역까지 이은 이름으로 기억하고, 단계 없이 적어 둔 사업은 세부사업 이름으로도 기억한다.
+ const ui0=S.ui,keys=D.how!=='직접'&&S.ui?[D.bizKey,...(!D.bizKey||!biz.includes(' › ')?[spKey(D.bizTxt)]:[])].filter(Boolean):[];
+ if(keys.length)S.ui={...S.ui,spBiz:{...S.ui.spBiz,...Object.fromEntries(keys.map(k=>[k,biz]))},spSure:{...S.ui.spSure,...Object.fromEntries(keys.map(k=>[k,biz]))}};
+ if(!save()){S.bud=oldBud;S.spends.shift();S.ui=ui0;return issue('저장하지 못했어요. 저장 공간을 확인한 뒤 다시 등록해 주세요.',$('spgo'))}spRead++;spDraft=null;drawSpConf();finishSpendFile();bTab='';spLog='';drawBudget();$('spmsg').textContent=`${BK[k]} ${n}에 ${won(D.amt)}을 넣었어요.`;
  const row=$('bview').querySelector('[data-sp-hit="'+S.spends[0].id+'"]');
  if(row){row.scrollIntoView({block:'center'});row.focus({preventScroll:true})}
  toastMsg($('spmsg').textContent)});
@@ -17765,30 +17846,14 @@ function showLedger(rows,{w,h,pixels},more){
  panel.replaceChildren();
  const list=document.createElement('div');list.id='ledgerReview';
  msg.textContent=(more?'처음 80줄까지만 읽었어요. 나머지는 나눠서 캡처하세요. ':'')+'세부 항목 '+rows.length+'줄을 찾았어요. 합계·상위 사업은 제외했어요. 빠진 줄과 이름을 확인하고 넣을 줄만 선택하세요.';
- const labels=['세부 항목','예산','쓴 돈','잔액'];
- // 다시 넣은 집행 현황: 한두 글자 다르게 읽힌 이름은 이미 넣어 둔 사업에 맞추고, 금액이 달라진 줄만 골라 둔다.
- const saved=budParts().work.items.filter(i=>i.man),same=(a,b)=>!a||!b||nearName(a,b);
- const tally={fresh:0,changed:0,kept:0};
- for(const r of rows){
-  const path=spKey(budPath(r.unit,r.project,r.n));
-  let old=saved.find(i=>spKey(i.name)===path);
-  if(!old){
-   const near=saved.filter(i=>nearName(i.leaf||i.name,r.n)&&same(i.unit,r.unit)&&same(i.project,r.project));
-   if(near.length===1&&!rows.some(x=>x!==r&&nearName(x.n,r.n)&&same(x.unit,r.unit)&&same(x.project,r.project))){
-    old=near[0]
-   }
-   // 이름이 더 많이 다르게 읽혔어도, 같은 묶음 아래에서 예산과 쓴 돈이 모두 같은 줄이 하나뿐이면 그 사업이다. 잘라서 다시 넣은 집행표가 두 번 들어가지 않게 한다.
-   if(!near.length&&r.b>0&&r.x>0){
-    const alike=(a,b)=>{if(!a||!b)return true;const c=nameCores(a,b,false);return !!c&&apart(c[0],c[1])<=Math.max(c[0].length,c[1].length)/2};
-    const twin=(i,x)=>i.b===x.b&&i.x===x.x&&same(i.unit,x.unit)&&alike(i.project,x.project)&&alike(i.leaf||i.name,x.n);
-    const list=saved.filter(i=>twin(i,r));
-    if(list.length===1&&rows.filter(x=>twin(list[0],x)).length===1&&!rows.some(x=>x!==r&&x.old===list[0]))old=list[0]
-   }
-   if(old){r.read=budPath(r.unit,r.project,r.n);r.unit=old.unit||'';r.project=old.project||'';r.n=old.leaf||old.name}
-  }
-  if(old)r.old=old
- }
- for(const r of rows){
+ const head=msg.textContent,labels=['세부 항목','예산','쓴 돈','잔액'];
+ // 다시 넣은 집행 현황: 같은 줄이 확실하면 이미 넣어 둔 사업에 맞추고 금액이 달라진 줄만 골라 둔다. 닮은 이름은 선생님이 정한다.
+ const readAs=r=>spKey([r.unit,r.project,r.n].filter(Boolean).join('›')),memo={};
+ for(const r of rows)r.key=readAs(r);
+ ledgerMatch(rows,budParts().work.items.filter(i=>i.man),S.ui?.spRead);
+ const join=(r,old)=>{r.old=old;r.ask=null;if(spKey(old.name)!==spKey(budPath(r.unit,r.project,r.n))){r.read=budPath(r.unit,r.project,r.n);memo[r.key]=old.name}r.unit=old.unit||'';r.project=old.project||'';r.n=old.leaf||old.name};
+ for(const r of rows)if(r.old)join(r,r.old);
+ function draw(r){
   const field=document.createElement('fieldset');
   const a=Math.max(0,Math.floor(h*r.top)),b=Math.min(h,Math.ceil(h*r.bottom));
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=b-a;
@@ -17797,7 +17862,7 @@ function showLedger(rows,{w,h,pixels},more){
    im.data[j]=im.data[j+1]=im.data[j+2]=pixels[i];im.data[j+3]=255
   }
   ctx.putImageData(im,0,0);canvas.setAttribute('aria-label','원본 예산표 해당 줄');
-  const raw=document.createElement('details');raw.className='ledgerRaw';
+  const raw=document.createElement('details');raw.className='ledgerRaw';raw.open=!!r.ask;
   const label=document.createElement('summary');label.textContent='원본 줄 확인';raw.append(label,canvas);
   const inputs=document.createElement('div');inputs.className='ledgerEdit';
   for(const [i,v] of [r.n,r.b,r.x,r.left].entries()){
@@ -17809,34 +17874,59 @@ function showLedger(rows,{w,h,pixels},more){
   field.innerHTML='<legend><label><input type="checkbox"> 이 줄 넣기</label>'+(r.b==null?' · 금액 확인 필요':r.left<0?' · 예산 초과':'')+'</legend>';
   const full=x=>spKey(budPath(x.unit,x.project,x.n));
   const key=full(r),duplicate=rows.filter(x=>full(x)===key).length>1,old=duplicate?null:r.old,known=existing.has(key)&&!old;
-  const sound=spKey(r.n)&&!known&&!duplicate&&[r.b,r.x,r.left].every(Number.isSafeInteger)&&r.b-r.x===r.left&&r.b>=0&&r.x>=0;
+  const sound=spKey(r.n)&&!known&&!duplicate&&!r.ask&&[r.b,r.x,r.left].every(Number.isSafeInteger)&&r.b-r.x===r.left&&r.b>=0&&r.x>=0;
   const changed=old&&(old.b!==r.b||old.x!==r.x),ready=sound&&(!old||changed);
   const tick=field.querySelector('input'),legend=field.querySelector('legend');
   // 세 금액이 서로 맞는 새 사업과 금액이 달라진 사업은 미리 선택해 둔다. 예산을 넘긴 줄은 한 번 더 보도록 비워 둔다.
-  if(ready){tick.dataset.ready='1';tick.checked=r.left>=0;if(tick.checked)tally[old?'changed':'fresh']++}
+  r.state=old&&sound&&!changed?'kept':'';
+  if(ready){tick.dataset.ready='1';tick.checked=r.left>=0;if(tick.checked)r.state=old?'changed':'fresh'}
   if(old&&sound){
    if(changed){const part=(t,a,b)=>a===b?'':' '+t+' '+won(a)+' → '+won(b);legend.append(' · 달라졌어요:'+part('예산',old.b,r.b)+part('쓴 돈',old.x,r.x));field.dataset.change='changed'}
-   else{legend.append(' · 달라진 것이 없어요');field.dataset.change='same';tally.kept++}
+   else{legend.append(' · 달라진 것이 없어요');field.dataset.change='same'}
   }
   if(r.read)legend.append(' · 읽은 이름 ‘'+r.read+'’을 저장된 사업에 맞췄어요');
   if(duplicate||known)legend.append(duplicate?' · 같은 이름이 여러 줄이에요. 이름을 구분해 주세요.':' · 기존 사업과 이름이 같아요. 확인해 주세요.');
   const parents=document.createElement('div');parents.className='row bitem';parents.innerHTML=budParents(r.unit,r.project);
-  field.append(parents,inputs,raw);list.append(field)
+  field.append(parents,inputs);
+  if(r.ask){
+   const i=r.ask,ask=document.createElement('p');ask.className='small';ask.dataset.ledgerAsk='';
+   ask.innerHTML='이미 넣은 ‘'+esc(i.name)+'’(예산 '+esc(won(i.b))+' · 쓴 돈 '+esc(won(i.x))+')과 이름이 비슷해요. 같은 사업인가요? <button type="button" class="sm" data-same>같은 사업이에요</button> <button type="button" class="sm" data-other>다른 사업이에요</button>';
+   // 답하기 전에 고친 칸은 그대로 이어 쓴다.
+   const typed=()=>{
+    const line=budgetLine(field,inputs.querySelector('input').value),sums=[...inputs.querySelectorAll('input')].slice(1).map(el=>{const t=el.value.replace(/[,\s원]/g,'').replace(/^[−－]/,'-');return /^-?\d+$/.test(t)?Number(t):null});
+    Object.assign(r,{unit:line.unit,project:line.project,n:line.leaf,b:sums[0],x:sums[1],left:sums[2]})
+   };
+   ask.querySelector('[data-same]').onclick=()=>{typed();join(r,i);remember();again(r)};
+   ask.querySelector('[data-other]').onclick=()=>{typed();r.ask=null;again(r)};
+   field.append(ask)
+  }
+  field.append(raw);r.field?.replaceWith(field);r.field=field;return field
  }
+ // 잘못 읽힌 이름을 어느 사업에 이었는지 기억한다. 같은 캡처를 다시 넣으면 묻지 않는다.
+ function remember(){
+  if(!S.ui||!Object.keys(memo).length)return;
+  const ui0=S.ui,all=Object.entries({...S.ui.spRead,...memo}).slice(-300);S.ui={...S.ui,spRead:Object.fromEntries(all)};if(!save())S.ui=ui0
+ }
+ function tell(){
+  const count=k=>rows.filter(r=>r.state===k).length,ask=rows.filter(r=>r.ask).length,changed=count('changed'),fresh=count('fresh'),kept=count('kept');
+  msg.textContent=head+(changed||kept?' 이미 넣은 사업 가운데 금액이 달라진 '+changed+'줄'+(fresh?'과 새 사업 '+fresh+'줄':'')+'을 미리 선택했어요. 그대로인 '+kept+'줄은 넣지 않아요.':
+   list.querySelector('[data-ready]:checked')?' 금액이 맞는 새 사업만 미리 선택했어요. 사업명을 대조하세요.':'')+(ask?' 이름이 비슷한 '+ask+'줄은 같은 사업인지 골라 주세요.':'')
+ }
+ function again(r){draw(r);tell();r.field.querySelector('input').focus()}
+ for(const r of rows)list.append(draw(r));
  const actions=document.createElement('div');actions.className='row';
  actions.innerHTML='<button type="button" class="pri" id="ledgerAdd">선택한 줄 넣기</button><button type="button" class="sm" id="ledgerCancel">취소</button><span role="status"></span>';
  const quick=document.createElement('button');quick.type='button';quick.className='sm';quick.textContent='금액이 맞는 새 사업 모두 선택';
  quick.onclick=()=>list.querySelectorAll('[data-ready]').forEach(el=>{el.checked=true});
  if(list.querySelector('[data-ready]'))actions.insertBefore(quick,actions.firstChild);
- if(tally.changed||tally.kept)msg.textContent+=' 이미 넣은 사업 가운데 금액이 달라진 '+tally.changed+'줄'+(tally.fresh?'과 새 사업 '+tally.fresh+'줄':'')+'을 미리 선택했어요. 그대로인 '+tally.kept+'줄은 넣지 않아요.';
- else if(list.querySelector('[data-ready]:checked'))msg.textContent+=' 금액이 맞는 새 사업만 미리 선택했어요. 사업명을 대조하세요.';
- list.append(actions);panel.append(list);
+ list.append(actions);panel.append(list);tell();
  $('ledgerCancel').onclick=()=>{panel.replaceChildren();finishSpendFile();msg.textContent='넣지 않았어요.'};
  $('ledgerAdd').onclick=()=>{
-  const selected=[],status=actions.querySelector('span');
+  const selected=[],status=actions.querySelector('span'),ask=rows.find(r=>r.ask);
+  if(ask){status.textContent='이름이 비슷한 줄이 있어요. 같은 사업인지 먼저 골라 주세요.';ask.field.scrollIntoView({block:'nearest'});ask.field.querySelector('[data-same]').focus();return}
   const number=t=>/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(t)?Number(t.replace(/,/g,'')):NaN;
-  for(const field of list.querySelectorAll('fieldset')){
-   const tick=field.querySelector('input[type=checkbox]'),[name,...money]=field.querySelectorAll('.ledgerEdit input');if(!tick.checked)continue;
+  for(const r of rows){
+   const field=r.field,tick=field.querySelector('input[type=checkbox]'),[name,...money]=field.querySelectorAll('.ledgerEdit input');if(!tick.checked)continue;
    const error=(e,t)=>{status.textContent=t;e.focus();e.setCustomValidity(t);e.reportValidity();e.setCustomValidity('')};
    const line=budgetLine(field,name.value),n=line.n,[b,x,left]=money.map((el,i)=>{
     const raw=el.value.trim();
@@ -17849,13 +17939,13 @@ function showLedger(rows,{w,h,pixels},more){
    if(b-x!==left)return error(money[2],'예산에서 쓴 돈을 뺀 값과 잔액이 달라요.');
    const recorded=(S.spends||[]).filter(s=>(s.kind||'work')==='work'&&s.biz===n).reduce((sum,s)=>sum+s.amt,0);
    if(x<recorded)return error(money[1],'이미 기록한 지출보다 작아요. 항목과 기준일을 확인하세요.');
-   selected.push({...line,b,x})
+   selected.push({...line,b,x});if(r.key!==spKey([line.unit,line.project,line.leaf].filter(Boolean).join('›')))memo[r.key]=n
   }
   if(!selected.length){status.textContent='먼저 넣을 줄을 선택하세요.';return}
   const replace=selected.filter(r=>S.bud?.items?.some(it=>it.kind==='work'&&it.name===r.n));
   if(replace.length&&!confirm('같은 이름으로 저장된 사업의 예산과 집행액을 바꿀까요?\n'+replace.map(r=>r.n).join('\n')))return;
   if(!putBudgetList(Object.assign(selected,{spent:true})))return;
-  panel.replaceChildren();finishSpendFile();drawBudget();msg.textContent='선택한 '+selected.length+'줄을 넣었어요.'
+  remember();panel.replaceChildren();finishSpendFile();drawBudget();msg.textContent='선택한 '+selected.length+'줄을 넣었어요.'
  }
 }
 function replaceSpend(){
@@ -18256,7 +18346,7 @@ async function readSpendFile(f){
 function spendList_old(sh){const L=(S.spends||[]).filter(x=>x.sheet===sh.id);return L.length?`<details class="small" style="margin-top:8px"><summary>품의서로 넣은 것 ${L.length}건</summary>${L.map(x=>`<div class="li"><span class="tt">${esc(md(pd(x.date)))} ${esc(x.title)} · ${esc(x.biz)} · <b>${esc(won(x.amt))}</b>${x.file?` <span class="muted">${esc(x.file)}</span>`:''}</span><button class="sm" data-spdel="${esc(x.id)}">빼기</button></div>`).join('')}</details>`:''}
 document.addEventListener('click',e=>{const d=e.target.closest('[data-spdel]');if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='한 번 더 누르면 빼요';return}if(!saveLists({spends:S.spends.filter(x=>x.id!==d.dataset.spdel)}))return;drawBudget();toastMsg('쓴 내역에서 뺐어요.');return}
  if(e.target.closest('[data-spclose]')){const a=e.target.closest('.spact');a&&a.remove();return}
- const r=e.target.closest('tr[data-sprow]');if(r){const old=document.querySelector('.spact');const same=old&&old.dataset.for===r.dataset.sprow;old&&old.remove();if(same)return;const x=(S.spends||[]).find(y=>y.id===r.dataset.sprow);if(!x)return;const box=document.createElement('div');box.className='spact';box.dataset.for=x.id;box.innerHTML=`<form class="row" data-spfix="${esc(x.id)}" style="flex:1 1 100%"><input type="date" name="d" value="${esc(x.date)}" aria-label="날짜"><input name="t" value="${esc(x.title)}" aria-label="내용" style="flex:1 1 180px">${x.who?`<input name="w" value="${esc(x.who)}" aria-label="사용처" maxlength="60" style="flex:1 1 120px">`:''}<input name="a" value="${esc(String(x.amt))}" inputmode="numeric" aria-label="금액" style="width:9em"><button class="sm pri">고치기</button><button type="button" class="sm" data-spdel="${esc(x.id)}">이 내역 빼기</button><button type="button" class="sm" data-spclose="1">닫기</button></form>`;r.closest('.scroll,table').after(box);box.scrollIntoView({block:'nearest'});box.querySelector('input[name=t]').focus({preventScroll:true})}});
+ const r=e.target.closest('tr[data-sprow]');if(r){const old=document.querySelector('.spact');const same=old&&old.dataset.for===r.dataset.sprow;old&&old.remove();if(same)return;const x=(S.spends||[]).find(y=>y.id===r.dataset.sprow);if(!x)return;const box=document.createElement('div');box.className='spact';box.dataset.for=x.id;box.innerHTML=`<form class="row" data-spfix="${esc(x.id)}" style="flex:1 1 100%"><input type="date" name="d" value="${esc(x.date)}" aria-label="날짜"><input name="t" value="${esc(x.title)}" aria-label="내용" style="flex:1 1 180px"><input name="w" value="${esc(x.who||'')}" aria-label="사용처" placeholder="사용처" maxlength="60" style="flex:1 1 120px"><input name="a" value="${esc(String(x.amt))}" inputmode="numeric" aria-label="금액" style="width:9em"><button class="sm pri">고치기</button><button type="button" class="sm" data-spdel="${esc(x.id)}">이 내역 빼기</button><button type="button" class="sm" data-spclose="1">닫기</button></form>`;r.closest('.scroll,table').after(box);box.scrollIntoView({block:'nearest'});box.querySelector('input[name=t]').focus({preventScroll:true})}});
 document.addEventListener('keydown',e=>{
  if(e.target.matches('tr[data-sprow]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
 });

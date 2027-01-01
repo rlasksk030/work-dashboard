@@ -218,3 +218,16 @@ test('해를 적지 않아 반년 넘게 지난 날로 읽힌 지출은 한 번 
  for(const t of ['12/20 학습 지원 보드마카 8,800원 샀어','2026년 1월 5일 학습 지원 보드마카 8,800원 샀어'])assert.deepEqual(Array.from(spendSay(t)[0].doubt),[],t);
  const two=spendSay('학습 지원 풀 3,000원, 가위 5,000원 샀어')[1];assert.equal(two.biz,'');assert.equal(two.near,'work|학습 지원');
 });
+test('쓴 돈을 말로 적을 때 학년이나 차수가 다른 사업에서는 바로 빼지 않는다',()=>{
+ const first=load({names:['work|1학년 체험','work|독서교육']}).spendSay,biz=t=>first(t)[0].biz;
+ for(const t of ['1학년 체험에서 물감 33,000원 샀어','1학년 체험으로 33,000원 결제했어','물감 33,000원 1학년 체험에서 샀어'])assert.equal(biz(t),'work|1학년 체험',t);
+ // 이름의 앞부분이 같거나 낱말 하나가 같아도 다른 사업이다. 고르게 묻는다.
+ for(const t of ['1학년 체험 2차에서 물감 33,000원 샀어','11학년 체험에서 물감 33,000원 샀어','2학년 체험에서 물감 33,000원 샀어','2학년 체험 물감 33,000원 샀어','1학년 체험 2기 물감 33,000원 샀어','물감 33,000원 1학년 체험 2차에서 샀어'])assert.equal(biz(t),'',t);
+ const two=load({names:['work|1학년 체험','work|1학년 체험 2차']}).spendSay;
+ assert.equal(two('1학년 체험 2차에서 물감 33,000원 샀어')[0].biz,'work|1학년 체험 2차');
+ assert.equal(two('1학년 체험에서 물감 33,000원 샀어')[0].biz,'work|1학년 체험');
+ // 전에 산 물건으로 기억한 사업도 차수가 다르면 묻는다.
+ const kept=load({names:['work|1학년 체험','work|독서교육'],ui:{spWords:{'물감':'work|1학년 체험'}}}).spendSay;
+ assert.equal(kept('물감 9,000원 샀어')[0].biz,'work|1학년 체험');
+ assert.equal(kept('2학년 체험 물감 9,000원 샀어')[0].biz,'');
+});
