@@ -1,11 +1,16 @@
 'use strict';
 // 내 자료(내 할 일·내 일정·메모·반복 업무)를 여러 PC에서 맞추는 규칙. 통신도 저장도 하지 않는 계산만 둔다.
-// 항목마다 마지막으로 고친 시각을 적어 두고, 같은 항목을 양쪽에서 고쳤으면 칸마다 견줘 합친다. 같은 칸을 둘 다 고쳤을 때만 나중에 고친 쪽을 남긴다.
-// 지운 항목은 '지웠다'는 표시와 시각만 남겨, 다른 PC의 옛 사본 때문에 되살아나지 않게 한다.
-const {createHash}=require('node:crypto');
-const VERSION=1,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
+// 칸마다 ‘언제 어느 PC가 고쳤는지’(도장)와 항목마다 ‘어느 PC의 것을 언제까지 보았는지’(v)를 적는다.
+// 상대가 내 도장을 이미 보고 고쳤으면 상대 것이 맞고, 서로 못 본 채 같은 칸을 고쳤을 때만 부딪힌 것으로 보아 나중 것을 남기고 알린다.
+// 저장 요청이 얼마나 늦게 도착했는지와 상관없이, 어느 PC가 어떤 순서로 읽어도 같은 결과가 나온다.
+// 지운 항목은 '지웠다'는 표시와 도장만 남겨, 다른 PC의 옛 사본 때문에 되살아나지 않게 한다.
+const {createHash,randomBytes}=require('node:crypto');
+const VERSION=2,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
 // e 내 일정·할 일, m 메모, r 반복 업무, d 반복 업무 완료, s 쓴 돈, b 직접 넣은 예산, u 하나뿐인 묶음(바로가기·화면 배치·숨긴 예산).
 const KEY=/^[emrdsbu]:[^\s\u0000-\u001f]{1,160}$/;
+const WHO=/^[A-Za-z0-9?]{1,16}$/;
+// OLD: 칸별 도장이 없던 0.1.112까지의 판이 쓴 내용. HAND: 새 형식 파일 안에 도장 없이 들어 있는 줄.
+const OLD='0',HAND='?',NONE='-';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const time=t=>Number.isSafeInteger(t)&&t>0;
 function stable(v){
@@ -16,96 +21,257 @@ function stable(v){
 const digest=d=>createHash('sha256').update(stable(d)).digest('hex').slice(0,20);
 // 번호만 다른 같은 항목을 알아보는 값. 두 PC에 같은 글을 따로 적어 둔 경우에만 쓴다.
 const body=d=>{const {id,...rest}=d;return digest(rest)};
-// 지난번에 맞춘 내용을 칸마다 짧은 값으로 적어 둔 것(b). 그 뒤로 이 PC와 다른 PC가 각각 어느 칸을 고쳤는지 가리는 데만 쓴다.
+const newPc=()=>{let s='';while(s.length<10)s+=randomBytes(12).toString('base64').replace(/[^A-Za-z0-9]/g,'');return s.slice(0,10)};
+
+// ---- 칸 ----
+// 칸으로 나누어 견주는 항목. 나머지(반복 업무 완료, 하나뿐인 묶음)는 통째로 한 칸('*')으로 본다.
 const MIX=/^[emrsb]:/;
 const cell=(name,v)=>createHash('sha256').update(name+':'+stable(v)).digest('base64').slice(0,4);
-const base=(k,d)=>MIX.test(k)&&d?Object.keys(d).filter(n=>n!=='id'&&d[n]!==undefined).sort().map(n=>cell(n,d[n])).join(''):undefined;
-const withBase=(k,row,d,was)=>{const b=was??base(k,d);return b===undefined?row:{...row,b}};
-// 지난번 내용(b) 뒤로 양쪽이 고친 칸을 모은다. 한쪽만 고친 칸은 고친 쪽, 둘 다 고친 칸은 나중 쪽(late)을 쓴다.
-function mix(b,mine,theirs,late){
-  const old=new Set(b.match(/.{4}/g)||[]),out={},clash=[];
-  for(const n of new Set([...Object.keys(theirs),...Object.keys(mine)])){
-    const m=mine[n],t=theirs[n];
-    let v=t;
-    if(stable(m)!==stable(t)||(m===undefined)!==(t===undefined)){
-      const has=x=>x!==undefined&&old.has(cell(n,x));
-      // 빈 칸은 상대 쪽 값이 지난번 값일 때만 ‘지운 것’이다.
-      const mineOld=m===undefined?!has(t):has(m),theirsOld=t===undefined?!has(m):has(t);
-      if(theirsOld&&!mineOld)v=m;
-      else if(!mineOld){clash.push(n);if(late==='mine')v=m}
-    }
-    if(v!==undefined)out[n]=v;
+const value=(k,d,f)=>d?f==='*'?MIX.test(k)?undefined:d:d[f]:undefined;
+const names=(k,d)=>MIX.test(k)?Object.keys(d).filter(f=>f!=='id'&&d[f]!==undefined):['*'];
+// 칸마다 짧은 값을 적어 둔 것. 다음에 맞출 때 이 PC에서 어느 칸을 고쳤는지 가린다.
+const cells=(k,d)=>{const out={};for(const f of names(k,d))out[f]=cell(f,value(k,d,f));return out};
+const cellOf=(k,d,f)=>{const v=value(k,d,f);return v===undefined?NONE:cell(f,v)};
+
+// ---- 도장 ----
+// 줄 하나: t 마지막 시각, h 내용 값, g 지움, n 처음 도장 [시각, PC], c 그 뒤로 고친 칸의 도장 {칸:[시각, PC, 예전 판의 칸 값]}, v 본 것 {PC:시각}
+const clock=(row,f)=>row.c?.[f]||row.n;
+const seen=(v,c)=>(v?.[c[1]]||0)>=c[0];
+const covers=(a,b)=>Object.keys(b).every(w=>(a[w]||0)>=b[w]);
+const union=(a,b)=>{const out={...a};for(const w of Object.keys(b||{}))if(!(out[w]>=b[w]))out[w]=b[w];return out};
+const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+const after=(a,b)=>a[0]!==b[0]?a[0]>b[0]:a[1]>b[1];
+const clocks=row=>[row.n,...Object.values(row.c||{})];
+const stampOK=c=>Array.isArray(c)&&time(c[0])&&typeof c[1]==='string'&&WHO.test(c[1]);
+const cellOK=x=>typeof x==='string'&&/^(?:[A-Za-z0-9+/]{4}|-)$/.test(x);
+// 드라이브 파일과 장부에서 읽은 도장이 쓸 수 있는 모양일 때만 쓴다.
+function marks(p){
+  if(!stampOK(p.n)||!plain(p.v))return null;
+  const v={},c={};let n=0;
+  for(const w of Object.keys(p.v)){if(!WHO.test(w)||!time(p.v[w])||++n>200)return null;v[w]=p.v[w]}
+  for(const f of Object.keys(plain(p.c)?p.c:{})){
+    const x=p.c[f];
+    if(!stampOK(x)||f==='__proto__'||++n>2000)return null;
+    c[f]=cellOK(x[2])?[x[0],x[1],x[2]]:[x[0],x[1]];
   }
-  return {d:out,clash};
+  const row={n:[p.n[0],p.n[1]],c,v};
+  for(const x of clocks(row))if(!seen(v,x))v[x[1]]=x[0];
+  return row;
 }
-// 화면이 보낸 장부에서 쓸 수 있는 줄만 고른다.
+const bare=(t,who)=>({n:[t,who],c:{},v:{[who]:t}});
+const lastOf=row=>Math.max(row.t||0,...clocks(row).map(c=>c[0]));
+
+// ---- 장부와 파일 읽기 ----
 function ledger(raw){
   const out=Object.create(null);
   if(!plain(raw))return out;
+  const snap=p=>{
+    if(!plain(p)||!time(p.t))return null;
+    const m=marks(p),more={t:p.t,...(p.u?{u:1}:{}),...(time(p.m)?{m:p.m}:{}),...(m||{})};
+    if(typeof p.b==='string'&&/^(?:[A-Za-z0-9+/]{4}){0,300}$/.test(p.b))more.b=p.b;
+    else if(plain(p.b)&&Object.keys(p.b).every(f=>f!=='__proto__'&&cellOK(p.b[f])))more.b=p.b;
+    if(p.g)return {...more,g:1};
+    return typeof p.h==='string'&&/^[0-9a-f]{20}$/.test(p.h)?{...more,h:p.h}:null;
+  };
   for(const k of Object.keys(raw)){
-    const p=raw[k];
-    if(!KEY.test(k)||!plain(p)||!time(p.t))continue;
-    const more={...(p.u?{u:1}:{}),...(typeof p.b==='string'&&/^(?:[A-Za-z0-9+/]{4}){0,300}$/.test(p.b)?{b:p.b}:{})};
-    if(p.g)out[k]={t:p.t,g:1,...more};
-    else if(typeof p.h==='string'&&/^[0-9a-f]{20}$/.test(p.h))out[k]={t:p.t,h:p.h,...more};
+    if(!KEY.test(k))continue;
+    const row=snap(raw[k]);if(!row)continue;
+    const was=snap(raw[k].was);if(was)row.was=was;
+    out[k]=row;
   }
   return out;
 }
+// 이 PC를 가리키는 짧은 글자. 본체가 주지 않으면 장부에 적어 둔 것을 쓰고, 없으면 새로 만든다.
+const pcOf=(raw,given)=>[given,plain(raw)&&plain(raw['#'])&&raw['#'].w].find(w=>typeof w==='string'&&WHO.test(w)&&w!==OLD&&w!==HAND)||newPc();
 // 드라이브 파일에서 쓸 수 있는 줄만 고른다. 형식이 다르면 null, 더 새 판이 쓴 파일이면 'newer'.
 function remote(doc){
   if(!plain(doc)||doc.app!=='work-dashboard'||doc.kind!=='own'||!Number.isInteger(doc.v)||!plain(doc.items))return null;
   if(doc.v>VERSION)return 'newer';
-  const out=Object.create(null);
+  const out=Object.create(null),old=doc.v<2;
   for(const k of Object.keys(doc.items).slice(0,MAX_ITEMS*2)){
     const p=doc.items[k];
-    if(!KEY.test(k)||!plain(p)||!time(p.t))continue;
-    if(p.d===null)out[k]={t:p.t,g:1};
-    else if(plain(p.d))out[k]={t:p.t,h:digest(p.d),d:p.d};
+    if(!KEY.test(k)||!plain(p)||!time(p.t)||p.d!==null&&!plain(p.d))continue;
+    const m=old?null:marks(p),row={t:p.t,...(m||bare(p.t,old?OLD:HAND)),...(old?{z:1}:m?{}:{y:1})};
+    out[k]=p.d===null?{...row,g:1}:{...row,h:digest(p.d),d:p.d};
   }
   return out;
 }
-// 지금 이 PC에 있는 항목을 장부와 견줘, 새로 생기거나 바뀐 것에는 지금 시각을, 사라진 것에는 '지웠다'를 적는다.
+const pack=row=>({t:row.t,d:row.g?null:row.d,n:row.n,...(Object.keys(row.c||{}).length?{c:row.c}:{}),v:row.v});
+
+// ---- 이 PC에서 바뀐 것 ----
+// 지금 이 PC에 있는 항목을 장부와 견줘, 새로 생기거나 바뀐 칸에는 지금 도장을, 사라진 것에는 '지웠다'를 적는다.
 // 시계가 느린 PC에서 고쳐도 방금 본 내용보다 뒤가 되도록 앞 시각보다 1은 크게 적는다.
 // fresh: 사라진 것을 지운 것으로 보지 않는다(백업을 되살렸거나, 사라진 것을 다시 받아 오기로 했을 때).
-function stamp(raw,items,now,fresh=false){
-  const old=ledger(raw),led=Object.create(null),data=Object.create(null);
+function stamp(raw,items,now,fresh=false,pc){
+  const old=ledger(raw),led=Object.create(null),data=Object.create(null),me=pcOf(raw,pc);
   let gone=0,alive=0,skipped=0,count=0;
   for(const k of Object.keys(old))if(!old[k].g)alive++;
+  const next=p=>Math.max(now,(p?.t||0)+1,(p?.m||0)+1);
+  // 마지막으로 맞춘 때의 모습. 맞추기 전에 여러 번 고쳐도 처음 것을 지킨다.
+  const was=p=>{if(p.was)return p.was;const {u,m,was:_,...rest}=p;return rest};
   for(const k of Object.keys(plain(items)?items:{})){
     const d=items[k];
     if(!KEY.test(k)||!plain(d))continue;
     // 너무 큰 항목과 한도를 넘는 항목은 이 PC에만 둔다. 드라이브에 이미 있던 내용은 건드리지 않는다.
     if(++count>MAX_ITEMS||stable(d).length>MAX_ITEM){skipped++;if(old[k])led[k]={...old[k],f:1};else led[k]={t:0,f:1};continue}
-    const h=digest(d),p=old[k];
-    led[k]=p&&!p.g&&p.h===h?(p.u?withBase(k,p,d,p.b):p):{t:Math.max(now,(p?.t||0)+1),h,...(p?.u?{u:1}:{}),...(p?.b!==undefined?{b:p.b}:{})};
+    const h=digest(d),p=old[k],u=p?.u?{u:1}:{};
     data[k]=d;
+    if(p&&!p.g&&p.h===h){led[k]=!p.v&&p.was?{...p,ask:1}:p.v&&plain(p.b)?p:p.v?{...p,b:cells(k,d)}:{...p,...bare(p.t,OLD),b:cells(k,d)};continue}
+    const t=next(p),b=cells(k,d);
+    if(!p){led[k]={t,h,...bare(t,me),b,first:1};continue}
+    const before={...u,was:was(p)};
+    // 지웠다가 다시 넣은 것은 모든 칸을 새로 적은 것이다.
+    if(p.g){led[k]={t,h,n:[t,me],c:{},v:{...(p.v||{[OLD]:p.t}),[me]:t},b,...before};continue}
+    // 칸별 기록이 없는 장부(예전 판)는 드라이브의 내용과 견줘 본 뒤에 어느 칸을 고쳤는지 정한다.
+    if(!p.v||!plain(p.b)){led[k]={t,h,b,ask:1,...before};continue}
+    const c={...p.c};
+    for(const f of new Set([...Object.keys(p.b),...Object.keys(b)]))if(p.b[f]!==b[f])c[f]=touch(p,f,t,me,p.b[f]||NONE);
+    led[k]={t,h,n:p.n,c,v:{...p.v,[me]:t},b,...before};
   }
   for(const k of Object.keys(old)){
     if(led[k])continue;
     const p=old[k];
-    if(p.g)led[k]=p;
-    else if(!fresh){led[k]={t:Math.max(now,p.t+1),g:1,...(p.u?{u:1}:{}),...(p.b!==undefined?{b:p.b}:{})};gone++}
+    if(p.g)led[k]=p.v?p:{...p,...bare(p.t,OLD)};
+    else if(!fresh){const t=next(p);led[k]={t,g:1,...(p.u?{u:1}:{}),n:[t,me],c:{},v:{...(p.v||{[OLD]:p.t}),[me]:t},was:was(p)};gone++}
   }
-  return {led,data,gone,alive,skipped};
+  // 장부에 이 PC의 글자를 남긴다. 세는 데에는 들어가지 않게 숨겨 둔다.
+  Object.defineProperty(led,'#',{value:{w:me},enumerable:true});
+  return {led,data,gone,alive,skipped,pc:me};
+}
+// 예전 판이 쓴 칸을 처음 고칠 때는 그 칸의 예전 값을 함께 적어 둔다. 예전 판의 파일을 다시 읽어도 ‘고치지 않은 칸’임을 알 수 있다.
+function touch(row,f,t,me,was){
+  const c=clock(row,f),keep=c[1]===OLD?was:c[2];
+  return keep===undefined?[t,me]:[t,me,keep];
+}
+// 예전 장부로는 어느 칸을 고쳤는지 모르는 항목. 지난번에 맞춘 내용(내용 값 h가 같은 것)을 드라이브에서 찾거나, 두 내용을 섞어 맞춰 본다.
+function settle(k,row,d,docs,me){
+  const old=row.was,rows=docs.map(x=>x[k]).filter(x=>x&&!x.g);
+  const base0=old.v?{n:old.n,c:old.c,v:old.v}:bare(old.t,OLD),t=row.t;
+  const done=changed=>{
+    const c={...base0.c};
+    for(const [f,lc] of changed)c[f]=touch(base0,f,t,me,lc);
+    const {ask,...rest}=row;return {...rest,n:base0.n,c,v:{...base0.v,[me]:t}};
+  };
+  const differ=(a,b)=>[...new Set([...names(k,a),...names(k,b)])].filter(f=>cellOf(k,a,f)!==cellOf(k,b,f));
+  let base=rows.find(x=>x.h===old.h)?.d;
+  if(!base&&MIX.test(k))for(const x of rows){
+    const part=differ(d,x.d);if(part.length>12)continue;
+    for(let mask=1;mask<1<<part.length&&!base;mask++){
+      const mixed={...d};
+      part.forEach((f,i)=>{if(mask>>i&1){if(x.d[f]===undefined)delete mixed[f];else mixed[f]=x.d[f]}});
+      if(digest(mixed)===old.h)base=mixed;
+    }
+    if(base)break;
+  }
+  if(base)return done(differ(base,d).map(f=>[f,cellOf(k,base,f)]));
+  // 0.1.112의 장부에는 칸 이름 없이 값만 이어져 있다.
+  if(typeof old.b==='string'){
+    const had=new Set(old.b.match(/.{4}/g)||[]),changed=names(k,d).filter(f=>!had.has(cellOf(k,d,f))).map(f=>[f]);
+    for(const x of rows)for(const f of names(k,x.d))if(value(k,d,f)===undefined&&had.has(cellOf(k,x.d,f))&&!changed.some(c=>c[0]===f))changed.push([f,cellOf(k,x.d,f)]);
+    return done(changed);
+  }
+  // 끝내 모르면 드라이브의 모든 내용과 다른 칸을 고친 칸으로 본다. 상대도 고쳤으면 부딪힌 것으로 알려진다.
+  return done(names(k,d).concat(...rows.map(x=>names(k,x.d))).filter((f,i,all)=>all.indexOf(f)===i&&!rows.some(x=>cellOf(k,x.d,f)===cellOf(k,d,f))).map(f=>[f]));
+}
+
+// ---- 합치기 ----
+const newer=(a,b)=>a.t!==b.t?a.t>b.t:!!a.g!==!!b.g?!a.g:(a.h||'')>(b.h||'');
+// 도장이 없는 줄에 도장을 붙인다. same(칸)이 참이면 지난번에 맞춘 뒤로 바뀌지 않은 칸이다.
+function label(k,row,who,kept,v,known){
+  if(row.g)return {...row,n:[row.t,who],c:{},v:union(v,{[who]:row.t})};
+  const c={};
+  for(const f of new Set([...names(k,row.d),...known])){const at=kept(f);if(at)c[f]=at}
+  return {...row,n:[row.t,who],c,v:union(v,{[who]:row.t})};
+}
+// 예전 판이 쓴 줄(Z)을 새 판의 줄(P)과 견줄 수 있게 한다. 새 판이 고치기 전 값과 같으면 예전 판은 그 칸을 고치지 않은 것이다.
+function labelOld(k,Z,P,cellNow){
+  const upto=P.v[OLD];
+  if(!upto||Z.g||P.g)return Z;
+  return label(k,Z,OLD,f=>{
+    const c=clock(P,f),z=cellOf(k,Z.d,f);
+    return c[1]===OLD?z===cellNow(f)?[c[0],c[1]]:null:c[2]!==undefined&&c[2]===z?[upto,OLD]:null;
+  },{},[...Object.keys(P.c||{}),...(P.d?names(k,P.d):Object.keys(P.b||{}))]);
+}
+// 도장 없이 들어 있는 줄(Y)은 이 PC가 지난번에 맞춘 내용을 보고 고친 것으로 본다.
+function labelHand(k,Y,P){
+  const base=P.was||P;
+  if(!base.v)return Y;
+  if(Y.g)return label(k,Y,HAND,null,base.v,[]);
+  if(base.g||!plain(base.b))return {...Y,v:union(Y.v,base.v)};
+  return label(k,Y,HAND,f=>cellOf(k,Y.d,f)===(base.b[f]||NONE)?clock(base,f).slice(0,2):null,base.v,Object.keys(base.b));
+}
+const LISTS=['u:links','u:budhide'];
+// 두 줄을 하나로. note에는 서로 못 본 채 같은 칸을 고쳤거나, 한쪽이 지운 것을 다른 쪽이 고친 경우를 적는다.
+function join(k,P,Q,note){
+  const v=union(P.v,Q.v);
+  if(P.g&&Q.g){const one=after(Q.n,P.n)?Q:P;return {t:Math.max(P.t,Q.t),g:1,n:one.n,c:{},v}}
+  if(P.g||Q.g){
+    const tomb=P.g?P:Q,live=P.g?Q:P;
+    // 지운 쪽이 상대가 고친 것을 모두 보고 지웠으면 지운다.
+    if(clocks(live).every(c=>seen(tomb.v,c)))return {t:Math.max(P.t,Q.t),g:1,n:tomb.n,c:{},v};
+    if(!seen(live.v,tomb.n))note.push({k,kept:1});
+    return {...strip(live),t:Math.max(P.t,Q.t),v};
+  }
+  const d=MIX.test(k)?{id:Q.d.id??P.d.id}:null,at={},hit=[];let whole;
+  const fields=MIX.test(k)?new Set([...Object.keys(Q.d),...Object.keys(P.d),...Object.keys(Q.c||{}),...Object.keys(P.c||{})]):new Set(['*']);
+  fields.delete('id');
+  for(const f of fields){
+    const cp=clock(P,f),cq=clock(Q,f),p=value(k,P.d,f),q=value(k,Q.d,f),equal=(p===undefined)===(q===undefined)&&stable(p)===stable(q);
+    let mine;
+    if(same(cp,cq))mine=equal||(covers(P.v,Q.v)!==covers(Q.v,P.v)?covers(P.v,Q.v):stable(p)>stable(q));
+    else if(equal)mine=after(cp,cq);
+    else{
+      const byQ=seen(Q.v,cp),byP=seen(P.v,cq);
+      if(byQ!==byP)mine=byP;
+      else{
+        mine=after(cp,cq);
+        // 바로가기와 숨긴 예산은 목록이라, 부딪히면 양쪽 것을 모두 남긴다.
+        if(!byQ&&LISTS.includes(k)&&Array.isArray(p?.list)&&Array.isArray(q?.list)){
+          const [win,lose]=mine?[p,q]:[q,p],have=new Set(win.list.map(stable));
+          whole={...win,list:[...win.list,...lose.list.filter(x=>!have.has(stable(x)))]};
+        }else if(!byQ)hit.push(f);
+      }
+    }
+    const c=mine?cp:cq,x=mine?p:q,lc=c[2]??(mine?cq:cp)[2];
+    at[f]=c[1]!==OLD&&lc!==undefined?[c[0],c[1],lc]:[c[0],c[1]];
+    if(f==='*')whole=whole||x;else if(x!==undefined)d[f]=x;
+  }
+  if(hit.length)note.push({k,f:hit});
+  const n=Q.n,c={};
+  for(const f of Object.keys(at))if(!same(at[f],n)||at[f][2]!==undefined)c[f]=at[f];
+  const out=MIX.test(k)?d:whole;
+  return {t:Math.max(P.t,Q.t),h:digest(out),d:out,n,c,v};
+}
+function strip({first,ask,was,z,y,u,m,b,...row}){return row}
+// 드라이브에 있는 파일들(PC마다 하나, 예전 판의 파일이 더 있을 수 있다)을 하나로 모은다. 어떤 순서로 모아도 같다.
+function fold(list,note=[]){
+  const out=Object.create(null),keys=new Set();
+  for(const one of list)for(const k of Object.keys(one))keys.add(k);
+  for(const k of keys){
+    const rows=list.map(x=>x[k]).filter(Boolean),old=rows.filter(x=>x.z).reduce((a,b)=>a&&!newer(b,a)?a:b,null);
+    const now=rows.filter(x=>!x.z);
+    if(!now.length){out[k]=old;continue}
+    if(now.length>1)now.sort((a,b)=>a.t-b.t||(stable(a.n)<stable(b.n)?-1:1));
+    let row=now[0];for(const x of now.slice(1))row=join(k,row,x,note);
+    out[k]=old?join(k,row,labelOld(k,old,row,f=>cellOf(k,row.d,f)),note):row;
+  }
+  return out;
 }
 // 한꺼번에 많이 사라졌으면(다섯 개 이상이면서 절반 이상) 다른 PC에서도 지우기 전에 한 번 묻는다.
 const risky=(gone,alive)=>gone>=5&&gone*2>=alive;
-const newer=(a,b)=>a.t!==b.t?a.t>b.t:!!a.g!==!!b.g?!a.g:(a.h||'')>(b.h||'');
-// 드라이브에 같은 이름의 파일이 둘 생겼을 때 하나로 모은다.
-function fold(list){
-  const out=Object.create(null);
-  for(const one of list)for(const k of Object.keys(one))if(!out[k]||newer(one[k],out[k]))out[k]=one[k];
-  return out;
-}
-// led·data: stamp가 돌려준 이 PC의 장부와 내용. there: remote()가 고른 드라이브의 줄. held: 다른 자료가 가리키고 있어 번호를 바꾸면 안 되는 항목.
-// 돌려주는 것: 드라이브에 쓸 문서, 새 장부, 이 PC에 넣을 항목(put)과 뺄 항목(drop), 드라이브를 고쳐 써야 하는지(write),
+const LABEL={'u:links':'바로가기','u:layout':'오늘 화면 배치','u:budhide':'숨긴 예산'};
+// led·data: stamp가 돌려준 이 PC의 장부와 내용. there: fold()가 모은 드라이브의 줄. held: 다른 자료가 가리키고 있어 번호를 바꾸면 안 되는 항목.
+// more.docs 파일마다의 줄, more.own 이 PC가 쓴 파일의 줄, more.note fold가 적은 부딪힘, more.mine 이 PC의 내용을 남기기(백업을 되살린 뒤).
+// 돌려주는 것: 드라이브에 쓸 문서, 새 장부, 이 PC에 넣을 항목(put)과 뺄 항목(drop), 드라이브에 써야 하는지(write),
 // 양쪽에서 같은 칸을 고쳐 나중 것만 남긴 항목과 한쪽에서 지웠지만 고친 내용을 남긴 항목(clash).
-function merge(led,data,there,now,held=[]){
+function merge(led,data,there,now,held=[],more={}){
+  const docs=more.docs||[there],own=more.own||there,me=pcOf(led),note=[];
   const here=Object.create(null),put=Object.create(null),drop=[],next=Object.create(null),items=Object.create(null);
   const frozen=new Set(),keep=new Set(Array.isArray(held)?held:[]);
   for(const k of Object.keys(led)){
+    if(k==='#')continue;
     if(led[k].f){frozen.add(k);continue}
-    here[k]=led[k];
+    here[k]=led[k].ask?settle(k,led[k],data[k],docs,me):led[k];
   }
   // 한 번도 올린 적 없는 항목이 드라이브의 다른 번호 항목과 내용이 똑같으면 드라이브 것 하나로 본다.
   const twins=new Map();
@@ -118,43 +284,55 @@ function merge(led,data,there,now,held=[]){
     twins.delete(sign);delete here[k];drop.push(k);
   }
   let write=false;
-  const clash=[];
   for(const k of new Set([...Object.keys(here),...Object.keys(there)])){
-    if(frozen.has(k)){
-      // 이 PC에만 두기로 한 큰 항목: 드라이브의 줄은 그대로 둔다.
-      if(there[k])items[k]=there[k].g?{t:there[k].t,d:null}:{t:there[k].t,d:there[k].d};
-      continue;
-    }
-    const mine=here[k],theirs=there[k];
+    let Q=there[k];
+    // 이 PC에만 두기로 한 큰 항목: 드라이브의 줄은 그대로 둔다.
+    if(frozen.has(k)){if(Q)items[k]=pack(Q);continue}
+    let P=here[k]&&(here[k].g?here[k]:{...here[k],d:data[k]}),R;
+    if(!P||!Q)R=P||Q;
     // 하나뿐인 묶음(바로가기·화면 배치)은 처음 켠 PC가 드라이브의 것을 덮지 않는다. 드라이브 것을 받아 화면이 합친 뒤 다시 올린다.
-    const adopt=k[0]==='u'&&mine&&!mine.g&&!mine.u&&theirs&&!theirs.g;
-    // 지난번에 맞춘 뒤로 양쪽에서 함께 바뀐 항목. 지운 것과 고친 것이 부딪히면 고친 것을 남기고, 둘 다 고쳤으면 칸마다 합친다.
-    if(mine?.b!==undefined&&theirs&&!(mine.g&&theirs.g)&&(mine.g||theirs.g||mine.h!==theirs.h)){
-      const moved=p=>p.g||base(k,p===mine?data[k]:p.d)!==mine.b;
-      if(moved(mine)&&moved(theirs)){
-        const late=newer(theirs,mine)?'theirs':'mine',one=mine.g?{d:theirs.d}:theirs.g?{d:data[k]}:mix(mine.b,data[k],theirs.d,late);
-        const d=one.d,h=digest(d),as=p=>!p.g&&p.h===h,t=as(theirs)&&late==='theirs'?theirs.t:as(mine)&&late==='mine'?mine.t:Math.max(mine.t,theirs.t)+1;
-        items[k]={t,d};next[k]=withBase(k,{t,h,u:1},d);
-        if(!as(theirs)||t!==theirs.t)write=true;
-        if(!as(mine))put[k]=d;
-        if(mine.g||theirs.g)clash.push({k,kept:1,name:String(d.title||d.text||d.name||'').slice(0,60)});
-        else if(one.clash.length)clash.push({k,name:String(d.title||d.text||d.name||'').slice(0,60)});
-        continue;
-      }
+    else if(k[0]==='u'&&!P.g&&!P.u&&!Q.g)R=Q;
+    else{
+      if(Q.z)Q=labelOld(k,Q,P,f=>P.g?NONE:cellOf(k,P.d,f));
+      else if(Q.y)Q=labelHand(k,Q,P);
+      R=P.first&&!Q.g?meet(k,P,Q,me,more.mine,note):join(k,P.first&&more.mine?{...P,v:union(Q.v,P.v)}:P,Q,note);
     }
-    const local=!adopt&&mine&&(!theirs||!newer(theirs,mine)),win=local?mine:theirs;
-    if(win.g&&now-win.t>KEEP_GONE){if(theirs)write=true;continue}
-    if(local){
-      items[k]=mine.g?{t:mine.t,d:null}:{t:mine.t,d:data[k]};
-      if(!theirs||theirs.t!==mine.t||!!theirs.g!==!!mine.g||(theirs.h||'')!==(mine.h||''))write=true;
-    }else{
-      items[k]=theirs.g?{t:theirs.t,d:null}:{t:theirs.t,d:theirs.d};
-      if(theirs.g){if(mine&&!mine.g)drop.push(k)}
-      else if(!mine||mine.g||mine.h!==theirs.h)put[k]=theirs.d;
-    }
-    next[k]=win.g?{t:win.t,g:1,u:1}:withBase(k,{t:win.t,h:win.h,u:1},local?data[k]:theirs.d);
+    R=strip(R);
+    if(R.g&&now-R.n[0]>KEEP_GONE){if(own[k])write=true;continue}
+    if(P&&(!Q||!covers(Q.v,R.v)))write=true;
+    R.t=Math.max(R.t||0,lastOf(R));
+    items[k]=pack(R);
+    if(R.g){if(P&&!P.g)drop.push(k);next[k]={t:R.t,g:1,u:1,n:R.n,v:R.v};continue}
+    if(!P||P.g||P.h!==R.h)put[k]=R.d;
+    next[k]={t:R.t,h:R.h,u:1,n:R.n,...(Object.keys(R.c).length?{c:R.c}:{}),v:R.v,b:P&&P.h===R.h&&P.b||cells(k,R.d)};
   }
   for(const k of frozen)next[k]=led[k];
-  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,items},led:next,put,drop,write,clash};
+  next['#']={w:me};
+  // 파일끼리 부딪힌 것은, 이 PC가 이미 본 것이면 다시 알리지 않는다.
+  const clash=[],told=new Set();
+  for(const x of [...note,...(more.note||[]).filter(x=>{const P=here[x.k];return P&&!covers(P.v,there[x.k].v)})]){
+    if(told.has(x.k)||!items[x.k]?.d)continue;
+    told.add(x.k);const d=items[x.k].d,name=LABEL[x.k]||String(d.title||d.text||d.name||'').slice(0,60);
+    clash.push(x.kept?{k:x.k,kept:1,name}:{k:x.k,name});
+  }
+  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,pc:me,items},led:next,put,drop,write,clash};
 }
-module.exports={VERSION,KEEP_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge};
+// 장부 없이 같은 번호의 항목을 처음 만났을 때. 이 PC의 내용이 언제 것인지 모르므로 드라이브 것을 남기고 다른 칸이 있으면 알린다.
+// 이 PC가 전에 올린 칸이거나 백업을 되살린 뒤라면 이 PC의 내용을 남긴다.
+function meet(k,P,Q,me,mine,note){
+  const at=[P.t,me],c={},hit=[],d=MIX.test(k)?{...Q.d}:null;let whole=Q.d;
+  for(const f of new Set([...Object.keys(Q.c||{}),...names(k,Q.d),...names(k,P.d)])){
+    const cq=clock(Q,f),p=value(k,P.d,f);
+    if(cellOf(k,P.d,f)===cellOf(k,Q.d,f)||!mine&&cq[1]!==me){
+      if(cellOf(k,P.d,f)!==cellOf(k,Q.d,f))hit.push(f);
+      if(!same(cq,Q.n)||cq[2]!==undefined)c[f]=cq;
+      continue;
+    }
+    c[f]=cq[2]!==undefined?[...at,cq[2]]:at;
+    if(!d)whole=p;else if(p===undefined)delete d[f];else d[f]=p;
+  }
+  if(hit.length)note.push({k,f:hit});
+  const out=d||whole;
+  return {t:Math.max(P.t,Q.t),h:digest(out),d:out,n:Q.n,c,v:union(Q.v,P.v)};
+}
+module.exports={VERSION,KEEP_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc};
