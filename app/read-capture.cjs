@@ -87,9 +87,18 @@ async function readNoteNow(pixels,width,height){
   const raw=await readCapture(pixels,width,height,false,false,true);
   let print=null;
   try{print=raw?JSON.parse(raw):null}catch{}
+  const {mendUrls}=require('./url-read.cjs');
+  // 주소 속 숫자 0과 영문 o는 글자 높이를 재서 가린다. 재지 못한 글자는 읽은 그대로 둔다.
+  const mend=list=>{try{return mendUrls(list,pixels,width,height)}catch{return list}};
+  if(typeof print?.text==='string'&&Array.isArray(print.lines)&&/https?:/i.test(print.text)){
+    const was=print.lines.map(l=>({text:String(l?.t||''),x:+l?.x||0,y:+l?.y||0,w:+l?.w||0,h:+l?.h||0})),now=mend(was);
+    // 줄 글을 그대로 이어 붙인 글일 때만 함께 고친다.
+    if(was.map(l=>l.text).join('\n')===print.text)print={...print,text:now.map(l=>l.text).join('\n'),lines:print.lines.map((l,i)=>({...l,t:now[i].text}))};
+  }
   // 또렷하게 읽힌 화면 캡처는 그대로 쓴다. 손글씨 인식기를 돌리지 않으므로 느려지지도 않는다.
   if(typeof print?.text==='string'&&print.text&&print.sure>=SURE)return {text:print.text,hand:false};
-  return settleNote(print,await readHand(pixels,width,height));
+  const hand=await readHand(pixels,width,height);
+  return settleNote(print,Array.isArray(hand)?mend(hand):hand);
 }
 // 또렷하지 않게 읽힌 그림에서, 인쇄 글자 인식기의 결과(print)와 손글씨 인식기의 줄(hand) 가운데 무엇을 쓸지 정한다.
 // check가 true면 또렷하지 않은 글을 그대로 돌려준 것이다. 화면은 알아서 등록하지 않고 원본을 보여 주며 확인을 받는다.

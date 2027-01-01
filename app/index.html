@@ -2833,8 +2833,8 @@ body button.sheetText,#bookNav button.sheetText{display:inline-block;text-align:
 body button.sheetText:hover{color:#152f48!important}
 body button.sheetText:focus-visible{outline:2px solid #43648c!important}
 .tk+.writeLine,.ti+.writeLine{padding-left:26px}
-a.noteUrl{color:#385776;font-size:.875rem;padding:5px 2px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-.noteUrlEdit{flex:1 1 100%}.noteUrlEdit input{width:100%}
+.noteUrl{color:#385776;font-size:.875rem;padding:5px 2px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+button.noteUrl{background:none;border:0;font-family:inherit;font-weight:400;text-align:left;cursor:pointer}.noteUrlEdit{flex:1 1 100%}.noteUrlEdit input{width:100%}
 [data-resume-box]:not(:empty){padding:3px 0;border-top:1px solid #e1e6ed}
 #bookNav .sheetFilters{border-bottom:1px solid #dce3ea;font-size:.84rem;margin:0;color:#435a71}
 #bookNav .sheetFilters:not([open])>:not(summary),.nextSteps:not([open])>:not(summary){display:none!important}
@@ -2845,7 +2845,7 @@ a.noteUrl{color:#385776;font-size:.875rem;padding:5px 2px;text-decoration:underl
 #sheetResults small{display:block;color:#425d74;font-size:.8rem}
 @media(max-width:700px){#bookNav .sheetFilters summary{padding-block:12px}}
 #cands .sheetFeedback{color:#775021;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:700px){body button.sheetText,#bookNav button.sheetText,.nextSteps label{min-height:44px}a.noteUrl{display:inline-flex;align-items:center;min-height:44px}}
+@media(max-width:700px){body button.sheetText,#bookNav button.sheetText,.nextSteps label{min-height:44px}.noteUrl{display:inline-flex;align-items:center;min-height:44px}}
 body .localbadge[data-connected=true]::before{background:#247037;border-radius:1px}
 body .plan-date .plan-weekday,body #side a.mn[aria-current=page] .mns,body .mnav button[aria-current=page]{color:#354f6c!important}
 body .plan-date .plan-weekday{opacity:1}
@@ -9353,8 +9353,9 @@ function drawCands(){
 }
 const candLinks=c=>c.url!=null?noteUrls({links:[c.url.trim(),...(c.links||[]).slice(1)]}):noteUrls(c);
 function candUrls(c){
- const o={links:candLinks(c)};if(!o.links.length)return '';
- return '<div class="src writeLine">'+urlLine(o)+'</div>'+(noteShot&&c.url==null?'<div class="src" data-tone="check">캡처에서는 l과 I가 똑같이 보여 주소가 틀릴 수 있어요. 메신저에서 주소를 복사해 '+(cands.includes(c)?'‘고치기’의 링크 칸':'쪽지 글의 주소 자리')+'에 붙이면 정확해요.</div>':'')
+ const urls=candLinks(c);if(!urls.length)return '';
+ const o={links:urls,...urlMark(urls,c.url?.trim())};
+ return '<div class="src writeLine">'+urlLine(o,'cand:'+cands.indexOf(c))+'</div>'+(o.linkShot?'<div class="src" data-tone="check">캡처에서는 l과 I가 똑같이 보여 주소가 틀릴 수 있어요. 링크를 눌러 확인하거나, 메신저에서 주소를 복사해 '+(cands.includes(c)?'‘고치기’의 링크 칸':'쪽지 글의 주소 자리')+'에 붙이면 정확해요.</div>':'')
 }
 function refPicker(c,i){
  if(!c.week)return '';
@@ -9399,7 +9400,7 @@ $('cands').addEventListener('click',e=>{
  if(!text||text==='(제목 없음)'){toastMsg('할 일을 먼저 적어 주세요.');return}
  const have=t=>pendingNotes().some(m=>m.text===t);
  if(asks.length?asks.every(a=>have(a.title)):have(text)){toastMsg('이미 내 할 일에 있어요.');return}
- const urlsOf=a=>noteUrls(a).length?{links:noteUrls(a),...(noteShot?{linkShot:true}:{})}:{};
+ const urlsOf=a=>noteUrls(a).length?{links:noteUrls(a),...urlMark(noteUrls(a))}:{};
  const moreOf=a=>a?.more?.length?{more:a.more.join(' ').slice(0,300)}:{};
  const memo={id:uid(),task:true,text,at:new Date().toISOString(),...moreOf(asks[0]),...urlsOf(asks[0])};
  const rest=asks.slice(1).filter(a=>!have(a.title)).map(a=>({id:uid(),task:true,text:a.title,at:memo.at,...moreOf(a),...urlsOf(a)})),keep=S.memos;
@@ -9645,7 +9646,6 @@ function learnDays(pairs){
  }
 }
 showDateModel();
-let noteShot=false;
 function extract(){$('cands').removeAttribute('aria-busy');clearTimeout(noteEditTimer);capSequence++;const prior=$('mini-toast');if(prior)prior.hidden=true;lastText=latestNote($('drop').value.trim());cands=lastText?spreadSpan(noteRoleFit(parseText(lastText,$('defcal').value),lastText)):[];candPeople=lastText?msgPeople(lastText):{ok:[],unk:[],many:false};if(!candPeople.many)cands.forEach(c=>c.with=candPeople.ok.slice());const onlyOne=cands.filter(c=>!c.prep).length===1;cands.forEach(c=>{suggestDay(c,c.anchorTitle,c.src);useOk(c,lastText,onlyOne);useFix(c);const shared=sharedNoteMatch(c);if(shared.related.length&&!shared.exact){c.on=false;c.confirmSubmit=false}const w=dutyWho(c.title);c.sug=w;c.owner=w?w.n:''});attachHints();drawCands();drawNoteMe();
  const text=lastText;
  requestAnimationFrame(()=>{
@@ -9672,7 +9672,7 @@ function register(withEvents,submit=false){
  if(withEvents&&!made.length){toastMsg('등록할 일정과 날짜를 확인해 주세요.');return}
  if(made.some(c=>c.noteFor&&findEv(c.noteFor)?.date!==c.week.options.find(o=>o.id===c.noteFor)?.date)){toastMsg('주간업무 날짜가 바뀌었어요. 다시 일정을 뽑아 주세요.');return}
  const sent=noteHead(lastText).stamp,from=(cands[0]&&cands[0].from)||(lastText.match(/(보낸\s*사람|보낸이|발신자?)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)||[])[2]||'';
- const evs=made.map(c=>({id:uid(),...wasOf(c),...okOf(c,made),cal:c.cal,date:c.date,time:c.time,ttxt:noteEnd(c)?(c.end===''?'':c.time+'~'+(c.end||noteEnd(c))):!c.time?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,...(candLinks(c).length&&!c.tabKey?{links:candLinks(c),...(noteShot&&c.url==null?{linkShot:true}:{})}:{}),src:noteKeep(lastText),done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
+ const evs=made.map(c=>({id:uid(),...wasOf(c),...okOf(c,made),cal:c.cal,date:c.date,time:c.time,ttxt:noteEnd(c)?(c.end===''?'':c.time+'~'+(c.end||noteEnd(c))):!c.time?c.ttxt||'':'',title:c.title,kind:c.kind,from:c.from,...(c.cal==='school'&&c.owner?{owner:c.owner}:{}),dept:c.dept||'',place:c.place||'',target:c.target||'',etc:c.etc||'',link:c.link||'',...(c.noteFor?{noteFor:c.noteFor}:{}),sent:c.sent||sent,...(candLinks(c).length&&!c.tabKey?{links:candLinks(c),...urlMark(candLinks(c),c.url?.trim())}:{}),src:noteKeep(lastText),done:false,by:V,...((c.with||[]).length?{with:c.with.slice(),vp:false,pr:false}:{})}));
  const nt=t=>String(t||'').replace(/\s+|하기$/g,'');
  const fresh=[],changes=[],upd=[],ids=[];let dup=0,sharedCount=0;
  for(const [index,ev] of evs.entries()){
@@ -9923,7 +9923,7 @@ async function readNoteShot(f){
  // 칸이 비어 있었으면 앞 쪽지의 원본은 치운다. 손글씨 쪽지의 글이 칸에 남아 있으면 그 원본은 계속 보여 준다.
  if(!old)handSrc(null);
  if(!old&&mark.kind!=='hand'&&planLike(text)){extract();location.hash='data-plan';planFromText(text,true);return}
- noteShot=true;$('drop').value=old?old+'\n'+text:text;extract();
+ shotUrls(text);$('drop').value=old?old+'\n'+text:text;extract();
  // 손글씨와 또렷하지 않게 읽힌 그림은 숫자가 틀리기 쉽다. 알아서 등록하지 않고 원본을 보여 주며 확인을 받는다.
  if(mark.kind==='hand'||mark.kind==='check'){handSrc({blob:mark.view||f,kind:mark.kind});return}
  if(!old&&autoNote(true))return;
@@ -9932,7 +9932,7 @@ async function readNoteShot(f){
 $('reg').onclick=()=>register(true,singleSubmission());$('logonly').onclick=()=>register(false);
 $('clear').onclick=()=>{
  const dismissed=singleSubmission();$('cands').removeAttribute('aria-busy');capSequence++;capEra++;clearTimeout(noteEditTimer);
- cands=[];lastText='';noteShot=false;$('drop').value='';drawCands();
+ cands=[];lastText='';$('drop').value='';drawCands();
  if(dismissed)toastMsg('할 일을 추가하지 않고 닫았어요. 학교 제출 기록은 그대로예요.')
 };
 if(previewMode)$('exsel').innerHTML+=EX10.map((x,i)=>`<option value="t${i}">${esc(x[0])}</option>`).join('')+EXN.map((n,i)=>`<option value="e${i}">더 보기: ${esc(n)}</option>`).join('');
@@ -9973,7 +9973,7 @@ dz.addEventListener('keydown',e=>{
    }
    if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}
    if(im.length){feedInput($('capimg'),im);return}
-   dz.value=text;afterInput();return
+   for(const u of urlsIn(text))urlSure.add(u);dz.value=text;afterInput();return
   }
  });
 // 점·빗금으로 적은 날짜는 달(1~12)과 날(1~31)일 때만 본다. ‘v0.1.61’, ‘3.5점’, ‘1/2쪽’ 같은 번호는 날짜가 아니다.
@@ -10003,7 +10003,7 @@ function pasteAsNote(im,text){
   dz.scrollIntoView({block:'center'});
   // 읽기 시작 알림을 먼저 낸다. 등록·중복·실패 알림이 마지막까지 남아야 한다.
   toastMsg(im.length?'붙여넣은 캡처를 쪽지 칸에서 읽어요.':'붙여넣은 글을 쪽지 칸에서 읽어요.');
-  if(im.length)feedInput($('capimg'),im);else{dz.value=text;afterInput()}
+  if(im.length)feedInput($('capimg'),im);else{for(const u of urlsIn(text))urlSure.add(u);dz.value=text;afterInput()}
  };
  setTimeout(()=>put(20),0);
  return true
@@ -10036,7 +10036,7 @@ dz.addEventListener('drop',async e=>{e.preventDefault();e.stopPropagation();dz.c
  if(f&&!(/^text\//.test(f.type)||!f.type&&/\.txt$/i.test(f.name))){dropChoice(f,false);return}
  if(f){if(/^text\/|^$/.test(f.type)&&f.size<2e6){try{t=await f.text()}catch{}}}else t=e.dataTransfer.getData('text/plain')||e.dataTransfer.getData('text');
  if(!t)return;const existing=!!dz.value.trim();dz.value=(existing?dz.value+'\n':'')+t;if(existing)extract();else afterInput()});
-dz.addEventListener('paste',e=>{const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}feedInput($('capimg'),im);return}setTimeout(dz.value.trim()?extract:afterInput,0)});
+dz.addEventListener('paste',e=>{for(const u of urlsIn(e.clipboardData?.getData('text/plain')))urlSure.add(u);const im=clipImgs(e);if(im.length){e.preventDefault();e.stopPropagation();if(im.length>1){toastMsg('캡처는 한 장씩 붙여넣어 주세요.');return}feedInput($('capimg'),im);return}setTimeout(dz.value.trim()?extract:afterInput,0)});
 // 알아서 등록해도 되는지 한 번 더 본다. 조금이라도 애매하면 까닭을 돌려주고, 화면은 등록하지 않고 확인을 받는다.
 // 여기서는 넓게 잡는다: ‘준비물 없음’처럼 실제로는 문제없는 글도 걸리지만, 그때는 한 번 눌러 확인하면 된다.
 // (후보의 기본 선택을 푸는 noteStatus는 좁게 잡는다. 이 함수는 등록을 미루기만 하고 후보는 그대로 둔다.)
@@ -10188,7 +10188,7 @@ function afterInput(){
   $('spnote').append(Object.assign(document.createElement('p'),{className:'small',textContent:'쓴 돈도 적혀 있는 것 같지만 예산에는 넣지 않았어요. 넣으려면 쓴 돈만 따로 적어 주세요.'}));
  if(spendLike(t)&&spNames().length){$('candbtns').hidden=true;if(!saySpend(t,$('cands'),$('auto').checked)){cands=[];lastText='';$('drop').value='';return}}
  if(planLike(t)){$('drop').value='';extract();location.hash='data-plan';planFromText(t);return}
- noteShot=false;extract();autoNote()
+ extract();autoNote()
 }
 function syncAuto(on){
  $('auto').checked=$('autoPref').checked=on;
@@ -11982,7 +11982,7 @@ function preferSheet(text,items=taskTabs()){
   const options=items.filter(x=>urls.some(b=>b&&x.id===b.id&&(b.tab==null||b.tab===x.tab)));
   const exact=urls.every(b=>b?.tab!=null)&&options.length===1&&urls.every(b=>b.id===options[0].id&&b.tab===options[0].tab);
   // 캡처에서 읽은 주소는 한두 글자가 다를 수 있다. 연결된 시트 가운데 꼭 하나만 비슷하면 그 시트를 권한다.
-  if(!options.length&&noteShot){
+  if(!options.length&&urlsIn(text).some(urlUnsure)){
    const near=items.filter(x=>urls.some(b=>b&&nearBook(b.id,x.id)&&(b.tab==null||b.tab===x.tab)));
    if(near.length&&new Set(near.map(x=>x.id)).size===1)return {options:near,suggest:near.length===1?near[0].key:''}
   }
@@ -12023,13 +12023,59 @@ function urlName(u){
  const host=u.replace(/^https?:\/\//i,'').split(/[\/?#]/)[0].slice(0,40);
  return parseBook(u)?'구글 시트 열기':/^https:\/\/(?:docs\.google\.com\/forms|forms\.gle)\//i.test(u)?'구글폼 열기':'링크 열기 · '+host
 }
-const urlLine=(o,shot=o?.linkShot)=>noteUrls(o).map(u=>'<a class="noteUrl" data-note-url target="_blank" rel="noopener noreferrer" href="'+esc(u)+'" title="'+esc(u)+'">'+esc(urlName(u))+'</a>').join(' ')+(shot&&noteUrls(o).length?' <small>캡처에서 읽은 주소</small>':'');
-document.addEventListener('click',e=>{
- // 시트는 설치판에서 이 창 안의 구글 화면으로 연다. 그래야 학교 계정으로 열린다.
- const a=e.target.closest?.('a[data-note-url]'),b=a&&parseBook(a.href);
- if(!b||e.defaultPrevented||!embedUsable())return;
- e.preventDefault();location.hash='data-sheet';
+// 캡처에서 읽은 주소는 닮은 글자가 섞일 수 있어, 선생님이 확인하기 전에는 정상 링크로 두지 않는다. linkOk는 그 가운데 확인한 주소다.
+const urlLine=(o,id='')=>noteUrls(o).map(u=>{
+ const ask=o.linkShot&&!o.linkOk?.includes(u);
+ return ask?'<button type="button" class="noteUrl" data-url-check="'+esc(id)+'" data-u="'+esc(u)+'" title="'+esc(u)+'">'+esc(urlName(u))+'</button> <small>캡처에서 읽은 주소 · 확인 필요</small>'
+  :'<a class="noteUrl" data-note-url target="_blank" rel="noopener noreferrer" href="'+esc(u)+'" title="'+esc(u)+'">'+esc(urlName(u))+'</a>'
+}).join(' ');
+// 캡처에서 읽은 주소(urlRead)와, 그 가운데 선생님이 확인했거나 글로 붙여 넣은 주소(urlSure). 쪽지를 비우거나 등록을 되돌려도 이 창이 열려 있는 동안 기억한다.
+const urlRead=new Set(),urlSure=new Set();
+const urlsIn=t=>(String(t||'').match(NOTEURL)||[]).map(u=>u.replace(/[.,;!?。，]+$/,''));
+function shotUrls(text){for(const u of [...urlsIn(text),...urlsIn(noteHead(text).body)])if(!urlSure.has(u))urlRead.add(u)}
+const urlUnsure=u=>!urlSure.has(u)&&[...urlRead].some(r=>r.startsWith(u)||u.startsWith(r));
+// 캡처에서 읽은 쪽지의 주소 가운데 아직 확인하지 않은 것이 있으면 그렇게 적어 둔다.
+function urlMark(urls,typed){
+ const ok=urls.filter(u=>u===typed||!urlUnsure(u));
+ return ok.length===urls.length?{}:{linkShot:true,...(ok.length?{linkOk:ok}:{})}
+}
+// 시트는 설치판에서 이 창 안의 구글 화면으로 연다. 그래야 학교 계정으로 열린다.
+function openNoteUrl(u){
+ const b=parseBook(u);
+ if(!b||!embedUsable()){const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.click();return}
+ location.hash='data-sheet';
  setTimeout(()=>embedOpen({key:'u:'+b.id+':'+(b.tab||0),id:b.id,tab:b.tab||0,name:'쪽지에 적힌 시트',book:'쪽지',quiet:true}),0)
+}
+document.addEventListener('click',e=>{
+ const a=e.target.closest?.('a[data-note-url]');
+ if(!a||!parseBook(a.href)||e.defaultPrevented||!embedUsable())return;
+ e.preventDefault();openNoteUrl(a.href)
+});
+function checkUrl(u,accept){
+ const read=()=>{const v=$('urlFix').value.trim();if(!noteUrls({links:[v]}).length)throw Error('https://로 시작하는 주소를 넣어 주세요.');return v};
+ sForm('쪽지 링크 확인','<p class="small">캡처에서 읽은 주소예요. l과 I처럼 똑같이 보이는 글자는 틀릴 수 있어요. 메신저에서 주소를 복사해 아래 칸에 붙이면 정확해요.</p><label>링크 주소<input type="url" id="urlFix" autocomplete="off" spellcheck="false" value="'+esc(u)+'"></label><button type="button" class="sm" id="urlTry">열어 보기</button>','이 주소로 저장',()=>accept(read()));
+ $('urlTry').onclick=()=>{let v;try{v=read()}catch(e){$('sheetError').textContent=e.message;return}if(parseBook(v)&&embedUsable())sheetDialog.close();openNoteUrl(v)}
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-url-check]');if(!b||b.disabled)return;
+ const u=b.dataset.u,id=b.dataset.urlCheck;
+ checkUrl(u,v=>{
+  if(id.startsWith('cand:')){
+   const c=cands[+id.slice(5)];urlSure.add(v);
+   if(c){const k=candLinks(c).indexOf(u);if(k<0)throw Error('쪽지가 바뀌었어요. 다시 눌러 주세요.');if(k)c.links[k]=v;else c.url=v}
+   else if(v!==u){
+    if(!lastText.includes(u))throw Error('쪽지가 바뀌었어요. 다시 눌러 주세요.');
+    lastText=lastText.split(u).join(v);$('drop').value=$('drop').value.split(u).join(v)
+   }
+   if(c?c.tabHint&&!c.tabKey:!noDateTab.tabKey)hintForNote(c||noDateTab,c?candLinks(c).join(' '):noteHead(lastText).body);
+   drawCands();return
+  }
+  const o=taskObject(id),k=noteUrls(o).indexOf(u);if(k<0)throw Error('할 일이 바뀌었어요. 다시 열어 주세요.');
+  const links=o.links.map(x=>x===u?v:x),ok=[...new Set([...(o.linkOk||[]).filter(x=>x!==u),v])].filter(x=>links.includes(x)),all=links.every(x=>ok.includes(x));
+  if(!saveFields([o,'links',links],[o,'linkShot',!all],[o,'linkOk',all?[]:ok]))throw Error('저장하지 못했어요. PC 저장 공간을 확인해 주세요.');
+  renderTop();if(id.startsWith('e:')&&evOpen===o.id&&!$('evd').hidden)openEv(o.id);
+  toastMsg('링크를 저장했어요.')
+ })
 });
 function changeTaskTab(id,key){
  const old=S.ui.sheetFolders;
@@ -12091,7 +12137,7 @@ function selectTaskSheet(current,text,accept){
  };
 }
 function sheetAction(id,text,detail=false){
- const key=S.ui.sheetFolders?.bindings?.[id],urls=key?'':urlLine(taskObject(id));
+ const key=S.ui.sheetFolders?.bindings?.[id],urls=key?'':urlLine(taskObject(id)||{},id);
  if(urls&&!detail)return '<div class="writeLine">'+urls+'</div>';
  if(!key&&!sheetCue(text)&&!detail)return '';
  const x=key&&taskTabs().find(t=>t.key===key);
