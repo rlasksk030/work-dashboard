@@ -1,0 +1,33 @@
+'use strict';
+// 계획서에서 담당을 찾지 못한 일(WD-111 11번)과, 이름·이메일만 등록한 선생님이 사람 고르는 목록에 나오는지 본다. 이름은 모두 지어낸 것이다.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
+const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j)};
+const duty=[{n:'가온별',pos:'연구부장',role:'연구부장'},{n:'나래솔',pos:'6-1 담임',role:'6-1 담임'},{n:'다은결',pos:'6-2 담임',role:'6-2 담임'}];
+const parsePlan=vm.runInNewContext([section('const WK=','const TODAY='),section('//PARSER-START','//PARSER-END'),section('function gradeOwner(','const PLANEX='),section('function roleMap(){','// ‘의자 준비, 교무 실무사’'),'parsePlan'].join('\n'),
+ {TODAY:new Date(2026,11,21),staff:()=>duty,staffAll:()=>duty,dutyRows:()=>duty,staffNames:()=>duty.map(x=>x.n),myName:()=>'',nameKey:n=>String(n).replace(/\s/g,''),V:'나',S:{ui:{}}});
+const lost=rows=>Array.from(parsePlan([['가상 축제 운영 계획'],['일시: 2027. 1. 20.(수) 10:00'],...rows]).lost||[],x=>x.role+' → '+x.text);
+const table=(...cells)=>lost([['역할','담당자','세부 내용'],...cells]);
+test('업무분장표에 없는 직책은 어떤 일이 배정되지 않았는지 함께 돌려준다',()=>{
+ assert.deepEqual(table(['안내','연구부장','동선 안내'],['신발 확인','별빛기획실장','신발장 정리']),['별빛기획실장 → 신발 확인 - 신발장 정리']);
+ // 한 칸에 아는 사람과 모르는 직책이 함께 있으면 모르는 쪽만 묻는다.
+ assert.deepEqual(table(['안내','연구부장, 별빛기획실장','동선 안내']),['별빛기획실장 → 안내 - 동선 안내']);
+ assert.deepEqual(table(['안내','별빛기획실장·달빛지원팀장','동선 안내']),['별빛기획실장 → 안내 - 동선 안내','달빛지원팀장 → 안내 - 동선 안내']);
+});
+test('모두가 하는 일, 학교 밖 사람, 빈칸은 담당을 못 찾은 일로 묻지 않는다',()=>{
+ for(const who of ['전 교직원','전체','외부 강사','학부모','학생회','미정','','-','각 학급 담임','6학년 담임'])assert.deepEqual(table(['안내',who,'동선 안내']),[],who||'빈칸');
+});
+test('계획서에 든 학생 명단의 이름은 담당자로 묻지 않는다',()=>{
+ assert.deepEqual(lost([['역할','담당자','세부 내용'],['안내','연구부장','동선 안내'],['참가 학생 명단'],['번호','이름','성별'],['1','김표식','남'],['2','이가상','여'],['3','박모의','남']]),[]);
+});
+test('이름과 이메일만 등록한 선생님도 사람을 고르는 목록에 나오고, 두 번 나오지는 않는다',()=>{
+ const names=(all,mates,mails=[])=>Array.from(vm.runInNewContext(section('function staff(){','// 나를 뺀 교직원 이름')+'\nstaff().map(x=>x.n)',
+  {findSheet:()=>null,staffAll:()=>all,S:{ui:{mates}},nameKey:n=>String(n).replace(/\s/g,''),dutyMails:()=>mails}));
+ assert.deepEqual(names(duty,{}),['가온별','나래솔','다은결']);
+ assert.deepEqual(names(duty,{'라온빛':'d@school.example'}),['가온별','나래솔','다은결','라온빛']);
+ assert.deepEqual(names(duty,{'가온별':'a@school.example','라온빛':'d@school.example'}),['가온별','나래솔','다은결','라온빛']);
+ // 표에 있는 분의 이메일을 다른 이름으로 적은 것은 더하지 않는다.
+ assert.deepEqual(names(duty,{'가온별 부장':'a@school.example'},[{n:'가온별',mail:'a@school.example'}]),['가온별','나래솔','다은결']);
+ assert.deepEqual(names([{n:'가온별'},{n:'교장샘',boss:true}],{'교장샘':'h@school.example'}),['가온별'],'관리자는 예전처럼 빠진다');
+ assert.deepEqual(names(duty,{'라온빛':''}),['가온별','나래솔','다은결'],'이메일이 없는 이름은 등록된 선생님이 아니다');
+});

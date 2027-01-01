@@ -1325,3 +1325,16 @@ test('같은 부탁을 이어 적은 문장의 조건은 할 일과 함께 남�
   assert.equal(rest.length,0);assert.deepEqual(Array.from(one.more),['학급당 3명이고 다른 학생 '+a+(b==='바랍니다.'?' ':'')+b],a+b);
  }
 });
+test('학생 명단: 이름에 식·실·회·날이 들어가도 행사나 교실 이름으로 보지 않는다(WD-111 3번)',()=>{
+ const gone=['김준식','박은실','이회진','정새날','최식영'],say='(학생 이름 명단은 저장하지 않았어요)';
+ for(const [why,...l] of [
+  ['표','참가 학생 명단','번호\t이름\t성별',...gone.map((n,i)=>(i+1)+'\t'+n+'\t'+(i%2?'여':'남'))],
+  ['번호 없이','참가 학생 명단',...gone],
+  ['학년 반 번',...gone.map((n,i)=>'6학년 1반 '+(i+1)+'번 '+n)],
+  ['숫자만',...gone.map((n,i)=>'6 1 '+(i+1)+' '+n+' 남')],
+  ['한 줄에 여럿','6-1 김준식, 박은실','6-2 이회진, 정새날'],
+  ['이름표','참가 학생: 김준식, 박은실, 이회진'],
+ ]){const kept=noteKeep(l.join('\n'));assert.ok(kept.includes(say),why+': '+kept);for(const n of gone)assert.ok(!kept.includes(n),why+' '+n+': '+kept)}
+ // 행사·장소 이름과 교직원 명단은 그대로 둔다.
+ for(const t of ['6-1 조리실, 방송실\n6-2 전산실, 연구실','1. 방학식\n2. 송별회\n3. 설명회\n4. 한글날','교직원 명단\n번호 성명\n1 김준식\n2 박은실','6학년 1반 방송실\n6학년 2반 조리실'])assert.equal(noteKeep(t),t,t);
+});
