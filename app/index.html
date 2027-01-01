@@ -3036,8 +3036,8 @@ body #planconf .ptab :is(input,select):is(:hover,:focus){border-color:#9fb0c2}
 .planEv th:nth-child(2){width:150px}.planEv th:nth-child(3){width:130px}.planEv th:nth-child(5){width:170px}.planIt th:nth-child(2){width:150px}.planIt th:nth-child(4){width:170px}
 :is([data-say]>.capbox,[data-assign],[data-planlost],#noteMe){padding:12px 14px!important}
 #planlist .ckl>summary>b{margin-right:8px}
-/* 글 끝에 붙은 묻는 단추는 글과 헷갈리지 않게 테두리를 둔다. */
-:is([data-guess],[data-ledger-ask]) button{border:1px solid #9fb0c2!important;border-radius:6px!important;padding:4px 12px!important;min-height:34px!important;margin:6px 6px 0 0!important;background:#fff!important}
+/* 묻는 글 끝의 확인 단추는 한 줄 아래로 띄운다. */
+:is([data-guess],[data-ledger-ask]) button{margin:6px 6px 0 0!important}
 .sayRow,.assignRow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;overflow-wrap:anywhere}.sayRow select,.assignRow select{max-width:100%}
 .planBar{position:sticky;bottom:0;background:#fff;border-top:1px solid #cfd8e1;padding:10px 0!important;margin:0!important;z-index:3;align-items:center}
 .planBar #planreg{min-height:40px;padding-inline:20px}
@@ -17876,7 +17876,7 @@ function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';retu
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'표에서 바로 고친 뒤 품의 등록을 누르세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
   <div style="min-width:0"><label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizPath||D.bizTxt)}</small>`:''}</label>${!D.biz&&D.guess&&spNames().includes(D.guess)?`
-  <p class="small" data-guess style="margin:0;overflow-wrap:anywhere">이름이 똑같은 사업이 없어요. ‘${esc(D.guess.slice(D.guess.indexOf('|')+1))}’에서 쓴 것인가요? <button type="button" class="sm" data-spguess>이 사업이 맞아요</button></p>`:''}</div>
+  <p class="small" data-guess style="margin:0;overflow-wrap:anywhere">이름이 똑같은 사업이 없어요. ‘${esc(D.guess.slice(D.guess.indexOf('|')+1))}’에서 쓴 것인가요? <button type="button" class="sm pri" data-spguess>이 사업이 맞아요</button></p>`:''}</div>
   <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
   <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>${D.who===undefined&&D.how==='직접'?'':`
   <label>사용처<input aria-label="사용처" data-sp="who" maxlength="60" placeholder="구매처를 적어 주세요 (선택)" value="${esc(D.who||'')}"></label>`}
@@ -17988,7 +17988,7 @@ function showLedger(rows,{w,h,pixels},more){
   const full=x=>spKey(budPath(x.unit,x.project,x.n));
   const key=full(r),duplicate=rows.filter(x=>full(x)===key).length>1,old=duplicate?null:r.old,known=existing.has(key)&&!old;
   const sound=spKey(r.n)&&!known&&!duplicate&&!r.ask&&[r.b,r.x,r.left].every(Number.isSafeInteger)&&r.b-r.x===r.left&&r.b>=0&&r.x>=0;
-  const changed=old&&(old.b!==r.b||old.x!==r.x),ready=sound&&(!old||changed);
+  const changed=old&&(old.b!==r.b||old.x!==r.x),faint=!!r.low&&!old,ready=sound&&!faint&&(!old||changed);
   const tick=field.querySelector('input'),legend=field.querySelector('legend');
   // 세 금액이 서로 맞는 새 사업과 금액이 달라진 사업은 미리 선택해 둔다. 예산을 넘긴 줄은 한 번 더 보도록 비워 둔다.
   r.state=old&&sound&&!changed?'kept':'';
@@ -17997,13 +17997,15 @@ function showLedger(rows,{w,h,pixels},more){
    if(changed){const part=(t,a,b)=>a===b?'':' '+t+' '+won(a)+' → '+won(b);legend.append(' · 달라졌어요:'+part('예산',old.b,r.b)+part('쓴 돈',old.x,r.x));field.dataset.change='changed'}
    else{legend.append(' · 달라진 것이 없어요');field.dataset.change='same'}
   }
+  if(faint)raw.open=true;
+  if(faint)legend.append(' · 이름 글자가 흐려요. 원본 줄과 같은지 보고 선택해 주세요.');
   if(r.read)legend.append(' · 읽은 이름 ‘'+r.read+'’을 저장된 사업에 맞췄어요');
   if(duplicate||known)legend.append(duplicate?' · 같은 이름이 여러 줄이에요. 이름을 구분해 주세요.':' · 기존 사업과 이름이 같아요. 확인해 주세요.');
   const parents=document.createElement('div');parents.className='row bitem';parents.innerHTML=budParents(r.unit,r.project);
   field.append(parents,inputs);
   if(r.ask){
    const i=r.ask,ask=document.createElement('p');ask.className='small';ask.dataset.ledgerAsk='';
-   ask.innerHTML='이미 넣은 ‘'+esc(i.name)+'’(예산 '+esc(won(i.b))+' · 쓴 돈 '+esc(won(i.x))+')과 이름이 비슷해요. 같은 사업인가요? <button type="button" class="sm" data-same>같은 사업이에요</button> <button type="button" class="sm" data-other>다른 사업이에요</button>';
+   ask.innerHTML='이미 넣은 ‘'+esc(i.name)+'’(예산 '+esc(won(i.b))+' · 쓴 돈 '+esc(won(i.x))+')과 이름이 비슷해요. 같은 사업인가요? <button type="button" class="sm pri" data-same>같은 사업이에요</button> <button type="button" class="sm" data-other>다른 사업이에요</button>';
    // 답하기 전에 고친 칸은 그대로 이어 쓴다.
    const typed=()=>{
     const line=budgetLine(field,inputs.querySelector('input').value),sums=[...inputs.querySelectorAll('input')].slice(1).map(el=>{const t=el.value.replace(/[,\s원]/g,'').replace(/^[−－]/,'-');return /^-?\d+$/.test(t)?Number(t):null});

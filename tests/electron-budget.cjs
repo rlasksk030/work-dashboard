@@ -7,7 +7,7 @@ const {BrowserWindow,ipcMain}=require('electron');
 // 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
 require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const {exercise}=require('./electron-teacher.cjs');
-const {readTable,readGrid}=require('../app/read-capture.cjs');
+const {readTable,readGrid,readBudgetCells}=require('../app/read-capture.cjs');
 ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{const g=await readGrid(pixels,w,h);if(process.env.SHOW)console.log('GRID',JSON.stringify(g));return g});
 const {readBudget}=require('../app/budget-capture.cjs');
 let mockLedger=false,mockFields=null;
@@ -16,7 +16,7 @@ ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
  if(Array.isArray(mockLedger))return {text:'가상 예산표 값',ledger:mockLedger};
  if(mockLedger)return {text:'가상 예산표 값',ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2,unit:'가상 묶음',project:'가상 항목'},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4},{n:'추가 집행',b:240000,x:286000,left:-46000,top:.4,bottom:.6}]};
  // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
- let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
+ let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid,readBudgetCells});
  // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
  if(out?.fields?.kind==='명세서'&&!out.fields.bizNames.length)console.log('ROWS',JSON.stringify((table.rows||[]).map(r=>r.map(c=>[c.t,Math.round(c.x),Math.round(c.y)]))),
   'DIGITS',JSON.stringify((table.digits||[]).flat().map(c=>[c.t,Math.round(c.x),Math.round(c.y)])));
@@ -255,6 +255,8 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   await click('#ledgerAdd');await wait(120);
   assert.match(await js('document.querySelector("#ledgerReview [role=status]").textContent'),/같은 사업인지 먼저 골라 주세요/);
   assert.equal(JSON.stringify((await state()).bud),held);
+  const edged=q=>js(`[...document.querySelectorAll(${JSON.stringify(q)})].map(b=>{const s=getComputedStyle(b);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>0})`);
+  assert.deepEqual(await edged('#ledgerReview [data-ledger-ask] button'),[true,false]);
   await shot('ledger-ask','#ledgerReview');
   await click('#ledgerReview [data-same]');
   assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,f.dataset.change||"",f.querySelector(".ledgerEdit input").value])'),
@@ -266,6 +268,15 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   assert.equal(after.bud.items.length,before.bud.items.length+1,'달라진 사업은 고치고 새 사업만 더한다');
   assert.deepEqual([moved.name,moved.b,moved.x0+used(moved.name)],['가상 묶음 › 가상 항목 › 모의 사업',8000,2500]);
   assert.equal(after.bud.items.at(-1).name,'가상 묶음 › 가상 항목 › 새로 생긴 사업');
+  // 여러 번 읽어도 갈린 이름은 금액이 맞아도 미리 고르지 않고, 원본 줄을 펼쳐 보인다. 이미 넣은 사업과 이름이 같으면 묻지 않는다.
+  await pasteLedger([{n:'저학낸군 놀이',b:7000,x:0,left:7000,top:0,bottom:.2,unit:'흐린 묶음',project:'흐린 항목',low:true},
+   {n:'또렷한 놀이',b:6000,x:0,left:6000,top:.2,bottom:.4,unit:'흐린 묶음',project:'흐린 항목'},
+   {n:'모의 사업',b:8000,x:2500,left:5500,top:.4,bottom:.6,unit:'가상 묶음',project:'가상 항목',low:true}]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,/이름 글자가 흐려요/.test(f.querySelector("legend").textContent),f.dataset.change||""])'),
+   [[false,true,''],[true,false,''],[false,false,'same']]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset .ledgerRaw")].map(d=>d.open)'),[true,false,false]);
+  await shot('ledger-faint','#ledgerReview');
+  const calm=JSON.stringify((await state()).bud);await click('#ledgerCancel');assert.equal(JSON.stringify((await state()).bud),calm);
   // 세 단계가 모두 한 글자씩 다르게 읽힌 품의 화면도 넣어 둔 사업에 맞춘다.
   mockLedger=false;
   const fuzzy={kind:'품의',title:'색연필',bizTxt:'가상 묶은',bizNames:['가상 묶은','가상 향목','모의 사엄'],amt:1000,choices:[],date:today,dates:[],help:'가상 품의'};
@@ -274,6 +285,7 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   assert.equal(await field('biz'),'');
   const unpaid=(await state()).spends.length;await click('#spgo');assert.equal((await state()).spends.length,unpaid);
   assert.match(await js('document.querySelector("#spconf [data-guess]").textContent'),/이름이 똑같은 사업이 없어요\. ‘가상 묶음 › 가상 항목 › 모의 사업’에서 쓴 것인가요\?/);
+  assert.deepEqual(await edged('#spconf [data-spguess]'),[true]);
   await shot('spend-ask','#spconf');
   await click('#spconf [data-spguess]');
   assert.equal(await field('biz'),'work|가상 묶음 › 가상 항목 › 모의 사업');

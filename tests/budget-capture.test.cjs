@@ -448,3 +448,38 @@ test('집행표: 아홉 칸을 더 읽어도 맞는 합이 하나뿐일 때만 �
  assert.deepEqual(await run(['50,000','20,480','29,520','50,000','20,480','29,520','50,000','20,480','29,520']),[50000,20480,[6,9]]);
  assert.deepEqual(await run(['50,000','','29,520','','','','','','']),[null,null,[6,9]],'한 번만 맞으면 비워 둔다');
 });
+// 이름은 한 글자만 틀려도 다른 사업이 된다. 아래 이름과 잘못 읽힌 글은 모두 지어낸 것이다.
+test('품의 화면의 머리칸이 깨져 읽혀도 사업 이름 칸을 다시 읽는다',async()=>{
+ const rows=()=>[row(0,[20,'품의번호 00001']),row(20,[20,'제목 가상 물품 구입']),row(40,[20,'*요구일자 2026-12-08']),
+  row(60,[100,'세브오어'],[500,'세브하모'],[900,'원고토게'],[1300,'산초배역'],[1700,'메사며'],[1900,'예사자'],[2100,'요구근']),
+  row(80,[100,'하늘반운영'],[500,'새쌈키우기'],[900,'운영비'],[1300,'무지게 만들기'],[1700,'50,000'],[1900,'20,000'],[2100,'30,000']),
+  row(100,[100,'합계'],[1700,'50,000'],[1900,'20,000'],[2100,'30,000'])];
+ const seen=[];
+ const names=['하늘반운영','새싹키우기','운영비','무지개 만들기'];
+ const out=await readBudget(new Uint8Array(4),2300,300,{readTable:async()=>({rows:rows(),digits:rows()}),readBudgetCells:async(p,w,h,boxes)=>{seen.push(boxes.length);return boxes.map(b=>({text:names[Math.round((b.cx-100)/400)],sure:.9}))}});
+ assert.equal(seen[0],4,'머리칸을 못 읽어도 이름 네 칸을 다시 읽는다');
+ assert.deepEqual(out.fields.bizNames,['하늘반운영','새싹키우기','무지개 만들기','운영비']);
+});
+const voteTable=()=>({rows:[row(40,[100,'세부사업'],[500,'세부항목'],[900,'원가통계비목'],[1300,'산출내역']),row(80,[100,'하늘반운영'],[500,'저학낸군 놀이'],[900,'운영비'],[1300,'재료 구입']),row(120,[100,'합계'])]});
+const voteRead=async reads=>{let seen;const sizes=[],at={};
+ await readBudget(new Uint8Array(4),1600,300,{readTable:async()=>seen=voteTable(),readBudgetCells:async(p,w,h,boxes)=>{sizes.push(boxes.length);
+  return boxes.map(b=>{const k=Math.round((b.cx-100)/400),n=at[k]=(at[k]??-1)+1;return {text:k===1?reads[n]??reads.at(-1):['하늘반운영','','운영비','재료 구입'][k],sure:.9}})}});
+ return {again:seen.rows[1][1].again,low:!!seen.rows[1][1].low,sizes}};
+test('이름 칸은 두 번 읽어 다르면 더 읽어 가장 많이 나온 글자를 쓴다',async()=>{
+ const one=await voteRead(['저학낸군 놀이','저학년군 놀이','저학년군놀이','저학년군 놀이','저학면군 놀이']);
+ assert.equal(one.again,'저학년군 놀이');assert.equal(one.low,false);
+ assert.deepEqual(one.sizes,[4,4,3],'같게 읽힌 세 칸은 더 읽지 않는다');
+ const same=await voteRead(['저학년군 놀이']);
+ assert.equal(same.again,'저학년군 놀이');assert.deepEqual(same.sizes,[4,4]);
+});
+test('집행표의 이름도 대조해 읽고, 갈리면 흐림으로 남긴다',async()=>{
+ const at=(y,n)=>[cell(0,'운영비',y),cell(255,n,y),...['80,000','30,000','37','50,000','0'].map((t,k)=>({x:540+k*100,x2:590+k*100,h:18,y,t}))];
+ const run=async reads=>{let n=0;const r=await readBudget(null,1000,200,{readTable:async()=>({rows:[at(0,'저학낸군')]}),readBudgetCells:async(p,w,h,boxes)=>boxes.map(b=>({text:Math.abs(b.cx-299)<2?reads[n++]??'':''}))},true);return [r.ledger[0].n,!!r.ledger[0].low,r.ledger[0].b]};
+ assert.deepEqual(await run(['저학낸군','저학년군','저학년군','저학년군','저학면군']),['저학년군',false,80000]);
+ assert.deepEqual(await run(['저학년군','저학년군']),['저학년군',false,80000]);
+ assert.deepEqual((await run(['저학낸군','저학년군','저학면군','저학년군','저학낸군'])).slice(1),[true,80000]);
+});
+test('여러 번 읽어도 갈리는 글자는 정하지 않고 흐리다고 알린다',async()=>{
+ const r=await voteRead(['저학낸군 놀이','저학년군 놀이','저학면군 놀이','저학년군 놀이','저학낸군 놀이']);
+ assert.equal(r.low,true);
+});
