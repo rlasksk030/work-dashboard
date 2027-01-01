@@ -12,7 +12,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
 const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
 const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
-let offline=false,away=false;const sent=[],later=[];
+let offline=false,away=false,stuck=false;const sent=[],later=[],changed=[];
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -28,6 +28,12 @@ ipcMain.handle('school:team',(_,op,x)=>{
   assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
   const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
   for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
+ }
+ if(op==='editRequest'||op==='deleteRequest'){
+  const r=data.requests.find(r=>r.id===x.id&&r.revision===x.revision);if(stuck||!r)return {error:'conflict'};
+  changed.push([op,r.title,x.title||'']);
+  if(op==='editRequest')Object.assign(r,{title:x.title,due:x.date,revision:r.revision+1});
+  else{assert.equal(x.confirm,true);data.requests=data.requests.filter(y=>y!==r);data.answers=data.answers.filter(a=>a.request_id!==r.id)}
  }
  return {data:structuredClone(data),drafts:[]}
 });
@@ -107,5 +113,52 @@ app.whenReady().then(async()=>{
  const red=async n=>{await make(group,{},one);await seed('(key=>{const s=JSON.parse(localStorage[key]);s.checklists[0].due='+JSON.stringify(n==null?'':iso(day(n)))+';localStorage[key]=JSON.stringify(s)})');await js("location.hash='req-ck'");await wait(200);return js('(()=>{document.getElementById("ckmine").checked=false;drawChecklists();const e=[...document.querySelectorAll("#cks span")].find(x=>x.textContent.startsWith("남은 사람"));const [r,g,b]=getComputedStyle(e).color.match(/\\d+/g).map(Number);return r>g+60&&r>b+60})()')};
  assert.deepEqual([await red(12),await red(0),await red(null),await red(-1)],[false,false,false,true]);
  log('남은 사람은 마감이 지났을 때만 빨강');
+ // 등록한 뒤에도 빠진 사람을 더하고, 담당자·할 일·기한을 고칠 수 있다.
+ const all=[row('가온별',A),row('나래솔',B),row('다은결',C)],D12=iso(day(12)),D15=iso(day(15));
+ // 서버에 있는 할 일: 제목, 기한, 받은 사람
+ const live=()=>data.requests.map(q=>[q.title.split(' · ')[1],q.due,data.answers.filter(a=>a.request_id===q.id).map(a=>mail[ids.indexOf(a.respondent_id)]).sort().join()].join(' ')).sort();
+ const open=async()=>{await js("location.hash='req-ck'");await until('!!document.querySelector("[data-ckedit=clash]")','고치기 단추');await click('[data-ckedit=clash]');await until('!!document.getElementById("assignEdit")')};
+ const put=(n,f,v)=>js('(()=>{const e=[...document.querySelectorAll("[data-asrow]")].at('+n+').querySelector("[data-as='+f+']");e.value='+JSON.stringify(v)+';return e.value})()');
+ const cut=n=>js('[...document.querySelectorAll("[data-asrow]")].at('+n+').querySelector("[data-ascut]").click();true');
+ const keep=async yes=>{await js('window.__ask="";window.confirm=t=>{window.__ask=t;return '+(yes!==false)+'};document.getElementById("sheetAccept").click();true');await until('!document.getElementById("sheetForm")||document.getElementById("sheetForm").ariaBusy!=="true"');await wait(500);return js('[window.__ask,document.getElementById("sheetError")?.textContent||"",!!document.getElementById("sheetForm")]')};
+ const items=async()=>(await state()).checklists[0].items.map(i=>i.who+' '+i.text+(i.sent?' 보냄':''));
+ const start=async list=>{data.requests=[];data.answers=[];sent.length=changed.length=0;await make(all,{},list);await box();await go()};
+ await start([['나래솔','물품 준비'],['나','사회']]);assert.deepEqual(live(),['물품 준비 '+D12+' '+B]);
+ for(const width of [1366,390,320]){
+  w.setContentSize(width,860);await wait(150);await open();
+  assert.deepEqual(await js('(()=>{const d=document.getElementById("sheetDialog"),f=[...d.querySelectorAll(".asRow :is(select,input,button)")].map(e=>e.getBoundingClientRect()),b=d.getBoundingClientRect();return [d.scrollWidth<=d.clientWidth+1,document.documentElement.scrollWidth<=innerWidth+1,f.every(r=>r.left>=b.left&&r.right<=b.right+1&&r.width>=44)]})()'),[true,true,true],width+'px');
+  await js('document.getElementById("sheetCancel").click();true')
+ }
+ w.setContentSize(1366,860);await wait(150);
+ await open();await click('#asAdd');assert.deepEqual(await js('[...[...document.querySelectorAll("[data-asrow]")].at(-1).querySelectorAll("[data-as]")].map(e=>e.value)'),['','사회',D12]);
+ assert.match((await keep())[1],/누가 맡을지/);await put(-1,'who','다은결');await put(-1,'text','물품 준비');assert.deepEqual(await keep(),['','',false]);
+ assert.deepEqual(live(),['물품 준비 '+D12+' '+B,'물품 준비 '+D12+' '+C]);assert.deepEqual(await items(),['나래솔 물품 준비 보냄','나 사회','다은결 물품 준비 보냄']);assert.equal(changed.length,0);
+ log('등록한 뒤 빠진 사람을 더하면 그 사람에게만 보냄');
+ // 한 사람의 할 일과 기한을 고치면 보낸 할 일도 바뀐다.
+ await open();await put(0,'text','물품 정리');await put(0,'due',D15);await keep();
+ assert.deepEqual(live(),['물품 정리 '+D15+' '+B,'물품 준비 '+D12+' '+C]);assert.deepEqual(changed.map(x=>x[0]),['editRequest']);
+ // 상대가 끝내면 내 목록에도 완료로 이어지고, 끝낸 줄은 고치지 않는다.
+ data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);await open();
+ assert.match(await text('.asLock'),/나래솔[\s\S]*물품 정리[\s\S]*끝낸 일/);assert.equal(await js('document.querySelectorAll("[data-asrow]").length'),2);
+ // 담당자를 바꾸면 앞사람 목록에서 거두고 새 사람에게 보낸다. 취소하면 아무것도 바뀌지 않는다.
+ await put(-1,'who','나래솔');let asked=await keep(false);assert.match(asked[0],/다은결 선생님에게 이미 보낸 할 일을 거둘까요/);assert.equal(asked[2],true);assert.equal(live().length,2);
+ await keep();assert.deepEqual(live(),['물품 정리 '+D15+' '+B,'물품 준비 '+D12+' '+B]);
+ log('보낸 할 일의 내용·기한·담당자를 고치면 상대 목록도 바뀌고, 끝낸 일은 그대로');
+ // 요청 하나를 둘이 함께 받았을 때 한 사람만 빼면, 남는 사람에게 새로 보낸 뒤 예전 요청을 지운다.
+ const pair=[['나래솔','좌석 준비'],['다은결','좌석 준비']];
+ await start(pair);assert.deepEqual(live(),['좌석 준비 '+D12+' '+B+','+C]);
+ await open();await cut(0);await cut(0);await cut(0);asked=await keep();assert.match(asked[0],/나래솔 선생님에게[\s\S]*다은결 선생님에게는 새로/);
+ assert.deepEqual(live(),['좌석 준비 '+D12+' '+C]);assert.deepEqual(await items(),['다은결 좌석 준비 보냄']);assert.equal((await state()).checklists[0].drop,undefined);
+ // 둘 다 똑같이 고치면 요청 하나만 고친다.
+ await start(pair);await open();await put(0,'text','의자 준비');await put(1,'text','의자 준비');await keep();assert.deepEqual(live(),['의자 준비 '+D12+' '+B+','+C]);assert.equal(sent.length,1);
+ // 예전 요청을 바로 지우지 못해도 잊지 않고, 다음에 맞출 때 지운다. 자료는 두 번 생기지 않는다.
+ await open();await cut(1);stuck=true;await keep();assert.equal(live().length,2);assert.equal((await state()).checklists[0].drop.length,1);
+ stuck=false;data.events.push({id:randomUUID(),revision:1,author_id:ids[1],title:'가상 일정',date:D12,body:''});await js('document.getElementById("teamRefresh").click();true');await wait(900);
+ assert.deepEqual(live(),['의자 준비 '+D12+' '+B]);assert.equal((await state()).checklists[0].drop,undefined);data.events=[];
+ // 서버가 고치기를 받지 않으면 이 PC의 내용도 그대로 둔다.
+ await open();await put(0,'text','탁자 준비');stuck=true;asked=await keep();stuck=false;assert.match(asked[1],/보내지 못했어요/);assert.deepEqual(await items(),['나래솔 의자 준비 보냄']);await js('document.getElementById("sheetCancel").click();true');
+ // 모두 빼거나 같은 사람에게 같은 일을 두 번 적으면 저장하지 않는다.
+ await open();await cut(0);assert.match((await keep())[1],/지우기/);await cut(0);await click('#asAdd');await put(-1,'who','나래솔');assert.match((await keep())[1],/두 번/);await js('document.getElementById("sheetCancel").click();true');
+ log('함께 받은 할 일에서 한 사람만 빼도 남는 사람에게 이어지고, 실패하면 되돌릴 것 없이 그대로');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

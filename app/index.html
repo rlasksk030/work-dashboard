@@ -173,6 +173,10 @@ h4{margin:6px 0 0;font-size:0.96875rem;color:var(--mut)}
 .panel[data-p=todo] .todoKind{margin-top:18px}.panel[data-p=todo] .todoKind>h4.kindHead{font-size:1.125rem;font-weight:700;margin:0 0 4px;padding-bottom:6px;border-bottom:2px solid var(--line)}.panel[data-p=todo] .todoKind>h4:not(.kindHead){font-size:.875rem;font-weight:600;opacity:.7;margin:10px 0 0}
 .panel[data-p=todo] .ti.givenRow{display:flex;text-decoration:none;color:inherit;cursor:pointer}.ti.givenRow .tt{flex:1;min-width:0}.ti.givenRow .sub2{display:block}.ti.givenRow:hover .tt{text-decoration:underline}
 #shareWork{display:grid;gap:12px}#shareWork label{display:grid;gap:4px}#shPrev div{padding:2px 0}
+#sheetDialog:has(#assignEdit){width:min(760px,calc(100vw - 24px))}
+#asRows{display:grid;gap:8px;margin:8px 0}.asRow{display:grid;grid-template-columns:minmax(104px,148px) minmax(0,1fr) 168px auto;gap:8px;align-items:center}#asRows [data-ascut]{min-width:52px;min-height:44px}
+.asRow.asCut :is(select,input){text-decoration:line-through;opacity:.55}.asRow.asLock{grid-template-columns:minmax(104px,148px) minmax(0,1fr) auto;padding:6px 0}.asRow span{overflow-wrap:anywhere}
+@media(max-width:640px){.asRow{grid-template-columns:minmax(0,1fr) auto;padding-bottom:10px;border-bottom:1px solid var(--line)}.asRow [data-as=text]{grid-column:1/-1;grid-row:2}.asRow [data-as=due]{grid-column:1/-1}#asRows [data-ascut]{grid-row:1;grid-column:2;width:auto}.asRow.asLock{grid-template-columns:1fr}}
 .sfRow{display:grid;grid-template-columns:minmax(6em,1fr) minmax(0,2.4fr) auto;gap:8px;margin:6px 0;align-items:center}.sfRow input{min-width:0;width:100%}#sfPeople>b{display:block}#sfPeopleNote{margin:4px 0}
 .caladd{display:inline-flex;gap:6px;margin-left:auto}.caladd button{min-height:40px;white-space:nowrap}
 .calbar strong{font-family:"Gowun Batang",serif;font-size:1.5rem;margin:0 6px}
@@ -10206,7 +10210,7 @@ function drawChecklists(){const mine=$('ckmine').checked;
   ${groups.filter(g=>!mine||g===V).map(g=>`<div class="who-grp"><b class="small">${esc(g)}</b>${c.items.some(i=>i.who===g&&i.ext)?' <span class="tag">교직원 아님 · 담당자가 체크</span>':''}${vis.filter(i=>i.who===g).map(i=>`<div class="ci ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} ${c.needFile&&!i.done?'disabled title="파일을 올리면 완료돼요"':''} aria-label="${esc(i.text)} 완료">
    <span class="tt">${esc(i.text)}</span>${i.sent&&!i.done?'<span class="by">보냈어요 · 답 기다리는 중</span>':''}${i.done?`<span class="by">${esc(i.by===i.who?'본인 체크':i.by+' 선생님이 체크')} · ${esc(whenTxt(i.at))}${i.file?' · '+esc(i.file)+(i.driveId?' · 저장 확인':' · 이전 기록, 원본 미확인'):''}</span>`:''}
    ${i.previous?.length?`<details class="small"${foldAt('prev:'+i.id)}><summary>이전 제출 ${i.previous.length}건</summary>${i.previous.map(p=>'<div>'+esc(p.file)+' · '+esc(p.at?whenTxt(p.at):'이전 기록')+(p.driveId?' · 학교 드라이브':'')+'</div>').join('')}</details>`:''}${c.needFile&&(!i.done||!i.driveId)?submitButton(c,i):''}</div>`).join('')}</div>`).join('')}</details>
-  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button><button type="button" class="sm" data-case-ck="${esc(c.id)}">일정별 진행 상황 공유</button>${schoolChannel&&assignLeft(c).length?`<button type="button" class="sm" data-ckassign="${esc(c.id)}">선생님께 보내기</button>`:''}<button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div>
+  ${own?`<div class="row"><button type="button" class="sm pri" data-sum="ck:${esc(c.id)}">취합 보기</button><button type="button" class="sm" data-case-ck="${esc(c.id)}">일정별 진행 상황 공유</button>${schoolChannel&&assignLeft(c).length?`<button type="button" class="sm" data-ckassign="${esc(c.id)}">선생님께 보내기</button>`:''}<button type="button" class="sm" data-ckedit="${esc(c.id)}">사람·할 일 고치기</button><button type="button" class="sm" data-ckas="${esc(c.id)}">남은 사람 글 복사</button><button type="button" class="sm" data-ren="ck:${esc(c.id)}">이름 고치기</button><button type="button" class="sm" data-ckdel="${esc(c.id)}">지우기</button>`:'<div class="row">'}<span class="muted small" data-ckm="${esc(c.id)}"></span></div>
   ${own&&left.length?`<div class="row small nudge"><button type="button" class="sm" data-nudge="${esc(c.id)}">미완료자 기록 · 이 PC</button><label>기록 시각 <input type="datetime-local" data-nat="${esc(c.id)}" aria-label="기록 시각 (비우면 지금)"></label>${(S.nudges||[]).filter(n=>n.ck===c.id).slice(0,3).map(n=>`<span class="muted">${new Date(n.at)>new Date()?'예정':'기록'} ${esc(whenTxt(n.at))} · ${n.to.length}명</span>`).join(' ')}</div>`:''}
   ${own&&c.needFile&&c.items.some(i=>i.file)?`<div class="row small"><button type="button" class="sm" data-bulk="${esc(c.id)}">제출 파일명 목록 받기</button></div>`:''}</div>`}).join(''):'<p class="muted">체크리스트가 없어요.</p>'}
 $('ckmine').onchange=()=>{keepSeen('ckmine',$('ckmine').checked);drawChecklists();teamList()};
@@ -15753,7 +15757,7 @@ $('planconf').addEventListener('click',e=>{
   ...planPairs.map(([,e])=>({type:'event',id:e.id,name:e.title,sub:[md(pd(e.date)),e.ttxt||e.time,e.owner||CALN[e.cal]].filter(Boolean).join(' · ')})),
   ...items.map(i=>({type:'item',id:i.id,name:i.text,sub:i.who+'의 할 일'+(i.due?' · '+md(pd(i.due))+'까지':''),of:itemOf.get(i.id)||''}))]});
  const ask=selfAsk(),mineAsk=ask&&[...planPairs.map(x=>x[1].owner||''),...items.map(x=>x.who)].some(o=>o.split(', ').some(x=>nameKey(x)===ask));
- $('plansend').innerHTML=(mineAsk?selfBox(ask):'')+(n?'<p>'+batchButton()+'</p>':'')+weekSay(planPairs.map(x=>x[1]))+(ck?assignHTML(ck):'');weekSayDraw();
+ $('plansend').innerHTML=(mineAsk?selfBox(ask):'')+(n||ck?'<p class="row">'+(n?batchButton():'')+(ck?'<button type="button" class="sm" data-ckedit="'+esc(ck.id)+'">사람·할 일 고치기</button>':'')+'</p>':'')+weekSay(planPairs.map(x=>x[1]))+(ck?assignHTML(ck):'');weekSayDraw();
  if(ck)autoAssign(ck.id,true).then(n=>{if(n<0)$('plansend').insertAdjacentHTML('beforeend','<p class="small muted">다른 선생님이 이미 나눠 보낸 일이라 다시 보내지 않았어요. 내가 맡기는 일이면 위에서 보내 주세요.</p>')});
  if(n)actionToast('일정 '+added+'개와 할 일 '+items.length+'개를 넣었어요.',batchLabel(n),'view-batch',openBatch,10000);
  if(upload&&D.source)requestFiles([D.source],{events:eids})});
@@ -16281,7 +16285,8 @@ function linkAssign(){
   if(!i.done&&reply?.answer==='done'){i.done=true;i.by=i.who;i.at=new Date().toISOString();hit=true}
   else if(i.done&&i.by===i.who&&reply?.answer==='pending'){i.done=false;i.by='';i.at='';hit=true}
  }
- if(hit&&save())drawChecklists()
+ if(hit&&save())drawChecklists();
+ if(S.checklists.some(c=>c.drop?.length))setTimeout(dropAssign,0)
 }
 document.addEventListener('click',e=>{
  const go=e.target.closest('[data-assigngo]');if(go){sendAssign(go.dataset.assigngo,go.closest('[data-assign]'));return}
@@ -16375,6 +16380,122 @@ function openShare(){
  $('shRows').oninput=show;$('shName').focus()
 }
 document.addEventListener('click',e=>{if(!e.target.closest('[data-sharework]'))return;if(typeof qClose==='function')qClose();openShare()});
+/* 등록한 뒤에 빠진 사람을 더하고, 담당자·할 일·기한을 고친다. 이미 보낸 줄은 학교 서버의 요청도 함께 바꾼다. */
+const assignSent=i=>teamData?.requests.find(r=>r.id===i.req&&r.author_id===teamData.actor);
+// 지금 고칠 수 없는 줄과 그 까닭. 끝낸 일은 기록이므로 바꾸지 않는다.
+const assignLock=i=>{
+ if(i.done)return '끝낸 일이에요.';
+ if(!i.sent)return '';
+ const q=!teamOffline&&assignSent(i);
+ return !q?'보낸 일이라 학교 서버에 연결된 뒤 고칠 수 있어요.':requestPaused(q)?'요청을 취소해 둔 일이에요.':''
+};
+const assignRow=(c,i)=>({who:i.who,text:assignText(i),due:i.due||c.due||''});
+function openAssignEdit(id){
+ const c=S.checklists.find(x=>x.id===id&&x.owner===V);if(!c)return;
+ const me=myName(),people=[...new Set([V,...staffAll().map(s=>s.n),...staffNames()].filter(n=>n&&n!==me))];
+ const line=(x,i)=>{
+  const names=x.who&&!people.includes(x.who)?[x.who,...people]:people;
+  return '<div class="asRow" data-asrow="'+esc(i?.id||'')+'"><select class="workField" data-as="who" aria-label="맡을 사람">'+(x.who?'':'<option value="">사람 고르기</option>')+names.map(n=>'<option value="'+esc(n)+'" '+(n===x.who?'selected':'')+'>'+esc(n===V?'나':n)+'</option>').join('')+'</select>'+
+   '<input class="workField" data-as="text" maxlength="120" aria-label="할 일" value="'+esc(x.text)+'"><input class="workField" type="date" data-as="due" aria-label="기한" value="'+esc(x.due)+'"><button type="button" class="sm" data-ascut aria-pressed="false">빼기</button></div>'
+ };
+ const last=c.items.at(-1);
+ sForm('사람·할 일 고치기','<div id="assignEdit"><p class="small"><b>'+esc(c.title)+'</b></p><div id="asRows">'+c.items.map(i=>{
+   const why=assignLock(i);
+   return why?'<div class="asRow asLock"><b>'+esc(i.who===V?'나':i.who)+'</b><span>'+esc(assignText(i))+'</span><small class="muted">'+esc(why)+'</small></div>':line(assignRow(c,i),i)
+  }).join('')+'</div><div class="row"><button type="button" class="sm" id="asAdd">＋ 사람 더하기</button></div>'+
+  '<p class="small muted">목록에 없는 사람은 업무 정보 → 업무분장에 먼저 넣어 주세요.'+(schoolChannel&&!c.needFile?' 저장하면 바뀐 선생님의 할 일 목록에도 바로 반영돼요.':'')+'</p></div>','저장',()=>saveAssign(id));
+ const rows=$('asRows');
+ // 더한 줄에는 바로 위 할 일과 기한을 넣어 둔다. 사람만 빠졌으면 이름만 고르면 된다.
+ $('asAdd').onclick=()=>{
+  const from=[...rows.querySelectorAll('[data-asrow]')].at(-1),x=from?{text:from.querySelector('[data-as=text]').value,due:from.querySelector('[data-as=due]').value}:last?assignRow(c,last):{text:'',due:c.due||''};
+  rows.insertAdjacentHTML('beforeend',line({...x,who:''}));rows.lastElementChild.querySelector('select').focus()
+ };
+ rows.onclick=e=>{
+  const b=e.target.closest('[data-ascut]');if(!b)return;
+  const row=b.closest('.asRow');if(!row.dataset.asrow){row.remove();$('asAdd').focus();return}
+  const cut=row.classList.toggle('asCut');b.textContent=cut?'되돌리기':'빼기';b.setAttribute('aria-pressed',cut);row.querySelectorAll('[data-as]').forEach(f=>f.disabled=cut)
+ }
+}
+async function saveAssign(id){
+ const book=()=>S.checklists.find(x=>x.id===id&&x.owner===V),c=book(),gone=()=>Error('그사이 내용이 바뀌었어요. 창을 닫고 다시 열어 주세요.');
+ if(!c)throw gone();
+ const rows=[...$('asRows').querySelectorAll('[data-asrow]')].map(el=>({id:el.dataset.asrow,cut:el.classList.contains('asCut'),...Object.fromEntries([...el.querySelectorAll('[data-as]')].map(f=>[f.dataset.as,f.value.trim()]))}));
+ const next=new Map(c.items.map(i=>[i.id,i])),added=[],out=[];
+ for(const x of rows){
+  const i=x.id&&c.items.find(i=>i.id===x.id);if(x.id&&!i)throw gone();
+  if(x.cut){if(assignLock(i))throw gone();next.set(i.id,null);out.push(i);continue}
+  const old=i&&assignRow(c,i);if(old&&old.who===x.who&&old.text===x.text&&old.due===x.due)continue;
+  if(i&&assignLock(i))throw gone();
+  if(!x.who)throw Error('누가 맡을지 골라 주세요.');
+  if(!x.text)throw Error('할 일을 적어 주세요.');
+  if(i?.sent&&!x.due)throw Error('보낸 할 일에는 기한이 있어야 해요.');
+  const due=old&&old.due===x.due?i.due||'':x.due;
+  // 계획서에서 온 할 일은 글 앞에 기한이 함께 적혀 있다. 기한을 고치면 그 글도 맞춘다.
+  const text=old&&old.text===x.text&&old.due===x.due?i.text:(i&&i.text!==old.text&&x.due?md(pd(x.due))+'까지 ':'')+x.text;
+  if(!i){added.push({id:uid(),who:x.who,text,done:false,by:'',at:'',file:'',due});continue}
+  const {ext,...rest}=i;
+  next.set(i.id,{...(x.who===i.who?i:rest),who:x.who,text,due});
+  if(x.who!==i.who)out.push(i)
+ }
+ if(!added.length&&!out.length&&[...next].every(([k,i])=>i===c.items.find(y=>y.id===k)))return;
+ const all=[...[...next.values()].filter(Boolean),...added];
+ if(!all.length)throw Error('모두 빼려면 창을 닫고 ‘지우기’로 묶음을 지워 주세요.');
+ const twice=all.find((i,n)=>all.findIndex(y=>y.who===i.who&&assignText(y)===assignText(i))!==n);
+ if(twice)throw Error((twice.who===V?'내':twice.who+' 선생님')+' 할 일에 ‘'+assignText(twice)+'’이 두 번 있어요.');
+ // 요청 하나를 여러 선생님이 함께 받았을 수 있다. 모두 똑같이 고쳤으면 그 요청을 고치고, 아니면 남는 사람에게 새로 보낸 뒤 예전 요청을 지운다.
+ const edits=[],drops=[];
+ for(const q of new Set(c.items.filter(i=>i.sent&&next.get(i.id)!==i).map(i=>i.req))){
+  const r=assignSent({req:q}),live=c.items.filter(i=>i.req===q&&!i.done),then=live.map(i=>next.get(i.id));
+  if(!r)throw gone();
+  const one=then[0]&&{title:assignTitle(c,then[0]),due:then[0].due||c.due};
+  if(one&&then.every((i,n)=>i&&i.who===live[n].who&&assignTitle(c,i)===one.title&&(i.due||c.due)===one.due))edits.push({r,...one,ids:live.map(i=>i.id)});
+  else drops.push({r,keep:live.filter((i,n)=>then[n]?.who===i.who).map(i=>i.id)})
+ }
+ const nameOf=L=>[...new Set(L.map(i=>i.who))].join(', '),lost=out.filter(i=>i.sent),again=drops.flatMap(d=>d.keep).map(k=>next.get(k));
+ if(drops.length&&!confirm((lost.length?nameOf(lost)+' 선생님에게 이미 보낸 할 일을 거둘까요? 그 선생님의 할 일 목록에서 사라져요.':'이미 보낸 할 일을 고친 내용으로 새로 보낼까요?')+(again.length?'\n'+nameOf(again)+' 선생님에게는 새로 보내요.':'')))throw Object.assign(Error(''),{paused:true});
+ const idle=async()=>{for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150))};
+ for(const x of edits){
+  const title=reqPack(x.title,x.r.body);if(title.length>150)throw Error('할 일을 조금 짧게 적어 주세요.');
+  await idle();
+  if(await teamSync('editRequest',{id:x.r.id,revision:assignSent({req:x.r.id})?.revision,title,date:x.due,reviewed:true})!==true)throw Error('학교 서버에 고친 내용을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');
+  const now=book();if(!now)throw gone();
+  if(!saveLists({checklists:S.checklists.map(y=>y===now?{...now,items:now.items.map(i=>x.ids.includes(i.id)?{...i,text:next.get(i.id).text,due:x.due,sentAs:x.title}:i)}:y)}))throw Error('학교 서버에는 고쳤지만 이 PC에 저장하지 못했어요. 저장 공간을 확인해 주세요.')
+ }
+ const now=book();if(!now)throw gone();
+ const edited=new Set(edits.flatMap(x=>x.ids)),fresh=(i,was)=>{const {sent,to,sentAs,req,notReq,...rest}=i;return was?{...rest,was}:rest};
+ const items=now.items.flatMap(i=>{
+  if(edited.has(i.id)||!next.has(i.id))return [i];
+  const n=next.get(i.id),d=drops.find(d=>d.r.id===i.req&&!i.done);if(!n)return [];
+  return [d?fresh(n,d.keep.includes(i.id)?d.r.id:''):n===c.items.find(y=>y.id===i.id)?i:n]
+ }).concat(added);
+ const drop=[...new Set([...(now.drop||[]),...drops.map(d=>d.r.id)])];
+ if(!saveLists({checklists:S.checklists.map(y=>y===now?{...now,items,...(drop.length?{drop}:{})}:y)}))throw Error('저장하지 못했어요. 저장 공간을 확인해 주세요.');
+ ckSel=foldShow('ck',id);drawChecklists();drawTodo();drawAssign(id);
+ const wait=()=>assignLeft(book()||{items:[]}).length;
+ if(schoolChannel&&(added.length||out.length||again.length)&&wait())await autoAssign(id);
+ await dropAssign();
+ if(schoolChannel&&wait()){
+  toastMsg('저장했어요. 아직 보내지 않은 할 일이 있어요. 받을 계정과 기한을 확인해 주세요.');
+  location.hash='req-ck';setTimeout(()=>document.querySelector('[data-ckassign="'+CSS.escape(id)+'"]')?.click(),200)
+ }else toastMsg(book()?.drop?.length?'저장했어요. 예전에 보낸 할 일은 학교 서버에 연결되면 거둬요.':'고친 내용을 저장했어요.')
+}
+// 사람이나 내용이 바뀌어 새로 보낸 할 일의 예전 요청을 지운다. 계속 맡는 사람에게 새로 보내기 전에는 지우지 않고, 못 지웠으면 다음에 맞출 때 다시 한다.
+let dropping=false;
+async function dropAssign(){
+ if(dropping||!teamData||teamOffline)return;dropping=true;
+ try{
+  for(const id of S.checklists.filter(c=>c.drop?.length&&c.owner===V).map(c=>c.id))for(const k of S.checklists.find(c=>c.id===id)?.drop||[]){
+   for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150));
+   const c=S.checklists.find(c=>c.id===id),r=assignSent({req:k});if(!c||teamOffline)break;
+   if(r&&c.items.some(i=>i.was===k&&!i.req&&!i.done))continue;
+   if(r&&await teamSync('deleteRequest',{id:k,revision:r.revision,confirm:true})!==true)continue;
+   const now=S.checklists.find(c=>c.id===id);if(!now)break;
+   const {drop,...rest}=now,left=drop.filter(x=>x!==k);
+   saveLists({checklists:S.checklists.map(y=>y===now?{...rest,...(left.length?{drop:left}:{}),items:now.items.map(i=>{if(i.was!==k)return i;const {was,...one}=i;return one})}:y)})
+  }
+ }finally{dropping=false;drawChecklists()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ckedit]');if(b)openAssignEdit(b.dataset.ckedit)});
 function offerNoteAssign(duty,date){
  const me=myName(),others=duty.filter(x=>x.who!==me);if(!schoolChannel||!me||!others.length)return;
  const c={id:uid(),title:'쪽지 업무 분담',owner:V,due:date||'',needFile:false,items:others.map(x=>({id:uid(),who:x.who,text:x.text,done:false,by:'',at:'',file:'',due:date||''}))};
