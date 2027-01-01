@@ -124,6 +124,18 @@ app.whenReady().then(async()=>{
  assert.ok(await js('document.body.textContent.includes("노트북에서 적은 일")&&document.body.textContent.includes("회의 4시로 바뀜")'),'화면에도 바로 보인다');
  console.log('PASS 다른 PC에서 넣고 고치고 지운 것이 이 PC에 반영됨');
 
+ // 같은 할 일을 두 PC에서 고쳤을 때: 서로 다른 칸은 둘 다 남고, 같은 칸은 나중 것을 남기고 알린다.
+ put(items=>{items['e:o1']={t:later+60000,d:{...items['e:o1'].d,title:'노트북에서 고친 일',place:'도서실'}}});
+ await edit(s=>{const e=s.events.find(x=>x.id==='o1');e.time='14:00';e.title='이 PC에서 고친 일'});
+ await press('now').catch(()=>{});await idle();
+ await until('두 PC의 고침을 합침',async()=>(await state()).events.find(e=>e.id==='o1').place==='도서실');await idle();
+ {const e=(await state()).events.find(x=>x.id==='o1');assert.deepEqual([e.title,e.time],['노트북에서 고친 일','14:00']);
+  assert.deepEqual([doc().items['e:o1'].d.title,doc().items['e:o1'].d.time,doc().items['e:o1'].d.place],['노트북에서 고친 일','14:00','도서실'])}
+ assert.match(await msg(),/나중 것으로 남겼어요 · ‘노트북에서 고친 일’/);
+ put(items=>{items['e:o1']={t:later+120000,d:{...items['e:o1'].d,title:'노트북에서 적은 일',time:'',place:undefined}}});await press('now');await idle();
+ assert.deepEqual(await titles(),['노트북에서 적은 일']);assert.equal(await msg(),'');
+ console.log('PASS 같은 할 일을 두 PC에서 고치면 칸마다 합치고, 겹친 칸은 나중 것을 남겨 알림');
+
  // 4. 이 PC에서 적으면 저절로 올라가고, 고치고 지운 것도 올라간다.
  await memo('이 PC에서 방금 적은 메모');
  await until('적은 메모가 저절로 올라감',async()=>Object.values(doc().items).some(x=>x.d?.text==='이 PC에서 방금 적은 메모'));

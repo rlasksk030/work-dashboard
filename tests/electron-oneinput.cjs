@@ -138,6 +138,17 @@ app.whenReady().then(async()=>{
  await click('#clear');await js('document.activeElement?.blur();true');
  log('이름을 적어 부탁한 일은 그 사람 것으로 읽음');
 
+ // 담당 칸에 이름 대신 맡은 자리를 적은 계획서도 업무분장표에서 사람을 찾는다. 제목 속 ‘교무’는 담당으로 보지 않는다.
+ {const kept=[sent.length,data.requests.length,data.answers.length],was=await js('localStorage['+JSON.stringify(key)+']');
+  await seed(function(key){const s=JSON.parse(localStorage[key]),R=s.sheets.find(x=>/업무분장/.test(x.name)).rows;R[2][1]='교무부장';R[3][1]='6-1 담임';s.events=[];s.checklists=[];localStorage[key]=JSON.stringify(s)}.toString());
+  const roles=['달빛 축제 운영 계획','일시: '+dot(day(20))+' 10:00','추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t교무 회의 자료 만들기\t교무',dot(day(12))+'\t교무 안건 모으기\t','업무 분담','역할\t담당자','동선 안내\t6학년 담임','음향 점검\t교무, 다은결'].join('\n');
+  await paste(roles);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','자리로 적은 계획서');
+  const s=await state(),it=s.checklists[0].items.map(i=>i.who+':'+i.text.replace(/^.*까지 /,'')).sort();
+  assert.equal(s.events.find(e=>e.title==='교무 회의 자료 만들기').owner,'나래솔');assert.ok(!/나래솔/.test(s.events.find(e=>e.title==='교무 안건 모으기').owner));
+  assert.deepEqual(it,['나래솔:교무 회의 자료 만들기','나래솔:음향 점검','다은결:동선 안내','다은결:음향 점검']);
+  await js('localStorage['+JSON.stringify(key)+']='+JSON.stringify(was)+';true');await w.reload();await wait(500);await until('!!document.getElementById("spsay")');await js('window.confirm=()=>true;true');await wait(700);
+  [sent.length,data.requests.length,data.answers.length]=kept;
+  log('담당 칸의 맡은 자리(교무·6학년 담임)도 사람에게 배정')}
  // 계획서 글 하나를 붙여넣으면 일정, 내 할 일, 다른 선생님의 할 일로 나뉜다.
  const plan=['별빛 축제 운영 계획','1. 개요','일시: '+dot(day(20))+' 10:00','장소: 강당','2. 추진 일정','일시\t추진 내용\t담당',dot(day(10))+'\t안내장 만들기\t가온별',dot(day(12))+'\t음향 점검\t나래솔','3. 업무 분담','역할\t담당자\t세부 내용','사회\t나래솔\t대본 준비','안전\t다은결\t동선 안내'].join('\n');
  await paste(plan);await until('document.getElementById("planmsg").textContent.includes("추가했어요")','계획서 자동 등록');

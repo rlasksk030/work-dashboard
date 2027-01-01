@@ -138,6 +138,35 @@ exercise('views',async({width,js,load,wait,until,click,goto,shot,today})=>{
   await goto('data-sheet');assert.ok(await js('document.getElementById("ownbox").innerText.includes("둘째 표")||[...document.querySelectorAll("#ownbox input,#ownbox textarea,#ownbox td")].some(n=>(n.value||n.textContent)==="둘째 표")'),why)
  };
  await same('나갔다 옴');await load();await wait(400);await pc();await same('다시 켬');
+ // 업무 시트의 ‘크게 보기’도 직접 되돌릴 때까지 남는다. 다른 화면에서는 메뉴를 가리지 않는다.
+ const wide=()=>js('document.getElementById("sheetWide").open');
+ if(await js('!!document.getElementById("sheetZoom").offsetWidth')){
+  await click('#sheetZoom');assert.equal(await wide(),true);
+  await goto('home');assert.equal(await wide(),false);await goto('sched-cal');assert.equal(await wide(),false);
+  await goto('data-sheet');await until('document.getElementById("sheetWide").open');
+  assert.equal(await js('document.getElementById("sheetZoom").textContent+"|"+!!document.querySelector("#sheetWide #ownbox")'),'원래 크기|true');
+  await load();await wait(400);await pc();assert.equal(await wide(),false,'첫 화면은 그대로');
+  await goto('data-sheet');await until('document.getElementById("sheetWide").open');
+  await click('#sheetZoom');assert.equal(await wide(),false);
+  await goto('home');await goto('data-sheet');await wait(120);assert.equal(await wide(),false,'원래 크기로 되돌림')
+ }
+ // 주말 날짜를 고르면 주말 칸이 펴지고, 그 뒤에 직접 접으면 접힌 채로 남는다. 다시 그 날짜를 누르면 펴진다.
+ const sat=(()=>{const d=new Date(today+'T12:00');d.setDate(d.getDate()+(6-d.getDay()+7)%7+7);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')})();
+ await js('(()=>{const s=JSON.parse(localStorage.getItem("work-dash-v2"));s.events.push({id:"sat1",cal:"me",date:'+JSON.stringify(sat)+',title:"토요일 행사 준비",kind:"일정",from:"나"});delete s.ui.views.calScope;localStorage.setItem("work-dash-v2",JSON.stringify(s));return true})()');
+ await load();await wait(300);await pc();await goto('sched-cal');await click('.calbar [data-cv=week]');
+ const day=()=>js('(()=>{const b=document.createElement("button");b.dataset.d='+JSON.stringify(sat)+';document.body.append(b);b.click();b.remove();return true})()');
+ const fold='details[data-fold="weekend:'+sat+'"]',end=()=>js('document.querySelector('+JSON.stringify(fold)+')?.open');
+ await day();await wait(120);
+ if(await end()!==undefined){
+  assert.equal(await end(),true,'고른 주말');
+  await click(fold+' summary');await wait(60);assert.equal(await end(),false);
+  await js('drawCal();true').catch(()=>{});assert.equal(await end(),false,'접은 뒤 다시 그림');
+  await goto('home');await goto('sched-cal');assert.equal(await end(),false,'접고 나갔다 옴');
+  await day();await wait(120);assert.equal(await end(),true,'다시 고름')
+ }else assert.ok(width<700,'PC 주간 보기에는 주말 칸이 있다');
+ // 한 줄 쪽지 칸의 안내 글은 좁은 화면에서도 잘리지 않는다.
+ const hint=await js('(()=>{const d=document.getElementById("drop"),s=getComputedStyle(d),c=document.createElement("canvas").getContext("2d");c.font=s.font;return [c.measureText(d.placeholder).width,d.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),d.placeholder]})()');
+ if(hint[1]>0)assert.ok(hint[0]<=hint[1],JSON.stringify(hint));
  // 접어 둔 체크리스트라도 다른 화면에서 콕 집어 열면 펴진다.
  const ck=()=>js('document.querySelector("details[data-fold=\\"ck:ck1\\"]").open');
  await goto('req-ck');if(await ck())await click('details[data-fold="ck:ck1"] summary');assert.equal(await ck(),false);
