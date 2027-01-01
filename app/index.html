@@ -8155,7 +8155,7 @@ function fillRoster(text){
   rosterPairs=rosterPairs.filter(x=>x!==cur||other).filter(x=>x===cur||x.id>start||rosterLink.includes(x)&&!x.claim||(x.claim||x.email!==r.email)&&(!r.name||x.name!==r.name)).concat(p);
   if(i>=0&&!other)rosterLink[i]=p
  }
- const parts=[add.length?add.length+'명의 주소를 넣었어요. 1과 l, 0과 O처럼 닮은 글자는 틀릴 수 있으니 아래 명단을 원래 명단과 맞춰 보세요.':rows.length?'이미 들어 있는 주소예요.':'주소를 찾지 못했어요.'];
+ const parts=[add.length?add.length+'명의 주소를 넣었어요. 1과 l, 0과 O처럼 닮은 글자는 틀릴 수 있으니 아래 명단을 원래 명단과 맞춰 보세요.':rows.length?'이미 들어 있는 주소예요.':'주소를 찾지 못했어요.'+(/\*{2,}/.test(text)&&!text.includes('@')?' 명단의 주소가 *로 가려져 있어요. 가려지지 않은 명단을 넣거나 위 칸에 주소를 직접 적어 주세요.':'')];
  const hid=add.filter(r=>r.masked).length;
  if(hid)parts.push('*로 가려진 주소 '+hid+'개도 그대로 넣었어요. 저장은 되지만, 그 선생님은 가려지지 않은 주소로 고쳐 적어야 로그인할 수 있어요.');
  if(other)parts.push('학교 도메인과 다른 주소 '+other+'개는 뺐어요.');
@@ -11518,6 +11518,7 @@ function sheetNotice(){
  $('sheetCheck').hidden=!drive.connected||!drive.team||(managed&&!admin);
  // 저장 위치를 확인하다 연결이 끝난 것을 알았으면, 누른 자리의 안내를 남겨 둔다.
  if($('sheetCheck').hidden&&!($('folderCheck').dataset.lost&&driveLost()))$('folderCheck').hidden=true;
+ if(drive.connected&&$('folderCheck').dataset.lost){delete $('folderCheck').dataset.lost;$('folderCheck').hidden=true}
  $('sheetNote').textContent=drive.waiting&&!drive.connected?WAITING+' 지금은 이 PC에만 저장해요.':driveLost()?lostNote():managed&&!drive.connected?'설정 → 관리자 설정에서 학교 공용 AIEP를 연결해 주세요. 지금은 이 PC에만 저장해요.':(drive.connected?(drive.schoolOnly?'전체 공유는 학교 공유 폴더에 자동 저장해요. 나만 보는 표는 이 PC에 남아요. ':'연결된 시트는 자동 저장돼요. ')+'학생 개인정보나 비공개 자료는 입력하지 마세요.':
   drive.enabled?'학교 드라이브에 연결하면 구글 시트를 만들고 함께 편집할 수 있어요. 지금은 이 PC에만 저장해요.':
   '학교 드라이브 연결 전 · 지금은 이 PC에만 저장돼요. 공유 대상도 실제로 적용되지 않아요.');

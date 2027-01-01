@@ -302,6 +302,10 @@ async function check(width,local=false){
   await until("document.getElementById('sheetConnect').offsetWidth>0");
   assert.equal(await run('location.hash'),managerMode?'#set-accounts':'#data-sheet');
   await run("document.getElementById('sheetCancel')?.click();true");await connect();
+  // 5) 새로고침 없이 바로 다시 연결해도 ‘먼저 다시 연결해 주세요’가 남지 않는다.
+  await run('location.hash='+JSON.stringify(managerMode?'set-accounts':'data-sheet'));await until("document.getElementById('sheetCheck').offsetWidth>0");await wait(200);
+  expire='checkFolder';await click('#sheetCheck');await until(off);await wait(150);assert.match(await seen('#folderCheck'),/다시 연결/);
+  await connect();assert.doesNotMatch(await run("document.getElementById('folderCheck').hidden?'':document.getElementById('folderCheck').textContent"),/다시 연결/,'다시 연결한 뒤 예전 안내');
   assert.equal(await mine(),kept,'이 PC의 자료는 그대로')
  }
 }
