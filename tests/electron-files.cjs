@@ -152,7 +152,8 @@ async function check(width,local=false){
  console.log('CENTER',width,JSON.stringify(centers));
  await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
  // 담백 화면은 바깥 틀을 모니터 너비로 두고 본문(.wrap)에서 너비를 멈춘다. 예전 화면은 틀이 1840에서 멈춘다.
- // Windows는 창이 모니터보다 커지지 않아 이 너비를 보지 못한다. 2560 모니터가 있는 맥에서만 본다.
+ // Windows 검사 서버는 모니터가 작아 창이 2560까지 커지지 않는다. 실제 너비를 함께 적어 둔다.
+ if(width===2560)console.log('창 너비',await run('innerWidth'));
  if(width===2560)assert.deepEqual(await run(`(()=>{const plain=!!document.getElementById('pside')?.offsetWidth,b=document.querySelector(plain?'.shell .wrap':'.shell').getBoundingClientRect();
   return [b.width<=(plain?2400:1840),document.documentElement.scrollWidth<=innerWidth+1]})()`),[true,true]);
  await shot('folder');

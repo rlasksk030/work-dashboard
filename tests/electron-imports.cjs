@@ -145,8 +145,11 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(data))+');true');
  await load();await wait(400);
  const due=width<700?'#mapp .moveDue button[data-later]':'#homeX .moveDue button[data-later]';
- // 마우스를 쓰는 PC에서는 그 줄에 마우스를 올리거나 키보드로 들어갔을 때 ‘내일로’가 보인다(담백 디자인 2번). 마우스가 없는 검사용 PC에서는 늘 보인다.
- if(width>=700&&await js('matchMedia("(hover:hover)").matches'))assert.equal(await visible(due),false,'줄에 들어가기 전');
+ // 마우스를 쓰고 오늘 화면이 넓으면(42rem부터) 그 줄에 마우스를 올리거나 키보드로 들어갔을 때만 ‘내일로’가 보인다(담백 디자인 2번).
+ // 좁으면 늘 보인다. Windows 검사 서버는 모니터가 작아 1366으로 띄운 창도 좁아지므로, 적어 둔 너비가 아니라 실제 너비로 가린다.
+ const [real,tuck]=await js(`(()=>{const h=document.getElementById('homeX'),c=getComputedStyle(h),rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return [innerWidth,matchMedia('(hover:hover)').matches&&h.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)>=42*rem]})()`);
+ if(width>=700){assert.equal(await visible(due),!tuck,'줄에 들어가기 전 · 창 '+real);log('미루기 단추는 '+(tuck?'줄에 들어가면 보임':'늘 보임')+' · 창 '+real)}
  await js('document.querySelector('+JSON.stringify(due)+').focus();true');
  assert.ok(await visible(due),due);
  await shot('postpone',due);
