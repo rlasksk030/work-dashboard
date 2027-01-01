@@ -145,6 +145,9 @@ exercise('imports',async({js,load,until,width,goto,wait,click,value,shot,today})
  await js('localStorage.setItem("work-dash-v2",'+JSON.stringify(JSON.stringify(data))+');true');
  await load();await wait(400);
  const due=width<700?'#mapp .moveDue button[data-later]':'#homeX .moveDue button[data-later]';
+ // 마우스를 쓰는 PC에서는 그 줄에 마우스를 올리거나 키보드로 들어갔을 때 ‘내일로’가 보인다(담백 디자인 2번). 마우스가 없는 검사용 PC에서는 늘 보인다.
+ if(width>=700&&await js('matchMedia("(hover:hover)").matches'))assert.equal(await visible(due),false,'줄에 들어가기 전');
+ await js('document.querySelector('+JSON.stringify(due)+').focus();true');
  assert.ok(await visible(due),due);
  await shot('postpone',due);
  await click(due);await wait(200);

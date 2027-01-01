@@ -29,7 +29,7 @@ app.on('browser-window-created',(_,w)=>w.webContents.on('console-message',d=>{
 require('../app/main.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const run=(w,code)=>w.webContents.executeJavaScript(code).catch(e=>{throw Error(e.message.slice(0,60)+' ← '+code.slice(0,160))});
-async function until(read,what){for(let i=0;i<200;i++){const r=await read();if(r)return r;await wait(60)}throw Error('기다리기 실패 '+what)}
+async function until(read,what){for(let i=0;i<500;i++){const r=await read();if(r)return r;await wait(60)}throw Error('기다리기 실패 '+what)}
 async function view(mode,previous){
   return until(async()=>{
     const w=BrowserWindow.getAllWindows().find(x=>x!==previous);

@@ -151,7 +151,10 @@ async function check(width,local=false){
  assert.ok(centers.lines.length&&centers.lines.every(d=>d<=1),JSON.stringify(centers));
  console.log('CENTER',width,JSON.stringify(centers));
  await run("chooseTestFile(document.querySelector('#fup'),'추가 업무 자료');true");
- if(width===2560)assert.ok(await run('document.querySelector(".shell").getBoundingClientRect().width<=1840'));
+ // 담백 화면은 바깥 틀을 모니터 너비로 두고 본문(.wrap)에서 너비를 멈춘다. 예전 화면은 틀이 1840에서 멈춘다.
+ // Windows는 창이 모니터보다 커지지 않아 이 너비를 보지 못한다. 2560 모니터가 있는 맥에서만 본다.
+ if(width===2560)assert.deepEqual(await run(`(()=>{const plain=!!document.getElementById('pside')?.offsetWidth,b=document.querySelector(plain?'.shell .wrap':'.shell').getBoundingClientRect();
+  return [b.width<=(plain?2400:1840),document.documentElement.scrollWidth<=innerWidth+1]})()`),[true,true]);
  await shot('folder');
  const available=()=>run('Array.from(document.querySelectorAll("#fuprel option"),o=>o.value).filter(Boolean)');
  assert.deepEqual(await available(),['pick0']);
