@@ -4,9 +4,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {run,FILE}=require('../app/own-sync.cjs');
 // 가상 드라이브: 이 프로그램이 만든 파일만 보인다.
 function fake({revs=true}={}){
- const files=new Map(),calls=[];let n=0,down=null,made=0;
+ const files=new Map(),calls=[];let n=0,down=null,made=0,clock=Date.UTC(2031,0,1);
  // 드라이브는 내용을 쓸 때마다 새 판 번호를 붙인다. revs가 false면 번호를 알려 주지 않는 때를 흉내 낸다.
- const rev=f=>revs&&f.rev?{headRevisionId:f.rev}:{};
+ const rev=f=>({...(revs&&f.rev?{headRevisionId:f.rev}:{}),...(f.at?{modifiedTime:new Date(f.at).toISOString()}:{})});
  const reply=(body,status=200)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
  const fetch=async(url,init={})=>{
   const u=new URL(url),method=init.method||'GET';calls.push(method+' '+u.pathname+(u.searchParams.get('alt')?'?media':''));
@@ -23,11 +23,11 @@ function fake({revs=true}={}){
   if(!f)return reply({error:{errors:[{reason:'notFound'}]}},404);
   // 실제 드라이브처럼 휴지통의 파일도 번호로는 읽힌다.
   if(method==='GET'&&u.searchParams.get('fields'))return reply({id,trashed:!!f.trashed,...rev(f)});
-  if(u.pathname.startsWith('/upload/')){f.text=init.body;f.writes=(f.writes||0)+1;f.rev='rev'+(++made);return reply({id,...rev(f)})}
+  if(u.pathname.startsWith('/upload/')){f.text=init.body;f.writes=(f.writes||0)+1;f.rev='rev'+(++made);f.at=clock;return reply({id,...rev(f)})}
   if(method==='PATCH'){Object.assign(f,JSON.parse(init.body));return reply({id})}
   return reply(f.text);
  };
- return {fetch,files,calls,set down(v){down=v}};
+ return {fetch,files,calls,set down(v){down=v},set clock(v){clock=v},get clock(){return clock}};
 }
 const signal=new AbortController().signal;
 const todo=(id,title)=>({id,cal:'me',date:'2031-03-04',title,kind:'마감',done:false});
@@ -78,16 +78,37 @@ test('파일을 드라이브에서 지워도 이 PC의 자료는 남고 새 파�
  assert.equal(r.file,'file00000002');assert.ok(a.items['e:1']);
  assert.ok(JSON.parse(g.files.get(r.file).text).items['e:1'].d);
 });
-test('두 PC가 동시에 파일을 만들었으면 하나로 모으고 나머지는 휴지통으로 옮긴다',async()=>{
+const live=g=>[...g.files].filter(([,f])=>!f.trashed);
+test('PC마다 자기 파일에만 쓰고, 예전 판이 함께 쓰던 파일은 읽기만 한다',async()=>{
  const g=fake(),a=pc(g),b=pc(g);
+ const old=JSON.stringify({app:'work-dashboard',kind:'own',v:1,items:{'e:b':{t:900,d:todo('b','예전 판에서 적은 일')}}});
+ g.files.set('file00000009',{text:old,name:FILE});
  a.items['e:a']=todo('a','학교 PC');await a.sync(1000);
- // b는 a의 파일이 보이기 전에 따로 만들었다.
- g.files.set('file00000009',{text:JSON.stringify({app:'work-dashboard',kind:'own',v:1,items:{'e:b':{t:900,d:todo('b','노트북')}}}),name:FILE});
- const c=pc(g);await c.sync(2000);
- assert.deepEqual(Object.keys(c.items).sort(),['e:a','e:b']);
- assert.equal(g.files.get('file00000009').trashed,true);assert.ok(!g.files.get('file00000001').trashed);
- assert.deepEqual(Object.keys(JSON.parse(g.files.get('file00000001').text).items).sort(),['e:a','e:b']);
- await b.sync(3000);assert.deepEqual(Object.keys(b.items).sort(),['e:a','e:b']);
+ b.items['e:c']=todo('c','노트북');await b.sync(1100);
+ const mine=g.files.get(a.led['#'].f),text=mine.text;
+ b.items['e:a']={...b.items['e:a'],done:true};await b.sync(1200);
+ assert.equal(mine.text,text,'다른 PC가 고쳐도 내 파일은 그대로다');assert.notEqual(b.led['#'].f,a.led['#'].f);
+ assert.equal(g.files.get('file00000009').text,old);assert.ok(!g.files.get('file00000009').trashed);
+ await a.sync(1300);const c=pc(g);await c.sync(1400);
+ for(const p of [a,b,c]){assert.deepEqual(Object.keys(p.items).sort(),['e:a','e:b','e:c']);assert.equal(p.items['e:a'].done,true)}
+ assert.equal(live(g).length,3,'받기만 한 PC는 파일을 만들지 않는다');
+});
+test('만든 직후 목록에 안 보여 내 파일이 둘이 되면 하나로 모은다',async()=>{
+ const g=fake(),a=pc(g);a.items['e:1']=todo('1','일');await a.sync(1000);
+ const first=a.led['#'].f,doc=JSON.parse(g.files.get(first).text);
+ g.files.set('file00000007',{text:JSON.stringify({...doc,items:{'e:2':{t:900,d:todo('2','다른 일'),n:[900,doc.pc],v:{[doc.pc]:900}}}}),name:FILE});
+ await a.sync(2000);
+ assert.deepEqual(Object.keys(a.items).sort(),['e:1','e:2']);assert.deepEqual(live(g).map(([id])=>id),[first]);
+});
+test('오래 쓰지 않은 PC의 파일은 내용을 옮겨 담은 뒤에만 휴지통으로 옮긴다',async()=>{
+ const g=fake(),a=pc(g),b=pc(g),day=86400000;
+ b.items['e:b']=todo('b','예전 노트북에서 적은 일');await b.sync(1000);const left=b.led['#'].f;
+ g.clock+=80*day;a.items['e:a']=todo('a','일');await a.sync(2000);assert.ok(!g.files.get(left).trashed,'석 달이 안 됐으면 둔다');
+ g.clock+=20*day;a.items['e:a']={...a.items['e:a'],done:true};await a.sync(3000);
+ assert.equal(g.files.get(left).trashed,true);assert.ok(JSON.parse(g.files.get(a.led['#'].f).text).items['e:b'].d);
+ // 그 PC를 다시 켜면 이어서 맞추고, 고친 것이 있을 때 새 파일을 만든다.
+ await b.sync(4000);assert.equal(b.items['e:a'].done,true);assert.equal(live(g).length,1);
+ b.items['e:b']={...b.items['e:b'],title:'다시 켠 노트북'};await b.sync(5000);await a.sync(6000);assert.equal(a.items['e:b'].title,'다시 켠 노트북');
 });
 test('읽을 수 없는 파일은 빈 것으로 보고, 더 새 판이 쓴 파일은 건드리지 않는다',async()=>{
  const g=fake(),a=pc(g);
@@ -138,12 +159,93 @@ test('두 PC가 같은 순간에 올려도 한쪽이 고치거나 지운 것이 
   await a.sync(9100);await b.sync(9200);assert.deepEqual(a.items,b.items);
  }
 });
-test('다른 PC가 계속 쓰고 있으면 이 PC의 자료와 장부를 그대로 두고 다음에 맞춘다',async()=>{
- const g=fake(),a=pc(g);a.items['e:1']=todo('1','일');await a.sync(1000);
- a.items['e:2']=todo('2','새 일');const f=g.files.get(a.file),raw=g.fetch,led=a.led;let n=0;
- const r=await run({key:'key',signal,items:a.items,led,file:a.file,now:2000,fetch:async(u,i)=>{const got=await raw(u,i);if(u.includes('alt=media'))f.rev='other'+(++n);return got}});
- assert.deepEqual(r,{error:'busy'});assert.equal(n,4);assert.equal(f.writes,1);
- await a.sync(3000);assert.ok(JSON.parse(f.text).items['e:2'].d);
+// 저장 요청이 드라이브에 늦게 도착한 경우. 먼저 보낸 b의 저장을 붙잡아 두고, a가 저장까지 마친 뒤에 도착시킨다.
+async function late(g,a,b){
+ const raw=g.fetch;let release,started;const held=new Promise(r=>release=r),sent=new Promise(r=>started=r);let once=false;
+ g.fetch=async(u,x)=>{if(u.includes('uploadType=media')&&!once){once=true;started();await held}return raw(u,x)};
+ const slow=b.sync(2100);await sent;const ra=await a.sync(2000);release();const rb=await slow;g.fetch=raw;return [ra,rb];
+}
+test('저장 요청이 늦게 도착해도 다른 PC가 먼저 저장한 내용이 바로 남아 있다',async()=>{
+ const change={
+  '다른 칸':[x=>({...x,title:'가 고침'}),x=>({...x,done:true}),e=>assert.deepEqual([e.title,e.done],['가 고침',true]),0],
+  '같은 칸':[x=>({...x,title:'가 고침'}),x=>({...x,title:'나 고침'}),e=>assert.equal(e.title,'나 고침'),1],
+  '지움과 고침':[()=>undefined,x=>({...x,done:true}),e=>assert.equal(e.done,true),1],
+  '고침과 지움':[x=>({...x,done:true}),()=>undefined,e=>assert.equal(e.done,true),1],
+  '지움과 지움':[()=>undefined,()=>undefined,e=>assert.equal(e,undefined),0]};
+ for(const [name,[one,two,check,told]] of Object.entries(change)){
+  const g=fake(),a=pc(g),b=pc(g);a.items={'e:1':todo('1','처음'),'e:2':todo('2','둘')};await a.sync(1000);await b.sync(1100);
+  const put=(p,f)=>{const v=f(p.items['e:1']);if(v)p.items['e:1']=v;else delete p.items['e:1']};
+  put(a,one);put(b,two);
+  const both=await late(g,a,b);assert.deepEqual(both.map(r=>r.error),[undefined,undefined],name);
+  // 두 PC가 다시 맞추기 전에 새 PC에서 읽어도 이미 합쳐져 있다.
+  const c=pc(g);await c.sync(2300);check(c.items['e:1']);assert.ok(c.items['e:2']);
+  const again=[await a.sync(2500),await b.sync(2700)];
+  assert.deepEqual(again.map(r=>(r.clash||[]).length),[told,told],name+': 못 본 채 부딪힌 것은 두 PC 모두에 알린다');
+  check(a.items['e:1']);assert.deepEqual(a.items,b.items);
+  assert.deepEqual([await a.sync(2900),await b.sync(3000)].map(r=>r.clash),[undefined,undefined],name+': 한 번만 알린다');
+ }
+});
+test('다른 PC가 계속 쓰고 있어도 내 자료를 바로 올리고, 어느 쪽도 잃지 않는다',async()=>{
+ const g=fake(),a=pc(g),b=pc(g);a.items['e:1']=todo('1','일');await a.sync(1000);await b.sync(1100);
+ const raw=g.fetch;let n=0,busy=false;
+ // a가 드라이브에 무엇을 할 때마다 b가 새 일을 적어 저장한다.
+ const noisy=async(u,x)=>{if(!busy){busy=true;n++;b.items['e:b'+n]=todo('b'+n,'노트북 '+n);await b.sync(1500+n);busy=false}return raw(u,x)};
+ a.items['e:2']=todo('2','새 일');
+ const r=await run({key:'key',signal,items:a.items,led:a.led,file:a.file,now:2000,fetch:noisy});
+ assert.equal(r.error,undefined);assert.ok(n>2);
+ for(const k of r.drop)delete a.items[k];Object.assign(a.items,r.put);a.led=r.led;
+ await a.sync(3000);const c=pc(g);await c.sync(3100);
+ assert.equal(Object.keys(c.items).length,2+n);assert.deepEqual(c.items,a.items);
+});
+test('저장은 됐는데 답만 끊기면 성공으로 알리지 않고, 다시 맞추면 그대로 이어진다',async()=>{
+ const g=fake(),a=pc(g),b=pc(g);a.items['e:1']=todo('1','처음');
+ const raw=g.fetch,cut=()=>{g.fetch=async(u,x)=>{const res=await raw(u,x);if(u.includes('uploadType=media'))throw Error('offline');return res}};
+ // 맨 처음 만들 때 끊긴 경우: 본체가 준 PC 글자로 자기 파일을 알아본다.
+ const go=(p,now,id)=>run({key:'key',signal,fetch:g.fetch,items:p.items,led:p.led,file:p.file,pc:id,now}).then(r=>{if(!r.error){for(const k of r.drop)delete p.items[k];Object.assign(p.items,r.put);p.led=r.led;p.file=r.file}return r});
+ cut();assert.deepEqual(await go(a,1000,'pcaaaaaaaa'),{error:'network'});g.fetch=raw;
+ a.items['e:1']={...a.items['e:1'],title:'끊긴 뒤 고침'};
+ const r=await go(a,2000,'pcaaaaaaaa');assert.equal(r.clash,undefined);assert.equal(a.items['e:1'].title,'끊긴 뒤 고침');assert.equal(live(g).length,1);
+ await go(b,2100,'pcbbbbbbbb');b.items['e:1']={...b.items['e:1'],done:true};
+ cut();assert.deepEqual(await go(b,2200,'pcbbbbbbbb'),{error:'network'});g.fetch=raw;
+ a.items['e:1']={...a.items['e:1'],title:'한 번 더'};await go(a,2300,'pcaaaaaaaa');
+ assert.equal((await go(b,2400,'pcbbbbbbbb')).clash,undefined);await go(a,2500,'pcaaaaaaaa');
+ assert.deepEqual([a.items['e:1'].title,a.items['e:1'].done],['한 번 더',true]);assert.deepEqual(a.items,b.items);
+});
+test('부딪힌 것을 정리해 저장한 뒤 답만 끊기면, 다음에 맞출 때 알린다',async()=>{
+ const g=fake(),a=pc(g),b=pc(g);a.items['e:1']=todo('1','처음');await a.sync(1000);await b.sync(1100);
+ a.items['e:1']={...a.items['e:1'],title:'가 고침'};await a.sync(2000);b.items['e:1']={...b.items['e:1'],title:'나 고침'};
+ const raw=g.fetch;g.fetch=async(u,x)=>{const res=await raw(u,x);if(u.includes('uploadType=media'))throw Error('offline');return res};
+ assert.deepEqual(await b.sync(2100),{error:'network'});g.fetch=raw;
+ assert.deepEqual((await b.sync(2200)).clash,[{k:'e:1',name:'나 고침'}]);
+ assert.equal((await b.sync(2300)).clash,undefined);assert.equal((await a.sync(2400)).clash,undefined);
+ b.items['e:1']={...b.items['e:1'],done:true};assert.equal((await b.sync(2500)).clash,undefined);assert.equal((await b.sync(2600)).clash,undefined);
+});
+// 0.1.112까지의 판이 드라이브를 쓰던 순서 그대로: 목록 → 모두 읽기 → (새 형식이 있으면 멈춤) → 첫 파일에 쓰기 → 나머지 치우기
+async function oldRun(g,change){
+ const get=async(u,x={})=>(await g.fetch('https://www.googleapis.com'+u,{...x,headers:{Authorization:'Bearer key'}}));
+ const ids=(await (await get('/drive/v3/files?q='+encodeURIComponent("name='"+FILE+"'"))).json()).files.map(f=>f.id),docs=[];
+ for(const id of ids){let d=null;try{d=JSON.parse(await (await get('/drive/v3/files/'+id+'?alt=media')).text())}catch{}if(d?.v>1)return 'newer';docs.push(d?.items||{})}
+ const items=change(Object.assign({},...docs)),id=ids[0]||(await (await get('/drive/v3/files',{method:'POST',body:JSON.stringify({name:FILE})})).json()).id;
+ return {send:()=>get('/upload/drive/v3/files/'+id,{method:'PATCH',body:JSON.stringify({app:'work-dashboard',kind:'own',v:1,items})}),rest:()=>Promise.all(ids.slice(1).map(x=>get('/drive/v3/files/'+x,{method:'PATCH',body:'{"trashed":true}'})))};
+}
+test('예전 판과 함께 쓰면 예전 판은 멈추고 알리며, 먼저 보내 둔 저장이 늦게 도착해도 새 판의 내용이 남는다',async()=>{
+ const g=fake(),a=pc(g);
+ await (await oldRun(g,()=>({'e:1':{t:1000,d:todo('1','처음')}}))).send();
+ await a.sync(1500);assert.equal(live(g).length,1,'받기만 했을 때는 예전 판도 그대로 쓴다');
+ a.items['e:1']={...a.items['e:1'],title:'새 판에서 고침'};
+ const waiting=await oldRun(g,items=>({...items,'e:1':{t:1900,d:{...items['e:1'].d,done:true}}}));
+ await a.sync(2000);await waiting.send();await waiting.rest();
+ const c=pc(g);await c.sync(2100);assert.deepEqual([c.items['e:1'].title,c.items['e:1'].done],['새 판에서 고침',true]);
+ await a.sync(2200);assert.deepEqual(a.items,c.items);
+ const before=JSON.stringify([...g.files]);
+ assert.equal(await oldRun(g,x=>x),'newer','이제 예전 판은 업데이트하라고 알리고 아무것도 쓰지 않는다');
+ assert.equal(JSON.stringify([...g.files]),before);
+});
+test('막 만든 빈 파일을 예전 판이 치웠으면 되돌려 놓는다',async()=>{
+ const g=fake(),a=pc(g),raw=g.fetch;a.items['e:1']=todo('1','일');
+ g.fetch=async(u,x)=>{const res=await raw(u,x);if(x.method==='POST')for(const f of g.files.values())f.trashed=true;return res};
+ await a.sync(1000);g.fetch=raw;
+ const b=pc(g);await b.sync(1100);assert.ok(b.items['e:1']);
 });
 test('드라이브가 판 번호를 알려 주지 않아도 예전처럼 맞춘다',async()=>{
  const g=fake({revs:false}),a=pc(g),b=pc(g);

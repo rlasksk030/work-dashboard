@@ -204,11 +204,125 @@ test('한 PC에서 지우고 다른 PC에서 고쳤으면 고친 내용을 남�
  delete b.items['e:1'];sync(b,drive,2200);assert.deepEqual(sync(a,drive,2300).clash,[]);
  assert.deepEqual([a.items,b.items],[{},{}]);
 });
-test('칸별 기록이 없는 예전 장부는 지금처럼 나중 것을 남기고, 다음부터 칸별로 합친다',()=>{
+test('칸별 기록이 없는 장부로 두 PC가 따로 고쳐도 두 내용을 모두 남긴다',()=>{
  const {a,b,drive,both}=parted(todo('1','점검'));
  for(const p of [a,b])for(const k in p.led)delete p.led[k].b;
  a.items['e:1']={...a.items['e:1'],title:'먼저'};b.items['e:1']={...b.items['e:1'],done:true};
  sync(a,drive,2000);assert.deepEqual(sync(b,drive,2100).clash,[]);
- assert.deepEqual([both().title,a.items['e:1'].done],['점검',true]);
+ assert.deepEqual([both().title,a.items['e:1'].done],['먼저',true]);
  assert.ok(a.led['e:1'].b&&b.led['e:1'].b);
+});
+// 0.1.111과 0.1.112가 남긴 장부와 파일. 0.1.112의 장부에는 칸 값(b)이 이름 없이 이어져 있었다.
+const {createHash}=require('node:crypto');
+const cell=(n,v)=>createHash('sha256').update(n+':'+M.stable(v)).digest('base64').slice(0,4);
+const oldRow=(d,t,b)=>({t,h:M.digest(d),u:1,...(b?{b:Object.keys(d).filter(n=>n!=='id'&&d[n]!==undefined).sort().map(n=>cell(n,d[n])).join('')}:{})});
+function oldPair(items,withB=false,t=1000){
+ const drive={doc:{app:'work-dashboard',kind:'own',v:1,items:Object.fromEntries(Object.entries(items).map(([k,d])=>[k,{t,d}]))}};
+ const one=()=>({items:structuredClone(items),led:Object.fromEntries(Object.entries(items).map(([k,d])=>[k,oldRow(d,t,withB)]))});
+ return {a:one(),b:one(),drive};
+}
+// 새 판은 PC마다 자기 문서를 쓰고, 예전 판이 함께 쓰던 문서(docs[0])는 읽기만 한다.
+function syncAll(p,docs,at,now,opt={}){
+ const s=M.stamp(p.led,p.items,now,opt.fresh),note=[],rows=docs.map(M.remote);
+ const r=M.merge(s.led,s.data,M.fold(rows,note,s.led),now,[],{docs:rows,note,own:docs[at]?rows[at]:Object.create(null),mine:opt.mine});
+ for(const k of r.drop)delete p.items[k];Object.assign(p.items,r.put);p.led=JSON.parse(JSON.stringify(r.led));
+ if(r.write)docs[at]=JSON.parse(JSON.stringify(r.doc));
+ return r;
+}
+test('예전 판에서 업데이트한 두 PC가 처음 맞추기 전에 각각 고쳐도 사라지거나 조용히 덮이지 않는다',()=>{
+ for(const withB of [false,true])for(const kind of ['칸','같은 칸','지움','칸을 비움']){
+  const {a,b,drive}=oldPair({'e:1':todo('1','처음',{place:'강당'}),'e:2':todo('2','그대로')},withB),docs=[drive.doc],was=JSON.stringify(drive.doc),tag=kind+withB;
+  if(kind==='지움')delete a.items['e:1'];
+  else if(kind==='칸을 비움')delete a.items['e:1'].place;
+  else a.items['e:1'].title='학교에서 고침';
+  if(kind==='같은 칸')b.items['e:1'].title='집에서 고침';else b.items['e:1'].done=true;
+  const ra=syncAll(a,docs,1,2000),rb=syncAll(b,docs,2,2100);syncAll(a,docs,1,2200);
+  const c=pc();syncAll(c,docs,3,2300);
+  assert.deepEqual(a.items,b.items,tag);assert.deepEqual(a.items,c.items,tag);assert.deepEqual(ra.clash,[],tag);
+  const e=c.items['e:1'];
+  if(kind==='칸')assert.deepEqual([e.title,e.done,e.place,rb.clash.length],['학교에서 고침',true,'강당',0],tag);
+  if(kind==='칸을 비움')assert.deepEqual([e.title,e.done,'place' in e,rb.clash.length],['처음',true,false,0],tag);
+  if(kind==='같은 칸')assert.deepEqual([e.title,rb.clash],['집에서 고침',[{k:'e:1',name:'집에서 고침'}]],tag);
+  if(kind==='지움')assert.deepEqual([e.done,rb.clash],[true,[{k:'e:1',kept:1,name:'처음'}]],tag);
+  assert.equal(JSON.stringify(docs[0]),was,'예전 판이 쓰던 파일은 고치지 않는다');
+  assert.equal(c.items['e:2'].title,'그대로');
+ }
+});
+test('예전 판이 쓰던 파일에 뒤늦게 저장이 도착해도 새 판에서 고친 칸을 지키고 함께 합친다',()=>{
+ const {a,b,drive}=oldPair({'e:1':todo('1','처음')}),docs=[drive.doc];
+ a.items['e:1'].title='새 판에서 고침';syncAll(a,docs,1,2000);
+ // 예전 판은 새 판의 고침을 보지 못한 채 완료만 표시해 저장했다.
+ docs[0]={...docs[0],items:{'e:1':{t:2500,d:{...todo('1','처음'),done:true}}}};
+ assert.deepEqual(syncAll(a,docs,1,3000).clash,[]);
+ assert.deepEqual([a.items['e:1'].title,a.items['e:1'].done],['새 판에서 고침',true]);
+ // 같은 칸까지 고쳐 저장했으면 나중 것을 남기고 알린다.
+ docs[0]={...docs[0],items:{'e:1':{t:3500,d:{...todo('1','예전 판에서 고침'),done:true}}}};
+ assert.deepEqual(syncAll(a,docs,1,4000).clash,[{k:'e:1',name:'예전 판에서 고침'}]);
+ assert.deepEqual(syncAll(a,docs,1,5000).clash,[],'한 번 알린 것은 다시 알리지 않는다');
+ // 그 뒤에 업데이트한 PC도 같은 내용이 된다.
+ b.items['e:1']={...todo('1','예전 판에서 고침'),done:true};b.led={'e:1':oldRow(b.items['e:1'],3500)};
+ syncAll(b,docs,2,6000);assert.deepEqual(b.items,a.items);
+});
+test('세 PC가 서로 못 본 채 고친 내용은 어떤 순서로 읽어도 같은 결과가 된다',()=>{
+ const start=todo('1','처음'),first=pc(),docs=[];first.items['e:1']=start;syncAll(first,docs,0,1000);
+ const pcs=[first,pc(),pc()];syncAll(pcs[1],docs,1,1100);syncAll(pcs[2],docs,2,1200);
+ const base=docs.slice();
+ const change=[d=>({...d,title:'가'}),d=>({...d,done:true,place:'강당'}),d=>({...d,title:'나',time:'09:00'})];
+ // 세 PC 모두 base만 보고 썼다.
+ const wrote=pcs.map((p,i)=>{p.items['e:1']=change[i](p.items['e:1']);const own=base.slice();syncAll(p,own,i,2000+i);return own[i]});
+ const results=new Set();
+ for(const order of [[0,1,2],[2,1,0],[1,2,0],[2,0,1]]){
+  const note=[],all=M.fold(order.map(i=>M.remote(wrote[i])),note);
+  results.add(M.stable(all['e:1'].d));assert.ok(note.some(x=>x.k==='e:1'&&x.f.includes('title')));
+ }
+ assert.deepEqual([...results],[M.stable({...start,title:'나',done:true,place:'강당',time:'09:00'})]);
+ const told=pcs.map((p,i)=>syncAll(p,wrote,i,3000+i).clash.length);
+ assert.deepEqual(told,[1,1,1],'못 본 고침이 있는 PC마다 한 번씩 알린다');
+ assert.deepEqual(pcs.map((p,i)=>syncAll(p,wrote,i,4000+i).clash.length),[0,0,0]);
+ assert.deepEqual(pcs[0].items,pcs[1].items);assert.deepEqual(pcs[0].items,pcs[2].items);
+});
+test('두 PC에서 바로가기를 각각 더하면 둘 다 남는다',()=>{
+ const link=name=>({name,url:'https://example.test/'+encodeURIComponent(name)}),docs=[],a=pc(),b=pc();
+ a.items['u:links']={id:'links',list:[link('처음')]};syncAll(a,docs,0,1000);syncAll(b,docs,1,1100);
+ a.items['u:links']={id:'links',list:[link('처음'),link('학교')]};b.items['u:links']={id:'links',list:[link('처음'),link('집')]};
+ syncAll(a,docs,0,2000);assert.deepEqual(syncAll(b,docs,1,2100).clash,[]);syncAll(a,docs,0,2200);
+ assert.deepEqual(a.items['u:links'].list.map(x=>x.name).sort(),['집','처음','학교']);assert.deepEqual(a.items,b.items);
+ // 부딪히지 않았으면 지운 바로가기는 지워진다.
+ a.items['u:links']={id:'links',list:[link('학교')]};syncAll(a,docs,0,3000);syncAll(b,docs,1,3100);
+ assert.deepEqual(b.items['u:links'].list.map(x=>x.name),['학교']);
+});
+test('장부 없이 같은 항목을 만나면 드라이브 것을 남기고 알리며, 백업을 되살린 뒤에는 되살린 것을 남긴다',()=>{
+ for(const mine of [false,true]){
+  const docs=[],a=pc(),b=pc();a.items['e:1']=todo('1','처음');syncAll(a,docs,0,1000);syncAll(b,docs,1,1100);
+  a.items['e:1']={...a.items['e:1'],title:'학교에서 고침'};syncAll(a,docs,0,2000);
+  b.led={};const r=syncAll(b,docs,1,3000,{mine});
+  assert.deepEqual(r.clash,mine?[]:[{k:'e:1',name:'학교에서 고침'}]);
+  syncAll(a,docs,0,4000);assert.deepEqual([a.items['e:1'].title,b.items['e:1'].title],mine?['처음','처음']:['학교에서 고침','학교에서 고침']);
+ }
+});
+test('지우기 전에 고친 칸은 되살아난 항목에서도 어떤 순서로 모아도 같다',()=>{
+ const docs=[],a=pc(),b=pc(),c=pc(),sets=new Set();
+ a.items['e:1']=todo('1','처음',{time:'09:00',place:'교실'});syncAll(a,docs,0,1000);syncAll(b,docs,1,1100);syncAll(c,docs,2,1200);
+ const before=docs.slice();
+ // a는 시각을 고쳐 올린 뒤 지우고, b는 그 시각을 받았다. c는 아무것도 못 본 채 제목을 고쳤다.
+ a.items['e:1']={...a.items['e:1'],time:'14:00'};syncAll(a,docs,0,2000);syncAll(b,docs,1,2100);
+ b.items['e:1']={...b.items['e:1'],place:'강당'};syncAll(b,docs,1,2200);syncAll(a,docs,0,2300);
+ delete a.items['e:1'];const own=[docs[0],docs[1]];syncAll(a,own,0,2400);
+ const far=before.slice();c.items['e:1']={...c.items['e:1'],title:'못 본 채 고침'};syncAll(c,far,2,2500);
+ const all=[own[0],docs[1],far[2]];
+ for(const order of [[0,1,2],[2,1,0],[1,2,0],[2,0,1],[0,2,1],[1,0,2]]){
+  const now=order.map(i=>all[i]),pcs=[a,b,c].map(p=>structuredClone(p));
+  for(let i=0;i<3;i++)for(const at of order)syncAll(pcs[at],all.slice(),at,3000+i);
+  const files=all.slice();for(let i=0;i<3;i++)for(const at of order)syncAll(pcs[at],files,at,4000+i);
+  assert.deepEqual(pcs[0].items,pcs[1].items);assert.deepEqual(pcs[0].items,pcs[2].items);sets.add(M.stable(pcs[0].items));assert.ok(now.length);
+ }
+ assert.equal(sets.size,1);assert.equal(a.items['e:1'],undefined);assert.match([...sets][0],/못 본 채 고침/);
+});
+test('내가 고쳐 올린 것을 지운 사이 다른 PC가 더 먼저 고쳤어도, 못 본 고침은 남기고 알린다',()=>{
+ const docs=[],a=pc(),b=pc();a.items['e:1']=todo('1','처음',{time:'09:00'});syncAll(a,docs,0,1000);syncAll(b,docs,1,1100);
+ const old=docs.slice();a.items['e:1']={...a.items['e:1'],time:'10:00'};syncAll(a,docs,0,2000);
+ // b는 a의 고침을 못 본 채 같은 칸을 더 나중에 고쳐 올리고, 곧바로 지웠다.
+ b.items['e:1']={...b.items['e:1'],time:'11:00'};syncAll(b,old,1,2100);docs[1]=old[1];delete b.items['e:1'];
+ assert.deepEqual(syncAll(b,docs,1,2200).clash,[{k:'e:1',kept:1,name:'처음'}]);assert.equal(b.items['e:1'].time,'10:00');
+ syncAll(a,docs,0,2300);assert.deepEqual(a.items,b.items);
 });

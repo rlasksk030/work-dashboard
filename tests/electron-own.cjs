@@ -243,5 +243,47 @@ app.whenReady().then(async()=>{
  now=await state();
  assert.equal(calls.length,sent);assert.equal(JSON.stringify(doc()),kept);assert.equal(now.events.length+now.memos.length,count+1);
  console.log('PASS 끄면 자료와 드라이브 파일은 그대로 두고 더 보내지 않음');
+
+ // 10. 진짜 두 PC: 집 노트북은 자기 파일에 따로 쓴다. 꺼 둔 사이 집에서 고친 것을 다시 켠 학교 PC의 옛 내용으로 덮지 않는다.
+ const {run}=require('../app/own-sync.cjs'),home={items:{},led:{}},quiet=new AbortController().signal;
+ const homeSync=async(fetch=global.fetch)=>{
+  const r=await run({key:'key',signal:quiet,fetch,items:home.items,led:home.led,file:home.file,pc:'homelaptop'});
+  if(!r.error){for(const k of r.drop)delete home.items[k];Object.assign(home.items,r.put);home.led=r.led;home.file=r.file}return r;
+ };
+ const liveFiles=()=>[...files].filter(([,f])=>!f.trashed),seenAt=async()=>(await state()).events.find(e=>e.id==='o1');
+ await homeSync();assert.equal(liveFiles().length,1,'받기만 한 PC는 파일을 만들지 않는다');
+ home.items['e:o1']={...home.items['e:o1'],title:'집에서 고친 제목',done:false};await homeSync();
+ assert.equal(liveFiles().length,2);
+ await press('on');await idle();
+ assert.deepEqual([(await seenAt()).title,(await seenAt()).done],['집에서 고친 제목',false],'꺼 둔 사이 집에서 고친 것이 남는다');
+ assert.ok((await state()).memos.some(m=>m.text==='끈 뒤 적은 메모'));
+ await homeSync();assert.ok(Object.values(home.items).some(x=>x.text==='끈 뒤 적은 메모'),'끈 동안 적은 것도 다른 PC로 간다');
+ console.log('PASS 껐다 다시 켜도 다른 PC에서 고친 것을 옛 내용으로 덮지 않음');
+
+ // 11. 집에서 보낸 저장이 늦게 도착해도 학교 PC가 고친 제목이 남고, 같은 칸을 고쳤으면 두 쪽 모두에 알린다.
+ const late=async change=>{
+  home.items['e:o1']=change(home.items['e:o1']);
+  let release,started;const held=new Promise(r=>release=r),sent=new Promise(r=>started=r);
+  const slow=homeSync(async(u,x)=>{if(u.includes('uploadType=media')){started();await held}return global.fetch(u,x)});
+  await sent;return async()=>{release();return slow};
+ };
+ let arrive=await late(d=>({...d,done:true}));
+ await edit(s=>{s.events.find(e=>e.id==='o1').title='학교에서 고친 제목'});
+ const inFiles=text=>liveFiles().some(([,f])=>f.text.includes(text));
+ await until('학교 PC의 고침이 올라감',async()=>inFiles('학교에서 고친 제목'));await idle();
+ assert.equal((await arrive()).error,undefined);assert.ok(inFiles('학교에서 고친 제목'),'늦게 도착한 저장이 다른 PC의 파일을 덮지 않는다');
+ const fresh=await run({key:'key',signal:quiet,items:{},led:{},pc:'newlaptop1'});
+ assert.deepEqual([fresh.put['e:o1'].title,fresh.put['e:o1'].done],['학교에서 고친 제목',true]);
+ await press('now');await idle();assert.deepEqual([(await seenAt()).title,(await seenAt()).done],['학교에서 고친 제목',true]);assert.equal(await msg(),'');
+ await homeSync();assert.deepEqual([home.items['e:o1'].title,home.items['e:o1'].done],['학교에서 고친 제목',true]);
+ arrive=await late(d=>({...d,title:'집에서 나중에 고친 제목'}));
+ await edit(s=>{s.events.find(e=>e.id==='o1').title='학교에서 또 고친 제목'});
+ await until('학교 PC의 고침이 올라감',async()=>inFiles('학교에서 또 고친 제목'));await idle();await arrive();
+ await press('now');await idle();
+ assert.match(await msg(),/두 PC에서 같은 곳을 다르게 고쳐 나중 것으로 남겼어요/);
+ const told=await homeSync();assert.equal(told.clash.length,1);assert.equal(home.items['e:o1'].title,(await seenAt()).title);
+ const pcFile=JSON.parse(fs.readFileSync(path.join(root,'own-pc.json'),'utf8'));
+ assert.ok(liveFiles().some(([,f])=>JSON.parse(f.text).pc===pcFile.id));
+ console.log('PASS 저장이 늦게 도착해도 두 PC의 고침이 모두 남고, 같은 칸이면 두 PC에 알림');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

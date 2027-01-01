@@ -14803,13 +14803,22 @@ let rsArm=false;$('reset').onclick=e=>{if(!previewMode)return;if(!rsArm){rsArm=t
  rsArm=false;e.target.textContent='처음 예시로 되돌리기';S=stripPreviewState(sample());save();renderAll();bmsg('처음 예시로 되돌렸어요.')};
 
 /* ===== 내 자료 맞추기 =====
- 내 할 일·내 일정·메모·반복 업무·쓴 돈과 직접 넣은 예산·바로가기·오늘 화면 배치를 로그인한 본인 구글 드라이브의 파일 하나에 두고, 켜 둔 다른 PC와 맞춘다.
+ 내 할 일·내 일정·메모·반복 업무·쓴 돈과 직접 넣은 예산·바로가기·오늘 화면 배치를 로그인한 본인 구글 드라이브에 두고, 켜 둔 다른 PC와 맞춘다. PC마다 자기 파일에만 쓰고 읽을 때 합친다.
  켠 PC에서만 움직인다. 무엇이 언제 바뀌었는지 적는 장부는 자료 옆(이 공간)에 둔다. 자료가 통째로 사라지면 장부도 함께 사라져,
  빈 PC가 다른 PC의 자료를 지우는 일이 없다. 학교 달력·공동 업무·잠금 정보·연결한 예산 시트·이 PC의 폴더 바로가기·글씨 크기 같은 설정은 여기서 다루지 않는다. */
 function ownCan(){return schoolMode&&!previewMode&&typeof window.dashApp?.own==='function'}
 function ownRead(){try{const v=JSON.parse(localStorage.getItem(OWN_KEY));return v&&typeof v==='object'&&!Array.isArray(v)&&v.on===1&&v.space===KEY?v:null}catch{return null}}
 function ownNow(){if(!ownCan())return null;if(!ownNow.v||ownNow.v.space!==KEY)ownNow.v=ownRead();return ownNow.v}
 function ownKeep(v){ownNow.v=v;try{if(v)localStorage.setItem(OWN_KEY,JSON.stringify(v));else localStorage.removeItem(OWN_KEY);return true}catch{return false}}
+// 껐을 때의 장부. 다시 켤 때 이어 써서, 꺼 둔 사이 다른 PC에서 고친 것을 이 PC의 옛 내용으로 덮지 않는다.
+const OWN_REST='work-dash-own-rest-v1';
+function ownRest(v){
+ try{
+  if(v===null)localStorage.removeItem(OWN_REST);
+  else if(v)localStorage.setItem(OWN_REST,JSON.stringify({space:KEY,led:v.led,file:v.file}));
+  else{const x=JSON.parse(localStorage.getItem(OWN_REST));if(x?.space===KEY&&x.led&&typeof x.led==='object')return {led:x.led,file:x.file}}
+ }catch{}
+ return {}}
 // 이 PC에 있는 내 자료. 학교 달력의 일정과 학교 달력에 넣은 반복 업무는 넣지 않는다.
 function ownItems(){
  const out={},mine=new Set(),id=x=>x&&typeof x.id==='string'&&x.id&&!/\s/.test(x.id);
@@ -14847,14 +14856,15 @@ async function ownSync(mode){
   const first=Object.keys(items).filter(k=>k[0]==='e'&&!old[k]?.u);let held=[];
   if(first.length){const rest=JSON.stringify({...S,events:S.events.filter(e=>e.cal!=='me'),memos:[],repeats:[],repDone:{}});held=first.filter(k=>rest.includes(JSON.stringify(k.slice(2))))}
   let r;
-  try{r=await window.dashApp.own('sync',{items,led:old,held,file:st.file,mode})}catch{r={error:'failed'}}
+  try{r=await window.dashApp.own('sync',{items,led:old,held,file:st.file,mode:mode||(st.back?'mine':undefined)})}catch{r={error:'failed'}}
   if(ownNow()!==st)return;
   const {hold,err,...kept}=st;
   if(r?.hold){ownKeep({...kept,hold:r.hold});return}
   if(!r||r.error||!r.led){ownKeep({...kept,err:r?.error||'failed'});return}
   const led=r.led,same=k=>{const c=ownOne(k);return (c===undefined?undefined:JSON.stringify(c))===sent[k]};
   // 맞추는 사이에 이 PC에서 고친 항목은 그대로 두고 다음에 다시 견준다.
-  const later=k=>{if(old[k])led[k]={...old[k],t:Math.max(old[k].t||0,led[k]?.t||0)};else delete led[k]};
+  // 본 것으로 적지 않도록 예전 줄을 그대로 두고, 다음에 적을 시각(m)만 방금 받은 것보다 뒤가 되게 한다.
+  const later=k=>{if(old[k])led[k]={...old[k],m:Math.max(old[k].m||0,led[k]?.t||0)};else delete led[k]};
   let changed=0,reps=0;const drew=new Set();
   for(const k of r.drop||[]){
    if(!same(k)){later(k);continue}
@@ -14928,7 +14938,8 @@ function ownTold(list){
 }
 function queueOwn(ms=2500){if(!ownNow())return;clearTimeout(queueOwn.t);queueOwn.t=setTimeout(()=>ownSync(),ms)}
 // 자료를 통째로 바꿨을 때(백업 되살리기): 사라진 것을 다른 PC에서 지우지 않도록 장부를 새로 시작한다.
-function ownFresh(){const st=ownNow();if(!st)return;const {hold,led,...kept}=st;ownKeep({...kept,led:{}});queueOwn(600)}
+// back: 되살린 내용이 드라이브의 것과 다르면 되살린 쪽을 남긴다.
+function ownFresh(){ownRest(null);const st=ownNow();if(!st)return;const {hold,led,...kept}=st;ownKeep({...kept,led:{},back:1});queueOwn(600)}
 const ownWhen=t=>{const d=new Date(t),hm=pad(d.getHours())+':'+pad(d.getMinutes());return (ymd(d)===ymd(new Date())?'오늘 ':(d.getMonth()+1)+'월 '+d.getDate()+'일 ')+hm};
 const OWN_ERR={network:'인터넷에 닿지 않아 맞추지 못했어요. 이어지면 다시 맞춰요.',busy:'구글이 잠깐 응답하지 않았어요. 조금 뒤에 다시 맞춰요.',
  full:'구글 드라이브의 저장 공간이 가득 차 올리지 못했어요. 드라이브를 비운 뒤 다시 맞춰 주세요.',
@@ -14942,7 +14953,7 @@ function ownDraw(){
  let note,acts,msg=ownDraw.msg||'';
  if(ownDraw.wait){note='브라우저에 열린 구글 창에서 ‘허용’을 눌러 주세요.';acts=btn('stop','그만두기')}
  else if(!st){
-  note='내 할 일·내 일정·메모·반복 업무·예산 기록·바로가기·오늘 화면 배치를 내 구글 드라이브의 파일 하나에 두고, 다른 PC에서도 같은 계정으로 로그인해 켜면 똑같이 보여요. 드라이브의 다른 파일은 보지 않아요. 학생 개인정보는 메모에 적지 마세요.';
+  note='내 할 일·내 일정·메모·반복 업무·예산 기록·바로가기·오늘 화면 배치를 내 구글 드라이브에 두고, 다른 PC에서도 같은 계정으로 로그인해 켜면 똑같이 보여요. 드라이브의 다른 파일은 보지 않아요. 학생 개인정보는 메모에 적지 마세요.';
   acts=btn('on','켜기',1);
  }else if(st.hold){
   note='이 PC에서 내 자료 '+st.hold+'개가 한꺼번에 사라졌어요. 다른 PC에서도 지울지 정해 주세요. 정하기 전에는 아무것도 지우지 않아요.';
@@ -14969,7 +14980,7 @@ $('ownActs').onclick=async e=>{
  if(act==='stop'){window.dashApp.own('cancel').catch(()=>{});return}
  if(act==='off'){
   try{await window.dashApp.own('off')}catch{}
-  ownKeep(null);clearTimeout(queueOwn.t);ownDraw.msg='껐어요. 이 PC의 자료와 드라이브의 파일은 그대로 있어요.';ownDraw();again();return;
+  ownRest(ownNow()||null);ownKeep(null);clearTimeout(queueOwn.t);ownDraw.msg='껐어요. 이 PC의 자료와 드라이브의 파일은 그대로 있어요.';ownDraw();again();return;
  }
  if(act==='on'){
   ownDraw.wait=true;ownDraw();again();
@@ -14982,7 +14993,7 @@ $('ownActs').onclick=async e=>{
    ownDraw();again();return;
   }
   const st=ownNow();
-  if(st){const {err,...kept}=st;ownKeep(kept)}else ownKeep({space:KEY,on:1,led:{}});
+  if(st){const {err,...kept}=st;ownKeep(kept)}else if(ownKeep({space:KEY,on:1,led:{},...ownRest()}))ownRest(null);
   await ownSync();again();return;
  }
  const st=ownNow();if(!st)return;

@@ -451,9 +451,19 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
   }
   return sheetSession(op,input);
 });
-// 내 자료 맞추기: 내 할 일·내 일정·메모를 로그인한 본인 계정의 드라이브 파일 하나에 두고 여러 PC에서 맞춘다.
+// 내 자료 맞추기: 내 할 일·내 일정·메모를 로그인한 본인 계정의 드라이브에 두고 여러 PC에서 맞춘다.
 // 무엇이 언제 바뀌었는지 적는 장부는 화면이 자료 옆에 보관하고, 본체는 구글 연결만 보관한다. 켜고 끄는 것은 PC마다 본인이 정한다.
 let ownKey=null,ownAbort=null;
+// 이 PC를 가리키는 짧은 글자. PC마다 자기 파일에만 쓰기 위한 것으로, 이 PC에만 보관한다.
+// 프로그램 폴더를 통째로 다른 PC에 옮겨 와도 같은 글자를 함께 쓰지 않게 컴퓨터 이름의 짧은 값을 곁에 적어 견준다.
+function ownPc(){
+  const fs=require('node:fs'),file=path.join(app.getPath('userData'),'own-pc.json');
+  const host=require('node:crypto').createHash('sha256').update(require('node:os').hostname()).digest('hex').slice(0,16);
+  try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v?.host===host&&/^[A-Za-z0-9]{10}$/.test(v.id))return v.id}catch{}
+  const id=require('./own-merge.cjs').newPc();
+  // 적어 둘 수 없으면 화면의 장부에 적힌 글자를 쓴다.
+  try{const next=file+'.next';fs.writeFileSync(next,JSON.stringify({id,host}));fs.renameSync(next,file);return id}catch{return undefined}
+}
 ipcMain.handle('own:sync',async(e,op,input)=>{
   const who=account;
   if(!canUse(e)||who?.mode!=='school'||!login)return {error:'account'};
@@ -485,7 +495,7 @@ ipcMain.handle('own:sync',async(e,op,input)=>{
         if(!got)return {error:'connect'};
         ownKey={...got,who};
       }
-      const out=await run({key:ownKey.key,signal,items:input.items,led:input.led,held:input.held,
+      const out=await run({key:ownKey.key,signal,items:input.items,led:input.led,held:input.held,pc:ownPc(),
         file:typeof input.file==='string'?input.file:undefined,mode:input.mode});
       if(!same())return {error:'account'};
       // 구글이 열쇠를 받지 않으면 한 번만 새로 받아 다시 해 본다.

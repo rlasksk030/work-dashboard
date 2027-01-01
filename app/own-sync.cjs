@@ -11,6 +11,11 @@ const fail=code=>{throw Error(code)};
 // 오래 쓰지 않은 PC의 파일은 내용을 이 PC의 파일에 옮겨 담은 뒤 휴지통으로 옮긴다. 시각은 구글이 적은 것끼리만 견준다.
 const STALE=90*86400000;
 const CODES=['network','auth','full','denied','busy','newer','large','failed'];
+// 부딪혀서 알릴 것. 저장은 됐는데 답만 끊기면 화면에 알리지 못하므로, 파일에 함께 적어 두고 알린 것이 확인될 때까지 다음에 다시 알린다.
+function told(x){
+  if(!Number.isSafeInteger(x?.at)||!Array.isArray(x.list))return null;
+  return {at:x.at,list:x.list.slice(0,20).filter(c=>typeof c?.k==='string'&&typeof c.name==='string').map(c=>({k:c.k.slice(0,170),...(c.kept?{kept:1}:{}),name:c.name.slice(0,60)}))};
+}
 function drive({key,signal,fetch=global.fetch}){
   async function call(url,init={}){
     let res;
@@ -55,7 +60,7 @@ function drive({key,signal,fetch=global.fetch}){
     try{doc=JSON.parse(text)}catch{}
     const rows=M.remote(doc);
     if(rows==='newer')fail('newer');
-    return {rows:rows||Object.create(null),pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:''};
+    return {rows:rows||Object.create(null),pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:'',told:rows&&told(doc.told)};
   }
   async function create(){
     const made=await json(await call(API+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -87,19 +92,23 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
     // 지난번에 쓴 파일의 내용을 읽을 수 없게 됐으면 그 파일에 다시 채운다.
     const own=files.filter(f=>f.pc===mine.pc),mark=led?.['#']?.f,broken=own.length?undefined:files.find(f=>f.id===mark&&!f.pc&&!Object.keys(f.rows).length);
     const note=[],docs=files.map(f=>f.rows);
-    const out=M.merge(mine.led,mine.data,M.fold(docs,note),now,held,{docs,note,own:M.fold(own.map(f=>f.rows)),mine:mode==='mine'});
-    let id=(own[0]||broken)?.id;
+    const out=M.merge(mine.led,mine.data,M.fold(docs,note,mine.led),now,held,{docs,note,own:M.fold(own.map(f=>f.rows)),mine:mode==='mine'});
+    let id=(own[0]||broken)?.id,last=own[0]?.told;
+    const clash=out.clash.slice(0,20);
+    if(last&&last.at!==led?.['#']?.n)for(const c of last.list)if(!clash.some(x=>x.k===c.k))clash.push(c);
     if(out.write||own.length>1){
       const made=!id;
       if(made)id=await d.create();
-      const at=await d.write(id,out.doc);
+      last=clash.length?{at:now,list:clash}:null;
+      const at=await d.write(id,last?{...out.doc,told:last}:out.doc);
       // 막 만든 빈 파일을 예전 판이 쓸모없는 파일로 보고 치웠으면 되돌린다.
       if(made&&!await d.alive(id))await d.trash(id,false);
       const idle=f=>at&&f.changed&&at-f.changed>STALE;
       for(const f of files)if(f.id!==id&&(own.includes(f)||idle(f)))try{await d.trash(f.id)}catch{}
     }
     if(id)out.led['#'].f=id;
-    return {led:out.led,put:out.put,drop:out.drop,file:id||files[0]?.id,at:now,skipped:mine.skipped,...(out.clash.length?{clash:out.clash.slice(0,20)}:{})};
+    if(last)out.led['#'].n=last.at;
+    return {led:out.led,put:out.put,drop:out.drop,file:id||files[0]?.id,at:now,skipped:mine.skipped,...(clash.length?{clash:clash.slice(0,20)}:{})};
   }catch(e){
     const code=e?.message==='missing'?'busy':e?.message;
     return {error:CODES.includes(code)?code:'failed'};
