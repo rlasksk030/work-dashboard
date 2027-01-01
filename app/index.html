@@ -4771,7 +4771,7 @@ html:not(#_):not(#_) body:not(.tb){
     <div id="balanceTop" class="row"></div>
     <div class="box" style="background:var(--soft);padding:10px 12px;display:grid;gap:8px"><b>지출 기록</b>
      <div class="row"><button type="button" class="sm pri" id="spPaste" title="화면을 캡처한 뒤 누르세요. Ctrl+V로도 붙여넣을 수 있어요.">캡처 붙여넣기</button><label class="filebtn sm">파일로 넣기<input type="file" id="spfile" multiple accept=".ozd,.hwp,.hwpx,.pdf,.txt,.xls,.xlsx,.csv,image/*" hidden></label><span class="muted small">캡처 사진도 가능 · 여러 장 선택 또는 Ctrl+V로 이어 붙이기</span><button type="button" class="sm" id="ozRead" hidden>열린 OZ 창 읽기</button><button type="button" class="sm" id="spman">직접 적기</button><span class="muted small" id="spmsg" role="status">학생 개인정보나 비공개 자료는 넣지 마세요. 이 PC에서 읽은 건명·사업·금액·날짜를 확인한 뒤 등록해요.</span></div>
-     <form id="spsay" class="row"><input id="spsayt" autocomplete="off" maxlength="300" aria-label="쓴 돈을 말로 적기" placeholder="쓴 대로 적으세요. 예: 어제 색종이 12,000원 샀어" style="flex:1 1 260px"><button class="sm">등록</button></form><div id="sayout"></div>
+     <form id="spsay" class="row"><input id="spsayt" autocomplete="off" maxlength="300" aria-label="쓴 돈을 말로 적기" placeholder="예: 어제 색종이 12,000원 샀어" style="flex:1 1 260px"><button class="sm">등록</button></form><div id="sayout"></div>
      <div id="spQueue" class="row" role="status"></div><div id="spRaw"></div><div id="spimg"></div><div id="spconf"></div></div>
     <div id="bview"></div>
    </div>
@@ -7009,7 +7009,7 @@ function requestHTML(r,detail=false){
   const actions=r.kind==='poll'?['yes','no','maybe']:['done','pending'];
   const count=rows.filter(x=>r.kind==='poll'?x.answer:x.answer==='done').length;
   return '<div class="teamitem teamrequest" tabindex="-1" data-teamrow="'+esc(r.id)+'"><div class="teamquestion"><small>'+(paused?'취소됨 · 응답 보관':esc((r.due.slice(0,4)===String(TODAY.getFullYear())?'':r.due.slice(0,4)+'년 ')+md(pd(r.due)))+' 마감')+(own?' · 내가 보낸 요청 · ':' · 받은 요청 · ')+(r.kind==='poll'?'참여 조사':'제출 요청')+' · '+esc(teamWho(r.author_id))+'</small><strong>'+esc(r.title)+'</strong>'+(r.body?'<span class="teambody">'+esc(r.body)+'</span>':'')+ (!paused&&r.kind!=='poll'?sheetAction('r:'+r.id,r.title,detail):'')+
-   (own?'<details'+foldAt('req:'+r.id)+'><summary>진행 상황 '+count+' / '+rows.length+' · 관리</summary><div class="teamline"><button type="button" data-requestpause="'+esc(r.id)+'">'+(paused?'요청 복구':'요청 취소')+'</button>'+(paused?'<button type="button" data-requestremove="'+esc(r.id)+'">영구 삭제</button>':'<button type="button" data-requestedit="'+esc(r.id)+'">제목·내용·마감 수정</button>')+'</div>'+rows.map(x=>'<div>'+esc(teamWho(x.respondent_id))+' · <span data-tone="'+(!x.answer||x.answer==='pending'||x.answer==='maybe'?'check':x.answer==='no'?'':'ok')+'">'+esc(replyLabel[x.answer]||'응답 전')+'</span></div>').join('')+'</details>':'')+
+   (own?'<details'+foldAt('req:'+r.id)+'><summary>진행 상황 '+count+' / '+rows.length+' · 관리</summary><div class="teamline"><button type="button" data-requestpause="'+esc(r.id)+'">'+(paused?'요청 복구':'요청 취소')+'</button>'+(paused?'<button type="button" data-requestremove="'+esc(r.id)+'">영구 삭제</button>':'<button type="button" data-requestedit="'+esc(r.id)+'">제목·내용·마감 수정</button>'+(S.checklists.some(c=>c.items?.some(i=>i.req===r.id))?'':'<button type="button" data-requestmore="'+esc(r.id)+'">받는 사람 더하기</button>'))+'</div>'+rows.map(x=>'<div>'+esc(teamWho(x.respondent_id))+' · <span data-tone="'+(!x.answer||x.answer==='pending'||x.answer==='maybe'?'check':x.answer==='no'?'':'ok')+'">'+esc(replyLabel[x.answer]||'응답 전')+'</span></div>').join('')+'</details>':'')+
    '</div>'+(answer?'<div class="teamline teamreplies" role="group" aria-label="'+esc(r.title)+' 응답">'+actions.map(a=>'<button type="button" data-reply="'+a+'" data-target="'+esc(r.id)+'" aria-pressed="'+(answer.answer===a)+'">'+replyLabel[a]+'</button>').join('')+'</div>':'')+'</div>';
 }
 // 한 건씩 직접 고른 수신자만 허용한다. 예전 업무 단위 체크나 개인용 표시를 전송 동의로 쓰지 않는다.
@@ -7763,7 +7763,18 @@ async function teamSync(op='sync',input){
  finally{teamBusy=false;setTimeout(teamNext,0);if(resumeTeam)restoreTeamForm();if(teamAgain){teamAgain=false;queueTeam()}if(got)queueWeek(50)}
 }
 function queueTeam(){clearTimeout(teamTimer);teamTimer=setTimeout(()=>teamSync(),320)}
-function teamOpen(kind,x=null,day=null){
+// 이미 보낸 요청에는 받는 사람을 끼워 넣을 수 없어, 빠진 사람에게 같은 내용을 따로 보낸다. 먼저 받은 사람에게는 다시 가지 않는다.
+function teamMore(r){
+ const got=new Set(teamData.answers.filter(a=>a.request_id===r.id).map(a=>a.respondent_id)),left=teamData.people.filter(p=>!got.has(p.id));
+ if(!left.length){toastMsg('더할 선생님이 없어요. 학교에 연결한 선생님은 모두 받았어요.');return}
+ const today=ymd(new Date());
+ if(!$('teamWork').contains(document.activeElement))goTeam();
+ if(!teamOpen(r.kind,null,r.due>today?r.due:today,left))return;
+ $('tfHeading').textContent='받는 사람 더하기';$('tfTitle').value=r.title;$('tfBody').value=r.body||'';tfRoom();
+ $('tfScope').textContent='이미 받은 분에게는 다시 가지 않아요. 고른 분에게 같은 요청을 따로 보내고, 답은 요청 목록에 나란히 보여요.';
+ ($('tfPeople').querySelector('input')||$('tfTitle')).focus()
+}
+function teamOpen(kind,x=null,day=null,people=teamData?.people){
  if(!teamData||teamSending)return;
  if(!$('teamForm').hidden&&!confirm('작성 중인 내용을 지우고 새로 열까요?'))return;
  teamEdit={kind,id:x?.id,revision:x?.revision};
@@ -7775,7 +7786,7 @@ function teamOpen(kind,x=null,day=null){
  $('tfBodyBox').hidden=event;$('tfBody').value=event?'':x?.body||'';tfRoom();
  $('tfTime').value=x?.event_time?.slice(0,5)||'';$('tfPlace').value=x?.place||'';
  $('tfClock').hidden=$('tfWhere').hidden=!event;$('tfTargets').hidden=event||!!x;
- $('tfPeople').innerHTML=event||x?'':teamData.people.map(p=>'<label class="tick"><input type="checkbox" value="'+esc(p.id)+'">'+esc(teamLabel(p))+(p.id===teamData.actor?' (나)':'')+'</label>').join('');
+ $('tfPeople').innerHTML=event||x?'':people.map(p=>'<label class="tick"><input type="checkbox" value="'+esc(p.id)+'">'+esc(teamLabel(p))+(p.id===teamData.actor?' (나)':'')+'</label>').join('');
  $('tfScope').textContent=event?'승인된 학교 교직원 모두에게 제목·날짜·시간·장소가 보여요.':x?'받는 분과 기존 응답은 유지돼요. 제목·내용·마감일만 바뀌어요.':'받는 분의 달력과 할 일에 함께 표시돼요. 작성자만 모든 응답을 볼 수 있어요.';
  $('tfSend').textContent=x?'수정 저장':event?'일정 공유':'요청 보내기';$('tfMessage').textContent='';$('tfTitle').focus();return true;
 }
@@ -7832,7 +7843,11 @@ function teamTap(b){
  if(!teamData)return;
  const {teamnew,teamedit,reply,target,discard}=b.dataset,later=()=>teamLater(reply?'reply-'+target:JSON.stringify({...b.dataset}),()=>teamTap(b));
  if(teamnew){if(!teamSending||!later())teamOpen(teamnew);return}
- const {requestedit,requestremove,eventremove,requestpause}=b.dataset;
+ const {requestedit,requestremove,eventremove,requestpause,requestmore}=b.dataset;
+ if(requestmore){
+  const r=teamData.requests.find(x=>x.id===requestmore&&x.author_id===teamData.actor);
+  if(r&&!requestPaused(r)&&!(teamSending&&later()))teamMore(r);return
+ }
  if(requestpause){
   const r=teamData.requests.find(x=>x.id===requestpause&&x.author_id===teamData.actor);
   if(!r||later())return;
@@ -10275,16 +10290,59 @@ function extChips(pre){const el=$(pre+'xs');if(!el)return;const cur=extRead(pre)
 document.addEventListener('click',e=>{const c=e.target.closest('[data-xn]');if(c){const pre=c.dataset.xpre,cur=extRead(pre),n=c.dataset.xn;$(pre+'x').value=(cur.includes(n)?cur.filter(x=>x!==n):cur.concat(n)).join(', ');extChips(pre);return}
  const a=e.target.closest('[data-xall]');if(a){const pre=a.dataset.xall;$(pre+'x').value=[...new Set(extRead(pre).concat(extSaved()))].join(', ');extChips(pre)}});
 document.addEventListener('input',e=>{const m=e.target.id&&e.target.id.match(/^(ck|p|tr)x$/);if(m)extChips(m[1])});
+// 묶음째 마감을 바꾸거나 지울 때 쓰는, 이미 보냈고 아직 끝나지 않은 할 일. 끝낸 일은 기록이므로 건드리지 않는다.
+const sentLive=c=>c.owner===V?(c.items||[]).filter(i=>i.sent&&i.req&&!i.done&&i.who!==V):[];
+const sentWho=L=>[...new Set(L.map(i=>i.who))].join(', ')+' 선생님';
+const teamIdle=async()=>{for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150))};
+const bookOf=id=>S.checklists.find(c=>c.id===id&&c.owner===V);
+let bookBusy=false;
+// 묶음의 마감을 바꾸면 보낸 요청의 기한도 바꾼다. 사람마다 따로 정한 기한은 그대로 둔다.
+async function bookDue(id,date){
+ const c=bookOf(id);if(!c||bookBusy)return;
+ const old=c.due||'',hit=i=>!i.done&&(i.due||old)===old,L=sentLive(c).filter(i=>hit(i)&&!(schoolChannel&&teamData&&!teamOffline&&!assignSent(i)));
+ if(L.length&&(!schoolChannel||!teamData||teamOffline)){toastMsg('이미 보낸 할 일이 있어요. 학교 서버에 연결된 뒤 마감일을 바꿔 주세요.');return}
+ if(!confirm('‘'+c.title+'’ 마감일을 '+date+'로 바꿀까요? 기존 응답은 유지돼요.'+(L.length?'\n'+sentWho(L)+'의 할 일 목록에도 바로 반영돼요.':'')))return;
+ const move=i=>({...i,due:date,text:i.text!==assignText(i)?md(pd(date))+'까지 '+assignText(i):i.text});
+ bookBusy=true;
+ try{
+  for(const k of new Set(L.map(i=>i.req))){
+   await teamIdle();const r=assignSent({req:k});if(!r)continue;
+   if(await teamSync('editRequest',{id:k,revision:r.revision,title:reqPack(r.title,r.body),date,reviewed:true})!==true){toastMsg('학교 서버에 바뀐 마감일을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');return}
+   const now=bookOf(id);if(!now)return;
+   if(!saveLists({checklists:S.checklists.map(y=>y===now?{...now,items:now.items.map(i=>i.req===k&&!i.done?move(i):i)}:y)}))return
+  }
+  const now=bookOf(id);if(!now)return;
+  if(saveLists({checklists:S.checklists.map(y=>y===now?{...now,due:date,items:now.items.map(i=>hit(i)&&i.due?move(i):i)}:y)}))toastMsg(L.length?'마감일을 바꿨어요. '+sentWho(L)+'의 할 일 목록에도 반영했어요.':'이 PC에 마감일을 저장했어요.')
+ }finally{bookBusy=false;drawChecklists();drawTodo();renderTop()}
+}
+// 묶음을 지우면 보낸 할 일도 상대 목록에서 거둔다. 함께 받은 사람 가운데 끝낸 사람이 있으면 지우지 않고 취소로 바꿔 그 기록을 남긴다.
+async function bookDrop(id){
+ const c=bookOf(id);if(!c||bookBusy)return;
+ const on=schoolChannel&&teamData&&!teamOffline,L=sentLive(c).filter(i=>!on||assignSent(i)&&!requestPaused(assignSent(i)));
+ if(L.length&&!confirm(on?sentWho(L)+'에게 이미 보낸 할 일도 함께 거둘까요? 그 선생님의 할 일 목록에서 사라져요.':
+  '지금은 학교 서버에 연결되지 않아 '+sentWho(L)+'에게 보낸 할 일은 그 선생님의 목록에 그대로 남아요. 연결한 뒤 지우면 함께 거둘 수 있어요. 이 PC에서만 지울까요?'))return;
+ bookBusy=true;
+ try{
+  if(on)for(const k of new Set(L.map(i=>i.req))){
+   await teamIdle();const r=assignSent({req:k});if(!r)continue;
+   const ended=teamData.answers.some(a=>a.request_id===k&&a.answer==='done'),off=reqPack('[취소] '+r.title,r.body),keep=ended&&off.length<=150;
+   if(await teamSync(keep?'editRequest':'deleteRequest',keep?{id:k,revision:r.revision,title:off,date:r.due,reviewed:true}:{id:k,revision:r.revision,confirm:true})!==true){toastMsg('보낸 할 일을 거두지 못했어요. 묶음은 그대로 두었으니 잠시 뒤 다시 지워 주세요.');return}
+  }
+  const now=bookOf(id);if(now&&saveLists({checklists:S.checklists.filter(x=>x!==now)})&&L.length)toastMsg(on?'묶음을 지우고 보낸 할 일도 거뒀어요.':'이 PC에서 묶음을 지웠어요.')
+ }finally{bookBusy=false;drawChecklists();drawTodo()}
+}
 function dueEdit(key,item){
  const date=key==='poll'?item.deadline:item.due;
- return `<details class="small"><summary>마감일 수정 · 이 PC</summary><form class="row" data-due="${key}" data-rowid="${esc(item.id)}"><input type="date" aria-label="새 마감일" value="${esc(date||'')}" required><button type="submit" class="sm">변경 저장</button></form></details>`
+ return `<details class="small"><summary>마감일 수정${key==='ck'&&sentLive(item).length?'':' · 이 PC'}</summary><form class="row" data-due="${key}" data-rowid="${esc(item.id)}"><input type="date" aria-label="새 마감일" value="${esc(date||'')}" required><button type="submit" class="sm">변경 저장</button></form></details>`
 }
 document.addEventListener('submit',e=>{
  const f=e.target.closest('form[data-due]');if(!f)return;e.preventDefault();
  const poll=f.dataset.due==='poll',list=poll?'polls':'checklists',key=poll?'deadline':'due';
  const x=S[list].find(x=>x.id===f.dataset.rowid&&x.owner===V),date=f.querySelector('input').value;
- if(!x||!date||date===x[key]||!confirm('‘'+x.title+'’ 마감일을 '+date+'로 바꿀까요? 기존 응답은 유지돼요.'))return;
- if(saveLists({[list]:S[list].map(y=>y===x?{...x,[key]:date}:y)})){poll?drawPolls():drawChecklists();renderTop();toastMsg('이 PC에 마감일을 저장했어요.')}
+ if(!x||!date||date===x[key])return;
+ if(!poll){bookDue(x.id,date);return}
+ if(!confirm('‘'+x.title+'’ 마감일을 '+date+'로 바꿀까요? 기존 응답은 유지돼요.'))return;
+ if(saveLists({[list]:S[list].map(y=>y===x?{...x,[key]:date}:y)})){drawPolls();renderTop();toastMsg('이 PC에 마감일을 저장했어요.')}
 });
 function drawPolls(){const t=ymd(TODAY);
  const PL=S.polls.filter(p=>p.owner===V||p.targets.includes(V));
@@ -10381,7 +10439,7 @@ $('cks').addEventListener('click',async e=>{const a=e.target.closest('[data-ckas
   const txt=`[${c.title}] ${c.due?md(pd(c.due))+'까지 ':''}아직 남은 일이에요.\n${left.map(i=>`- ${i.who}: ${i.text}`).join('\n')||'- 모두 끝났어요.'}`;
   const m=document.querySelector(`[data-ckm="${c.id}"]`);try{await navigator.clipboard.writeText(txt);m.textContent='복사했어요. 메신저에 붙여넣을 수 있어요.'}catch{m.textContent='복사가 막혔어요.'}return}
  const d=e.target.closest('[data-ckdel]');if(d){if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='한 번 더 누르면 지워져요';setTimeout(()=>{d.dataset.arm='';d.textContent='지우기'},4000);return}
-  if(!saveLists({checklists:S.checklists.filter(x=>x.id!==d.dataset.ckdel)}))return;drawChecklists();drawTodo()}});
+  bookDrop(d.dataset.ckdel)}});
 function drawCkForm(){$('cktargets').innerHTML=peoplePicks('cktargets',staff(),()=>false)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ckpick]');if(!b)return;const k=b.dataset.ckpick;
  $('cktargets').querySelectorAll('input').forEach(i=>i.checked=k==='all'?true:k==='none'?false:/학년\s*담임/.test(i.dataset.role))});
@@ -12146,7 +12204,8 @@ function attachHints(){
   const {exact}=sharedNoteMatch(c);
   if(exact?.external&&!exact.teamRequest)continue;
   // 칸을 나눠 읽은 쪽지는 링크가 적힌 그 할 일에만 시트를 잇는다.
-  hintForNote(c,c.links?c.links.join(' '):cands.some(x=>x.links?.length)?'':only?body:c.src);
+  // 링크가 없는 부탁은 쪽지에 적힌 시트 이름으로 찾는다. 나눠 읽은 일정에는 지금처럼 권하지 않는다.
+  hintForNote(c,c.links?.length?c.links.join(' '):cands.some(x=>x.links?.length)||c.links&&c.kind==='일정'?'':only?body:c.src);
  }
 }
 function selectTaskSheet(current,text,accept){

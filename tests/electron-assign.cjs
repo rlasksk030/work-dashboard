@@ -160,5 +160,39 @@ app.whenReady().then(async()=>{
  // 모두 빼거나 같은 사람에게 같은 일을 두 번 적으면 저장하지 않는다.
  await open();await cut(0);assert.match((await keep())[1],/지우기/);await cut(0);await click('#asAdd');await put(-1,'who','나래솔');assert.match((await keep())[1],/두 번/);await js('document.getElementById("sheetCancel").click();true');
  log('함께 받은 할 일에서 한 사람만 빼도 남는 사람에게 이어지고, 실패하면 되돌릴 것 없이 그대로');
+ // 묶음의 ‘마감일 수정’과 ‘지우기’도 이미 보낸 선생님의 목록까지 이어진다.
+ const bundle=()=>state().then(s=>s.checklists[0]),note=()=>js('document.getElementById("mini-toast")?.textContent||""');
+ const tap=async(code,yes=true)=>{await js('window.__ask="";window.confirm=t=>{window.__ask+=t;return '+yes+'};'+code+';true');await wait(700);return js('window.__ask')};
+ const due=(v,yes)=>tap('(()=>{const f=document.querySelector("form[data-due=ck][data-rowid=clash]");f.querySelector("input").value='+JSON.stringify(v)+';f.requestSubmit()})()',yes);
+ const wipe=yes=>tap('document.querySelector("[data-ckdel=clash]").click();document.querySelector("[data-ckdel=clash]").click()',yes);
+ const show=async()=>{await js("location.hash='home'");await wait(100);await js("location.hash='req-ck'");await until('!!document.querySelector("[data-ckdel=clash]")')};
+ await start([['나래솔','물품 준비'],['다은결','안내문'],['나','사회']]);await show();
+ asked=await due(D15,false);assert.match(asked,/나래솔, 다은결 선생님의 할 일 목록에도/);assert.equal((await bundle()).due,D12);assert.equal(changed.length,0);
+ await due(D15);assert.deepEqual(live().sort(),['물품 준비 '+D15+' '+B,'안내문 '+D15+' '+C].sort());assert.equal((await bundle()).due,D15);
+ stuck=true;await due(D12);stuck=false;assert.equal((await bundle()).due,D15,'서버가 받지 않으면 이 PC의 마감도 그대로');assert.deepEqual(live().map(t=>t.includes(D15)),[true,true]);
+ // 끝낸 사람의 요청은 기록이므로 바꾸지 않는다.
+ data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);await show();
+ asked=await due(D12);assert.doesNotMatch(asked,/나래솔/);assert.deepEqual(live().sort(),['물품 준비 '+D15+' '+B,'안내문 '+D12+' '+C].sort());
+ log('묶음의 마감일을 고치면 보낸 선생님 목록의 기한도 바뀌고, 실패하면 그대로');
+ await show();asked=await wipe(false);assert.match(asked,/다은결 선생님에게 이미 보낸 할 일도 함께 거둘까요/);assert.doesNotMatch(asked,/나래솔/);assert.equal(live().length,2);assert.equal((await state()).checklists.length,1);
+ stuck=true;await wipe();stuck=false;assert.equal(live().length,2);assert.equal((await state()).checklists.length,1,'거두지 못하면 묶음도 남긴다');assert.match(await note(),/거두지 못했어요/);
+ await show();await wipe();assert.deepEqual(live(),['물품 준비 '+D15+' '+B],'끝낸 일의 기록은 남는다');assert.equal((await state()).checklists.length,0);
+ // 한 요청을 함께 받은 두 사람 가운데 한 사람이 끝냈으면 요청을 취소로 바꿔 끝낸 기록을 남긴다.
+ await start(pair);data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);await show();await wipe();
+ assert.deepEqual(live(),['좌석 준비 '+D12+' '+B+','+C]);assert.match(data.requests[0].title,/^\[취소\] /);assert.equal(data.answers.find(a=>a.respondent_id===ids[1]).answer,'done');assert.equal((await state()).checklists.length,0);
+ // 아직 보내지 않은 묶음은 예전처럼 두 번 눌러 지운다.
+ data.requests=[];data.answers=[];await make(all,{},[['나','사회']]);await show();assert.equal(await wipe(),'');assert.equal((await state()).checklists.length,0);
+ log('묶음을 지우면 보낸 할 일도 거두고, 끝낸 기록은 남기고, 못 거두면 지우지 않음');
+ // 참여 조사·제출 요청: 빠진 사람을 더하면 그 사람에게만 같은 요청이 간다.
+ data.requests=[];data.answers=[];sent.length=0;
+ const ask0=randomUUID();data.requests.push({id:ask0,revision:1,author_id:ids[0],due:D12,title:'간식 조사'+String.fromCharCode(8232)+'한 가지만 골라 주세요',kind:'poll'});data.answers.push({request_id:ask0,respondent_id:ids[1],revision:1,answer:'yes'});
+ await js('document.getElementById("teamRefresh").click();true');await wait(400);await js("location.hash='req-team'");await until('!!document.querySelector("[data-requestmore]")','받는 사람 더하기 단추');
+ await click('[data-requestmore]');await until('!document.getElementById("teamForm").hidden');
+ assert.deepEqual(await js('[...document.querySelectorAll("#tfPeople input")].map(i=>i.value)'),[ids[0],ids[2]],'이미 받은 사람은 빠진다');
+ assert.deepEqual(await js('["tfTitle","tfBody","tfDate"].map(k=>document.getElementById(k).value)'),['간식 조사','한 가지만 골라 주세요',D12]);
+ await js('document.querySelector("#tfPeople input[value=\''+ids[2]+'\']").click();document.getElementById("tfSafe").checked=true;document.getElementById("teamForm").requestSubmit();true');await wait(600);
+ assert.deepEqual(sent.map(x=>[x.title.split(String.fromCharCode(8232))[0],x.date,x.to]),[['간식 조사',D12,['c@school.example']]]);
+ assert.equal(data.answers.find(a=>a.request_id===ask0).answer,'yes');
+ log('참여 조사에 빠진 사람을 더하면 그 사람에게만 보내고 먼저 받은 답은 그대로');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

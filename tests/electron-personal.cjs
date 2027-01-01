@@ -1,7 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {exercise}=require('./electron-teacher.cjs');
-exercise('personal',async({load,js,data,actor,today,wait,goto,click,c,until,width})=>{
+exercise('personal',async({load,js,data,actor,wait,goto,click,c,until,width})=>{
+ // 주말에는 화면이 다음 월요일을 펼쳐 두므로, 가상 일정도 화면이 보여 주는 날에 넣는다.
+ const open=new Date();while(open.getDay()%6===0)open.setDate(open.getDate()+1);const today=open.toLocaleDateString('sv-SE');
  const other=data.people.find(x=>x.id!==actor).id;
  data.week=true;
  data.events=[{id:'general',title:'공용 회의',owner:'',author_id:other,event_date:today},
