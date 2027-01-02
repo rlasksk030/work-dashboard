@@ -285,5 +285,25 @@ app.whenReady().then(async()=>{
  const pcFile=JSON.parse(fs.readFileSync(path.join(root,'own-pc.json'),'utf8'));
  assert.ok(liveFiles().some(([,f])=>JSON.parse(f.text).pc===pcFile.id));
  console.log('PASS 저장이 늦게 도착해도 두 PC의 고침이 모두 남고, 같은 칸이면 두 PC에 알림');
+
+ // 12. 다른 PC의 파일이 상해 지운 것인지 알 수 없는 항목은 올리지 않고 물어본다. 지우면 되돌릴 수 있고, 올리면 다시 생긴다(WD-114 4번).
+ const has=async text=>(await state()).memos.some(m=>m.text===text),damage=async(id,text)=>{const k='m:'+id;
+  home.items[k]={id,text,at:new Date().toISOString()};await homeSync();await press('now');await idle();assert.ok(await has(text));
+  for(const [,f] of liveFiles()){const d=JSON.parse(f.text);delete d.items[k];if(d.pc!==pcFile.id)d.gone='bad';f.text=JSON.stringify(d)}
+  delete home.items[k];delete home.led[k];
+  await press('now');await idle();
+ };
+ await damage('x1','오래전에 지운 메모');
+ assert.match(await note(),/다른 PC의 자료 파일이 상해서, 이 PC에만 있는 ‘오래전에 지운 메모’ 1개가/);assert.ok(await has('오래전에 지운 메모'));assert.ok(!inFiles('오래전에 지운 메모'),'정하기 전에는 올리지 않는다');
+ assert.match(await js('document.getElementById("mini-toast").textContent'),/올리지 않고 두었어요/);
+ if(process.env.WD_SHOTS){await js('location.hash="set-accounts";document.getElementById("ownBlock").scrollIntoView({block:"center"});true');await wait(500);fs.mkdirSync(process.env.WD_SHOTS,{recursive:true});fs.writeFileSync(path.join(process.env.WD_SHOTS,'own-doubt.png'),(await w.webContents.capturePage()).toPNG())}
+ await press('cut');await until('지우기 확인 창',async()=>await js('!!document.getElementById("sheetAccept")'));
+ assert.match(await js('document.getElementById("sheetForm").textContent'),/오래전에 지운 메모/);await js('document.getElementById("sheetAccept").click();true');
+ await until('이 PC에서도 지움',async()=>!await has('오래전에 지운 메모'));await idle();assert.match(await note(),/켜져 있어요/);
+ await js('document.getElementById("resetUndo").click();true');await until('되돌리기',async()=>await has('오래전에 지운 메모'));await idle();
+ await press('now');await idle();assert.ok(inFiles('오래전에 지운 메모'),'되돌린 것은 다시 올라간다');
+ await damage('x2','다시 올릴 메모');await press('push');await idle();
+ assert.match(await note(),/켜져 있어요/);assert.ok(inFiles('다시 올릴 메모')&&await has('다시 올릴 메모'));
+ console.log('PASS 상한 파일 때문에 지운 것인지 모르는 항목은 올리지 않고 물어보며, 지우면 되돌릴 수 있음');
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

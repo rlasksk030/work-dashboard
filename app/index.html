@@ -15751,8 +15751,11 @@ async function ownSync(mode){
    changed++;
   }
   if(changed&&!Store.save(S)){ownKeep({...kept,err:'storage'});return}
-  ownKeep({space:KEY,on:1,led,file:r.file,at:r.at,...(r.skipped?{skipped:r.skipped}:{})});
+  const doubt=Array.isArray(r.doubt)?r.doubt:[];
+  ownKeep({space:KEY,on:1,led,file:r.file,at:r.at,...(r.skipped?{skipped:r.skipped}:{}),...(doubt.length?{doubt}:{})});
   ownTold(r.clash);
+  // 새로 생겼거나 늘었을 때만 알린다. 정하는 곳은 설정의 ‘다른 PC에서도 내 자료 보기’이다.
+  if(doubt.some(k=>!(st.doubt||[]).includes(k)))toastMsg('다른 PC의 자료 파일이 상해 '+ownNames(doubt)+'를 올리지 않고 두었어요. 설정에서 정해 주세요.');
   if(changed){renderTop();if(reps)drawRepeats();if(drew.has('links'))drawLinks();if(drew.has('bud')&&typeof drawBudget==='function')drawBudget();if(drew.has('home'))renderHome()}
  }finally{
   ownSync.busy=false;ownDraw();
@@ -15766,6 +15769,31 @@ function ownTold(list){
  const text=[say('두 PC에서 같은 곳을 다르게 고쳐 나중 것으로 남겼어요 ·',list.filter(x=>!x.kept)),
   say('한 PC에서 지웠지만 다른 PC에서 고쳐 남겨 두었어요 ·',list.filter(x=>x.kept))].filter(Boolean).join(' / ');
  ownDraw.msg=text;toastMsg(text)
+}
+const ownNames=keys=>{const d=ownOne(keys[0]),n=String(d?.title||d?.text||d?.name||'').replace(/\s+/g,' ').slice(0,30);return (n?'‘'+n+'’ ':'')+(keys.length>1?(n?'등 ':'')+keys.length+'개':n?'1개':'내 자료 1개')};
+// 물어본 항목을 이 PC에서도 지운다. 메뉴별 비우기처럼 한 벌 남겨 두어 되돌릴 수 있다.
+function ownCut(keys){
+ const LISTS={e:'events',m:'memos',r:'repeats',s:'spends',b:'budItems'},pick=k=>keys.filter(x=>x[0]===k).map(x=>x.slice(2));
+ const old=resetKept(),lost=old?Object.values(old.lists).reduce((a,l)=>a+l.length,0):0,names=keys.map(ownOne).filter(Boolean).map(d=>String(d.title||d.text||d.name||'').trim()).filter(Boolean);
+ sForm('이 PC에서 지울까요?','<p>다른 PC에서 지운 것이 맞으면 이 PC에서도 지워요.</p><ul>'+names.slice(0,8).map(n=>'<li>'+esc(n.slice(0,60))+'</li>').join('')+(names.length>8?'<li>그 밖에 '+(names.length-8)+'개</li>':'')+'</ul>'+
+  '<p class="snotice">지운 자료는 이 PC에 남겨 두어 ‘메뉴별 비우기’의 되돌리기 단추로 되살릴 수 있어요.'+(lost?' 앞서 비우고 남겨 둔 '+lost+'건은 이번 것으로 바뀌어 더는 되돌릴 수 없어요.':'')+'</p>','지우기',async()=>{
+   const kept={at:Date.now(),lists:{},repDone:{}},undo=[],doneWas=S.repDone,was=localStorage.getItem(resetKey());
+   for(const c of Object.keys(LISTS)){
+    const ids=new Set(pick(c)),row=RESET_ROWS.find(r=>r.k===LISTS[c]);if(!ids.size)continue;
+    const all=row.get(),out=all.filter(x=>ids.has(x.id)&&(!row.pick||row.pick(x)));if(!out.length)continue;
+    kept.lists[row.k]=out;undo.push([row,all,all.filter(x=>!out.includes(x))])
+   }
+   const done=new Set(pick('d'));for(const k of done)if(S.repDone[k])kept.repDone[k]=S.repDone[k];
+   try{localStorage.setItem(resetKey(),JSON.stringify(kept))}catch{throw Error('되돌릴 사본을 둘 자리가 없어 지우지 않았어요. 백업 파일을 먼저 저장한 뒤 다시 해 주세요.')}
+   for(const [row,,next] of undo)row.set(next);
+   if(done.size)S.repDone=Object.fromEntries(Object.entries(S.repDone||{}).filter(([k])=>!done.has(k)));
+   if(!save()){
+    for(const [row,all] of undo)row.set(all);S.repDone=doneWas;
+    try{if(was===null)localStorage.removeItem(resetKey());else localStorage.setItem(resetKey(),was)}catch{}
+    throw Error('저장하지 못해 지우지 않았어요.')
+   }
+   renderAll();resetDraw();await ownSync('drop')
+  })
 }
 function queueOwn(ms=2500){if(!ownNow())return;clearTimeout(queueOwn.t);queueOwn.t=setTimeout(()=>ownSync(),ms)}
 // 자료를 통째로 바꿨을 때(백업 되살리기): 사라진 것을 다른 PC에서 지우지 않도록 장부를 새로 시작한다.
@@ -15792,6 +15820,9 @@ function ownDraw(){
  }else if(st.err==='connect'){
   note='구글 연결이 풀렸어요. 이 PC의 자료는 그대로예요. 다시 연결하면 이어서 맞춰요.';
   acts=btn('on','다시 연결',1)+btn('off','끄기');
+ }else if(st.doubt?.length&&!st.err){
+  note='다른 PC의 자료 파일이 상해서, 이 PC에만 있는 '+ownNames(st.doubt)+'가 다른 PC에서 지운 것인지 알 수 없어요. 정하기 전에는 올리지도 지우지도 않아요. 나머지는 그대로 맞춰요.';
+  acts=btn('push','다른 PC에도 올리기',1)+btn('cut','이 PC에서도 지우기')+btn('off','끄기');
  }else{
   note='켜져 있어요. 내 할 일·내 일정·메모·반복 업무·예산 기록·바로가기·오늘 화면 배치를 다른 PC와 맞춰요.'+(st.at?' 마지막으로 맞춘 때 · '+ownWhen(st.at):'')+
    (st.skipped?' '+st.skipped+'개는 너무 커서 이 PC에만 있어요.':'');
@@ -15828,7 +15859,8 @@ $('ownActs').onclick=async e=>{
   await ownSync();again();return;
  }
  const st=ownNow();if(!st)return;
- await ownSync(act==='fresh'||act==='drop'?act:undefined);again();
+ if(act==='cut'){ownCut(st.doubt||[]);return}
+ await ownSync(['fresh','drop','push'].includes(act)?act:undefined);again();
 };
 ownDraw();
 if(ownCan()){
@@ -21180,12 +21212,14 @@ async function carryCheck(manual,again){
  let found;
  try{found=await window.dashApp.carry()}catch{}
  // PC가 바빠 다 열어 보지 못한 것을 ‘없어요’라고 하지 않는다. 저절로 찾을 때는 조금 뒤 한 번 더 찾는다.
- const missed=!Array.isArray(found)||found.some(x=>x?.failed),plan=carryPlan(found);
- if(missed&&!manual&&!again)setTimeout(()=>carryCheck(false,true),60000);
- if(!plan.total){if(manual)bmsg(missed?'지금 PC가 바빠 다른 공간을 열지 못했어요. 자료는 그대로 있어요. 잠시 뒤 다시 눌러 주세요.':'가져올 새 자료가 없어요. 이 PC의 다른 공간에 있는 자료는 이미 여기에 있어요.');return}
+ const bad=Array.isArray(found)?found.filter(x=>x?.failed):[],busy=!Array.isArray(found)||bad.some(x=>!x.why),plan=carryPlan(found);
+ const missed=busy?'지금 PC가 바빠 다른 공간을 열지 못했어요. 자료는 그대로 있어요. 잠시 뒤 다시 눌러 주세요.':
+  bad.length?'이 PC의 다른 공간에 자료가 있는데 '+(bad.some(x=>x.why==='broken')?'내용이 상해':'너무 커서')+' 읽지 못했어요. 원래 자료는 지우지 않고 그대로 두었어요.':'';
+ if(busy&&!manual&&!again)setTimeout(()=>carryCheck(false,true),60000);
+ if(!plan.total){if(manual)bmsg(missed||'가져올 새 자료가 없어요. 이 PC의 다른 공간에 있는 자료는 이미 여기에 있어요.');return}
  let seen='';try{seen=localStorage.getItem(CARRY_KEY)||''}catch{}
  if(!manual&&(seen===plan.sig||!$('carryBar').hidden))return;
- if(manual)bmsg('가져올 자료를 찾았어요. 화면 아래 안내에서 정해 주세요.');
+ if(manual)bmsg('가져올 자료를 찾았어요. 화면 아래 안내에서 정해 주세요.'+(missed?' 읽지 못한 공간이 더 있어요. '+missed:''));
  carryBar('<p><b>이 PC에 '+esc(plan.from.join(', '))+'가 있어요.</b><br>'+esc(plan.what)+'<br>지금 공간으로 가져올까요? 지금 있는 자료는 그대로 두고 없는 것만 더해요.</p>'+
   '<span class="backupActions"><button type="button" id="carryNo">가져오지 않기</button><button type="button" class="pri" id="carryYes">가져오기</button></span>');
  $('carryNo').onclick=()=>{try{localStorage.setItem(CARRY_KEY,plan.sig)}catch{}carryBar('');if(manual)bmsg('가져오지 않았어요. 원래 자료는 그대로 있어요.')};

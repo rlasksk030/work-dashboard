@@ -48,6 +48,7 @@ function drive({key,signal,fetch=global.fetch}){
     return out;
   }
   // 빈 파일과 읽을 수 없는 내용은 빈 문서로 본다(드라이브가 예전 판을 보관하므로 덮어써도 되찾을 수 있다).
+  // 다만 글이 있는데 다 읽지 못했으면 ‘없다’와 구별해 torn·lost로 알린다. 지운 기록을 못 읽고 지나치면 지운 것이 되살아난다.
   async function read(id){
     const res=await call(API+'/'+id+'?alt=media');
     if(Number(res.headers.get('content-length'))>MAX_FILE)fail('large');
@@ -58,7 +59,7 @@ function drive({key,signal,fetch=global.fetch}){
     try{doc=JSON.parse(text)}catch{}
     const rows=M.remote(doc);
     if(rows==='newer')fail('newer');
-    return {rows:rows||Object.create(null),gone:rows?M.tagsIn(doc):[],pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:'',told:rows&&told(doc.told)};
+    return {rows:rows||Object.create(null),gone:rows?M.tagsIn(doc):[],...M.damage(text,doc,rows),pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:'',told:rows&&told(doc.told)};
   }
   async function create(){
     const made=await json(await call(API+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -76,7 +77,7 @@ function drive({key,signal,fetch=global.fetch}){
   return {find,read,create,write,trash,alive,good};
 }
 // 한 번 맞추기. items: 지금 이 PC의 항목, led: 화면이 보관한 장부, file: 지난번에 쓰거나 본 파일 번호(없어도 된다), pc: 이 PC를 가리키는 글자.
-// mode: 'drop'(많이 사라진 것을 다른 PC에서도 지운다) · 'fresh'(사라진 것을 지운 것으로 보지 않고 다시 받는다) · 'mine'(백업을 되살린 뒤: 이 PC의 내용을 남긴다).
+// mode: 'drop'(많이 사라진 것을 다른 PC에서도 지운다) · 'fresh'(사라진 것을 지운 것으로 보지 않고 다시 받는다) · 'mine'(백업을 되살린 뒤: 이 PC의 내용을 남긴다) · 'push'(다른 PC의 파일이 상해 물어본 항목을 올린다).
 async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}){
   try{
     const mine=M.stamp(led,items,now,mode==='fresh',pc);
@@ -90,7 +91,10 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
     // 지난번에 쓴 파일의 내용을 읽을 수 없게 됐으면 그 파일에 다시 채운다.
     const own=files.filter(f=>f.pc===mine.pc),mark=led?.['#']?.f,broken=own.length?undefined:files.find(f=>f.id===mark&&!f.pc&&!Object.keys(f.rows).length);
     const note=[],docs=files.map(f=>f.rows);
-    const out=M.merge(mine.led,mine.data,M.fold(docs,note,mine.led),now,held,{docs,note,gone:files.flatMap(f=>f.gone),own:M.fold(own.map(f=>f.rows)),mine:mode==='mine'});
+    // 이 PC의 파일이 상했으면 이 PC에 적어 둔 지운 번호로 되살려 다시 쓴다. 적어 둔 것이 없으면 잃었다고 적어, 다른 PC가 모르고 되살리지 않게 한다.
+    const ours=own.length?own:broken?[broken]:[],torn=ours.some(f=>f.torn),kept=torn?M.tagsIn({gone:led?.['#']?.g}):[];
+    const out=M.merge(mine.led,mine.data,M.fold(docs,note,mine.led),now,held,{docs,note,gone:[...files.flatMap(f=>kept.length&&f.torn&&ours.includes(f)?[]:f.gone),...kept],own:M.fold(own.map(f=>f.rows)),mine:mode==='mine',
+      push:mode==='push',torn:files.some(f=>!ours.includes(f)&&(f.torn||f.lost)),mend:torn,lost:!kept.length&&ours.some(f=>f.lost)});
     let id=(own[0]||broken)?.id,last=own[0]?.told;
     const clash=out.clash.slice(0,20);
     if(last&&last.at!==led?.['#']?.n)for(const c of last.list)if(!clash.some(x=>x.k===c.k))clash.push(c);
@@ -105,7 +109,7 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
     }
     if(id)out.led['#'].f=id;
     if(last)out.led['#'].n=last.at;
-    return {led:out.led,put:out.put,drop:out.drop,file:id||files[0]?.id,at:now,skipped:mine.skipped,...(clash.length?{clash:clash.slice(0,20)}:{})};
+    return {led:out.led,put:out.put,drop:out.drop,file:id||files[0]?.id,at:now,skipped:mine.skipped,...(out.doubt.length?{doubt:out.doubt}:{}),...(clash.length?{clash:clash.slice(0,20)}:{})};
   }catch(e){
     const code=e?.message==='missing'?'busy':e?.message;
     return {error:CODES.includes(code)?code:'failed'};

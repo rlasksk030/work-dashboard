@@ -10,7 +10,7 @@ const VERSION=2,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
 // 그보다 오래된 표시도 그냥 버리지 않는다. 버리면 오래 꺼 둔 PC의 사본이 새로 적은 일처럼 되살아난다. 번호만 짧게 줄여 gone에 이어 적는다.
 const MAX_GONE=2000;
 // 짧게 줄인 번호(여덟 글자)를 이만큼까지 적는다. 480KB로, 한 해에 3,000개씩 지워도 스무 해치다.
-const TAG=8,MAX_TAGS=60000;
+const TAG=8,MAX_TAGS=60000,KEEP_TAGS=64*1024;
 // 파일 하나에서 읽는 줄 수. 쓰고 있는 항목(MAX_ITEMS)과 최근에 지운 표시를 모두 읽을 만큼 넉넉해야, 뒤쪽 줄이 말없이 빠지지 않는다.
 const MAX_ROWS=40000;
 // e 내 일정·할 일, m 메모, r 반복 업무, d 반복 업무 완료, s 쓴 돈, b 직접 넣은 예산, u 하나뿐인 묶음(바로가기·화면 배치·숨긴 예산).
@@ -29,8 +29,23 @@ const digest=d=>createHash('sha256').update(stable(d)).digest('hex').slice(0,20)
 // 번호만 다른 같은 항목을 알아보는 값. 두 PC에 같은 글을 따로 적어 둔 경우에만 쓴다.
 const body=d=>{const {id,...rest}=d;return digest(rest)};
 const tagOf=k=>createHash('sha256').update(k).digest('base64url').slice(0,TAG);
-// 파일에 적힌 짧은 번호들. 모양이 다르면 없는 것으로 본다.
-const tagsIn=doc=>plain(doc)&&typeof doc.gone==='string'&&doc.gone.length%TAG===0&&doc.gone.length<=TAG*MAX_TAGS*2&&/^[A-Za-z0-9_-]*$/.test(doc.gone)?doc.gone.match(/.{8}/g)||[]:[];
+// 파일에 적힌 짧은 번호들. bad: 적혀 있는데 모양이 깨졌거나 적을 때의 확인값(goneSum)과 다르다. 읽을 수 있는 번호는 그대로 쓰되,
+// ‘지운 것이 없다’와는 다르므로 다 읽지 못했다고 알린다. lost: 전에 깨져 되찾지 못한 번호가 있다고 적혀 있다.
+const sumOf=s=>tagOf('gone:'+s);
+function tagsRead(doc){
+  const has=plain(doc)&&(doc.gone!==undefined||doc.goneSum!==undefined),s=has&&typeof doc.gone==='string'?doc.gone:'';
+  const all=s.length<=TAG*MAX_TAGS*2?s.match(/[^]{8}/g)||[]:[],tags=all.filter(x=>/^[A-Za-z0-9_-]{8}$/.test(x));
+  const bad=has&&(typeof doc.gone!=='string'||tags.length*TAG!==s.length||doc.goneSum!==undefined&&doc.goneSum!==sumOf(s));
+  return {tags,bad,lost:bad||plain(doc)&&doc.lost===1};
+}
+const tagsIn=doc=>tagsRead(doc).tags;
+// 글이 있는 파일인데 다 읽지 못했는가. rows는 remote()가 돌려준 줄이다. torn: 지금 상해 있다, lost: 오래전에 지운 번호를 잃었다.
+function damage(text,doc,rows){
+  if(!String(text||'').trim())return {torn:false,lost:false};
+  if(!rows||rows==='newer')return {torn:true,lost:true};
+  const {bad,lost}=tagsRead(doc);
+  return {torn:bad||Object.keys(rows).length!==Object.keys(doc.items).length,lost};
+}
 const newPc=()=>{let s='';while(s.length<10)s+=randomBytes(12).toString('base64').replace(/[^A-Za-z0-9]/g,'');return s.slice(0,10)};
 
 // ---- 칸 ----
@@ -79,7 +94,7 @@ function ledger(raw){
   if(!plain(raw))return out;
   const snap=p=>{
     if(!plain(p)||!time(p.t))return null;
-    const m=marks(p),more={t:p.t,...(p.u?{u:1}:{}),...(time(p.m)?{m:p.m}:{}),...(m||{})};
+    const m=marks(p),more={t:p.t,...(p.u?{u:1}:{}),...(p.q?{q:1}:{}),...(time(p.m)?{m:p.m}:{}),...(m||{})};
     if(typeof p.b==='string'&&/^(?:[A-Za-z0-9+/]{4}){0,300}$/.test(p.b))more.b=p.b;
     else if(plain(p.b)&&Object.keys(p.b).every(f=>f!=='__proto__'&&cellOK(p.b[f])))more.b=p.b;
     if(p.g)return {...more,g:1};
@@ -130,6 +145,8 @@ function stamp(raw,items,now,fresh=false,pc){
     if(++count>MAX_ITEMS||stable(d).length>MAX_ITEM){skipped++;if(old[k])led[k]={...old[k],f:1};else led[k]={t:0,f:1};continue}
     const h=digest(d),p=old[k],u=p?.u?{u:1}:{};
     data[k]=d;
+    // 물어보는 중이던 것 가운데 한 번도 맞춘 적이 없는 것은 그대로 처음 넣는 것으로 본다.
+    if(p?.q&&!p.u&&!p.g&&p.h===h&&p.v){led[k]={...p,b:cells(k,d),first:1};continue}
     if(p&&!p.g&&p.h===h){led[k]=!p.v&&p.was?{...p,ask:1}:p.v&&plain(p.b)?p:p.v?{...p,b:cells(k,d)}:{...p,...bare(p.t,OLD),b:cells(k,d)};continue}
     const t=next(p),b=cells(k,d);
     if(!p){led[k]={t,h,...bare(t,me),b,first:1};continue}
@@ -256,7 +273,7 @@ function join(k,P,Q,note){
   const out=MIX.test(k)?d:whole;
   return {t,h:digest(out),d:out,n,c,v,...cut};
 }
-function strip({first,ask,was,z,y,u,m,b,...row}){return row}
+function strip({first,ask,was,z,y,u,m,b,q,...row}){return row}
 // 드라이브에 있는 파일들(PC마다 하나, 예전 판의 파일이 더 있을 수 있다)을 하나로 모은다. 어떤 순서로 모아도 같다.
 // led: 이 PC의 장부. 지운 PC가 어디까지 보고 지웠는지를 먼저 모두 모아, 그 뒤의 고침이 이미 지운 칸에 밀려나지 않게 한다.
 function fold(list,note=[],led={}){
@@ -279,6 +296,8 @@ const LABEL={'u:links':'바로가기','u:layout':'오늘 화면 배치','u:budhi
 // led·data: stamp가 돌려준 이 PC의 장부와 내용. there: fold()가 모은 드라이브의 줄. held: 다른 자료가 가리키고 있어 번호를 바꾸면 안 되는 항목.
 // more.docs 파일마다의 줄, more.own 이 PC가 쓴 파일의 줄, more.note fold가 적은 부딪힘, more.mine 이 PC의 내용을 남기기(백업을 되살린 뒤),
 // more.gone 파일들에 적힌 ‘오래전에 지운 것’의 짧은 번호.
+// more.torn 다른 PC의 파일이 상해 무엇을 지웠는지 다 알 수 없다. 이때 이 PC에만 남은 항목은 새로 적은 것인지 지운 것인지 가릴 수 없으므로,
+//   올리지도 지우지도 않고 doubt로 돌려준다. more.push 선생님이 올리기로 정했다. more.mend 이 PC의 파일이 상해 다시 쓴다. more.lost 되찾지 못한 번호가 있다.
 // 돌려주는 것: 드라이브에 쓸 문서, 새 장부, 이 PC에 넣을 항목(put)과 뺄 항목(drop), 드라이브에 써야 하는지(write),
 // 양쪽에서 같은 칸을 고쳐 나중 것만 남긴 항목과 한쪽에서 지웠지만 고친 내용을 남긴 항목(clash).
 function merge(led,data,there,now,held=[],more={}){
@@ -300,7 +319,9 @@ function merge(led,data,there,now,held=[],more={}){
     if(!twin)continue;
     twins.delete(sign);delete here[k];drop.push(k);
   }
-  let write=false;const old=[],gone=new Set(more.gone||[]);
+  let write=!!more.mend;const old=[],gone=new Set(more.gone||[]),doubt=[];
+  // 맞춘 적이 없는 장부(처음 켠 PC, 장부를 잃은 PC)에서는 모든 항목이 처음 보는 것이라, 그것만으로는 새로 적은 것이라고 할 수 없다.
+  const blank=!Object.keys(led).some(k=>k!=='#'&&led[k].u);
   for(const k of new Set([...Object.keys(here),...Object.keys(there)])){
     let Q=there[k];
     // 이 PC에만 두기로 한 큰 항목: 드라이브의 줄은 그대로 둔다.
@@ -311,6 +332,10 @@ function merge(led,data,there,now,held=[],more={}){
     if(P&&!P.g&&!Q&&gone.size&&gone.has(tagOf(k))){
       if(P.u&&!P.was&&!P.first&&!P.ask&&!more.mine){drop.push(k);continue}
       note.push({k,kept:1});
+    }
+    // 지난번에 맞춘 뒤로 고치지 않았는데 어느 파일에도 없고, 상한 파일이 있어 지운 것인지 알 수 없다. 이 PC에 그대로 두고 물어본다.
+    else if(P&&!P.g&&!Q&&more.torn&&!more.push&&!more.mine&&k[0]!=='u'&&!P.was&&(P.u||led[k].q||P.first&&blank)){
+      const {first,...row}=led[k];next[k]={...row,q:1};doubt.push(k);continue;
     }
     if(!P||!Q)R=P||Q;
     // 하나뿐인 묶음(바로가기·화면 배치)은 처음 켠 PC가 드라이브의 것을 덮지 않는다. 드라이브 것을 받아 화면이 합친 뒤 다시 올린다.
@@ -336,7 +361,9 @@ function merge(led,data,there,now,held=[],more={}){
   // 다시 살아난 항목은 지운 번호에서 뺀다.
   if(gone.size)for(const k of Object.keys(items))if(items[k].d!==null)gone.delete(tagOf(k));
   for(const k of frozen)next[k]=led[k];
-  next['#']={w:me};
+  const list=[...gone].slice(-MAX_TAGS).join('');
+  // 지운 번호를 이 PC에도 적어 둔다. 드라이브의 파일이 상하면 이것으로 되살린다.
+  next['#']={w:me,...(list&&list.length<=KEEP_TAGS?{g:list}:{})};
   // 파일끼리 부딪힌 것은, 이 PC가 이미 본 것이면 다시 알리지 않는다.
   const clash=[],told=new Set();
   for(const x of [...note,...(more.note||[]).filter(x=>{const P=here[x.k];return P&&!covers(P.v,there[x.k].v)})]){
@@ -344,7 +371,7 @@ function merge(led,data,there,now,held=[],more={}){
     told.add(x.k);const d=items[x.k].d,name=LABEL[x.k]||String(d.title||d.text||d.name||'').slice(0,60);
     clash.push(x.kept?{k:x.k,kept:1,name}:{k:x.k,name});
   }
-  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,pc:me,items,...(gone.size?{gone:[...gone].slice(-MAX_TAGS).join('')}:{})},led:next,put,drop,write,clash};
+  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,pc:me,items,...(list?{gone:list,goneSum:sumOf(list)}:{}),...(more.lost?{lost:1}:{})},led:next,put,drop,write,clash,doubt};
 }
 // 장부 없이 같은 번호의 항목을 처음 만났을 때. 이 PC의 내용이 언제 것인지 모르므로 드라이브 것을 남기고 다른 칸이 있으면 알린다.
 // 이 PC가 전에 올린 칸이거나 백업을 되살린 뒤라면 이 PC의 내용을 남긴다.
@@ -364,4 +391,4 @@ function meet(k,P,Q,me,mine,note){
   const out=d||whole;
   return {t:Math.max(P.t,Q.t),h:digest(out),d:out,n:Q.n,c,v:union(Q.v,P.v),...(Q.x?{x:Q.x}:{})};
 }
-module.exports={VERSION,KEEP_GONE,MAX_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc,MAX_TAGS,tagsIn,tagOf};
+module.exports={VERSION,KEEP_GONE,MAX_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc,MAX_TAGS,tagsIn,damage,tagOf};

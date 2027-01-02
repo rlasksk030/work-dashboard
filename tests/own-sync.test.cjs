@@ -384,3 +384,54 @@ test('드라이브가 판 번호를 알려 주지 않아도 예전처럼 맞춘�
  a.items['e:1']=todo('1','일');await a.sync(1000);await b.sync(1100);b.items['e:1']={...b.items['e:1'],done:true};
  assert.equal((await b.sync(1200)).error,undefined);await a.sync(1300);assert.equal(a.items['e:1'].done,true);
 });
+// 지운 번호가 ‘없는 것’과 ‘깨져서 못 읽은 것’은 다르다. 깨진 채로 오래 꺼 둔 PC를 켜면 지운 것이 말없이 되살아났다.
+test('다른 PC의 파일이 상해 지운 것을 다 알 수 없으면, 이 PC에만 남은 것을 올리지도 지우지도 않고 물어본다 (WD-114 4번)',async()=>{
+ const day=86400000,{MAX_GONE,tagsIn}=require('../app/own-merge.cjs'),late=450*day;
+ const ruin={
+  '짧은 글자':d=>{d.gone='bad'},'첫 글자':d=>{d.gone=d.gone.replace(/^./,'!')},'가운데 글자':d=>{d.gone=d.gone.slice(0,11)+'가'+d.gone.slice(12)},'숫자':d=>{d.gone=5},'빈 값':d=>{d.gone=null},'목록':d=>{d.gone=[d.gone]},
+  '빠진 칸':d=>{delete d.gone},'앞이 잘림':d=>{d.gone=d.gone.slice(3)},'여덟 글자가 빠짐':d=>{d.gone=d.gone.slice(8)},'다른 번호로 바뀜':d=>{d.gone='AAAAAAAA'+d.gone.slice(8)},
+  '지움 표시의 줄':d=>{d.items['e:'+(MAX_GONE-1)]={t:'?',d:null}},'파일 전체':null};
+ for(const [name,change] of Object.entries(ruin)){
+  const g=fake(),a=pc(g),b=pc(g),old=['m:1','s:2','b:3'];
+  Object.assign(a.items,{'m:1':{id:'1',text:'지운 메모'},'s:2':{id:'2',title:'지운 지출',kind:'work',amt:4000,biz:'업무'},'b:3':{id:'3',kind:'work',name:'업무',b:98000},'m:keep':{id:'keep',text:'남길 메모'}});
+  for(let i=0;i<MAX_GONE;i++)a.items['e:'+i]=todo(String(i),'일 '+i);
+  await a.sync(1000);await b.sync(1100);
+  for(const k of old)delete a.items[k];await a.sync(2000);for(let i=0;i<MAX_GONE;i++)delete a.items['e:'+i];await a.sync(3000,'drop');
+  g.clock=late;await a.sync(late);const f=g.files.get(a.file),whole=f.text,tags=tagsIn(JSON.parse(whole)),all=()=>{const now=tagsIn(JSON.parse(f.text));return tags.every(t=>now.includes(t))};assert.equal(tags.length,3);
+  if(change){const d=JSON.parse(whole);change(d);f.text=JSON.stringify(d)}else f.text=whole.slice(0,whole.length>>1);
+  const had=Object.keys(b.items).length,writes=f.writes,r=await b.sync(late+100);
+  // 모르는 것은 말한다. 이 PC의 자료는 그대로 두고, 드라이브에는 되살리지 않는다.
+  assert.ok(r.doubt?.length,name+': 물어본다');for(const k of r.doubt)assert.ok(b.items[k],name);
+  const sees=async()=>{const c=pc(g);await c.sync(late+200);return Object.keys(c.items)},back=()=>[...g.files.values()].some(x=>{try{return Object.entries(JSON.parse(x.text).items).some(([k,v])=>k!=='m:keep'&&v.d)}catch{return false}});
+  assert.ok(!back(),name+': 드라이브에 되살아남');assert.equal(f.writes,writes,'남의 파일은 고치지 않는다');assert.ok((await sees()).every(k=>k==='m:keep'),name);
+  // 다시 맞춰도 그대로 물어보고, 그 사이 새로 적은 것은 지금처럼 올라간다.
+  b.items['m:new']={id:'new',text:'새로 적은 메모'};const again=await b.sync(late+300);
+  assert.deepEqual([...again.doubt].sort(),[...r.doubt].sort(),name);assert.ok((await sees()).includes('m:new'),name);assert.ok(!back()||Object.keys(b.items).length<=had+1);
+  // 파일의 주인 PC가 켜지면 적어 둔 번호로 되살려 다시 쓰고, 꺼 두었던 PC도 묻지 않고 맞춰진다.
+  const healed=await a.sync(late+400);assert.equal(healed.doubt,undefined,name);assert.ok(all(),name+': 지운 번호를 모두 되살린다');assert.equal(JSON.parse(f.text).lost,undefined);
+  const fine=await b.sync(late+500);assert.equal(fine.doubt,undefined,name);assert.deepEqual(Object.keys(b.items).sort(),['m:keep','m:new'],name);assert.deepEqual((await sees()).sort(),['m:keep','m:new'],name);
+  g.calls.length=0;await a.sync(late+600);assert.ok(!g.calls.some(c=>c.startsWith('PATCH')),name+': 고친 뒤에는 다시 쓰지 않는다')
+ }
+});
+test('상한 파일을 되살릴 수 없으면 선생님이 정한 대로 한다 (WD-114 4번)',async()=>{
+ const day=86400000,{MAX_GONE}=require('../app/own-merge.cjs'),late=450*day;
+ const make=async()=>{
+  const g=fake(),a=pc(g),b=pc(g);a.items['m:1']={id:'1',text:'첫 메모'};a.items['m:2']={id:'2',text:'둘째 메모'};a.items['m:keep']={id:'keep',text:'남길 메모'};
+  for(let i=0;i<MAX_GONE;i++)a.items['e:'+i]=todo(String(i),'일 '+i);
+  await a.sync(1000);await b.sync(1100);delete a.items['m:1'];delete a.items['m:2'];await a.sync(2000);for(let i=0;i<MAX_GONE;i++)delete a.items['e:'+i];await a.sync(3000,'drop');g.clock=late;await a.sync(late);
+  const f=g.files.get(a.file),d=JSON.parse(f.text);d.gone='bad';f.text=JSON.stringify(d);
+  // 주인 PC도 번호를 적어 둔 것이 없다. 파일을 다시 쓰되, 잃은 번호가 있다고 적어 둔다.
+  delete a.led['#'].g;await a.sync(late+10);const now=JSON.parse(f.text);assert.equal(now.lost,1);assert.equal(now.gone,undefined);
+  const r=await b.sync(late+100);assert.deepEqual([...r.doubt].sort(),['m:1','m:2']);return {g,a,b}
+ };
+ // 올리기로 하면 다른 PC에도 다시 생긴다.
+ const up=await make();assert.equal((await up.b.sync(late+200,'push')).doubt,undefined);await up.a.sync(late+300);assert.equal(up.a.items['m:1'].text,'첫 메모');assert.equal((await up.b.sync(late+400)).doubt,undefined);
+ // 지우기로 하면 지움 표시가 남아 다른 PC에서도 되살아나지 않는다. 고친 것은 남긴다.
+ const cut=await make();delete cut.b.items['m:1'];cut.b.items['m:2']={id:'2',text:'고친 메모'};assert.equal((await cut.b.sync(late+200,'drop')).doubt,undefined);
+ await cut.a.sync(late+300);assert.deepEqual(Object.keys(cut.a.items).sort(),['m:2','m:keep']);assert.equal(cut.a.items['m:2'].text,'고친 메모');
+ // 장부까지 잃은 PC의 옛 항목도 말없이 올리지 않는다. 백업을 되살린 뒤라면 그 내용을 남긴다.
+ const blank=await make();blank.b.led={};const r=await blank.b.sync(late+200);assert.deepEqual([...r.doubt].filter(k=>k[0]==='m').sort(),['m:1','m:2']);assert.ok((await blank.b.sync(late+250)).doubt.includes('m:1'));
+ const mine=await make();mine.b.led={};assert.equal((await mine.b.sync(late+200,'mine')).doubt,undefined);
+ // 이 PC의 파일만 상했을 때는 물어볼 것이 없다. 이 PC의 자료로 다시 채운다.
+ const g=fake(),solo=pc(g);solo.items['m:1']={id:'1',text:'메모'};await solo.sync(1000);g.files.get(solo.file).text='{깨진 글';const s=await solo.sync(2000);assert.equal(s.doubt,undefined);assert.ok(JSON.parse(g.files.get(solo.file).text).items['m:1'].d)
+});

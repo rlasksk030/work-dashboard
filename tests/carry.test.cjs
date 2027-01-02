@@ -2,7 +2,7 @@
 // 다른 저장 공간의 자료 찾기: 같은 사람의 공간만, 읽기만, 잠금 정보는 빼고.
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {create,strip,sets,named,person}=require('../app/carry.cjs');
+const {create,strip,sets,named,person,LIMIT}=require('../app/carry.cjs');
 
 const idA='A'.repeat(43),idB='B'.repeat(43);
 const space=(id,role)=>'persist:school-'+id+'-'+role;
@@ -87,4 +87,28 @@ test('읽지 못한 공간은 ‘자료 없음’과 구별하고, 한 번 더 �
   calls=[];slow=0;let open;go=new Promise(r=>{open=r});const two=[tool.find(me),tool.find(me)],other=tool.find({...me});open();
   const [a,b]=await Promise.all(two);assert.equal(a,b);assert.equal(a.length,1);assert.equal((await other).length,1);assert.equal(calls.filter(c=>c[0]==='').length,2,'다른 사람의 찾기는 따로 한다');
   go=null;calls=[];await tool.find(me);assert.equal(calls.length,2,'끝난 뒤에는 새로 찾는다');
+});
+// 본체가 실제로 쓰는 읽기 코드를 그대로 꺼내, 저장소를 읽다가 오류가 나는 때를 만든다. 예전에는 오류를 ‘없음’으로 바꿔 한 번만 보고 끝냈다.
+test('저장소를 읽다가 오류가 나면 한 번 더 열어 보고, 상했거나 너무 큰 자료도 ‘없어요’라고 하지 않는다 (WD-114 5번)',async()=>{
+  const vm=require('node:vm'),path=require('node:path'),fs=require('node:fs'),app=path.join(__dirname,'..','app');
+  const main=fs.readFileSync(path.join(app,'main.cjs'),'utf8'),code=main.slice(main.indexOf('function readSpace('),main.indexOf("ipcMain.handle('dash:carry'"));
+  const mine=space(idA,'teacher'),role=space(idA,'admin'),me={mode:'school',subject:'fixture-sub-1',partition:mine};
+  const look=async(get,both)=>{
+    let tries=0,closed=0;
+    class WebContentsView{constructor(){const n=++tries;this.webContents={setWindowOpenHandler(){},loadFile:async()=>{},close(){closed++},executeJavaScript:async q=>vm.runInNewContext(q,{localStorage:{getItem:k=>get(k,n)}})}}}
+    const open=vm.runInNewContext(code+';readSpace',{__dirname:app,path,require:k=>k==='electron'?{WebContentsView}:require('../app/carry.cjs'),setTimeout:(f,n)=>{const t=setTimeout(f,n>5000?n:1);return t}});
+    const found=await create({ledger:{read:()=>null,write(){}},exists:p=>both&&p===role,open}).find(me);assert.equal(closed,tries,'연 창은 모두 닫는다');
+    return [tries,found.map(x=>[x.sets.length,!!x.failed,x.why||''])];
+  };
+  const base=v=>k=>k==='work-dash-v2'?v:null,boom=()=>{throw Error('fixture')};
+  assert.deepEqual(await look(boom),[2,[[0,true,'']]],'두 번 모두 오류면 읽지 못했다고 한다');
+  assert.deepEqual(await look((k,n)=>n===1?boom():base(state())(k)),[2,[[1,false,'']]],'두 번째에 읽히면 그대로 쓴다');
+  // 한 칸만 오류여도 나머지만 보고 끝내지 않는다.
+  assert.deepEqual(await look(k=>k==='work-dash-live-v1'?boom():base(state())(k)),[2,[[0,true,'']]]);
+  // 정말 비어 있는 공간은 지금처럼 아무 말도 하지 않는다.
+  for(const v of [null,'','null','{}'])assert.deepEqual(await look(base(v)),[1,[]],String(v));
+  for(const v of ['{"events":[','깨진 글','[1]','{"memos":[]}','5'])assert.deepEqual(await look(base(v)),[1,[[0,true,'broken']]],v);
+  assert.deepEqual(await look(base('{"events":[],"x":"'+'가'.repeat(LIMIT)+'"}')),[1,[[0,true,'big']]]);
+  // 쓰던 쪽이 상했어도 다른 쪽 자료는 보여 주고, 상한 것이 있다고 함께 알린다.
+  assert.deepEqual(await look(k=>k==='work-dash-live-v1'?'{깨짐':base(state())(k)),[1,[[1,true,'broken']]]);
 });

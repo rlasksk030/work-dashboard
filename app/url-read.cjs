@@ -150,7 +150,9 @@ const settle=(text,cells)=>{const {text:t,left}=study(text,cells);return {text:t
 // 읽다가 빗금이나 쌍점 하나를 놓친 머리(‘https:/’, ‘https//’). 뒤에 누리집 이름이 올 때만 바로 세운다.
 const SLASH=/\b(https?)(?::\/(?!\/)|\/\/)(?=[\w-]+(?:\.[\w-]+)+)/gi;
 // 주소 아래 줄이 주소의 나머지인지. 날짜·시각·전화번호·메일·파일 이름은 따로 적은 글이다.
-const APART=/^(?:https?:|www\.)|@|^\d{1,4}(?:[.\-/]\d{1,2}){1,2}\.?$|^\d{1,2}:\d{2}$|^0\d{1,2}-?\d{3,4}-?\d{4}$|^\d{1,2}[.)]?$|^-+$|\.(?:jpe?g|png|gif|heic|hwpx?|xls[xm]?|pptx?|docx?|pdf|zip|cell|show)$/i;
+const APART=/^(?:https?:|www\.)|@|^\d{1,4}(?:[.\-/]\d{1,2}){1,2}\.?$|^\d{1,2}:\d{2}$|^0\d{1,2}-?\d{3,4}-?\d{4}$|^\d{1,2}[.)]$|^-+$|\.(?:jpe?g|png|gif|heic|hwpx?|xls[xm]?|pptx?|docx?|pdf|zip|cell|show)$/i;
+// 한두 자리 숫자(‘31’). 쪽 번호일 수도 주소의 끝일 수도 있어 저절로 붙이지 않고, 확인할 때 보여 준다. ‘2.’ ‘3)’은 차례 번호다.
+const SHORT=/^\d{1,2}$/;
 // 숫자만 적은 줄(‘20270302’, ‘123456’, ‘09:00~10:00’, ‘3.2-3.5’)과 이름표를 붙인 줄(‘ID:guest’). 날짜나 참여 번호를 따로 적은 것인지
 // 주소의 나머지인지 글자만으로는 알 수 없다.
 const LONE=/^\d[\d.\-\/:~+]*$|^(?!https?:)[A-Za-z]{2,12}:/;
@@ -161,6 +163,7 @@ const MORE=/^[\/?&][\w%]/;
 // wide: 모든 줄의 오른쪽 끝, edge: 주소가 아닌 줄의 오른쪽 끝(없으면 0), after: 그 아래 줄
 function goesOn(was,next,wide,edge=0,after=''){
   if(!was||!URLROW.test(next.text)||APART.test(next.text))return false;
+  if(SHORT.test(next.text))return MORE.test(after);
   // 확실한 때만 잇는다: 주소가 낱말 가운데에서 글의 오른쪽 끝에 닿아 잘렸거나, 그 아래로 주소가 분명히 이어진다. 나머지는 붙이지 않고 확인할 때 물어본다.
   if(LONE.test(next.text))return !DAY.test(next.text)&&(/[A-Za-z0-9]$/.test(was.text)&&edge>0&&was.w>0&&was.x+was.w>=edge*0.95||MORE.test(after));
   if(MORE.test(next.text))return true;

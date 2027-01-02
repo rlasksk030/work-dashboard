@@ -119,6 +119,11 @@ async function main(){
   slow=500;await click(w,'carryFind');await wait(120);await click(w,'carryFind');await until(()=>bar(w),'찾는 중에 또 눌러도 안내');slow=0;await wait(600);
   assert.match(await said(),/가져올 자료를 찾았어요/);await click(w,'carryNo');await put('',{'work-dash-v2':local});
   console.log('PASS 다른 공간을 못 열면 그렇게 알리고, 찾는 중에 또 눌러도 같은 결과를 보임');
+  // 들어 있는 자료가 상했으면 ‘없어요’라고 하지 않고, 원래 자료도 건드리지 않는다(WD-114 5번).
+  await put('',{'work-dash-v2':'{"events":[{"id":'});await click(w,'carryFind');await until(async()=>/내용이 상해 읽지 못했어요/.test(await said()),'상한 자료 안내');
+  assert.doesNotMatch(await said(),/가져올 새 자료가 없어요/);assert.equal(await bar(w),'');assert.equal(await space('','localStorage.getItem("work-dash-v2")'),'{"events":[{"id":');
+  await put('',{'work-dash-v2':local});
+  console.log('PASS 상한 자료는 없다고 하지 않고 그대로 둠');
 
   // 역할이 바뀌기 전의 공간(같은 계정)은 찾고, 남의 공간은 열지 않는다.
   const config=JSON.parse(fs.readFileSync(path.join(profile,'school-login.json'),'utf8'));

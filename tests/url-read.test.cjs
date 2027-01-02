@@ -109,6 +109,13 @@ test('두 줄로 나뉜 주소는 잇고, 따로 적은 줄은 잇지 않으며,
       const t=readUrls([head,b].map(text=>({text})),new Uint8Array(0),0,0);
       assert.deepEqual([t.lines.length,t.urls[0].url,t.urls[0].next],[2,head,b],head+b);
     }
+  // WD-114 6번: 한두 자리 숫자도 주소의 끝일 수 있다. 글의 오른쪽 끝에서 잘렸어도 저절로 붙이지 않고 물어본다.
+  for(const head of [at('https://link.example/Team/',40),at('https://link.example/view?id=',40),at('https://link.example/room',40),at('https://link.example/abcdefghijklmnopqrstuvwxyz0123456789',40,890)])
+    for(const b of ['31','7','05'])for(const more of [[],[at('까지 입력',120)]]){
+      const r=run(wide,head,at(b,80),...more);assert.deepEqual([r.lines.length,r.urls[0].url,r.urls[0].next,r.urls[0].rows,r.urls[0].box.h],[3+more.length,head.text,b,1,70],head.text+b);
+    }
+  assert.equal(run(wide,at('https://link.example/Team/',40),at('31',80),at('/edit?tab=2',120)).urls[0].url,'https://link.example/Team/31/edit?tab=2');
+  for(const b of ['2.','3)','3.2','9:30','3/2'])assert.equal(run(wide,at('https://link.example/Team/',40),at(b,80)).urls[0].next,'',b);
   // 주소가 글의 오른쪽 끝에서 낱말 가운데를 잘렸거나 그 아래로 주소가 분명히 이어지면 숫자 줄도 주소다. 날짜로 읽히면 그래도 묻는다.
   assert.equal(run(wide,at('https://link.example/abcdefghijklmnopqrstuvwxyz0123456789',40,890),at('48213',80)).urls[0].url,'https://link.example/abcdefghijklmnopqrstuvwxyz012345678948213');
   assert.equal(run(wide,at('https://link.example/abcdefghijklmnopqrstuvwxyz0123456789',40,890),at('20270302',80)).urls[0].next,'20270302');

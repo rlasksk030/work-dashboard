@@ -244,7 +244,8 @@ function readSpace(partition,again){
   const view=new WebContentsView({webPreferences:{...(partition?{partition}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   const page=view.webContents;
   const limit=require('./carry.cjs').LIMIT;
-  const read=`(()=>{const g=k=>{try{const v=localStorage.getItem(k);return typeof v==='string'&&v.length<=${limit}?v:null}catch{return null}};`+
+  // 저장소를 읽다가 난 오류는 ‘자료 없음’으로 바꾸지 않고 그대로 내보내, 한 번 더 열어 보게 한다. 너무 큰 자료는 크다고 알린다.
+  const read=`(()=>{const g=k=>{const v=localStorage.getItem(k);return typeof v!=='string'?null:v.length<=${limit}?v:{big:1}};`+
     `return {space:g('work-dash-space-v1'),live:g('work-dash-live-v1'),base:g('work-dash-v2')}})()`;
   page.setWindowOpenHandler(()=>({action:'deny'}));
   return Promise.race([
