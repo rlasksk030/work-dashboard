@@ -1478,3 +1478,15 @@ test('담임 배정 아래의 ‘6-1 운동회’는 말없이 빼지도, 저절
  assert.deepEqual(got(room+'6월 1일 운동회').map(x=>[x[0],x[2]]),[['2027-06-01',true]]);assert.deepEqual(got(room+'6-1 10시 학년 협의회'),[['2027-06-01','학년 협의회',true]]);assert.deepEqual(got('6-1 운동회'),[['2027-06-01','운동회',true]]);
  for(const line of ['6-3 체육','6-3 정다별','6-3 본관 2층','6-3 정다별 체육대회','6-3 담임 연수','6-3 25명'])assert.deepEqual(got(room+line),[],line);
 });
+
+test('제목 없이 이름만 줄마다 적은 것도 쪽지 기록 밖으로 나가지 않고, 준비물 같은 낱말 목록은 그대로 둔다 (WD-113)',()=>{
+ const wrap=a=>'안내드립니다.\n1월 5일 10시 학년 협의회\n\n'+a.join('\n')+'\n\n결과는 1월 8일까지 제출해 주세요.';
+ for(const a of [['김가별','이나별','박다별'],['1. 김별','2. 박노란빛','3. 오별','4. 최노란빛'],['김가별','이나별'],['김가별','소라별','인다별','박나별','정하별']]){
+  const kept=noteKeep(wrap(a));
+  for(const n of a)assert.ok(!kept.includes(n.replace(/^\d\. /,'')),n);
+  assert.match(kept,/학생 이름 명단은 여기에 넣지 않았어요/);assert.match(kept,/학년 협의회/);assert.match(kept,/1월 8일까지 제출/);
+  assert.deepEqual(Array.from(note(wrap(a)),c=>c.date),['2027-01-05','2027-01-08']);
+ }
+ for(const a of [['김밥','음료수','모자','우산'],['여벌옷','주머니','장갑','손수건'],['주사위','지우개','연필'],['소방관','경찰관','변호사','기자'],['주의사항','유의사항','전달사항'],['장미반','고래반','하늘반']])
+  assert.equal(noteKeep(wrap(a)),wrap(a),a.join());
+});

@@ -250,7 +250,10 @@ function readSpace(partition,again){
   return Promise.race([
     page.loadFile(path.join(__dirname,'blank.html')).then(()=>page.executeJavaScript(read)),
     new Promise((_,no)=>setTimeout(no,again?20000:8000,Error('timeout')).unref())
-  ]).finally(()=>{try{page.close()}catch{}});
+  ]).finally(()=>{try{page.close()}catch{}})
+    // 프로그램이 꺼지는 중이어도 여기서 실패한다. 그 자리에서 다음 창을 만들면 비정상으로 끝나므로 한 박자 쉬고 알린다.
+    // 꺼지는 중이면 이 기다림이 끝나기 전에 프로그램이 끝나 새 창을 만들지 않는다.
+    .catch(async e=>{await new Promise(r=>setTimeout(r,700));throw e});
 }
 ipcMain.handle('dash:carry',async e=>{
   if(!canUse(e)||account.mode!=='school'||!carry)return [];

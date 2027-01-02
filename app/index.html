@@ -5882,7 +5882,7 @@ function rollTitle(t,now){
 // doubt 학생 이름인지 확인받을 줄, title 학생 명단의 제목 줄, dated 날짜가 붙은 학생 이름 줄, cut 이름만 빼고 남길 줄(바뀐 글), names 명단의 이름.
 function rollRows(text){
  const lines=String(text||'').split('\n'),rows=new Set(),plain=[];
- const day=rows.day=new Set(),klassy=rows.klass=new Set(),doubt=rows.doubt=new Set(),heads=rows.title=new Set(),dated=rows.dated=new Set(),cut=rows.cut=new Map(),either=rows.either=new Set(),solo=[],alone=[],rooms=[],loose=[];
+ const day=rows.day=new Set(),klassy=rows.klass=new Set(),doubt=rows.doubt=new Set(),heads=rows.title=new Set(),dated=rows.dated=new Set(),cut=rows.cut=new Map(),either=rows.either=new Set(),solo=[],alone=[],rooms=[],loose=[],bare=[];
  rows.names=new Set();
  // head: 학생 명단이라고 분명히 적은 제목 아래. room: 담임 배정이라고 적은 줄 아래.
  let now='',table=0,fresh=false,head=false,room=false;
@@ -5943,7 +5943,7 @@ function rollRows(text){
   if(now==='staff'){if(/[가-힣](?:다|요|까)[.!?]?$/.test(t)&&t.length>=15||c.other>=3&&/\d\s*월/.test(t))now='';return}
   // 반만 적은 줄은 그 아래가 반 명단일 수 있다.
   const klass=/^[^가-힣\d]{0,3}(?:[1-6]\s*(?:학년\s*(?:\d{1,2}\s*반)?|[-–]\s*\d{1,2})|\d{1,2}\s*반)(?:\s*[(（].*[)）])?[^가-힣\d]*$/.test(t);
-  if(!now){if(klass)now='soft';return}
+  if(!now){if(klass)now='soft';else if(!c.other&&c.names.length===1&&!rollCommon(c.names[0])&&!ROLLDAYWORD.test(c.names[0]))bare.push([i,c.names[0]]);return}
   if(klass||/^[^가-힣]{0,3}(?:담임|지도\s*교사|인솔\s*교사|인솔)(?![가-힣]*\s*[:：]?.{20})/.test(t)||/^[^가-힣\d]*(?:총|남학?생?|여학?생?)?\s*\d+\s*명(?:\s*[,·\/]?\s*(?:남|여)\s*\d+\s*명?)*[^가-힣\d]*$/.test(t))return;
   if(!c.other&&!c.names.length)return;
   const cells=table?t.split(/\t|\s*\|\s*/):[];
@@ -5982,6 +5982,14 @@ function rollRows(text){
  // 제목이 없어도 ‘6-1 이름’이 이어지면 반 번호이다.
  for(const i of rooms)if(rooms.includes(i-1)||rooms.includes(i+1))day.add(i);
  if(plain.length>1||plain[0]?.[1]>2)for(const [i] of plain)rows.add(i);
+ // 제목 없이 이름만 한 줄에 하나씩 잇달아 적은 것도 명단이다. 누구인지 모르므로 쪽지 기록에만 둔다. 교직원 명단에 있는 이름이 섞여 있으면 교직원을 적은 것으로 본다.
+ for(let k=0;k<bare.length;){
+  let e=k+1;while(e<bare.length&&bare[e][0]===next(bare[e-1][0]))e++;
+  const run=bare.slice(k,e),names=run.map(x=>x[1]);k=e;
+  // ‘주머니·지우개·소방관’처럼 물건이나 직업으로 끝나는 말이 많으면 준비물 같은 낱말 목록이다.
+  const like=names.filter(n=>SURNAME.test(n)&&!/[니개위옷줄갑품물표판통봉책컵띠끈떡밥국죽빵약칼펜풀솜천포대사관자실부반]$|[가-힣]{2}[이기]$|[구무위의직]원$/.test(n)).length;
+  if(!names.some(n=>staff.has(n))&&(run.length>2?like*5>=run.length*3&&names.filter(n=>n.length>2).length*2>=run.length&&names.filter(n=>n.length>3).length*2<=run.length:run.length>1&&like>1&&names.every(strict)))for(const [i] of run)rows.add(i)
+ }
  for(const i of rows){
   const t=rollTrim(rollDated(lines[i].trim())??lines[i].trim()).replace(/\//g,','),c=rollCells(t),many=!c.other&&t.split(/[,，、·]/).filter(x=>/[가-힣]/.test(x)).length>1;
   for(const n of c.names)if(n.length>2&&!rollCommon(n)&&(many||SURNAME.test(n)))rows.names.add(n)
