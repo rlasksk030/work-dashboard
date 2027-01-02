@@ -46,3 +46,19 @@ test('계획서의 학생 명단에 날짜와 시간이 있어도 일정과 담�
  const d=read(['2. 추진 일정','일시\t추진 내용\t담당','1. 11.(월)\t참가 학생 명단 확정\t연구부장','1. 12.(화)\t참가 학생 사전 교육\t가온별']);
  assert.deepEqual(Array.from(d.events,e=>e.title).slice(0,2),['참가 학생 명단 확정','참가 학생 사전 교육'])
 });
+test('계획서 표에 학생 이름과 시상식을 함께 적으면 이름만 빼고 일정과 담당은 남긴다(WD-114 1번)',()=>{
+ const names=/김가솔|최두빛/,planKeep=vm.runInNewContext([section('//PARSER-START','//PARSER-END'),section('function cutCells(','function parsePlan('),section('function planKeep(','function planAuto('),'planKeep'].join('\n'),{TODAY:new Date(2026,11,21),staffNames:()=>duty.map(x=>x.n),S:{ui:{}}});
+ const top=[['가상 축제 운영 계획'],['일시: 2027. 1. 20.(수) 10:00'],['2. 추진 일정'],['일시','추진 내용','담당'],['1. 10.(일)','준비물 확인','연구부장']];
+ for(const head of [[['3. 체험학습 참가 학생 명단']],[['3. 시상 계획'],['일시','내용','담당']],[['3. 수상자 명단'],['일시','수상 내용','담당']]]){
+  const rows=[...top,...head,['1. 12.(화) 10:00','김가솔, 최두빛 시상식','연구부장']],d=parsePlan(rows),why=head[0][0];
+  assert.ok(!names.test(JSON.stringify(d)),why+JSON.stringify(d));assert.ok(!names.test(JSON.stringify(planKeep(rows))),why);
+  assert.ok(d.events.some(e=>e.date==='2027-01-12'&&e.title==='시상식'&&e.on),why+JSON.stringify(Array.from(d.events,e=>[e.date,e.title])));
+  assert.ok(d.items.some(i=>i.who==='가온별'&&i.text==='시상식'),why+JSON.stringify(d.items));
+  assert.deepEqual(Array.from(planKeep(rows).at(-1)),['1. 12.(화) 10:00','시상식','연구부장'],why)
+ }
+ // 제목에 적은 이름도 계획서 이름과 행사 이름에 넣지 않는다.
+ const d=parsePlan([['김가솔, 최두빛 학생 시상 계획'],['일시: 2027. 1. 20.(수) 10:00']]);assert.ok(!names.test(JSON.stringify(d)),JSON.stringify(d));assert.equal(d.events[0].date,'2027-01-20');
+ // 이름인지 분명하지 않으면 꺼 두고, 고치지 않은 글은 다른 선생님에게 보내지 않도록 표시한다.
+ const one=parsePlan([...top,['1. 12.(화) 10:00','김가솔 시상식','연구부장']]),e=one.events.find(e=>e.date==='2027-01-12');
+ assert.equal(e.on,false);assert.equal(e.pv,e.title);assert.match(e.warn,/학생 이름/);assert.ok(one.items.filter(i=>i.event===e).every(i=>!i.on&&i.pv===i.text))
+});

@@ -5861,13 +5861,15 @@ const ADULTDO=/출장|연가|병가|공가|휴가|육아\s*시간|외출|조퇴|
 const PUPILSAY=/학생|어린이|아동|원아|우수아|시상|수상|상장|상품|입상|표창|모범|선행|효행|장학|임원|반장|출전|결석|전학|생활\s*지도|이름표|출석/;
 // 표의 머리글에서 어른의 이름이 적히는 칸
 const ADULTCOL=/^(?:담당(?:자|교사|부서|선생님)?|책임자?|총괄|주관|지도(?:교사|강사)?|인솔(?:교사|자)?|강사|진행(?:자)?|교사|담임|직위|부서|작성자|확인자?|맡은사람)$/;
+// 이름이 아니라 맡은 자리를 적은 말
+const ADULTWORD=/^(?:교무|연구|생활|정보|체육|과학|인성|안전|방송|환경|진로|기획|복지|문화|예술|총무|행정|윤리|도서|보건|영양|급식|늘봄|돌봄|방과후|학년|담임|전담)(?:부|실|부장|기획)?$|(?:부장|교사|담임|실무사|주무관|행정사|교감|교장|사서|강사|전담|실장|위원장?|담당자?)$/;
 // 이름을 떼고도 일정이나 할 일로 남길 만한 말
 const ROLLEVENT=/시상|수상|표창|수여|전달|(?:방학|개학|입학|졸업|종업|시업|기념|개회|폐회|수료|발대|임명|위촉|추모)식|[가-힣]회(?![가-힣])|회의|협의|모임|축제|공연|발표|연습|리허설|행사|캠프|체험|훈련|견학|관람|촬영|봉사|교육|수업|낭독|낭송|합창|연주|전시|방송|예선|본선|결선|면접|오디션|축사|송사|답사/;
 // 글에서 이름이 적힌 자리를 묶음으로 돌려준다: {from,to,names,sure 이름이 분명한 수,sep 쉼표로 늘어놓음,klass 반 번호가 붙음,more 외 몇 명,adult 교직원}
 function nameGroups(t,loose=false){
  const words=[],taken=t.split('');
  const put=(from,to,n,face,tail='')=>{const soft=face||rollSoft(n);words.push({from,to,n,face,tail,soft,rare:face||soft&&RARESUR.test(n)});for(let i=from;i<to;i++)taken[i]=' '};
- for(const m of t.matchAll(/(?<![가-힣])([가-힣]) {1,2}([가-힣]) {1,2}([가-힣])(?![가-힣])/g))if(rollFace(m[1]+m[2]+m[3]))put(m.index,m.index+m[0].length,m[1]+m[2]+m[3],true);
+ for(const m of t.matchAll(/(?<![가-힣])(?=(([가-힣]) {1,2}([가-힣]) {1,2}([가-힣]))(?![가-힣]))/g))if(rollFace(m[2]+m[3]+m[4]))put(m.index,m.index+m[1].length,m[2]+m[3]+m[4],true);
  for(const m of t.matchAll(new RegExp('(?<![가-힣])[가-힣]'+NAMEMASK+'{1,2}[가-힣]?(?![가-힣])','g')))if(SURNAME.test(m[0]))put(m.index,m.index+m[0].length,m[0],true);
  for(const m of taken.join('').matchAll(/[가-힣]+/g)){
   const w=m[0];let n=w,tail='',face=rollFace(w);
@@ -5877,7 +5879,7 @@ function nameGroups(t,loose=false){
  }
  words.sort((a,b)=>a.from-b.from);
  // 이름이 분명한 것 옆에 쉼표로 늘어놓은 말은 드문 성이나 두 글자 이름일 수 있다.
- const could=w=>w.soft||w.n.length>1&&w.n.length<5&&!w.tail&&(w.n.length>2||SURNAME.test(w.n))&&!ROLLNOT.test(w.n)&&!ROLLWORD.test(w.n)&&!ROLLDAYWORD.test(w.n)&&!ROLLAT.test(w.n)&&!ROLLGROUP.test(w.n)&&!rollCommon(w.n)&&!NOTNAMEWORD.test(w.n);
+ const could=w=>w.soft||w.n.length>1&&w.n.length<5&&!w.tail&&(w.n.length>2||SURNAME.test(w.n))&&!ROLLNOT.test(w.n)&&!ROLLWORD.test(w.n)&&!ROLLDAYWORD.test(w.n)&&!ROLLAT.test(w.n)&&!ROLLGROUP.test(w.n)&&!rollCommon(w.n)&&!NOTNAMEWORD.test(w.n)&&!ADULTWORD.test(w.n);
  const out=[];let g=null;
  const klass='(?:[1-6]\\s*(?:[-–]\\s*\\d{1,2}|학년\\s*\\d{1,2}\\s*반)(?:\\s*\\d{1,2}\\s*번)?)',gapSep=new RegExp('^\\s*(?:[(（][^()（）]{0,16}[)）])?\\s*(?:[,，、·\\/&+]|및|와|과)\\s*'+klass+'?\\s*$'),gapRow=new RegExp('^\\s*(?:[(（][^()（）]{0,16}[)）])?\\s*'+klass+'?\\s*$');
  for(const w of words){
@@ -5891,7 +5893,7 @@ function nameGroups(t,loose=false){
   // 쉼표로 늘어놓지 않은, 이름인지 모를 말은 이름으로 보지 않는다.
   const sure=g.words.filter(w=>w.face).length;
   const pre=t.slice(0,g.from),post=t.slice(g.to),soft=g.words.filter(w=>w.soft).length,who=/^\s*(?:학생|어린이)(?![가-힣]{3}|회|부)/.test(post);
-  if(!sure&&!(loose&&(g.sep||soft)||soft>1&&g.sep||soft&&(who||/^\s*(?:외|등)\s*\d{1,3}\s*명/.test(post))||g.words.some(w=>w.rare)))return [];
+  if(!sure&&!(loose===true&&g.sep||loose&&soft||soft>1&&g.sep||soft&&(who||/^\s*(?:외|등)\s*\d{1,3}\s*명/.test(post))||g.words.some(w=>w.rare)))return [];
   const near=pre.match(new RegExp(klass+'\\s*[:：.)]?\\s*$')),more=post.match(/^\s*(?:외|등|총)\s*\d{1,3}\s*명/);
   return [{from:g.from,to:g.to,names:g.words.map(w=>w.n),sure:sure||(soft&&who||soft>1&&g.sep?soft:0),sep:g.sep,klass:near?near[0].length:new RegExp('^\\s*[(（]\\s*'+klass).test(post)?0:-1,more:more?more[0].length:0,tail:g.last.tail,
    adult:g.words.some(w=>/^(?:님|께|선생님|쌤|샘|교사|부장)/.test(w.tail))||ADULTPRE.test(pre)&&!/학생\s*(?:임원|대표|위원장?)?\s*$/.test(pre)||ADULTPOST.test(post)||/^(?:입니다|이며|이고)$/.test(g.last.tail)&&/^[^가-힣]*(?:안녕하\S*\s*)?(?:[가-힣]+\s*){0,2}$/.test(pre)&&!PUPILSAY.test(pre)}]
@@ -5904,7 +5906,7 @@ function nameCut(t,groups){
   const a=g.klass>0?g.from-g.klass:g.from,b=g.to+g.more;
   let post=out.slice(b);
   if(!g.klass)post=post.replace(/^\s*[(（][^()（）]*[)）]/,'');
-  out=out.slice(0,a)+' '+post.replace(/^\s*(?:학생|어린이)(?:들)?(?:의|이|은|을|에게)?(?=\s+[가-힣])/,' ')
+  out=out.slice(0,a)+' '+post.replace(/^\s*(?:(?:학생|어린이)(?:들)?(?:의|이|은|을|에게)?(?=\s+[가-힣])|(?:군|양)(?:과|이|은|을|의|에게)?(?=[\s,，)]|$))/,' ')
  }
  return out.split('\t').map(c=>c.replace(/[(（\[]\s*(?:[,，、·:：]\s*)*[)）\]]/g,' ').replace(/(?<![\d가-힣A-Za-z)）])\s*[,，、·](?=\s|$)/g,' ').replace(/[,，、·]\s*(?=[)）]|$)/g,'').replace(/[:：]\s*(?=$|[(（])/g,' ').replace(/ {2,}/g,' ').trim()).join('\t')
 }
@@ -5996,7 +5998,7 @@ function rollRows(text){
    const c=rollCells(line[2].replace(/\//g,',')),about=line[1].trim(),who=rollTitle(about+(ROLLNOUN.test(about)?'':' 명단'),'');
    if(who==='pupil'&&c.names.length&&!c.other&&(c.num||c.names.length>1||c.names.every(n=>SURNAME.test(n)))){
     let left=t;for(const n of c.names){rows.names.add(n);left=left.replace(n,' ')}
-    left=left.replace(/[:：](?!\d)/,' ').replace(/(?:\s*[,，、·\/]\s*)+(?=\s|[(（]|$)/g,' ').replace(/[(（]\s*[)）]/g,' ').replace(/\s+/g,' ').trim();
+    left=left.replace(/[:：](?!\d)/,' ').replace(/(?: *[,，、·\/] *)+(?=\s|[(（]|$)/g,' ').replace(/[(（]\s*[)）]/g,' ').replace(/ +/g,' ').trim();
     dated.add(i);if(/[가-힣]{2}/.test(about.replace(/참가|참여|대상|상담|선정|선발|추천|신청|희망|지원|불참|결석|전학|돌봄|당번|수상|학생|어린이|아동|원아|명단|명부|이름|성명|들|자/g,'')))cut.set(i,left);else rows.add(i);
     return
    }
@@ -6091,24 +6093,29 @@ function rollRows(text){
   lines.forEach((l,i)=>{
    const cells=l.split('\t');
    if(cells.length<2){if(l.trim())duty=null}
-   else if(rollDated(l)===null&&cells.some(c=>ADULTCOL.test(c.replace(/\s/g,'')))){duty=new Set(cells.flatMap((c,k)=>ADULTCOL.test(c.replace(/\s/g,''))?[k]:[]));wide=cells.length;return}
+   else if(rollDated(l)===null&&cells.some(c=>ADULTCOL.test(c.replace(/\s/g,'')))){const heads=cells.map(c=>c.replace(/\s/g,'')),role=heads.some(c=>/역할|업무|직위|직책|부서/.test(c))&&!heads.some(c=>/학생|학번|학년|반$/.test(c));duty=new Set(heads.flatMap((c,k)=>ADULTCOL.test(c)||role&&/^(?:성명|이름|성함)$/.test(c)?[k]:[]));wide=cells.length;return}
    if(rows.has(i)){
     // 행사와 이름을 한 줄에 적었으면 줄을 통째로 빼지 않고 행사는 남긴다.
     if(!dated.has(i))return;
     let left=nameCut(l,nameGroups(l,true));
-    for(const n of rollDayRow(l.trim()).names)left=left.replace(new RegExp('(?<![가-힣])'+n+'(?![가-힣])','g'),' ');
+    for(const n of rollDayRow(l.trim()).names)if(!ADULTWORD.test(n))left=left.replace(new RegExp('(?<![가-힣])'+n+'(?![가-힣])','g'),' ');
     left=nameCut(left,[]);
     if(!ROLLEVENT.test(left.replace(/[(（\[][^()（）\[\]]*[)）\]]/g,' '))||nameGroups(left,true).length)return;
     rows.delete(i);dated.delete(i);cut.set(i,left);return
    }
-   if(doubt.has(i)||heads.has(i))return;
+   if(heads.has(i))return;
    const base=cut.get(i)??l,pupil=zone[i]==='pupil'||PUPILSAY.test(base);
-   if(zone[i]==='staff'&&!PUPILSAY.test(base))return;
+   if(zone[i]==='staff'&&!PUPILSAY.test(base)&&!doubt.has(i))return;
    const ours=duty&&cells.length===wide?g=>duty.has(base.slice(0,g.from).split('\t').length-1):()=>false;
-   const day=rollDated(base)!==null,found=nameGroups(base,zone[i]==='pupil'||day&&/시상|수상|표창|상장|수여/.test(base)).filter(g=>(g.sure||day)&&!g.adult&&!ours(g)&&!g.names.some(n=>staff.has(n)));if(!found.length)return;
+   const day=rollDated(base)!==null,found=nameGroups(base,zone[i]==='pupil'||day&&/시상|수상|표창|상장|수여/.test(base)&&'soft').filter(g=>(g.sure||day)&&!g.adult&&!ours(g)&&!g.names.some(n=>staff.has(n)));if(!found.length)return;
    const known=g=>g.names.some(n=>rows.names.has(n)),ask=ASKEND.test(base)||ASKVERB.test(base);
    if(!pupil&&!found.some(g=>known(g)||g.klass>=0)&&ADULTDO.test(base))return;
    const clear=g=>g.sure>0&&(pupil&&(g.names.length>1||g.klass>=0||g.more||/^(?:군|양|학생|어린이)/.test(g.tail)||/^\s*(?:학생|어린이)/.test(base.slice(g.to)))||g.klass>=0);
+   if(doubt.has(i)){
+    // 위에서 물어보기로 했어도 학생이 분명하고 행사가 남으면 이름만 뺀다.
+    const left=nameCut(base,found);if(found.every(clear)&&ROLLEVENT.test(left.replace(/[(（\[][^()（）\[\]]*[)）\]]/g,' '))&&!nameGroups(left,true).length){doubt.delete(i);cut.set(i,left)}
+    return
+   }
    if(day&&!found.every(clear)){doubt.add(i);cut.delete(i);return}
    if(!day&&!pupil&&!found.some(known)&&!(ask&&found.some(g=>!g.tail)))return;
    for(const g of found)for(const n of g.names)if(n.length>2)rows.names.add(n);
@@ -16349,24 +16356,31 @@ function ownerLost(cell){
 }
 // ‘신발 확인: 별빛기획실장’처럼 역할을 나누는 글에서 사람이나 자리로 끝나는 말
 const ROLETAIL=/(?:장|담임|교사|선생님|쌤|주무관|실무사|사서|영양사|행정사|지도사|교감|전담)$/;
+// 이름을 뺀 줄을 다시 원래 칸으로 나눈다. 한 칸으로 합치면 담당 칸이 사라져 맡은 사람을 놓친다.
+function cutCells(row,left){
+ const parts=left.split('\t'),size=row.map(c=>String(c||'').split('\t').length);
+ return size.reduce((a,b)=>a+b,0)===parts.length?size.map(n=>parts.splice(0,n).join('\t').trim()):[left]
+}
 function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
- const tl=R.find(r=>r.length===1&&/계획|운영|추진/.test(r[0])&&r[0].length<60)||R[0]||[''];const title=tl[0].replace(/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d{1,2})\s*[.)]\s+/,'').trim();
- const ev=[],it=[],lost=[],roll=rollRows(R.map(r=>r.join('\t')).join('\n'));let hd=null,ahd=null,main=null,mainDates=null,place='',above='',sharing=false,at0=-1;
- const miss=(cell,entry)=>{const L=roll.has(at0)?[]:ownerLost(cell);for(const role of L)lost.push({role,...entry});return L.length};
+ const tl=R.find(r=>r.length===1&&/계획|운영|추진/.test(r[0])&&r[0].length<60)||R[0]||[''];const roll=rollRows(R.map(r=>r.join('\t')).join('\n')),named=R.indexOf(tl),title=(roll.cut.get(named)??(roll.has(named)||roll.doubt.has(named)?'':tl[0])).replace(/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d{1,2})\s*[.)]\s+/,'').trim();
+ const ev=[],it=[],lost=[];let hd=null,past=null,ahd=null,main=null,mainDates=null,place='',above='',sharing=false,at0=-1;
+ const miss=(cell,entry)=>{const L=roll.has(at0)||roll.doubt.has(at0)?[]:ownerLost(cell);for(const role of L)lost.push({role,...entry});return L.length};
  function include(dates,entry,raw){
   const status=noteStatus(raw);
   // ‘(미정)’, ‘추후 확정’은 날짜가 정해지지 않았다는 말이다. ‘장소 미정’처럼 다른 것이 미정인 줄은 그대로 두고, ‘일시·장소 미정’은 날짜도 미정으로 본다.
   const open=/미정|추후\s*(?:확정|공지|결정|협의)/.test(String(raw).replace(/(?<!(?:일시|일정|날짜|기간|시간|시기)(?:\s*(?:[·,\/]|및|와|과)\s*[가-힣]{2,4})*\s*(?:[·,\/]|및|와|과)\s*)(?:장소|강사|대상|담당자?|인원|준비물|비용|예산)\s*[:：은는이가]?\s*\(?\s*(?:미정|추후\s*(?:확정|공지|결정|협의))/g,''));
-  const warn=roll.doubt.has(at0)?'학생 이름이 들어 있을 수 있어요.':status==='cancel'?'취소 안내예요.':status?'변경 안내예요.':open?'아직 정해지지 않은 일정이에요.':dates.warn;
+  const who=roll.doubt.has(at0),warn=who?'학생 이름이 들어 있을 수 있어요. 일정 이름을 고치지 않고 담으면 이 PC에만 남아요.':status==='cancel'?'취소 안내예요.':status?'변경 안내예요.':open?'아직 정해지지 않은 일정이에요.':dates.warn;
   for(const date of dates.days){
    const msg=warn||(date&&date<ymd(TODAY)?'지난 날짜예요.':'');
-   ev.push({...entry,date,time:dates.time,ttxt:dates.ttxt||'',warn:msg,on:!!date&&!msg});
+   ev.push({...entry,...(who?{pv:entry.title}:{}),date,time:dates.time,ttxt:dates.ttxt||'',warn:msg,on:!!date&&!msg});
   }
  }
  // 학생 명단은 날짜가 적혀 있어도 일정이나 담당으로 읽지 않는다. 명단이 나오면 그 앞 표는 끝난 것이다.
  for(const one of R){at0++;
-  if(roll.has(at0)||roll.title.has(at0)){hd=ahd=null;above='';continue}
-  const r=roll.cut.has(at0)?[roll.cut.get(at0)]:one,j=r.join(' ');
+  if(roll.has(at0)||roll.title.has(at0)){past=hd||past;hd=ahd=null;above='';continue}
+  // 명단 제목 아래라도 이름을 빼고 행사가 남은 줄은 일정이다. 앞 표와 칸이 같으면 그 머리글로 담당 칸을 읽는다.
+  if(!hd&&!ahd&&past&&roll.cut.has(at0)&&one.length===past.n&&findDate(one[past.d]||''))hd=past;
+  const r=roll.cut.has(at0)?cutCells(one,roll.cut.get(at0)):one,j=r.join(' ');
   if(r.length===1&&!/[:：]/.test(j)&&j.length<40)sharing=/역\s*할|분\s*장|분\s*담|담\s*당/.test(j)||sharing&&!/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d{1,2}|[가-하])\s*[.)]/.test(j);
   if(r.length>=2&&r.some(c=>/^(일\s*시|일\s*자|날\s*짜|기\s*간|시\s*기|추진\s*일정)$/.test(c.replace(/\s/g,'').replace(/(.)/g,'$1 ').trim())||/^(일시|일자|날짜|기간|시기|언제)$/.test(c.replace(/\s/g,'')))){
    const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));hd={d:ix(/^(일시|일자|날짜|기간|시기|언제)$/),c:ix(/내용|업무|행사|추진|할일|활동/),o:ix(/담당|책임|주관|맡은/),t:ix(/^(시간|시각|교시|운영시간|시작시간)$/),n:r.length};ahd=null;above='';continue}
@@ -16414,7 +16428,7 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
  const cancelAll=!!noteStatus(title);
  for(const x of ev)if(cancelAll){x.warn='계획서 제목의 취소·변경을 확인하세요.';x.on=false}
  for(const x of it)if(cancelAll||noteStatus(x.text)||mainDates?.warn){x.on=false;x.warn='담당 업무와 날짜를 확인하세요.'}
- ev.forEach(x=>{if(x.owner)x.owner.split(', ').forEach(w=>it.push({on:x.on,warn:x.warn,who:w,text:x.title,due:x.date,linked:true,event:x}))});
+ ev.forEach(x=>{if(x.owner)x.owner.split(', ').forEach(w=>it.push({on:x.on,warn:x.warn,who:w,text:x.title,...(x.pv?{pv:x.title}:{}),due:x.date,linked:true,event:x}))});
  it.forEach(x=>{if(!x.due&&!x.linked&&!x.dueRead)x.due=due});
  for(const x of lost){if(!x.due&&!x.event&&!x.dueRead)x.due=due;if(cancelAll||noteStatus(x.text)||mainDates?.warn)x.warn='담당 업무와 날짜를 확인하세요.'}
  return{title,evName,main,span,place,events:ev.sort((a,b)=>a.date.localeCompare(b.date)),items:it,lost:lost.filter((x,i)=>x.text&&lost.findIndex(y=>y.role===x.role&&y.text===x.text&&y.due===x.due)===i)}}
@@ -16482,7 +16496,7 @@ function planWhy(rows,D){
 // 계획서 글을 이 PC에 남길 때도 학생 이름 명단은 뺀다.
 function planKeep(rows){
  const roll=rollRows(rows.map(r=>r.join('\t').replace(/\n/g,' ')).join('\n'));
- return roll.size||roll.cut.size||roll.doubt.size?rows.map((r,i)=>roll.cut.has(i)?[roll.cut.get(i)]:r).filter((r,i)=>!roll.has(i)&&!roll.doubt.has(i)):rows
+ return roll.size||roll.cut.size||roll.doubt.size?rows.map((r,i)=>roll.cut.has(i)?cutCells(r,roll.cut.get(i)):r).filter((r,i)=>!roll.has(i)&&!roll.doubt.has(i)):rows
 }
 function planAuto(rows,ocr){
  const draft={...planDraft,events:planDraft.events.filter(x=>!x.manual),items:planDraft.items.filter(x=>!x.manual)};
@@ -16638,8 +16652,9 @@ $('planconf').addEventListener('click',e=>{
   const old=existing(x);if(old){if(!eids.includes(old.id))eids.push(old.id);continue}
   // 시간 글은 읽은 시작 시각을 그대로 둔 때(범위)와 시각 없이 교시만 있는 때에만 함께 넣는다.
   const ttxt=x.ttxt&&(x.time?x.ttxt.startsWith(x.time+'~'):!/\d:\d/.test(x.ttxt))?x.ttxt:'';
-  const ev={id:uid(),cal:'school',date:x.date,time:x.time,...(ttxt?{ttxt}:{}),title:x.title,kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
- const items=D.items.filter(x=>x.on&&x.who&&x.text).map(x=>{const id=uid(),of=x.linked&&planPairs.find(([p])=>p===x.event)?.[1].id;if(of)itemOf.set(id,of);return {id,who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''}}).filter((x,j,all)=>{
+  const own=evPrivate(x),ev={id:uid(),cal:own?'me':'school',date:x.date,time:x.time,...(ttxt?{ttxt}:{}),title:x.title,...(own?{pv:x.pv}:{}),kind:!x.owner&&/마감|제출|회신/.test(x.title)?'마감':'일정',from:'계획서',plan:pid,owner:x.owner||'',place:x.place||'',sec:'업무',done:false};S.events.push(ev);eids.push(ev.id);planPairs.push([x,ev]);added++}
+ // 학생 이름일 수 있는 글을 고치지 않았으면 다른 선생님의 할 일로 보내지 않는다.
+ const items=D.items.filter(x=>x.on&&x.who&&x.text&&!(x.pv&&x.pv===x.text&&x.who!==V)).map(x=>{const id=uid(),of=x.linked&&planPairs.find(([p])=>p===x.event)?.[1].id;if(of)itemOf.set(id,of);return {id,who:x.who,text:(x.due&&x.due!==D.main?`${md(pd(x.due))}까지 `:'')+x.text,done:false,by:'',at:'',file:'',due:x.due||''}}).filter((x,j,all)=>{
   const same=y=>y.who===x.who&&y.text===x.text;
   return all.findIndex(same)===j&&!oldCk?.items.some(same)
  });

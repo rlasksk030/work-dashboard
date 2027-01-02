@@ -1407,6 +1407,36 @@ test('학생 명단: 조·꼬리말·장소가 섞이거나 제목이 없어도 
  // 교직원 명단 아래의 이름은 지금처럼 읽는다.
  assert.deepEqual(Array.from(note('당직 교사 명단\n1월 5일 가온별\n1월 6일 나래솔'),c=>c.on),[true,true]);
 });
+test('학생 이름과 행사를 한 줄에 적어도 행사만 남고 이름은 기록 밖으로 나가지 않는다(WD-114 1번)',()=>{
+ const who=['김가솔','최두빛','박나별','나은결','남궁가온','김 가 솔','김○솔'],has=t=>who.some(n=>t.includes(n));
+ const read=l=>{const text=['1월 8일 10시 안전 회의',...l,'1월 9일까지 결과를 제출해 주세요.'].join('\n'),cs=note(text);
+  return {cs,kept:noteKeep(text),asks:JSON.stringify(noteAsks(noteQuiet(text,true))),day5:cs.filter(c=>c.date==='2027-01-05')}};
+ const say=c=>[c.title,c.place,c.etc,c.from,c.target,c.src].join(' ');
+ // ‘시상’, ‘수상자’, ‘이름표’는 명단의 제목에도 쓰는 말이다. 제목이 있든 없든, 어느 자리에 적었든 이름만 뺀다.
+ for(const head of [['체험학습 참가 학생 명단'],['○ 수상자 명단'],[]])for(const [l,want] of [
+  ['1월 5일 10시 김가솔, 최두빛 시상식','시상식'],['1월 5일 시상식: 김가솔, 최두빛','시상식'],['1월 5일 10시 시상식(김가솔, 최두빛)','시상식'],['1월 5일\t김가솔, 최두빛\t시상식','시상식'],['1월 5일 10시 김가솔 외 2명 표창 수여','표창 수여'],
+  ['1월 5일 10시 김가솔(6-1), 최두빛(5-2) 수상 축하 행사','수상 축하 행사'],['1월 5일 6-1 김가솔, 6-2 최두빛 시상식','시상식'],['1월 5일 김가솔과 최두빛의 시상식','시상식'],['1월 5일 남궁가온, 나은결 시상식','시상식'],['1월 5일 김○솔, 최두빛 시상식','시상식']]){
+  const r=read([...head,l]),why=[...head,l].join(' / ');
+  assert.ok(r.cs.some(c=>c.title==='안전 회의'&&c.on)&&r.cs.some(c=>c.title==='결과 제출하기'),why);
+  assert.ok(!has(r.cs.map(say).join(' ')+r.kept+r.asks),why+' '+JSON.stringify(r.day5.map(say)));
+  assert.ok(r.day5.length===1&&r.day5[0].title.includes(want.split(' ').at(-1)),why+' '+JSON.stringify(Array.from(r.cs,c=>c.title)))
+ }
+ // 이름 하나뿐이라 학생인지 알 수 없으면 꺼 둔 채로 묻고, 보관할 글에서는 뺀다.
+ for(const l of ['1월 5일 10시 김가솔 시상식','1월 5일 10시 나은결 표창 수여','1월 5일 김 가 솔 시상식','1월 5일 시상식 최두빛','1월 5일 결석 김가솔']){
+  const r=read([l]),c=r.day5[0];assert.ok(c,l);assert.equal(c.on,false,l);assert.equal(c.cal,'me',l);assert.equal(c.pv,c.title,l);assert.match(c.warn,/학생 이름/);assert.ok(!has(r.kept+r.asks),l)
+ }
+ // 날짜 없이 적은 부탁도 할 일의 제목에 이름을 넣지 않는다.
+ for(const l of ['김가솔, 최두빛 표창 추천서를 제출해 주세요.','김가솔 학생 시상 자료를 보내 주세요.','김가솔 군과 최두빛 양 표창 추천서를 제출해 주세요.']){
+  const r=read([l]);assert.ok(!has(r.asks+r.kept+r.cs.map(say).join(' ')),l+r.asks)
+ }
+ // 교직원과 시상 업무는 그대로 읽는다.
+ for(const [l,t] of [['1월 5일 10시 시상식(담당 김가솔)','시상식(담당 김가솔)'],['1월 5일 10시 시상식 준비: 김가솔 선생님, 최두빛 선생님','시상식 준비: 김가솔 선생님, 최두빛 선생님'],['1월 5일 10시 독서교육 강사 김가솔','독서교육 강사 김가솔'],['1월 5일 김가솔 교장 이임식','김가솔 교장 이임식'],
+  ['1월 5일 10시 독서우수아 시상식','독서우수아 시상식'],['1월 5일 10시 백일장 시상식','백일장 시상식'],['1월 5일 10시 전교생 표창 수여','전교생 표창 수여'],['1월 5일 10시 이름표 배부','이름표 배부'],['1월 5일 10시 합창단, 응원단 시상식','합창단, 응원단 시상식']]){
+  const r=read([l]);assert.ok(r.day5.some(c=>c.on&&c.title===t),l+' '+JSON.stringify(Array.from(r.cs,c=>[c.title,c.on])));assert.ok(r.kept.includes(l),l)
+ }
+ // 표의 담당 칸에 적은 이름은 맡은 선생님이다.
+ const duty='일시\t내용\t담당\n1월 5일 10시\t독서 시상식\t김가솔';assert.equal(noteKeep(duty),duty);assert.ok(note(duty).every(c=>c.on))
+});
 test('담임 배정: ‘6-1 이름’은 6월 1일 일정이 아니고, 명단은 기록에 남는다(WD-112 12번)',()=>{
  for(const l of [['담임 배정','6-1 가온별','6-2 나래솔'],['2027학년도 담임 배정 안내','1-1 가온별, 1-2 나래솔','6-1 다은결'],['6-1 담임 가온별','6-2 담임 나래솔'],['학급 담임','6 - 1 가온별','6 - 2 나래솔'],
   ['6-1 가온별 선생님','6-2 나래솔 선생님'],['담임 및 전담 배정표','6-1\t가온별','6-2\t나래솔'],['담임 배정','6-1 가온별(부장)','6-2 나래솔(신규)'],['교직원 비상연락망','6-1 담임 가온별 010-0000-0000'],['안녕하세요.','새 학년 담임입니다.','6-1 가온별','6-2 나래솔']]){
