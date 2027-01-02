@@ -134,7 +134,7 @@ function study(text,cells,prior){
       if(h>cut+room&&!even){
         // 숫자 0은 다른 숫자와 너비가 같고, 영문 O는 높이만큼 넓다.
         if(digit?w<=digit*1.14:w<=h*0.74)return '0';
-        if(w>=h*0.82&&(!digit||w>=digit*1.2))return 'O';
+        if(digit?w>=digit*1.2&&w>=h*0.78:w>=h*0.82)return 'O';
       }
       open++;return c;
     }
