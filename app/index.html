@@ -16475,10 +16475,45 @@ function spOdd(text,n){
  const c=[...name.replace(/[^가-힣A-Za-z0-9]/g,'')],next=c.length>1&&text.match(new RegExp(c.join('[^가-힣A-Za-z0-9]*')+'\\s*[(（]?\\s*(?:제\\s*)?\\d+\\s*(차시|차|기|회|단계|분기|팀)(?![가-힣]*(?:샀|썼|결제|구입|구매))'));
  return !!next&&!a[next[1]]
 }
+// 글에 적힌 사업·행사 이름들. ‘독서교실’ ‘독서 교실’ ‘운동회’ ‘교무실 예산’ ‘학급비’처럼 어느 예산인지 말해 주는 말만 고른다.
+// ‘행사 간식’의 ‘행사’처럼 혼자 적힌 흔한 말이나 ‘간식비’ 같은 물건 값은 이름이 아니다.
+const SPKINDS='교실|사업|캠프|동아리|축제|예술제|대회|행사|체험|체험학습|현장학습|교육|연수|프로그램|운영|활동|지원|협의회|발표회|운동회|학예회|전시회|음악회|공연|수업|방과후|돌봄|워크숍';
+const SPPLAINLEAD=/^(?:우리|이번|저번|지난|오늘|어제|그제|내일|올해|작년|학교|학급|교내|즐거운|모든|전체|각종|다음|아까|방금|관련|그리고|또|내가|제가|나는)$/;
+function spNamed(text){
+ const words=String(text||'').split(/[^가-힣A-Za-z0-9]+/).filter(Boolean).map(w=>w.replace(/(?<=.{2})(?:에서는|에서|으로|로|에|의|은|는|을|를|이랑|랑|용)$/,'').replace(/(?<=.{3})비$/,'')),out=[];
+ words.forEach((w,i)=>{
+  const back=i?words[i-1]:'',lead=/^[가-힣A-Za-z]{2,}$/.test(back)&&!SPPLAINLEAD.test(back)?back+' ':'';
+  if(/^학급비?$/.test(w)&&/학급비|학급\s*예산/.test(text)){out.push('학급비');return}
+  if(w==='예산'){if(lead)out.push(lead.trim());return}
+  if(/.{2,}예산$/.test(w)){out.push(w.replace(/예산$/,''));return}
+  const m=w.match(new RegExp('^([가-힣A-Za-z0-9]*?)('+SPKINDS+')$'));if(!m)return;
+  // 세 글자가 넘는 말(운동회, 동아리)은 혼자 적혀도 이름이다.
+  if(m[1]&&!SPPLAINLEAD.test(m[1])&&!/^\d+$/.test(m[1])||!m[1]&&w.length>2&&!/^(?:프로그램|워크숍)$/.test(w))out.push(w);
+  else if(lead)out.push(lead+w)
+ });
+ return [...new Set(out)]
+}
+// 글에 적힌 이름 가운데 이 사업의 이름에도 없고, 선생님이 전에 이 사업으로 골라 준 적도 없는 것.
+function spStray(text,n){
+ const name=spKey(n.split('|').slice(1).join('|')),known=w=>S.ui.spWords?.[w]===n;
+ const stray=spNamed(text).find(t=>t==='학급비'?!n.startsWith('cls|')&&!name.includes('학급')&&!known(t):!name.includes(spKey(t))&&!known(t)&&!t.split(' ').every(known));
+ if(stray)return stray;
+ const round=String(text).match(/(?<!\d)\d+\s*(?:차시|차|기|단계|분기)(?![가-힣])/);
+ return round&&!name.includes(spKey(round[0]))&&!/\d\s*(?:차시|차|기|단계|분기)/.test(name)?round[0]:''
+}
+// 적힌 사업 이름 바로 뒤에 ‘교실’ ‘캠프’ 같은 말이 더 붙어 있으면(‘독서’와 ‘독서 교실’) 다른 사업일 수 있다.
+function spLonger(text,n){
+ const name=n.split('|').slice(1).join('|'),c=[...name.replace(/[^가-힣A-Za-z0-9]/g,'')];if(c.length<2)return '';
+ const m=String(text).match(new RegExp(c.join('[^가-힣A-Za-z0-9]*')+'\\s*('+SPKINDS+')(?:비|에서|으로|로|의)?(?![가-힣])'));
+ return m&&!S.ui.spWords?.[m[1]]?m[0].trim():''
+}
 // 사업 이름이 적혀 있으면 그것, 없으면 전에 같은 물건을 넣은 사업, 그다음 이름의 한 부분. 하나로 정해질 때만 고른다.
 function spendBiz(text,title){
  const b=spendFind(text,title);
- return b.biz&&!b.cue&&spOdd(text,b.biz)?{biz:'',near:b.biz}:b
+ if(b.biz&&!b.cue&&spOdd(text,b.biz))return {biz:'',near:b.biz};
+ // 예산이 하나뿐이거나 전에 같은 물건을 넣었더라도, 다른 사업 이름이 적혀 있으면 빼지 않고 묻는다.
+ const odd=b.cue?'':b.full?b.biz&&spLonger(text,b.biz):b.biz?spStray(text,b.biz):spNamed(text)[0]||'';
+ return odd?{biz:'',near:b.biz,odd}:b
 }
 function spendFind(text,title){
  const N=spNames(),flat=spKey(text),name=n=>spKey(n.split('|').slice(1).join('|'));
@@ -16500,12 +16535,14 @@ function spendTailDay(s){
 }
 function spendSay(text){
  text=plainWon(text);
- const out=[];let day=null;
+ const out=[];let day=null,top={};
  for(const line of String(text||'').split(/\n+/)){
   const hits=[...line.matchAll(SPMONEY)];
   if(!hits.length){
    // ‘12월 23일’만 적은 줄은 아래에 적은 것들의 날짜다.
    const d=spendDay(line);if(d&&/^[\s\-*•·○:()\[\]]*(?:에)?\s*(?:산|쓴)?\s*(?:것|거|돈|내역|지출|구입|구매|결제)?[\s:()\[\]]*$/.test(d.cut?line.replace(d.cut,' '):line.replace(/\d{1,2}\s*일/,' ')))day=d;
+   // ‘독서교실’처럼 이름만 적은 줄은 아래에 적은 것들의 사업이다. 말로 이어지는 줄은 제목이 아니다.
+   else if(line.trim()&&line.trim().length<=24&&!/(?:요|다|음|함|죠|까)[\s.!~?]*$/.test(line)){const h=spendBiz(line,'');top=h.full||h.cue?{biz:h.biz}:h.odd?{odd:h.odd}:{}}
    continue
   }
   const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*|\s*(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?![가-힣])(?:\s*\([^)]*\))?)?[\s,.·]*/,'');
@@ -16523,6 +16560,7 @@ function spendSay(text){
   });
   // ‘가위 5,000원 학습 지원에서 샀어’처럼 사업을 금액 뒤에 적기도 한다.
   const tb=after?{}:spendBiz(line.slice(ends[last]),''),tailBiz=tb.full||tb.cue?tb.biz:'';
+  let lineOdd=tailBiz?'':tb.odd||'';
   // ‘색도화지 32,000원 학급운영비로 샀고 동화책 148,000원은 독서교육으로 결제했어’처럼 물건마다 금액 바로 뒤에 사업을 적기도 한다.
   // 그 사업은 앞 물건의 것이다. 이렇게 적은 줄에서는 끝에 적은 사업도 마지막 물건에만 쓴다.
   const postBiz=hits.map((m,i)=>{
@@ -16571,13 +16609,18 @@ function spendSay(text){
     const n=b.cue?'':spKey(b.biz.split('|').slice(1).join('|')),re=b.cue?/(?:학급비|학급\s*예산)\s*(?:에서|으로|로)(?![가-힣])/:n&&new RegExp([...n].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'\\s*(?:예산|사업|비)?\\s*(?:에서|으로|로)(?![가-힣])');
     lineBiz=b.biz;lineFrom=!!re&&re.test(piece)
    }else if(lineBiz&&b.biz!==lineBiz)b={biz:lineFrom&&!SPDONE.test(line.slice(ends[0],hits[i].index))?lineBiz:''};
+   // 줄의 앞뒤나 윗줄에 다른 사업 이름을 적었으면, 그 줄의 나머지 물건도 그 사업의 것일 수 있다.
+   if(b.odd)lineOdd=b.odd;else if(b.full||b.cue||lineBiz)lineOdd='';
+   else if(lineOdd)b={biz:'',near:b.biz,odd:lineOdd};
+   else if(top.odd)b={biz:'',near:b.biz,odd:top.odd};
+   else if(top.biz&&b.biz!==top.biz)b={biz:'',near:top.biz};
    let t=rough;
    if(b.full){const n=b.biz.split('|').slice(1).join('|');const re=n&&new RegExp([...spKey(n)].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'(?:\\s*(?:예산|사업)|비)?\\s*(?:에서|으로|로|에)?(?![가-힣])');if(re)t=t.replace(re,' ')}
    if(b.cue)t=t.replace(/학급비|학급\s*예산/,' ').replace(/^\s*(?:에서|으로|로)\s/,' ');
    t=t.split(/\s+/).filter(w=>w&&!/^(?:오늘|나|내가|나는|좀|그리고|또|랑|하고|총|합계|합쳐서|약|정도|모두|다|에서|으로|로|에|을|를|예산|돈|어치|원|짜리|씩)$/.test(w))
     .map(w=>/(?:마을|가을|노을|고을)$/.test(w)?w:w.replace(/^(.{2,}?)(?:에서|으로|이랑|하고|을|를|값|에)$/,'$1')).join(' ').trim();
    if(!t)doubt.push('무엇에 썼는지 적어 주세요.');
-   out.push({title:t.slice(0,60),amt,choices,date,biz:b.biz,...(!b.biz&&(lineBiz||b.near)?{near:lineBiz||b.near}:{}),bizTxt:'',doubt,file:'',how:'직접'})
+   out.push({title:t.slice(0,60),amt,choices,date,biz:b.biz,...(!b.biz&&(lineBiz||b.near)?{near:lineBiz||b.near}:{}),...(!b.biz&&b.odd?{odd:b.odd}:{}),bizTxt:'',doubt,file:'',how:'직접'})
   })
  }
  return out
@@ -17062,7 +17105,7 @@ function drawSay(el){
  const P=budParts();el.dataset.say='1';
  const done=S.spends.filter(x=>spAdded.has(x.id)).map(x=>{const k=x.kind||'work',it=P[k].items.find(i=>i.name===x.biz);
   return '<div class="small sayRow"><b>'+esc(x.title)+' '+esc(won(x.amt))+'</b> <span>'+esc(md(pd(x.date)))+'</span> <select data-saymove="'+esc(x.id)+'" aria-label="'+esc(x.title)+' 사업 바꾸기">'+spOptions(k+'|'+x.biz)+'</select>'+(it?it.x>it.b?' <b>예산보다 '+esc(won(it.x-it.b))+' 더 썼어요</b>':' <span>남은 돈 '+esc(won(it.b-it.x))+'</span>':'')+' <button type="button" class="sm" data-sayundo="'+esc(x.id)+'">등록 취소</button></div>'}).join('');
- const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':(d.why?esc(d.why)+' 내 예산에 넣으려면 고르세요. ':'어느 예산에서 썼나요? ')+[...spNames()].sort((a,b)=>(b===(d.biz||d.near))-(a===(d.biz||d.near))).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+'</button>').join(' '))+'</div>').join('');
+ const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':(d.why?esc(d.why)+' 내 예산에 넣으려면 고르세요. ':(d.odd?'‘'+esc(d.odd)+'’ 예산을 찾지 못했어요. ':'')+'어느 예산에서 썼나요? ')+[...spNames()].sort((a,b)=>(b===(d.biz||d.near))-(a===(d.biz||d.near))).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+'</button>').join(' '))+'</div>').join('');
  const skip=spSkip.map(t=>'<div class="small">'+esc(t)+'은 넣지 않았어요.</div>').join('');
  el.innerHTML=done||ask||skip?'<div class="capbox">'+(done?'<b class="small">예산에 넣었어요.</b>'+done:'')+ask+skip+'</div>':''
 }
@@ -17950,12 +17993,15 @@ function nearName(a,b){
 // 띄어쓰기와 괄호·가운뎃점 모양만 다른 이름은 같은 이름으로 본다. 숫자 사이의 줄표(1-2학년)는 남긴다.
 const spPlain=t=>String(t||'').replace(/(?<=\d)\s*[-~∼–—]\s*(?=\d)/g,'~').normalize('NFKC').replace(/[\[【〔{]/g,'(').replace(/[\]】〕}]/g,')').replace(/[\s·・•ㆍᆞ‧.,、'’‘"“”_\-–—]/g,'');
 const spTag=t=>{const m=spPlain(t).match(/^((?:\([^()]{1,4}\))*)(.*)$/);return m[2]?[m[1],m[2]]:['',spPlain(t)]};
+// 한쪽에만 있어도 같은 사업으로 볼 꼬리표는 학교급과 돈의 출처뿐이다. ‘(1차)’, ‘(심화)’, ‘(이월)’은 다른 사업을 뜻할 수 있어 묻는다.
+const SPTAG=/^(?:초|중|고|유|특|초등?|중등?|고등?|유치원|초중등?|공통|일반|학교|자체|국고|국비|도비|시비|군비|교특|특교|목적|보통|교육[부청])$/;
+const spTagFree=t=>[...t.matchAll(/\(([^()]*)\)/g)].every(m=>SPTAG.test(m[1]));
 // 두 이름이 얼마나 확실히 같은지. 3은 똑같은 이름, 2는 앞 꼬리표(‘[초]’)가 한쪽에만 없는 것, 1은 비슷하기만 한 것, 0은 다른 것.
 function nameSure(a,b){
  const x=spPlain(a),y=spPlain(b);if(!x||!y)return 0;
  if(x===y)return 3;
  const [ta,ra]=spTag(a),[tb,rb]=spTag(b);
- return ra===rb&&(!ta||!tb)?2:nearName(a,b)?1:0
+ return ra===rb&&(!ta||!tb)?spTagFree(ta||tb)?2:1:nearName(a,b)?1:0
 }
 // 작은 글자에서 서로 잘못 읽히기 쉬운 첫소리·가운뎃소리·끝소리.
 const LOOKS=[['ㅇㅁㅎㅂ','ㄱㄲㅋ','ㄴㄷㄸㄹㅌ','ㅅㅆㅈㅉㅊ','ㅂㅃㅍㅁ'],['ㅏㅑㅓㅕㅣㅐㅒㅔㅖ','ㅗㅛㅜㅠㅡ','ㅘㅙㅚㅗ','ㅝㅞㅟㅜ','ㅢㅡㅣ'],['ㅁㅂㅇㄹㄷㅌㅍ','ㄴㄹㄷㅁ','ㄱㄲㅋ','ㅅㅆㅈㅊㅎ']];
@@ -17998,8 +18044,9 @@ function ledgerMatch(rows,saved,memo={}){
  const beside=(r,i)=>{const n=rows.indexOf(r);for(const way of [-1,1])for(let d=way;fits(row(n,d),book(i,d));d+=way)if(firm(row(n,d),book(i,d)))return true;return false};
  const settled=open().map(r=>{
   const L=free().map(i=>({i,g:gap(r,i)})).filter(x=>x.g&&money(r,x.i));
-  // 닮은 글자가 세 곳 넘게 흩어져 바뀌고 금액까지 같으면 잘못 읽힌 것이다. 한두 글자만 다르면 정말 다른 사업일 수 있다.
-  const hit=L.filter(x=>alone(x.i)&&beside(r,x.i)||x.g.count>2&&!x.g.lost);
+  // 닮은 글자가 세 곳 넘게 흩어져 바뀌고 금액까지 같으면 잘못 읽힌 것이다.
+  // 한두 글자만 다르면 옆줄과 금액이 모두 같아도 정말 다른 사업(‘미술재료’와 ‘미술자료’)일 수 있어, 아래에서 그 사업을 권하며 묻는다.
+  const hit=L.filter(x=>x.g.count===0&&alone(x.i)&&beside(r,x.i)||x.g.count>2&&!x.g.lost);
   return hit.length===1?[r,hit[0].i]:null
  }).filter(Boolean);
  for(const [r,i] of settled)if(settled.filter(x=>x[1]===i).length===1)take(r,i);
@@ -18014,6 +18061,18 @@ function ledgerMatch(rows,saved,memo={}){
 }
 // 캡처에 적힌 세부사업 › 세부항목 › 산출내역. 원가통계비목(교육운영비)과 목·세목은 어느 사업에나 있으므로 근거로 쓰지 않는다.
 const captureLine=f=>{const [unit,project,leaf]=f.bizNames||[];return f.path||(unit?{unit,project,leaf}:{})};
+// 사업의 단계(세부사업 › 세부항목 › 산출내역)를 적힌 차례대로 견준다. 같은 이름이 모두 있어도 차례가 뒤바뀌었으면 다른 사업이다(0).
+// saved는 모두 짝이 있어야 하고, 캡처에서 읽은 것(reads)은 must인 것만 짝이 있어야 한다.
+function pathSure(saved,reads){
+ const trim=(L,t)=>L.filter((x,i)=>!i||spPlain(t(x))!==spPlain(t(L[i-1]))),A=trim(saved.filter(t=>spKey(t)),t=>t),B=trim(reads.filter(r=>spKey(r.t)),r=>r.t);
+ const go=(i,j)=>{
+  if(i===A.length)return B.slice(j).some(r=>r.must)?0:3;
+  if(j===B.length)return 0;
+  const n=nameSure(A[i],B[j].t);
+  return Math.max(n&&Math.min(n,go(i+1,j+1)),B[j].must?0:go(i,j+1))
+ };
+ return A.length?go(0,0):0
+}
 const captureKey=p=>[p.unit,p.project,p.leaf].map(spKey).filter(Boolean).join('›');
 // 캡처에 적힌 사업을 이 PC의 예산 사업과 잇는다. 캡처와 예산에 적힌 단계가 모두 같을 때만 biz로 미리 고른다.
 // guess: 비슷하거나 하나뿐이어서 선생님께 맞는지 물을 사업. under: 같은 사업 아래의 예산들(고르기 쉽게 맨 위에 모은다).
@@ -18022,10 +18081,13 @@ function findSpendBiz(fields){
  const ups=[path.unit,path.project,...(path.above||[])].filter(has),leaves=[path.leaf||path.project,path.leaf?'':fields.title].filter(has);
  if(!ups.length)return {biz:'',guess:'',under:[]};
  const hit=(list,v)=>Math.max(0,...list.map(n=>nameSure(n,v)));
+ const reads=[...(path.above||[]).map(t=>({t})),{t:path.unit,must:true},{t:path.project,must:true},path.leaf?{t:path.leaf,must:true}:{t:fields.title}];
  const rows=budParts().work.items.filter(i=>i.unit||i.project||String(i.name).includes(' › ')).map(i=>{
   const parts=i.unit||i.project?[i.unit,i.project].filter(Boolean):i.name.split(' › ').slice(0,-1),leaf=i.leaf||i.name.split(' › ').pop();
   const up=parts.map(v=>hit(ups,v)),seen=[path.unit,path.project].filter(has).map(n=>hit([...parts,leaf],n));
-  return {v:'work|'+i.name,up,seen,sure:Math.min(hit(leaves,leaf),...up,...seen)}
+  // was: 차례를 보지 않고 견준 값. 예전 판은 이것으로 골랐으므로, 그때 기억한 짝이 미심쩍은지 볼 때만 쓴다.
+  const was=Math.min(hit(leaves,leaf),...up,...seen),line=pathSure([...parts,leaf],reads);
+  return {v:'work|'+i.name,up,seen,was,sure:Math.min(was,line)}
  });
  const flat=N.filter(v=>!rows.some(r=>r.v===v)).map(v=>({v,n:v.slice(v.indexOf('|')+1)}));
  const under=rows.filter(r=>r.up.some(Boolean)),only=!path.leaf&&under.length===1&&Math.min(...under[0].seen)>=2?under[0].v:'';
@@ -18036,11 +18098,11 @@ function findSpendBiz(fields){
  const ask=guess=>({biz:'',guess,under:order(guess)}),sure=biz=>({biz,guess:'',under:[]});
  // 선생님이 고른 짝을 먼저 쓴다. 예전 판이 비슷하다고 알아서 골랐던 짝(spSure에 없음)은 선생님이 고른 것인지 알 수 없어 한 번 묻는다.
  const kept=S.ui?.spBiz||{},key=captureKey(path),whole=kept[key],short=kept[spKey(path.unit)];
- const shaky=v=>S.ui?.spSure?.[key]!==v&&(v===only||rows.some(r=>r.v===v&&r.sure===1)||near.some(f=>f.v===v));
+ const shaky=v=>S.ui?.spSure?.[key]!==v&&(v===only||rows.some(r=>r.v===v&&r.sure<2&&r.was>0)||near.some(f=>f.v===v));
  if(N.includes(whole)&&(path.project||path.leaf||under.length<2))return shaky(whole)?ask(whole):sure(whole);
  for(const level of [3,2]){const L=rows.filter(r=>r.sure>=level);if(L.length===1)return sure(L[0].v);if(L.length)return ask('')}
  if(plain.length===1&&!under.length)return sure(plain[0].v);
- const close=rows.filter(r=>r.sure===1).map(r=>r.v),choices=[N.includes(short)?short:'',close.length===1?close[0]:'',only,!under.length&&!plain.length&&near.length===1?near[0].v:''];
+ const close=rows.filter(r=>r.sure===1||r.was>1&&r.sure<2).map(r=>r.v),choices=[N.includes(short)?short:'',close.length===1?close[0]:'',only,!under.length&&!plain.length&&near.length===1?near[0].v:''];
  return ask(choices.find(Boolean)||'')
 }
 function spendFromCapture(fields){
