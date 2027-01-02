@@ -5796,7 +5796,7 @@ function rollCells(t){
  return out
 }
 // 날짜를 붙여 적은 줄에서 이름과 헷갈리는 말. 이 말이 있으면 사람 이름만 적은 줄로 보지 않는다.
-const ROLLDAYWORD=/^(?:개학|방학|입학|졸업|종업|시업|소풍|캠프|견학|관람|공연|운동|대회|평가|시험|출근|퇴근|휴업|휴무|연가|출장|면담|상담|촬영|이사|발표|개회|폐회|강당|본관|별관|도서|급식|현장|단체|버스|식사|점심|저녁|아침|집합|해산|이동|숙소|귀가|귀교|등교|하교|국어|수학|사회|과학|영어|음악|미술|체육|도덕|실과|창체|자율|동아리|수련활동|졸업여행|수학여행|현장체험|예행연습|리허설)$/;
+const ROLLDAYWORD=/^(?:개학|방학|입학|졸업|종업|시업|소풍|캠프|견학|관람|공연|운동|대회|평가|시험|출근|퇴근|휴업|휴무|연가|출장|면담|상담|촬영|이사|발표|개회|폐회|강당|본관|별관|도서|급식|현장|단체|버스|식사|점심|저녁|아침|집합|해산|이동|숙소|귀가|귀교|등교|하교|국어|수학|사회|과학|영어|음악|미술|체육|도덕|실과|창체|자율|동아리|수련활동|졸업여행|수학여행|현장체험|예행연습|리허설|시상|수상|표창|수여|상장|상품|입상|전달|참석|참여|참가|출전|출연|연습|연주|합창|합주|낭독|낭송|전시|인솔|지도|방송|녹화|녹음|봉사|훈련|체험|행사|수업|교육|점검|진행|축사|송사|답사|심사|예선|본선|결선|결승|개막|폐막)$/;
 const ROLLDAY=/(?:19|20)\d{2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}|(?:(?:(?:19|20)?\d{2})\s*[년.\/]\s*)?\d{1,2}\s*(?:월\s*\d{1,2}\s*일?|[.\/]\s*\d{1,2}(?!\d)\.?)/g;
 const ROLLTIME=/(?:오전|오후)?\s*\d{1,2}\s*(?:[:：]\s*\d{2}|시(?:\s*(?:\d{1,2}\s*분|반))?)|\d\s*(?:[·,~∼]\s*\d\s*)?교시|[(（]\s*[월화수목금토일](?:요일)?\s*[)）]|[월화수목금토일]요일|(?<=\s)(?:부터|까지)(?=\s|$)/g;
 // 날짜와 시각을 뺀 나머지 글. 날짜도 시각도 없으면 null. gap은 날짜가 있던 자리에 넣을 글자이다.
@@ -5823,6 +5823,90 @@ const rollStrict=n=>/^[가-힣]{3}$/.test(n)&&SURNAME.test(n)&&!/[부반팀]$/.t
 function rollPupil(t){
  return [...t.matchAll(/(?<![가-힣])((?:[가-힣]{2,4}\s*[,，、·]\s*)*[가-힣]{2,4})\s*(?:학생|어린이|학부모|보호자|어머니|아버지|어머님|아버님)(?!(?:명단|회|증|부|실|수)(?![가-힣])|[가-힣]{3})/g)].map(m=>m[1].split(/\s*[,，、·]\s*/).filter(n=>!ROLLNOT.test(n)&&!ROLLWORD.test(n)&&!ROLLDAYWORD.test(n)&&!rollCommon(n)&&
   !/^(?:참가|참여|상담|선정|선발|추천|희망|지원|불참|결석|전학|돌봄|당번|수상|전교|모든|우수|재학|다른|일부|나머지|우리|본교|타교|초등|중등|고등|남자|여자|특수|졸업|장애|해외|외국|지역|관내|전국|여러|모범|개별|집중|관심|위기|대표|임원|단원|선수|도우미)$|(?:학년|학교|국인|애인|대상|예정|가능|필요|없는|있는|하는|받은|받는|[된한할인은는을를의부반회팀급생자])$/.test(n))).filter(g=>g.length)
+}
+// ---- 글 속의 이름 ----
+// 이름에 쓰는 글자로만 된 말 가운데 학교에서 쓰는 낱말을 뺀 것을 이름으로 본다. 낱말은 ‘신청+서’, ‘공연+장’처럼 앞말과 끝 글자로 가려, 목록에 없는 말이 새로 나와도 이름으로 잘못 보지 않게 한다.
+const NAMEBIT=/^[가강건겸경고관광교구국권규균근금기길나남노누다단담대덕도동두라란람래려련령로록루린림마만명모무문미민바배백별병보복봄분비빈빛사산새샘서석선설섭성세소솔송수숙순술슬승시식신실아안애양언연열엽영예오옥온완용우욱운웅원월유윤율은을의이익인일자장재전정제조종주준중지진차찬창채천철초춘치카타태택파하학한해향헌혁현형혜호홍화환회효훈휘희결날]{2}$/;
+const NOTNAMEHEAD='연수|신청|안내|공연|방송|기념|위원|문화|전시|선거|주차|우수|지원|장학|설문|이동|강사|강의|강연|조사|조리|임명|임용|한국|한글|한자|한복|서약|서명|서식|서류|서예|안전|안건|유치|유아|유학|유적|전교|전입|전출|전학|전담|전문|전화|전산|전기|전통|전일|전반|홍보|고사|고등|문제|문학|문서|문구|배부|배정|배구|배식|배송|배치|배경|배려|심사|심의|심리|심화|성과|성적|성탄|성취|주제|주문|주관|주최|주간|주말|주무|주의|주민|주소|우유|우체|우편|우주|우천|구급|구입|구매|구성|구역|구조|구분|민속|민원|민방|진로|진단|진행|진료|지도|지역|지출|지급|지정|지구|지하|지각|지방|채점|채용|원고|원예|원장|원감|원격|천문|천체|방문|방역|방학|방과|방화|공개|공예|공지|공고|공모|공무|공유|공통|공동|공용|공문|공로|공공|공정|공구|공휴|현장|현관|현충|현수|현황|변경|변호|여행|여비|여학|남학|추진|추천|추첨|추모|추가|석식|선발|선수|선도|선정|선택|선행|선언|선서|설명|설치|설비|설정|연구|연극|연합|연결|연장|연간|위촉|위문|위생|위탁|위험|표창|표준|표본|표현|명예|명렬|기자|기안|기획|기록|기부|기본|기상|기관|기악|기술|기숙|기능|기준|기초|기한|반장|반성|반편|편성|편집|제작|제출|제안|제한|제외|예산|예정|예선|예약|용역|경로|경기|경비|국제|국기|국악|봉사|모범|모둠|모집|옥상|허가|차량|차시|신입|신규|신고|신문|신체|신학|신년|신호|송년|송별|양식|양성|노인|노동|노후|이월|이번|정산|정기|정보화|정리함|정비|정규|정례|강당|강연|조회|조장|박물|박람|윤독|장려|장애|장소|장보|최우|최종|최대|최소|최고|오전|오후|권장|권역|황사|손소|백과|남녀|하반|하교|하계|하루|마을|마무|길거';
+const NOTNAMEWORD=new RegExp('^(?:(?:'+NOTNAMEHEAD+')[장관소원회식실부반단권금비료증표지서문안물품용제전기상자시구군청국점대생형화성일량액률수인순선급처차도작팀조분직법길철함해한된할외내중간록촌진객손은]|(?:허용|표시|반영|고정|유효|모호|선명|차단|주장|유일|구별|차지|문의|이수|주의|유지)[한해할된함도은]|'+
+ '(?:연수|주제|지역|차시|유형|장소|설문|개인|모둠|부서|기관|권역|구역|단계|문항)별|이동[식용시형일중]|이용[자권료시률증법일처객]|이사[회장진비관]|'+
+ // 앞말과 겹치는 이름이 있어 통째로만 보는 말
+ '(?:주소|정보|공유|장소|문서|경로|기호|장치|주차|여기|하나|전이|서버|차례|이거)나|(?:주소|문서|하나|전이|길이|표이)라|(?:주|선|표|명|안|하|전)인지|(?:하나|이하|이상|전용|주소)인|(?:하나|명단|모양|주소)일|모양별|우수아|제미나|백지화|민주화|서술형|선택형|[이오천백구]천원|[이오구백천]만원|문자열|연주비|하신분|오남용|주유소|선결제|전환안|예산정|주소창|하지마|주시길|연수명|하단선|강조선|구분선|안전모|지진대|정월대|김치전|강강술|하천길|등교길|하교길|제기차|이수[증자율일]|이학[기년]|이차시|이달[말의]|이야기|이름표|이력서|이론서|이후로|이대로|이어서|이듬해|이틀간|이주[의간민]|이전[의에]|이상[의]|이러한|정보[실부용지원화]|정[수]기|정리[함용해]|정담회|정교사|정문[앞쪽]|임[원시][회진단반실안]|한[학]기|한마[당음]|한[달주시]간|한가위|한라산|한반도|한민족|문예[반부전제]|문해력|고학년|고구마|고무신|고양시|고인돌|백일[장해]|백[두]산|백설기|백제[관문]|남은[일]|남[원동부]시|노트북|노란색|노래방|성[교평]육|성평등|성인지|성실상|성년식|차례[상로]|주번제|주안점|우[정등]상|우리[반는가의]|우등생|우선[순]|우승[자기]|민주주|민간인|민요반|진도[표율]|지필평|지하[실철]|원어민|원산지|원서비|천연[제]|방한용|방충망|방향[제성]|공부방|공과금|공원[길]|현미경|현대[전미]|현금성|현재[도원]|함께할|변[기성][용기]|여름[철]|여벌옷|여객선|추경안|추수[기감]|석고상|석굴암|선배님|선생님|선착순|선풍기|설거지|설악산|설연휴|마[지라술][막톤사]|마스크|길안내|연말[정]|연필깎|연하장|명[상찰화사][실용전초]|장기[자전간적]|장마철|강수량|강[원화]도|조[명편례기][등성안상]|유인물|유원지|유공자|유리[창]|유연성|유의[점]|전시대|전해질|손수건|손전등|손난로|손편지|손인형|손글씨|배드민|배움[터]|하남시|오일장|오감각|서[울해구][시안청]|신도시|신상품|신기록|안무가|안경점|송출용|주머니|제대로|제헌절|예결산|예방접|경찰서|경연[장대]|국경일|국어[과]|용지[함]|용품[비]|편의[점]|편안한|표정[이]|반나절|반도체|반대[로표]|기다[려림]|기상[청]|모서리|모의[고]|명시한|명절[비]|위아래|위해서|위에서|여기[로서]|연도[별]|연월[일]|현행[법]|'+
+ // 위인과 보기 이름
+ '유관순|안중근|이순신|윤동주|윤봉길|방정환|이육사|김소월|장영실|안창호|김유신|강감찬|한석봉|정약용|김홍도|신윤복|주시경|우장춘|손기정|홍길동)$');
+// 풀이말 줄기 뒤의 끝(‘고치기’, ‘위해서’)
+const NOTNAMEVERB=/^(?:고치|고르|지우|정하|마치|남기|채우|배우|이기|지나|모이|모으|전하|구하|원하|변하|권하|주시|하시|오시|이시|안하|오가|손대|기대|조용|편하|진하|유지|유의|이러|이어|이루|이용|맞추|모아|남아|주어|하려|주려|정해|전해|구해|원해|변해)[지기서고한해며면려러실시신진야도]$/;
+const hasEnd=c=>{const k=c.charCodeAt(0)-0xAC00;return k>=0&&k<11172&&k%28>0};
+// 드문 성이나 성이 아닌 글자로 시작하는 말. 학생 명단 아래이거나, 쉼표로 늘어놓았거나, 바로 뒤에 ‘학생’·‘외 2명’이 있을 때만 이름일 수 있다고 본다.
+const NOTNAMESOFT=/^(?:가[정족을입]|각[종자급]|감[사상]|개[인별학교최]|건[강의]|검[사진]|견학|결[과산석]|경[제비]|계[기획]|과[목제학]|교[과내외무사실육직통장감재]|국[립외]|급[식여]|나[눔라]|내[부일년]|다[문자]|단[체원]|담[당임]|답[사]|당[직번]|대[회강표외피상]|도[서로의내우]|금하|소유|라마|제미|어[려두]|복지|독[서감]|동[아계요화]|두레|등[교록]|디지|로봇|매[주월]|목[요공록제차]|미[술디미이지]|발[표명]|보[건호고]|본[교관]|부[모서장]|분[기리]|사[회서진용전물업]|상[담장반품]|새[로학]|생[활태일]|소[방체요감]|수[영련료업행학]|시[청상험설간]|실[내과시험]|아[동침]|악[기]|어[린머]|영[어상양]|예[방]|올해|외[부국]|월[요]|은[행]|음[악료]|의[견]|인[사성원솔문공]|일[정반]|입[학장]|자[치율료원전녀]|작[품년]|재[난량학활]|저[학소]|점[심검]|제[출미안작품한도일이]|종[합업]|중[간앙학]|참[가관여석]|창[의체]|청[소렴]|체[육험]|초[등청]|출[장석결]|컴퓨|토[론요]|통[합학일]|특[수별강]|파일|평[가생]|폭력|필[기]|학[교급년생습예부업]|해[외당]|협[의조력]|화[재요]|환경|회[의계]|휴[업식일]|다음|매일|수요|금요|일요)/;
+// 드물지만 실제로 있는 성
+const RARESUR=/^[나라소인금도어복피태범팽좌감당단두목빈온제화견계공궁길내노뇌대]/;
+const rollSoft=n=>/^[가-힣]{3}$/.test(n)&&NAMEBIT.test(n.slice(1))&&!/[부반팀생의만도로다고사시한된할해인자]$/.test(n)&&!NOTNAMESOFT.test(n)&&!ROLLPLACE.test(n)&&!ROLLDAYWORD.test(n)&&!rollCommon(n)&&!NOTNAMEWORD.test(n)&&!NOTNAMEVERB.test(n)&&!ROLLNOT.test(n)&&!ROLLWORD.test(n)&&
+ !(hasEnd(n[1])?/[이을은라나]/:/[가지기나라려]/).test(n[2])&&(RARESUR.test(n)||!/(?:[단제전관기권장실원회식비과목표지서물증금용안문형화일명록어법량액대구급]|(?:사람|요일|업무|글자|계정|범주|학기|마루)별)$/.test(n));
+function rollFace(n){
+ if(/^(?:남궁|황보|제갈|선우|사공|서문|독고|동방)[가-힣]{2}$/.test(n))return NAMEBIT.test(n.slice(2));
+ if(!rollStrict(n)||!NAMEBIT.test(n.slice(1))||NOTNAMEWORD.test(n)||NOTNAMEVERB.test(n))return false;
+ const mid=hasEnd(n[1]),end=n[2];
+ // 토씨가 붙은 두 글자 말(‘주소가’, ‘기록은’, ‘하나만’). 받침을 보아 ‘하은’, ‘가을’ 같은 이름과 가린다.
+ return !(/[의만도로다고사시]/.test(end)||/[이을]/.test(end)&&mid||end==='가'&&!mid||end==='은'&&mid&&!/[정영성승경민]/.test(n[1]))
+}
+// 이름 뒤에 바로 붙는 말. 님·께는 어른을 높이는 말이라 학생으로 보지 않는다.
+const NAMETAIL=/^(?:의|와|과|이|가|은|는|을|를|도|만|에게|한테|이랑|랑|이나|하고|군|양|학생|어린이|등|입니다|이며|이고|님|님의|님께|님이|께|께서|선생님|쌤|샘|교사|부장)$/;
+const NAMEMASK='[○〇◯●＊*]';
+// 이름 앞뒤에 적어 교직원임을 알리는 말
+const ADULTPRE=/(?:담당|담임|지도|인솔|강사|교사|교감|교장|부장|주무관|실무사|행정사?|진행|문의|작성|보고|책임|총괄|협조|심사|위원장?|초청|작가|박사|교수|원장|원감|소장|보호자|학부모|발신|수신|보낸\s*사람|받는\s*사람|기안|검토|결재|선생님|(?:교무|연구|정보|생활|체육|과학|인성|안전|방송|환경|진로|학생|기획|복지|문화|예술|체능|총무|행정|윤리|도서|방과후|늘봄|혁신|교육과정|학년)\s*부)\s*(?:자|교사|위원|선생님)?\s*[:：(（]?\s*$/,
+ ADULTPOST=/^\s*(?:[(（][^)）]*[)）]\s*)?(?:선생님|교사|쌤|샘|부장|교장|교감|강사|주무관|실무사|행정사|원장|원감|박사|교수|작가|감독|장학사|장학관|위원|사서|영양사|소장|담당|드림|올림|배상)(?![가-힣]*\s*상담)/;
+// 어른에게 있는 일. 학생 이야기가 없는 줄에서만 본다.
+const ADULTDO=/출장|연가|병가|공가|휴가|육아\s*시간|외출|조퇴|연수|당직|일직|숙직|대직|초과\s*근무|휴직|복직|발령|전보|부임|이임|송별|환영|공개\s*수업|수업\s*공개|컨설팅|강의|강연|특강|교직원|교원|교사|직원|선생님|결혼|장례|조문|부친|모친|빙부|빙모|장인|장모|별세|출산|퇴임|퇴직|정년|담당|담임/;
+const PUPILSAY=/학생|어린이|아동|원아|우수아|시상|수상|상장|상품|입상|표창|모범|선행|효행|장학|임원|반장|출전|결석|전학|생활\s*지도|이름표|출석/;
+// 표의 머리글에서 어른의 이름이 적히는 칸
+const ADULTCOL=/^(?:담당(?:자|교사|부서|선생님)?|책임자?|총괄|주관|지도(?:교사|강사)?|인솔(?:교사|자)?|강사|진행(?:자)?|교사|담임|직위|부서|작성자|확인자?|맡은사람)$/;
+// 이름을 떼고도 일정이나 할 일로 남길 만한 말
+const ROLLEVENT=/시상|수상|표창|수여|전달|(?:방학|개학|입학|졸업|종업|시업|기념|개회|폐회|수료|발대|임명|위촉|추모)식|[가-힣]회(?![가-힣])|회의|협의|모임|축제|공연|발표|연습|리허설|행사|캠프|체험|훈련|견학|관람|촬영|봉사|교육|수업|낭독|낭송|합창|연주|전시|방송|예선|본선|결선|면접|오디션|축사|송사|답사/;
+// 글에서 이름이 적힌 자리를 묶음으로 돌려준다: {from,to,names,sure 이름이 분명한 수,sep 쉼표로 늘어놓음,klass 반 번호가 붙음,more 외 몇 명,adult 교직원}
+function nameGroups(t,loose=false){
+ const words=[],taken=t.split('');
+ const put=(from,to,n,face,tail='')=>{const soft=face||rollSoft(n);words.push({from,to,n,face,tail,soft,rare:face||soft&&RARESUR.test(n)});for(let i=from;i<to;i++)taken[i]=' '};
+ for(const m of t.matchAll(/(?<![가-힣])([가-힣]) {1,2}([가-힣]) {1,2}([가-힣])(?![가-힣])/g))if(rollFace(m[1]+m[2]+m[3]))put(m.index,m.index+m[0].length,m[1]+m[2]+m[3],true);
+ for(const m of t.matchAll(new RegExp('(?<![가-힣])[가-힣]'+NAMEMASK+'{1,2}[가-힣]?(?![가-힣])','g')))if(SURNAME.test(m[0]))put(m.index,m.index+m[0].length,m[0],true);
+ for(const m of taken.join('').matchAll(/[가-힣]+/g)){
+  const w=m[0];let n=w,tail='',face=rollFace(w);
+  if(!face&&w.length>3)for(const k of [4,3])if(w.length>k&&NAMETAIL.test(w.slice(k))&&rollFace(w.slice(0,k))&&!/하[는은고]$/.test(w.slice(k-1))){n=w.slice(0,k);tail=w.slice(k);face=true;break}
+  if(!face&&/^[가-힣]{3}[와과의군양]$/.test(w)&&rollSoft(w.slice(0,3))){n=w.slice(0,3);tail=w[3]}
+  put(m.index,m.index+w.length,n,face,tail)
+ }
+ words.sort((a,b)=>a.from-b.from);
+ // 이름이 분명한 것 옆에 쉼표로 늘어놓은 말은 드문 성이나 두 글자 이름일 수 있다.
+ const could=w=>w.soft||w.n.length>1&&w.n.length<5&&!w.tail&&(w.n.length>2||SURNAME.test(w.n))&&!ROLLNOT.test(w.n)&&!ROLLWORD.test(w.n)&&!ROLLDAYWORD.test(w.n)&&!ROLLAT.test(w.n)&&!ROLLGROUP.test(w.n)&&!rollCommon(w.n)&&!NOTNAMEWORD.test(w.n);
+ const out=[];let g=null;
+ const klass='(?:[1-6]\\s*(?:[-–]\\s*\\d{1,2}|학년\\s*\\d{1,2}\\s*반)(?:\\s*\\d{1,2}\\s*번)?)',gapSep=new RegExp('^\\s*(?:[(（][^()（）]{0,16}[)）])?\\s*(?:[,，、·\\/&+]|및|와|과)\\s*'+klass+'?\\s*$'),gapRow=new RegExp('^\\s*(?:[(（][^()（）]{0,16}[)）])?\\s*'+klass+'?\\s*$');
+ for(const w of words){
+  const gap=g?t.slice(g.to,w.from):'',sep=!!g&&(gapSep.test(gap)||/^(?:와|과|하고|이랑|랑)$/.test(g.last.tail)&&gapRow.test(gap));
+  if(g&&could(w)&&(sep||g.last.face&&w.face&&gapRow.test(gap)&&!/\t/.test(gap))){g.words.push(w);g.to=w.to;g.last=w;g.sep||=sep}
+  else if(w.face||could(w)){if(g)out.push(g);g={from:w.from,to:w.to,words:[w],last:w,sep:false}}
+  else if(g){out.push(g);g=null}
+ }
+ if(g)out.push(g);
+ return out.flatMap(g=>{
+  // 쉼표로 늘어놓지 않은, 이름인지 모를 말은 이름으로 보지 않는다.
+  const sure=g.words.filter(w=>w.face).length;
+  const pre=t.slice(0,g.from),post=t.slice(g.to),soft=g.words.filter(w=>w.soft).length,who=/^\s*(?:학생|어린이)(?![가-힣]{3}|회|부)/.test(post);
+  if(!sure&&!(loose&&(g.sep||soft)||soft>1&&g.sep||soft&&(who||/^\s*(?:외|등)\s*\d{1,3}\s*명/.test(post))||g.words.some(w=>w.rare)))return [];
+  const near=pre.match(new RegExp(klass+'\\s*[:：.)]?\\s*$')),more=post.match(/^\s*(?:외|등|총)\s*\d{1,3}\s*명/);
+  return [{from:g.from,to:g.to,names:g.words.map(w=>w.n),sure:sure||(soft&&who||soft>1&&g.sep?soft:0),sep:g.sep,klass:near?near[0].length:new RegExp('^\\s*[(（]\\s*'+klass).test(post)?0:-1,more:more?more[0].length:0,tail:g.last.tail,
+   adult:g.words.some(w=>/^(?:님|께|선생님|쌤|샘|교사|부장)/.test(w.tail))||ADULTPRE.test(pre)&&!/학생\s*(?:임원|대표|위원장?)?\s*$/.test(pre)||ADULTPOST.test(post)||/^(?:입니다|이며|이고)$/.test(g.last.tail)&&/^[^가-힣]*(?:안녕하\S*\s*)?(?:[가-힣]+\s*){0,2}$/.test(pre)&&!PUPILSAY.test(pre)}]
+ })
+}
+// 이름 묶음을 떼고 남은 쉼표·빈 괄호·토씨를 정리한다. 표의 칸(탭)은 그대로 둔다.
+function nameCut(t,groups){
+ let out=t;
+ for(const g of [...groups].sort((a,b)=>b.from-a.from)){
+  const a=g.klass>0?g.from-g.klass:g.from,b=g.to+g.more;
+  let post=out.slice(b);
+  if(!g.klass)post=post.replace(/^\s*[(（][^()（）]*[)）]/,'');
+  out=out.slice(0,a)+' '+post.replace(/^\s*(?:학생|어린이)(?:들)?(?:의|이|은|을|에게)?(?=\s+[가-힣])/,' ')
+ }
+ return out.split('\t').map(c=>c.replace(/[(（\[]\s*(?:[,，、·:：]\s*)*[)）\]]/g,' ').replace(/(?<![\d가-힣A-Za-z)）])\s*[,，、·](?=\s|$)/g,' ').replace(/[,，、·]\s*(?=[)）]|$)/g,'').replace(/[:：]\s*(?=$|[(（])/g,' ').replace(/ {2,}/g,' ').trim()).join('\t')
 }
 // 날짜를 붙여 적은 줄을 이름 줄로 볼 수 있는지. kind: 3 이름 하나만 적은 줄, 2 이름 줄, 1 이름일 수도 있는 줄, 0 이름 줄이 아님.
 // 명단 아래에서는 행사라고 볼 말(회의·식·제출 등)이 있을 때만 0이다. 아는 모양의 명단만 골라 빼면 모양이 조금 달라질 때마다 이름이 일정으로 나간다.
@@ -5886,11 +5970,12 @@ function rollRows(text){
  const day=rows.day=new Set(),klassy=rows.klass=new Set(),doubt=rows.doubt=new Set(),heads=rows.title=new Set(),dated=rows.dated=new Set(),cut=rows.cut=new Map(),either=rows.either=new Set(),solo=[],alone=[],rooms=[],loose=[],bare=[];
  rows.names=new Set();
  // head: 학생 명단이라고 분명히 적은 제목 아래. room: 담임 배정이라고 적은 줄 아래.
- let now='',table=0,fresh=false,head=false,room=false;
+ // zone: 줄마다 어느 제목 아래인지(날짜 없이 적은 학생 명단 제목 아래이면 'pupil'). 마지막 확인에서 쓴다.
+ let now='',table=0,fresh=false,head=false,room=false,under=false;const zone=[];
  const strict=rollStrict;
  const nameOnly=t=>{const c=rollCells(t);return !c.other&&!c.num&&c.names.length===1&&c.names[0].length>=3&&SURNAME.test(c.names[0])};
  lines.forEach((l,i)=>{
-  const t=l.trim();if(!t)return;
+  const t=l.trim();zone[i]=now==='staff'?now:now==='pupil'&&under?now:'';if(!t)return;
   const list=t.match(ROLLROW)?.[1];
   if(list&&now!=='staff'&&!list.split(/\s*[,，、·\/]\s*/).some(n=>(ROLLWORD.test(n)||ROLLNOT.test(n.trim()))&&!rollName(n.trim())))plain.push([i,list.split(/[,，、·\/]/).length]);
   let c=rollCells(t);
@@ -5919,13 +6004,14 @@ function rollRows(text){
   const cols=t.split(/[\s,，|·\/()]+/).filter(Boolean),DAYCOL=/^(?:일시|일자|날짜|시간|시각|요일|교시|장소|모둠|조)$/;
   // ‘일시 / 이름 / 담당’처럼 학생 명단 아래에 날짜 칸이 있는 표의 머리글
   if(head&&now!=='staff'&&cols.length>1&&cols.some(c=>DAYCOL.test(c))&&cols.some(c=>/^(?:성명|이름|성함|학생(?:명|이름)?|아동명?|어린이)$/.test(c))&&cols.every(c=>DAYCOL.test(c)||ROLLCOL.test(c)&&!/교사|담임|직위|직책|부서|업무/.test(c))){table=0;return}
-  const title=sure?'':rollTitle(t,now);
+  // 날짜와 이름이 함께 적힌 줄은 ‘시상’이나 ‘이름표’ 같은 말이 있어도 명단의 제목이 아니다. 제목으로 보면 이름이 그대로 일정이 된다.
+  const title=sure||rest!==null&&nameGroups(t).some(g=>!g.adult)?'':rollTitle(t,now);
   if(title&&title!=='staff'&&t.search(ROLLPUPIL)>=0){
    const one=t.split(/\t|\s*\|\s*/).length===1;
    head=one&&(rest===null||/(?:명단|명부|이름|성명|수상자|우수아|학생|어린이|아동)(?:\s*[(（][^)）]*[)）])?\s*[\])）】>〉」]?\s*[:：]?\s*$/.test(t));if(head)heads.add(i)
   }else if(title==='staff')head=false;
   if(title||/담임/.test(t))room=/담임/.test(t)&&title!=='pupil'&&rest===null;
-  if(title){now=title;table=t.split(/\t|\s*\|\s*/).length>2?t.split(/\t|\s*\|\s*/).length:0;
+  if(title){now=title;under=title==='pupil'&&rest===null;table=t.split(/\t|\s*\|\s*/).length>2?t.split(/\t|\s*\|\s*/).length:0;
    table=table&&t.split(/\t|\s*\|\s*/).every(x=>!x.trim()||ROLLCOL.test(x.replace(/\s/g,'')))?table:0;fresh=true;return}
   if(sure){rows.add(i);now='pupil';fresh=false;return}
   // 학생 명단 아래에서 날짜를 붙여 적은 이름 줄. 일정으로 읽으면 이름이 학교 일정과 다른 선생님의 할 일로 나간다.
@@ -5941,7 +6027,7 @@ function rollRows(text){
   if(class1&&(now==='staff'||room||/담임/.test(t)||class1>1&&/선생님|교사|쌤/.test(t)))(class1>1?day:ROLLEITHER.test(t)&&!/담임/.test(t)&&!who.some(rollStrict)?either:klassy).add(i);
   else if(class1>1&&who.every(strict))rooms.push(i);
   else if(!class1&&t&&now!=='staff')room=room&&/담임/.test(t);
-  if(now==='staff'){if(/[가-힣](?:다|요|까)[.!?]?$/.test(t)&&t.length>=15||c.other>=3&&/\d\s*월/.test(t))now='';return}
+  if(now==='staff'){if(/[가-힣](?:다|요|까)[.!?]?$/.test(t)&&t.length>=15||c.other>=3&&/\d\s*월/.test(t)&&!(rest!==null&&nameGroups(rest,true).length&&!/[가-힣]/.test(nameCut(rest,nameGroups(rest,true)))))now='';return}
   // 반만 적은 줄은 그 아래가 반 명단일 수 있다.
   const klass=/^[^가-힣\d]{0,3}(?:[1-6]\s*(?:학년\s*(?:\d{1,2}\s*반)?|[-–]\s*\d{1,2})|\d{1,2}\s*반)(?:\s*[(（].*[)）])?[^가-힣\d]*$/.test(t);
   if(!now){if(klass)now='soft';else if(!c.other&&c.names.length===1&&!rollCommon(c.names[0])&&!ROLLDAYWORD.test(c.names[0]))bare.push([i,c.names[0]]);return}
@@ -5954,6 +6040,8 @@ function rollRows(text){
   if(some&&(now==='pupil'
     ?c.num||marks||c.names.length===1||hangul||c.names.every(n=>n.length===3)
     :marks||c.names[0].length>=3&&hangul&&(c.num||c.grp||nameOnly(lines[i+1]||'')||nameOnly(lines[i-1]||'')))){rows.add(i);fresh=false;return}
+  // 이름이 적힌 줄이면 아직 같은 명단 아래이다.
+  if(now==='pupil'&&under&&nameGroups(t,true).some(g=>!g.adult))return;
   now='';head=false
  });
  const next=i=>lines.findIndex((l,j)=>j>i&&l.trim()),back=i=>lines.findLastIndex((l,j)=>j<i&&l.trim());
@@ -5995,6 +6083,38 @@ function rollRows(text){
   const t=rollTrim(rollDated(lines[i].trim())??lines[i].trim()).replace(/\//g,','),c=rollCells(t),many=!c.other&&t.split(/[,，、·]/).filter(x=>/[가-힣]/.test(x)).length>1;
   for(const n of c.names)if(n.length>2&&!rollCommon(n)&&(many||SURNAME.test(n)))rows.names.add(n)
  }
+ // 마지막 확인. 위에서 무슨 줄로 보았든(행사·부탁·표·제목) 기록 밖으로 나가는 글에 남은 이름을 여기서 뗀다.
+ // 이름이 분명하면 이름만 빼고 일은 남긴다(cut). 이름인지 어른인지 알 수 없는 날짜 줄은 꺼 둔 채로 묻는다(doubt).
+ // 두 번 훑는다. 한 줄에서 알게 된 이름이 그 앞줄에도 적혀 있을 수 있다.
+ for(let turn=0;turn<2;turn++){
+  let duty=null,wide=0;
+  lines.forEach((l,i)=>{
+   const cells=l.split('\t');
+   if(cells.length<2){if(l.trim())duty=null}
+   else if(rollDated(l)===null&&cells.some(c=>ADULTCOL.test(c.replace(/\s/g,'')))){duty=new Set(cells.flatMap((c,k)=>ADULTCOL.test(c.replace(/\s/g,''))?[k]:[]));wide=cells.length;return}
+   if(rows.has(i)){
+    // 행사와 이름을 한 줄에 적었으면 줄을 통째로 빼지 않고 행사는 남긴다.
+    if(!dated.has(i))return;
+    let left=nameCut(l,nameGroups(l,true));
+    for(const n of rollDayRow(l.trim()).names)left=left.replace(new RegExp('(?<![가-힣])'+n+'(?![가-힣])','g'),' ');
+    left=nameCut(left,[]);
+    if(!ROLLEVENT.test(left.replace(/[(（\[][^()（）\[\]]*[)）\]]/g,' '))||nameGroups(left,true).length)return;
+    rows.delete(i);dated.delete(i);cut.set(i,left);return
+   }
+   if(doubt.has(i)||heads.has(i))return;
+   const base=cut.get(i)??l,pupil=zone[i]==='pupil'||PUPILSAY.test(base);
+   if(zone[i]==='staff'&&!PUPILSAY.test(base))return;
+   const ours=duty&&cells.length===wide?g=>duty.has(base.slice(0,g.from).split('\t').length-1):()=>false;
+   const day=rollDated(base)!==null,found=nameGroups(base,zone[i]==='pupil'||day&&/시상|수상|표창|상장|수여/.test(base)).filter(g=>(g.sure||day)&&!g.adult&&!ours(g)&&!g.names.some(n=>staff.has(n)));if(!found.length)return;
+   const known=g=>g.names.some(n=>rows.names.has(n)),ask=ASKEND.test(base)||ASKVERB.test(base);
+   if(!pupil&&!found.some(g=>known(g)||g.klass>=0)&&ADULTDO.test(base))return;
+   const clear=g=>g.sure>0&&(pupil&&(g.names.length>1||g.klass>=0||g.more||/^(?:군|양|학생|어린이)/.test(g.tail)||/^\s*(?:학생|어린이)/.test(base.slice(g.to)))||g.klass>=0);
+   if(day&&!found.every(clear)){doubt.add(i);cut.delete(i);return}
+   if(!day&&!pupil&&!found.some(known)&&!(ask&&found.some(g=>!g.tail)))return;
+   for(const g of found)for(const n of g.names)if(n.length>2)rows.names.add(n);
+   cut.set(i,nameCut(base,found))
+  })
+ }
  return rows
 }
 // 일정과 메모에 딸려 남기는 글과 AI에 보낼 글. 학생 이름 명단은 뺀다.
@@ -6006,8 +6126,9 @@ function noteKeep(text){
  return text.split('\n').flatMap((l,i)=>!rows.has(i)&&!rows.doubt.has(i)?[rows.cut.get(i)??l]:said?[]:(said=true,['(학생 이름 명단은 여기에 넣지 않았어요)'])).join('\n')
 }
 // 날짜처럼 보이지만 할 일의 날짜가 아닌 것(문서번호, 파일 이름, ‘12. 23. 기준’, 번지, 학년-반 명단)을 뺀다.
-function noteQuiet(text){
- const rows=rollRows(text);
+// sure: 학생 이름인지 확인받을 줄까지 뺀다. 할 일의 제목과 조건은 확인 없이 쓰이므로 이 글에서만 뽑는다.
+function noteQuiet(text,sure=false){
+ const rows=rollRows(text);if(sure)for(const i of rows.doubt)rows.add(i);
  return text.split('\n').map((l,i)=>rows.klass.has(i)?l.replace(/(?<![\d.\/\-–])([1-6])\s*[-–]\s*(?=\d{1,2}(?!\d))/g,'$1\u2011'):l).map((l,i)=>rows.cut.get(i)??l).filter((l,i)=>!rows.has(i)&&!rows.day.has(i)&&!rows.title.has(i)&&!/^\s*(?:\d{1,2}[.)]\s*)?(?:관련|근거)\s*[:：].*(?:-\s*\d{2,}|호)/.test(l)&&
    !(NOTEFILE.test(l)&&!/^[^가-힣]{0,6}[가-힣 ]{2,12}\s*[:：]/.test(l)&&/\.\w{2,5}\s*(?:실행|열기|저장)?\s*$/.test(l)&&!/제출|회신|작성|주세요|바랍|까지/.test(l.replace(/\([^)]*\)|\S+$/g,' '))))
   .map(l=>l.replace(/^\s*[OoㅇΟ]\s+(?=[가-힣]{2})/,'○ ').replace(/(?:20\d\d\s*[.\/-]\s*)?\d{1,2}\s*[.\/]\s*\d{1,2}\.?(?=\s*(?:일\s*)?기준)/g,'')
@@ -6289,7 +6410,7 @@ function parseText(text,defCal){
   .replace(/[~!.]*[ \t]*(?:\^[_.]?\^|ㅎ{2,}|ㅋ{2,})[;~!]*/g,'. ');
  const sender=text.match(/(?:보낸\s*사람|보낸이|발신자?|작성자|From)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)?.[1]||'';
  const dm=text.match(/^\s*\[([가-힣]{2,5})\]/m),dept=dm&&!/쪽지|오전|오후|메시지/.test(dm[1])?dm[1]:'';
- const out=form||[],week=form?null:weeklyNote(text,sent),condAsks=form||week?[]:noteAsks(quiet);
+ const out=form||[],week=form?null:weeklyNote(text,sent),condAsks=form||week?[]:noteAsks(noteQuiet(note.body,true));
  const task=()=>({id:uid(),on:true,date:'',time:'',title:'',kind:'마감',cal:'me',from:sender,sent,src:text.trim()});
  let prev='',day='',current=null,carry=null,made=0,wait=[];
  const missing=c=>{c.date='';c.on=false;c.warn='보낸 날을 확인해 주세요.';c.needsStamp=true};
@@ -6568,7 +6689,7 @@ function parseText(text,defCal){
   }
   if(out.length-lineStart>1&&PICKONE.test(line))pickOne(out.slice(lineStart))
  }
- if(!form){noteRequests(text,out,task);noteLinks(quiet,out,task);noteMore(quiet,out)}
+ if(!form){noteRequests(text,out,task);noteLinks(noteQuiet(note.body,true),out,task);noteMore(noteQuiet(note.body,true),out)}
  if(week){
   const explicit=out.find(c=>c.kind==='마감'&&/회신|제출|신청|알려|준비|보내|송부/.test(c.src));
   const c=explicit||task();c.week=week;
@@ -9705,7 +9826,7 @@ function candMeta(c){const L=[c.dept&&`요청 부서 ${c.dept}`,c.etc].filter(Bo
  if(c.choice)L.push(choiceLine(c,!!c.lesson));
  return (c.warn?`<div class="src" data-tone="check">${esc(c.warn)}</div>`:'')+(L.length||lk?`<div class="src">${esc(L.join(' · '))}${lk}</div>`:'')}
 function ckLinks(t){return S.checklists.filter(c=>{const k=(c.title.match(/[가-힣]{2,}/)||[''])[0];return k&&t.includes(k)&&/역할|분담|맡으신|준비|체크/.test(t)}).map(c=>`<a class="small" href="#req-ck" data-ckopen="${esc(c.id)}">${esc(c.title)} 체크리스트 열기</a>`).join(' ')}
-const looseAsks=()=>lastText?noteAsks(noteQuiet(noteHead(lastText).body)):[];
+const looseAsks=()=>lastText?noteAsks(noteQuiet(noteHead(lastText).body,true)):[];
 // 날짜가 있는 일과 함께 적힌, 날짜 없는 부탁. 후보에 들지 않았다고 말없이 빠뜨리지 않고 기한 없는 내 할 일로 함께 담는다.
 let looseOff=new Set();
 function looseLeft(){
