@@ -1172,7 +1172,7 @@ test('학년-반 이름 명단은 날짜가 아니고, 이름은 후보에도 �
  assert.deepEqual(Array.from(noteAsks(noteQuiet(latestNote(text))),a=>a.title),['2학기 독서우수아 추천']);
  const kept=noteKeep(text);
  for(const name of ['가나다','차카타','마바사','하가나','다라마'])assert.ok(!kept.includes(name),name);
- assert.match(kept,/학생 이름 명단은 저장하지 않았어요/);assert.match(kept,/독서우수아/);
+ assert.match(kept,/학생 이름 명단은 여기에 넣지 않았어요/);assert.match(kept,/독서우수아/);
  // 이름표가 아닌 ‘월-일 일정’ 줄은 그대로 날짜로 읽는다.
  assert.deepEqual([...new Set(brief('3-1 입학식, 시업식, 교직원회의\n3-2 안전훈련, 학년협의, 연수').map(x=>x[2]))],['2027-03-01','2027-03-02']);
 });
@@ -1245,7 +1245,7 @@ test('캡처에서 읽은 시트 번호는 닮은 글자와 두 글자까지의 
 });
 // 아래 이름은 모두 지어낸 것이다.
 test('한 명씩 줄을 나눈 학생 명단도 쪽지 원문에 남기지 않는다',()=>{
- const gone='(학생 이름 명단은 저장하지 않았어요)',trip='5월 18일 오전 10시 체험학습 출발';
+ const gone='(학생 이름 명단은 여기에 넣지 않았어요)',trip='5월 18일 오전 10시 체험학습 출발';
  const keep=(...l)=>noteKeep(l.join('\n')).split('\n');
  assert.deepEqual(keep('학생 명단','학년 반 번호 성명','6학년 1반 1번 가상별','6학년 1반 2번 모의별',trip),['학생 명단','학년 반 번호 성명',gone,trip]);
  assert.deepEqual(keep('6-1-3번 가상별',trip),[gone,trip]);
@@ -1326,7 +1326,7 @@ test('같은 부탁을 이어 적은 문장의 조건은 할 일과 함께 남�
  }
 });
 test('학생 명단: 이름에 식·실·회·날이 들어가도 행사나 교실 이름으로 보지 않는다(WD-111 3번)',()=>{
- const gone=['김준식','박은실','이회진','정새날','최식영'],say='(학생 이름 명단은 저장하지 않았어요)';
+ const gone=['김준식','박은실','이회진','정새날','최식영'],say='(학생 이름 명단은 여기에 넣지 않았어요)';
  for(const [why,...l] of [
   ['표','참가 학생 명단','번호\t이름\t성별',...gone.map((n,i)=>(i+1)+'\t'+n+'\t'+(i%2?'여':'남'))],
   ['번호 없이','참가 학생 명단',...gone],

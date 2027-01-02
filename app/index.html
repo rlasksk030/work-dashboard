@@ -5744,7 +5744,7 @@ function noteShape(body){
  // 구글 시트 번호는 44자이고 1로 시작한다. 첫 글자 1을 다른 글자로 읽은 것만 바로잡는다.
  return out.join('\n').replace(/(docs\.google\.com\/spreadsheets\/d\/)[A-Za-z|](?=[\w-]{43}(?:\/|$))/gm,'$11')
 }
-// ‘1-1 이름, 이름, 이름’처럼 학년-반 뒤에 이름을 늘어놓은 줄. 날짜가 아니고, 학생 이름이라 저장하지도 않는다.
+// ‘1-1 이름, 이름, 이름’처럼 학년-반 뒤에 이름을 늘어놓은 줄. 날짜가 아니다. 학생 이름이라 쪽지 기록 말고는 어디에도 남기지 않는다.
 const ROLLROW=/^[^가-힣\d]{0,3}[1-6]\s*(?:[-–]|학년)\s*\d{1,2}\s*반?\s*[:：.)]?\s*([가-힣]{2,4}(?:\s[가-힣]{2,5})?(?:\s*[,，、·\/]\s*[가-힣]{2,4}(?:\s[가-힣]{2,5})?)+)\s*[,，]?$/;
 const ROLLWORD=/회의|협의|연수|행사|훈련|수업|교육|점검|체험|학습|회|식|날|제출|신청$/;
 const ASKEND=/주세요|주십시오|주시기\s*바랍|주시길|주시면|부탁\s*(?:드|합|해)|바랍니다/;
@@ -5939,7 +5939,7 @@ function rollRows(text){
 function noteKeep(text){
  const rows=rollRows(text);if(!rows.size&&!rows.cut.size)return text;
  let said=false;
- return text.split('\n').flatMap((l,i)=>!rows.has(i)?[rows.cut.get(i)??l]:said?[]:(said=true,['(학생 이름 명단은 저장하지 않았어요)'])).join('\n')
+ return text.split('\n').flatMap((l,i)=>!rows.has(i)?[rows.cut.get(i)??l]:said?[]:(said=true,['(학생 이름 명단은 여기에 넣지 않았어요)'])).join('\n')
 }
 // 날짜처럼 보이지만 할 일의 날짜가 아닌 것(문서번호, 파일 이름, ‘12. 23. 기준’, 번지, 학년-반 명단)을 뺀다.
 function noteQuiet(text){
