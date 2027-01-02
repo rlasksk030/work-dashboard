@@ -190,6 +190,9 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
   for(const [i,w] of words.entries())assert.ok(seen[i][0].includes(w)&&!words.some((o,j)=>j!==i&&seen[i][0].includes(o)),seen[i][0]);
   assert.match(await js('document.getElementById("looseHead").textContent'),/날짜가 없는 부탁 4건/);
   await shot('loose-asks','#cands');
+  // 체크 표시와 부탁 첫 줄의 높이가 맞는다.
+  const off=await js('Array.from(document.querySelectorAll("#cands [data-loose]"),n=>{const a=n.getBoundingClientRect(),b=n.nextElementSibling.querySelector("b").getBoundingClientRect();return Math.round(Math.abs((a.top+a.bottom-b.top-b.bottom)/2))})');
+  assert.ok(off.every(x=>x<=2),'체크와 글자의 높이 차이 '+off);
   await click('#cands [data-loose="1"]');await click('#reg');
   const now=await state(),made=now.memos.filter(m=>!(was.memos||[]).some(o=>o.id===m.id)),texts=()=>state().then(s=>s.memos.filter(m=>made.some(o=>o.id===m.id)).map(m=>[m.text,!!m.done]));
   assert.equal(now.events.length,was.events.length+2);
