@@ -3,7 +3,7 @@
 const {randomUUID}=require('node:crypto');
 const {schoolTeam}=require('../app/school-team.cjs');
 const WEEK=['section','time_text','target','owner','note','deadline'];
-// keep: ‘답이 온 요청은 지우지 않는다’는 규칙(20270102120000_school_take_back.sql)이 들어간 서버인가.
+// keep: ‘답이 온 요청은 지우지 않고, 취소한 요청에는 사람을 더하지 않는다’는 규칙(20270102120000_school_take_back.sql)이 들어간 서버인가.
 function createServer({week=true,keep=true}={}){
  const sid=randomUUID(),people=new Map(),db={events:[],requests:[],answers:[],up:true,read:0,signal:randomUUID(),clock:Date.now(),watchers:new Set(),week,keep};
  const answered=r=>!/^\[(?:취소|일정진행)\] /.test(r.title)&&db.answers.some(a=>a.request_id===r.id&&a.answer&&a.answer!=='pending');
@@ -23,6 +23,9 @@ function createServer({week=true,keep=true}={}){
    if(q.insert){
     const list=[].concat(q.insert);
     if(list.some(missing))return {error:{code:'PGRST204'},status:400};
+    // 앱이 확인한 뒤 서버에 닿기 직전에 다른 PC가 한 일을 흉내 낸다.
+    if(key==='answers')db.beforeAdd?.(list);
+    if(key==='answers'&&db.keep&&list.some(x=>db.requests.some(r=>r.id===x.request_id&&r.author_id===me.id&&r.title.startsWith('[취소] '))))return {error:{code:'WD002',message:'canceled'},status:400};
     const same=key==='answers'?(x,y)=>y.request_id===x.request_id&&y.respondent_id===x.respondent_id:(x,y)=>y.id===x.id;
     if(list.some(x=>db[key].some(y=>same(x,y))))return {error:{code:'23505'},status:409};
     if(key==='answers'&&list.some(x=>!db.requests.some(r=>r.id===x.request_id&&r.author_id===me.id&&r.kind===x.kind)))return {error:{code:'23503'},status:409};

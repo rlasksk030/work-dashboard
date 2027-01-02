@@ -20,7 +20,8 @@ async function takingBack({query,login}){
  const lost=await ask('가상 제출',[b]);await login(b);await respond(lost);
  assert.equal((await drop(lost)).length,1);assert.deepEqual(await left(lost),[]);
  await db.exec('reset role');
- await db.exec(sql('supabase/migrations/20270102120000_school_take_back.sql'));
+ // 이주 파일은 도중에 끊겨 두 번 실행해도 된다(WD-114 7번).
+ for(let i=0;i<2;i++)await db.exec(sql('supabase/migrations/20270102120000_school_take_back.sql'));
  for(let i=0;i<2;i++)await db.exec('begin;'+sql('app/progress.sql')+sql('app/take-back.sql')+'commit;');
  // 완료가 먼저면 지우지 않는다. 옛 판처럼 바로 지우려 해도 막는다. 먼저 본 판 번호가 그대로여도 마찬가지다.
  const done=await ask('가상 제출',[b,c]);await login(b);await respond(done);
@@ -42,9 +43,14 @@ async function takingBack({query,login}){
  const add=(id,who)=>query("insert into wd_answers(request_id,school_id,kind,respondent_id) values($1,$2,'poll',$3)",[id,school,who]);
  await login(a);await add(poll,c);await assert.rejects(add(poll,c),e=>e.code==='23505');await assert.rejects(add(randomUUID(),c),e=>e.code==='23503');
  await login(c);await assert.rejects(add(poll,a),e=>['42501','23503'].includes(e.code));assert.equal((await query('select * from wd_requests where id=$1',[poll])).length,1);
- await db.exec('reset role');await db.exec('reset test.claims');await query('delete from wd_requests where id=$1',[poll]);
+ // 취소한 요청에는 서버가 새 사람을 넣지 않는다. 되살리면 다시 넣을 수 있다. 남의 요청이 취소됐는지는 알려 주지 않는다(WD-114 3번).
+ const shut=await ask('가상 조사',[b],'poll'),name=async t=>{await login(a);await query('update wd_requests set title=$2 where id=$1',[shut,t])};
+ await name('[취소] 가상 조사');await assert.rejects(add(shut,c),e=>e.code==='WD002');assert.equal((await left(shut)).length,1);
+ await login(c);await assert.rejects(add(shut,a),e=>['42501','23503'].includes(e.code));
+ await name('가상 조사');await add(shut,c);assert.equal((await left(shut)).length,2);
+ await db.exec('reset role');await db.exec('reset test.claims');await query('delete from wd_requests where id=any($1::uuid[])',[[poll,shut]]);
  await db.exec('set role anon');await assert.rejects(query('select wd_take_back($1,1)',[poll]),e=>e.code==='42501');await db.exec('reset role');
- console.log('PASS · 거두기와 완료의 차례를 서버가 가려 기록을 지킴 · 같은 사람은 한 요청에 한 번만');
+ console.log('PASS · 거두기와 완료의 차례를 서버가 가려 기록을 지킴 · 같은 사람은 한 요청에 한 번만 · 취소한 요청에는 더하지 않음');
 }
 const run=async()=>{
  await require('./roster-sql.cjs')();

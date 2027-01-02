@@ -327,23 +327,39 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
  async function load(){
   const [events_,requests,answers]=await Promise.all([
    events(),
-   list('requests','id,author_id,kind,title,due,revision','id'),
-   list('answers','request_id,respondent_id,answer,revision','request_id')]);
+   list('requests','id,author_id,kind,title,due,revision,updated_at','id'),
+   list('answers','request_id,respondent_id,answer,revision,updated_at','request_id')]);
   active();
+  unasked(requests,answers);
   return {actor,role,people:[...members.values()],events:events_,...parseProgress(requests,answers,actor),week:week===true};
+ }
+ // 취소한 뒤에 나에게 붙은 요청은 받은 적이 없는 것과 같다. 서버에 막는 규칙이 아직 없는 학교에서도 요청과 알림이 보이지 않게 뺀다.
+ // 취소하기 전에 받은 요청은 지금처럼 ‘취소됨’으로 남고, 보낸 사람이 되살리면 그때부터 보인다.
+ function unasked(requests,answers){
+  const at=x=>Date.parse(x?.updated_at),late=new Set(requests.filter(r=>r.author_id!==actor&&r.title.startsWith('[취소] ')&&
+   answers.some(a=>a.request_id===r.id&&a.respondent_id===actor&&!a.answer&&at(a)>at(r))).map(r=>r.id));
+  for(const [L,k] of [[requests,'id'],[answers,'request_id']]){
+   if(late.size)L.splice(0,L.length,...L.filter(x=>!late.has(x[k])));
+   for(const x of L)delete x.updated_at
+  }
  }
  // 같은 요청에 받는 사람을 더한다. 한 요청에 한 사람은 한 줄뿐이라(기본 키), 두 PC에서 같은 순간에 더해도 서버가 둘째를 막는다.
  // 먼저 들어간 사람은 그대로 두고 빠진 사람만 넣는다. 그사이 취소하거나 지운 요청에는 넣지 않는다.
+ // 마지막 확인은 서버가 넣는 순간에 한다(take-back.sql의 wd_answers_open). 그 규칙이 없는 서버에서는 넣은 뒤 다시 보고 취소됐으면 알린다.
  async function addTargets(c){
-  const [r]=await result(table('requests').select('title,kind').eq('school_id',sid).eq('id',c.id).eq('author_id',actor));
-  check(r&&!r.title.startsWith('[취소] ')&&!r.title.startsWith(casePrefix),'conflict');
+  const open=async()=>{
+   const [r]=await result(table('requests').select('title,kind').eq('school_id',sid).eq('id',c.id).eq('author_id',actor));
+   check(r&&!r.title.startsWith('[취소] ')&&!r.title.startsWith(casePrefix),'conflict');return r
+  };
+  const r=await open();
   const row=respondent_id=>({request_id:c.id,school_id:sid,kind:r.kind,respondent_id});
-  try{return await result(table('answers').insert(c.targets.map(row)))}
+  try{await result(table('answers').insert(c.targets.map(row)));return void await open()}
   catch(e){if(e.message!=='duplicate')throw e}
   for(const id of c.targets){
    active();
    try{await result(table('answers').insert(row(id)))}catch(e){if(e.message!=='duplicate')throw e}
   }
+  await open()
  }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){

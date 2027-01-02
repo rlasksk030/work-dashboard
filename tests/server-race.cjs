@@ -62,7 +62,12 @@ async function main(){
   const old=await ask(one);await mate.q('begin');assert.equal((await done(old)).length,1);
   const wipe=desk.q(`delete from wd_requests where id='${old}' and revision=1 returning id`);await waits('desk');await mate.q('commit');
   assert.equal((await wipe).length,1);assert.deepEqual(await answers(old),[]);console.log('확인 · 규칙이 없는 서버에서는 겹친 완료가 사라진다(WD-113 3번 재현)');
-  await root.q(read(folder+last));
+  const cancel=(pc,id)=>pc.q(`update wd_requests set title='[취소] 가상 제출' where id='${id}' and revision=1 returning revision`);
+  // 지금까지의 서버: 취소를 저장하는 동안 사람을 더하면 기다리지 않고 들어가, 취소된 요청에 새 사람이 붙는다.
+  const gone=await ask(one);await desk.q('begin');await cancel(desk,gone);const put=add(lap,gone,two);await sleep(200);await desk.q('commit');await put;
+  assert.equal((await answers(gone)).length,2);console.log('확인 · 규칙이 없는 서버에서는 취소된 요청에 새 사람이 붙는다(WD-114 3번 재현)');
+  // 두 번 실행해도 된다(WD-114 7번).
+  for(let i=0;i<2;i++)await root.q(read(folder+last));
 
   // 완료가 먼저 잠갔다: 거두기는 기다렸다가 답을 보고 남긴다.
   const a=await ask(one,two);await mate.q('begin');assert.equal((await done(a)).length,1);
@@ -84,6 +89,22 @@ async function main(){
   const x=await ask(one);await lap.q('begin');await add(lap,x,two);const b4=back(desk,x);await waits('desk');await lap.q('commit');assert.equal(await b4,'gone');assert.deepEqual(await answers(x),[]);
   const y=await ask(one);await desk.q('begin');await back(desk,y);const no=add(lap,y,two);no.catch(()=>{});await waits('lap');await desk.q('commit');await assert.rejects(no,e=>e.code==='23503');assert.deepEqual(await answers(y),[]);
   say('두 PC에서 같은 사람을 같은 순간에 더해도 한 번만 들어감');
+
+  // 취소가 먼저 잠갔다: 더하기는 기다렸다가 거절된다. 취소를 그만두었으면(되돌림) 더한다.
+  const c1=await ask(one);await desk.q('begin');await cancel(desk,c1);const n1=add(lap,c1,two);n1.catch(()=>{});await waits('lap');await desk.q('commit');
+  await assert.rejects(n1,e=>e.code==='WD002');assert.equal((await answers(c1)).length,1);
+  const c2=await ask(one);await desk.q('begin');await cancel(desk,c2);const n2=add(lap,c2,two);await waits('lap');await desk.q('rollback');await n2;assert.equal((await answers(c2)).length,2);
+  // 더하기가 먼저 잠갔다: 취소가 기다렸다가 모두에게 취소로 보인다.
+  const c3=await ask(one);await lap.q('begin');await add(lap,c3,two);const n3=cancel(desk,c3);await waits('desk');await lap.q('commit');assert.equal((await n3).length,1);assert.equal((await answers(c3)).length,2);
+  let put1=0,shut=0;
+  for(let i=0;i<300;i++){
+   const id=await ask(one),w=cancel(desk,id),until=performance.now()+i%20/10;
+   if(i%2)while(performance.now()<until);
+   const how=await add(lap,id,two).then(()=>'ok',e=>e.code);await w;assert.ok(['ok','WD002'].includes(how),how);
+   assert.equal((await answers(id)).length,how==='ok'?2:1);if(how==='ok')put1++;else shut++
+  }
+  assert.ok(shut,'취소가 먼저인 때를 겪어야 한다 '+put1+'/'+shut);
+  say('취소와 더하기가 겹쳐도 취소한 요청에는 새 사람이 붙지 않음(함께 보낸 300번: 더하기 먼저 '+put1+', 취소 먼저 '+shut+')');
 
   // 차례를 정하지 않고 함께 보낸다. 어느 쪽이 이기든 ‘저장됐다’는 답을 받은 완료는 남아 있어야 한다.
   let won=0,lost=0;

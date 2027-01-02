@@ -448,6 +448,26 @@ test('받는 사람 더하기: 두 PC에서 같은 순간에 더해도 같은 �
  const not=await one.dispatch('addTargets',add('three'));assert.equal(not.drafts[0].conflict,true);
  for(const bad of [{targets:[]},{targets:[id('two'),id('two')]},{targets:[randomUUID()]},{reviewed:false},{id:'처음 요청'}])await assert.rejects(desk.dispatch('addTargets',{...add('two'),...bad}),/input/);
 });
+test('받는 사람을 더하는 바로 그 순간 취소한 요청에는 새 사람이 붙거나 알림이 가지 않는다 (WD-114 3번)',async t=>{
+ for(const keep of [true,false]){
+  const {db,id,desk,lap,one,two,ask,who}=await twoPCs(t,{keep}),r=await ask(['one']),add=(...to)=>({id:r.id,title:r.title,date:r.due,reviewed:true,targets:to.map(id)}),row=()=>db.requests.find(x=>x.id===r.id);
+  const stamp=n=>new Date(Date.now()+n).toISOString(),sees=async pc=>{const d=(await pc.dispatch('sync')).data;return [d.requests.some(x=>x.id===r.id),d.answers.some(x=>x.request_id===r.id)]};
+  await one.dispatch('sync');await two.dispatch('sync');
+  // 더하는 PC가 제목을 확인한 뒤, 사람이 들어가기 직전에 다른 PC가 취소한다.
+  db.beforeAdd=()=>{db.beforeAdd=null;Object.assign(row(),{title:'[취소] '+r.title,revision:row().revision+1,updated_at:stamp(-5)})};
+  const out=await desk.dispatch('addTargets',add('two'));
+  assert.deepEqual(out.drafts.map(d=>d.conflict),[true],'더하지 못했다고 알린다');
+  if(keep)assert.deepEqual(who(r.id),['one'],'서버가 넣는 순간 막는다');
+  // 규칙이 없는 서버에서는 줄이 들어갈 수 있지만, 그분에게는 요청도 알림도 보이지 않는다.
+  assert.deepEqual(await sees(two),[false,false]);
+  // 취소하기 전에 받은 사람에게는 지금처럼 ‘취소됨’으로 남고, 화면에는 서버 시각이 넘어가지 않는다.
+  assert.deepEqual(await sees(one),[true,true]);assert.ok((await one.dispatch('sync')).data.requests.every(x=>!('updated_at' in x)));
+  // 되살리면 그때부터 더할 수 있고 보인다.
+  await desk.dispatch('discard',{key:out.drafts[0].key,confirm:true});await lap.dispatch('sync');
+  await lap.dispatch('editRequest',{id:r.id,revision:row().revision,title:r.title,date:r.due,reviewed:true});row().updated_at=stamp(50);
+  assert.deepEqual((await desk.dispatch('addTargets',add('two'))).drafts,[]);assert.deepEqual(who(r.id).sort(),['one','two']);assert.deepEqual(await sees(two),[true,true])
+ }
+});
 test('거두기: 그 순간 끝낸 사람이 있으면 지우지 않는다. 규칙이 없는 서버에서도 지우지 않는다 (WD-113 3번)',async t=>{
  const {db,desk,lap,one,ask,who,done}=await twoPCs(t),back=(pc,r,revision=1)=>pc.dispatch('deleteRequest',{id:r.id,revision,confirm:true,keep:true}),has=(o,r)=>o.data.requests.some(x=>x.id===r.id);
  // 작성자는 아직 완료를 받지 못했다. 서버에 먼저 닿은 것은 완료다.

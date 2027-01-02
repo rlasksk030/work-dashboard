@@ -22,7 +22,7 @@ async function exercise(existing){
   assert.ok(sources().every(x=>!/^(begin|commit);/im.test(x)));
   if(!existing)assert.deepEqual((await db.query("select (select count(*)::int from pg_policy where polname='wd_progress_client') as policy,(select count(*)::int from pg_trigger where tgname='wd_progress_readonly') as rule")).rows,[{policy:1,rule:1}]);
   // 답이 온 요청을 지우지 않는 규칙도 새 학교에 처음부터 들어간다.
-  if(!existing)assert.deepEqual((await db.query("select (select count(*)::int from pg_trigger where tgname='wd_requests_keep' and tgrelid='public.wd_requests'::regclass) as keep,(select count(*)::int from pg_proc where proname='wd_take_back' and pronamespace='public'::regnamespace) as take,has_function_privilege('anon','public.wd_take_back(uuid,integer)','execute') as anon")).rows,[{keep:1,take:1,anon:false}]);
+  if(!existing)assert.deepEqual((await db.query("select (select count(*)::int from pg_trigger where tgname='wd_requests_keep' and tgrelid='public.wd_requests'::regclass) as keep,(select count(*)::int from pg_trigger where tgname='wd_answers_open' and tgrelid='public.wd_answers'::regclass) as open,(select count(*)::int from pg_proc where proname='wd_take_back' and pronamespace='public'::regnamespace) as take,has_function_privilege('anon','public.wd_take_back(uuid,integer)','execute') as anon")).rows,[{keep:1,open:1,take:1,anon:false}]);
   await db.query("insert into auth.users values($1,$2,now())",[id,email]);
   await db.query("insert into auth.identities values ($1,'google','verified')",[id]);
   await db.query(adminSQL,[id,sid,email,'wrong']);
