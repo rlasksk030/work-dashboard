@@ -99,8 +99,8 @@ async function check(width,pdf){
  w.webContents.on('console-message',d=>{if(d.level==='error'&&!/ERR_BLOCKED|Failed to load resource/.test(d.message))errors.push(d.message.slice(0,160))});
  const run=s=>w.webContents.executeJavaScript(s);
  const click=async q=>{assert.ok(await run('!!document.querySelector('+JSON.stringify(q)+')'),q);await run('document.querySelector('+JSON.stringify(q)+').click();true')};
- const until=async(expr,what)=>{
-  for(let i=0;i<300;i++){if(await run(expr))return;await wait(100)}
+ const until=async(expr,what,turns=300)=>{
+  for(let i=0;i<turns;i++){if(await run(expr))return;await wait(100)}
   throw Error('대기 실패 '+width+' '+(what||expr)+' / '+await run('document.getElementById("docNote")?.textContent')+' '+errors);
  };
  let loaded=false;
@@ -121,7 +121,7 @@ async function check(width,pdf){
   if(had){await until('!!document.querySelector(\'[data-docyes="'+slot+'"]\')','바꿀지 묻기');
    if(slot==='duty')assert.match(await run('document.querySelector(".docAsk").textContent'),/업무분장표도 새 파일에서 읽은 내용으로 바뀌어요/);
    await click('[data-docyes="'+slot+'"]')}
-  await until('/넣었어요/.test(document.getElementById("docNote").textContent)&&!document.querySelector("#adminDocRows button[disabled]")',name+' 넣기');
+  await until('/넣었어요/.test(document.getElementById("docNote").textContent)&&!document.querySelector("#adminDocRows button[disabled]")',name+' 넣기',/\.pdf$/i.test(name)?1050:300); // PDF는 앱이 스스로 끊는 시간(읽기 창 15+15초, 열기 30초, 쪽 40초)까지 기다린다. 바라는 결과는 그대로다.
   await wait(150);
  };
  const note=()=>run('document.getElementById("docNote").textContent');

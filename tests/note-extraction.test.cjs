@@ -17,6 +17,7 @@ const {noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choo
  section('function mParse(','function previewQuick('),
  section('// DATE-MODEL-START','// DATE-MODEL-END'),
  section('function nearBook(','// 쪽지에 적혀 있던 링크'),
+ section('const NOTNAME2=','// 담당 칸에 적혔지만'),
  '({noteAsks,noteQuiet,noteKeep,latestNote,nearBook,parseSpend,parseText,choose:chooseReference,mParse,roughTitle:typeof roughTitle==="function"?roughTitle:()=>null,dateFeatures,dateEstimate,dateFit,rosterRows})'
 ].join('\n'),{TODAY:new Date(2026,11,21),spNames:()=>[],budParts:()=>({work:{items:[]}}),budPath:(...a)=>a.filter(Boolean).join(' › '),uid:()=>'fixture',S:{events:[]},allEvents:(a,b)=>fixtures.filter(x=>x.date>=a.toLocaleDateString('sv-SE')&&x.date<=b.toLocaleDateString('sv-SE')),
  byTime:(a,b)=>a.date.localeCompare(b.date)});
@@ -1376,6 +1377,36 @@ test('학생 명단: 날짜를 붙여 적은 명단은 일정으로 읽지 않�
  const again=note('참가 학생 명단\n김가별\n박나별\n\n1월 5일 10시 김가별 상담 협의').find(c=>c.title.includes('김가별'));
  assert.equal(again.on,false);assert.equal(again.cal,'me')
 });
+test('학생 명단: 조·꼬리말·장소가 섞이거나 제목이 없어도 이름이 학교 일정과 보관할 글로 나가지 않는다(WD-113 1번)',()=>{
+ const day='1월 8일 10시 안전 회의',due='1월 9일까지 결과를 제출해 주세요.',who=['김가별','박나별','오다별','최라별','검빛별','검푸른빛','검사랑','표누리'];
+ const say=c=>[c.title,c.place,c.etc,c.from,c.target,c.src].join(' '),has=t=>who.some(n=>t.includes(n));
+ const look=l=>{const text=[day,...l,due].join('\n'),cs=note(text);return {cs,kept:noteKeep(text),on:cs.filter(c=>c.on)}};
+ const head='체험학습 참가 학생 명단';
+ // 이름 줄이 분명하면 후보에도 나오지 않는다.
+ for(const l of [[head,'1월 5일 1조 검빛별, 검푸른빛','1월 6일 2조 검사랑, 표누리'],[head,'1월 5일 A조: 김가별','1월 6일 B조: 박나별'],[head,'1월 5일 2호차 김가별, 박나별 (버스 탑승)'],
+  [head,'1월 5일 검빛별 외 1명','1월 6일 표누리 외 1명'],['상담 대상 학생 명단','1월 5일 10시 검빛별 학생','1월 6일 11시 표누리 학생'],[head,'검빛별 1월 5일 검푸른빛'],[head,'1월 5일 김가별 (버스 탑승)','1월 6일 박나별 (개별 이동)'],
+  ['[당번 학생]','1월 5일 과학실 김가별, 박나별'],[head,'1조 김가별, 박나별','2조 오다별 외 1명','3조: 최라별 (우유 급식 신청)']]){
+  const r=look(l);assert.deepEqual(Array.from(r.cs,c=>c.title),['안전 회의','결과 제출하기'],l.join(' / '));assert.ok(!has(r.kept),r.kept)
+ }
+ // 이름인지 알 수 없으면 꺼 둔 채로 묻고, 학교 일정으로 두지 않으며, 보관할 글에도 남기지 않는다.
+ for(const l of [[head,'1월 5일 검빛별 (버스 탑승)','1월 6일 검푸른빛 (개별 이동)'],[head,'1월 5일 강당 검빛별'],['1월 5일 검빛별, 검푸른빛','1월 6일 검사랑, 표누리'],['1월 5일 김가별, 박나별'],['1월 5일 김가별','1월 6일 박나별'],['1월 5일 김가별'],
+  ['체험학습 조 편성','1월 5일 1조 김가별, 박나별'],['1월 5일 과학실 김가별 (6학년)','1월 6일 과학실 박나별 (6학년)'],['1월 5일 10시 김가별 상담']]){
+  const r=look(l),odd=r.cs.filter(c=>has(say(c)));assert.ok(odd.length,l.join(' / '));
+  for(const c of odd){assert.equal(c.on,false,c.title);assert.equal(c.cal,'me',c.title);assert.match(c.warn,/학생 이름/);assert.equal(c.pv,c.title)}
+  assert.ok(r.on.some(c=>c.title==='안전 회의')&&r.cs.some(c=>c.title==='결과 제출하기'),l.join(' / '));assert.ok(!has(r.kept),r.kept)
+ }
+ // 문장 속에 적은 이름은 일을 남기고 이름만 뺀다.
+ for(const [l,want] of [['1월 5일 10시 김가별 학생 상담','학생 상담'],['1월 5일 10시 김가별, 박나별 학생 면담','학생 면담'],['1월 5일 10시 김가별 학부모 상담','학부모 상담']]){
+  const r=look([l]);assert.ok(r.on.some(c=>c.title===want),JSON.stringify(Array.from(r.cs,c=>c.title)));assert.ok(!has(r.kept+r.cs.map(say).join(' ')))
+ }
+ assert.doesNotMatch(JSON.stringify(noteAsks(noteQuiet('김가별 학생 상담 기록을 제출해 주세요.'))),/김가별/);
+ // 행사는 명단 아래에 있어도, 여러 가지를 늘어놓아도 그대로 일정이다.
+ for(const e of ['방학식','현장답사','가족등반','독서골든벨','공모전','대청소, 방역','신체검사','학부모 상담주간','한마당','문화제','1조 현장답사','알뜰시장','6학년 학부모 상담','배구부 학생 훈련','참가 학생 모임'])for(const l of [[head,'김가별, 박나별'],[]]){
+  const c=look([...l,'1월 5일 10시 '+e]).cs.find(c=>c.date==='2027-01-05');assert.ok(c?.on,e+' '+l.length);assert.equal(c.title,e)
+ }
+ // 교직원 명단 아래의 이름은 지금처럼 읽는다.
+ assert.deepEqual(Array.from(note('당직 교사 명단\n1월 5일 가온별\n1월 6일 나래솔'),c=>c.on),[true,true]);
+});
 test('담임 배정: ‘6-1 이름’은 6월 1일 일정이 아니고, 명단은 기록에 남는다(WD-112 12번)',()=>{
  for(const l of [['담임 배정','6-1 가온별','6-2 나래솔'],['2027학년도 담임 배정 안내','1-1 가온별, 1-2 나래솔','6-1 다은결'],['6-1 담임 가온별','6-2 담임 나래솔'],['학급 담임','6 - 1 가온별','6 - 2 나래솔'],
   ['6-1 가온별 선생님','6-2 나래솔 선생님'],['담임 및 전담 배정표','6-1\t가온별','6-2\t나래솔'],['담임 배정','6-1 가온별(부장)','6-2 나래솔(신규)'],['교직원 비상연락망','6-1 담임 가온별 010-0000-0000'],['안녕하세요.','새 학년 담임입니다.','6-1 가온별','6-2 나래솔']]){
@@ -1400,4 +1431,50 @@ test('두 부탁 사이에 적힌 조건은 단위와 적은 차례를 보고 �
  // 날짜가 있는 부탁도 같다.
  const due=Array.from(note([a,'1월 5일까지 독서우수아를 추천해 주세요.',b,'1월 6일까지 사진을 제출해 주세요.'].join('\n')),c=>[c.date,c.etc]);
  assert.deepEqual(due,[['2027-01-05',a],['2027-01-06',b]])
+});
+test('시키는 말이 같아도 내는 물건이 다르면 할 일을 따로 두고, 같은 일을 거듭 부탁한 문장은 하나로 둔다(WD-113 6번)',()=>{
+ const asks=(...l)=>Array.from(noteAsks(noteQuiet(l.join('\n'))),a=>[a.title,Array.from(a.more)]),only=(...l)=>asks(...l).map(a=>a[0]);
+ const A='독서우수아 추천 부탁드립니다.',B='사진을 제출해 주세요.',C='계획서를 제출해 주세요.',a='학급당 3명입니다.',b='학급당 2장입니다.',c='학급당 1부입니다.';
+ const want=[['독서우수아 추천',[a]],['사진 제출하기',[b]],['계획서 제출하기',[c]]];
+ // 조건을 앞에, 뒤에, 모두 앞에, 모두 뒤에, 빈 줄로 떼어 적어도 셋 다 제 조건을 갖는다.
+ for(const l of [[a,A,b,B,c,C],[A,a,B,b,C,c],[a,b,c,A,B,C],[A,B,C,a,b,c],[A,B,C,'',a,b,c]])assert.deepEqual(asks(...l),want,l.join(' / '));
+ // 단위의 차례가 부탁의 차례와 달라도 물건에 맞춘다.
+ assert.deepEqual(asks(A,B,C,c,a,b),want);
+ for(const [l,n] of [
+  [['동의서를 제출해 주세요. 신청서를 제출해 주세요. 통장 사본을 제출해 주세요.'],['동의서 제출하기','신청서 제출하기','통장 사본 제출하기']],
+  [['학부모 만족도 설문에 응답해 주세요.','교직원 만족도 설문에 응답해 주세요.'],['학부모 만족도 설문에 응답하기','교직원 만족도 설문에 응답하기']],
+  [['1학기 결과표를 제출해 주세요.','2학기 결과표를 제출해 주세요.'],['1학기 결과표 제출하기','2학기 결과표 제출하기']],
+  [['교육과정 운영 계획을 제출해 주세요.','교육과정 평가 계획을 제출해 주세요.'],['교육과정 운영 계획 제출하기','교육과정 평가 계획 제출하기']],
+  [['동의서 교무실로 제출 부탁드립니다.','신청서 행정실로 제출 부탁드립니다.'],['동의서 교무실로 제출','신청서 행정실로 제출']],
+  [['희망 도서를 신청해 주세요.','학습 준비물을 신청해 주세요.'],['희망 도서 신청하기','학습 준비물 신청하기']],
+  [['회의록 작성 부탁드립니다.','결과 보고서 작성 부탁드립니다.'],['회의록 작성','결과 보고서 작성']],
+  [['자료를 제출해 주세요.','사진을 제출해 주세요.'],['자료 제출하기','사진 제출하기']],
+ ])assert.deepEqual(only(...l),n,l.join(' / '));
+ // 앞의 것을 다시 말하거나 방법과 기한만 더한 문장은 새 할 일이 아니다.
+ for(const l of [[B,'사진은 가로로 찍어 제출해 주세요.'],[B,'교무실로 제출해 주세요.'],[B,'전시회 사진 2장을 메일로 제출해 주세요.'],[B,'기한 내 제출 부탁드립니다.'],[B,'1월 5일까지 제출해 주세요.'],[B,'자료를 제출해 주세요.'],
+  ['성과분석을 입력해 주세요.','교무업무 시트에 입력해 주세요.'],['설문에 응답해 주세요.','만족도 설문에 응답해 주세요.'],['물품을 신청해 주세요.','5만 원 이내로 신청해 주세요.'],['신청서와 동의서를 제출해 주세요.','동의서는 원본으로 제출해 주세요.'],
+  ['이수증을 제출해 주세요.','연수 이수증은 나이스로 제출해 주세요.']]){const r=asks(...l);assert.deepEqual([r.length,r[0][1]],[1,[l[1]]],l.join(' / '))}
+ // 조건이 어느 쪽 것인지 낱말이 말해 준다.
+ assert.deepEqual(asks(A,'이전 수상자는 제외합니다.',B,'흑백 사진은 제외합니다.'),[['독서우수아 추천',['이전 수상자는 제외합니다.']],['사진 제출하기',['흑백 사진은 제외합니다.']]]);
+ assert.deepEqual(asks('전시회 작품을 제출해 주세요.',a,A,b,B),[['전시회 작품 제출하기',[]],['독서우수아 추천',[a]],['사진 제출하기',[b]]]);
+});
+
+test('할 일 이름에서 ‘해당되는 분’의 글자를 떼지 않는다 (WD-113 6번을 고치며 찾음)',()=>{
+ const name=s=>noteAsks(s).map(a=>a.title);
+ for(const [s,want] of [['해당되는 분은 주차 신청서를 제출해 주세요.','해당되는 분은'],['해당하는 분은 사물함 신청서를 제출해 주세요.','해당하는 분은'],['해당되시는 선생님은 주차 신청서를 제출해 주세요.','해당되시는 선생님'],
+  ['희망하는 학년은 물품 목록을 보내 주세요.','희망하는 학년은'],['자료가 남아있는 학급은 목록을 보내 주세요.','남아있는 학급은']]){const t=name(s);assert.equal(t.length,1,s);assert.ok(t[0].includes(want),t[0])}
+ // 번호를 붙인 일정의 제목에 줄 번호가 남지 않는다.
+ assert.deepEqual(Array.from(note('1. 2027. 4. 23. 14:00 교육과정 협의회\n2) 4월 27일 15:00 안전 협의회'),c=>[c.date,c.title]),[['2027-04-23','교육과정 협의회'],['2027-04-27','안전 협의회']]);
+ // 토씨 ‘는·은’은 예전처럼 뗀다.
+ assert.equal(name('주차신청서는 행정실로 제출해 주세요.')[0],'주차신청서 행정실로 제출하기');
+});
+
+test('담임 배정 아래의 ‘6-1 운동회’는 말없이 빼지도, 저절로 넣지도 않고 묻는다 (WD-113 의심 항목)',()=>{
+ const room='담임 배정\n6-1 김가별\n6-2 이나별\n\n',got=s=>Array.from(note(s),c=>[c.date,c.title,!!c.on]);
+ for(const [line,want] of [['6-1 운동회',['2027-06-01','운동회',false]],['5-3 전교생 체육대회',['2027-05-03','전교생 체육대회',false]],['4-9 학부모 공개 수업',['2027-04-09','학부모 공개 수업',false]]]){
+  const c=note(room+line);assert.deepEqual(got(room+line),[want],line);assert.match(c[0].warn,/날짜인지 반 번호인지/);
+ }
+ // 날짜가 분명하거나 배정 내용이 분명하면 묻지 않는다.
+ assert.deepEqual(got(room+'6월 1일 운동회').map(x=>[x[0],x[2]]),[['2027-06-01',true]]);assert.deepEqual(got(room+'6-1 10시 학년 협의회'),[['2027-06-01','학년 협의회',true]]);assert.deepEqual(got('6-1 운동회'),[['2027-06-01','운동회',true]]);
+ for(const line of ['6-3 체육','6-3 정다별','6-3 본관 2층','6-3 정다별 체육대회','6-3 담임 연수','6-3 25명'])assert.deepEqual(got(room+line),[],line);
 });

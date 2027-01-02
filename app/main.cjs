@@ -237,8 +237,9 @@ ipcMain.handle('dash:read-pdf',async(e,bytes)=>{
   return got&&canUse(e)&&account===owner?got:null;
 });
 // 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
-let carry,carrying;
-function readSpace(partition){
+let carry;
+// again: 첫 번째에 시간이 모자랐으면(PC가 바쁠 때) 두 번째는 더 오래 기다린다. 못 읽으면 오류로 끝내 ‘자료 없음’과 구별한다.
+function readSpace(partition,again){
   const {WebContentsView}=require('electron');
   const view=new WebContentsView({webPreferences:{...(partition?{partition}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   const page=view.webContents;
@@ -248,17 +249,14 @@ function readSpace(partition){
   page.setWindowOpenHandler(()=>({action:'deny'}));
   return Promise.race([
     page.loadFile(path.join(__dirname,'blank.html')).then(()=>page.executeJavaScript(read)),
-    new Promise(resolve=>setTimeout(resolve,8000,null).unref())
-  ]).catch(()=>null).finally(()=>{try{page.close()}catch{}});
+    new Promise((_,no)=>setTimeout(no,again?20000:8000,Error('timeout')).unref())
+  ]).finally(()=>{try{page.close()}catch{}});
 }
 ipcMain.handle('dash:carry',async e=>{
-  if(!canUse(e)||account.mode!=='school'||!carry||carrying)return [];
+  if(!canUse(e)||account.mode!=='school'||!carry)return [];
   const owner=account;
-  carrying=true;
-  try{
-    const found=await carry.find(owner);
-    return canUse(e)&&account===owner?found:[];
-  }catch{return []}finally{carrying=false}
+  const found=await carry.find(owner).catch(()=>[{from:'local',sets:[],failed:true}]);
+  return canUse(e)&&account===owner?found:[];
 });
 const oz=require('./oz-viewer.cjs');
 const inBudget=e=>canUse(e)&&e.senderFrame.url===home+'#data-budget';

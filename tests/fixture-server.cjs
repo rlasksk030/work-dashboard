@@ -3,8 +3,10 @@
 const {randomUUID}=require('node:crypto');
 const {schoolTeam}=require('../app/school-team.cjs');
 const WEEK=['section','time_text','target','owner','note','deadline'];
-function createServer({week=true}={}){
- const sid=randomUUID(),people=new Map(),db={events:[],requests:[],answers:[],up:true,read:0,signal:randomUUID(),clock:Date.now(),watchers:new Set(),week};
+// keep: ‘답이 온 요청은 지우지 않는다’는 규칙(20270102120000_school_take_back.sql)이 들어간 서버인가.
+function createServer({week=true,keep=true}={}){
+ const sid=randomUUID(),people=new Map(),db={events:[],requests:[],answers:[],up:true,read:0,signal:randomUUID(),clock:Date.now(),watchers:new Set(),week,keep};
+ const answered=r=>!/^\[(?:취소|일정진행)\] /.test(r.title)&&db.answers.some(a=>a.request_id===r.id&&a.answer&&a.answer!=='pending');
  const mailOf=name=>name+'@school.example';
  const touch=()=>{db.signal=randomUUID();for(const f of db.watchers)setTimeout(f,5)};
  // 지금까지의 일정을 오래전에 바뀐 것으로 본다.
@@ -21,7 +23,9 @@ function createServer({week=true}={}){
    if(q.insert){
     const list=[].concat(q.insert);
     if(list.some(missing))return {error:{code:'PGRST204'},status:400};
-    if(key!=='answers'&&list.some(x=>db[key].some(y=>y.id===x.id)))return {error:{code:'23505'},status:409};
+    const same=key==='answers'?(x,y)=>y.request_id===x.request_id&&y.respondent_id===x.respondent_id:(x,y)=>y.id===x.id;
+    if(list.some(x=>db[key].some(y=>same(x,y))))return {error:{code:'23505'},status:409};
+    if(key==='answers'&&list.some(x=>!db.requests.some(r=>r.id===x.request_id&&r.author_id===me.id&&r.kind===x.kind)))return {error:{code:'23503'},status:409};
     for(const x of list)db[key].push({event_time:null,place:'',...(db.week?{section:'업무',time_text:'',target:'',owner:'',note:'',deadline:false}:{}),...x,author_id:me.id,revision:1,updated_at:new Date().toISOString()});
     touch();if(key==='answers'&&db.dropAfterAnswers){db.dropAfterAnswers=false;db.up=false}return {data:null,status:201};
    }
@@ -34,7 +38,9 @@ function createServer({week=true}={}){
     if(missing(q.patch))return {error:{code:'PGRST204'},status:400};
     rows=rows.filter(x=>(key==='answers'?x.respondent_id:x.author_id)===me.id);for(const x of rows)Object.assign(x,q.patch,{revision:x.revision+1,updated_at:new Date().toISOString()});if(rows.length)touch();
    }else if(q.gone){
-    rows=rows.filter(x=>x.author_id===me.id||key==='events'&&me.role==='admin');db[key]=db[key].filter(x=>!rows.includes(x));if(rows.length)touch();
+    rows=rows.filter(x=>x.author_id===me.id||key==='events'&&me.role==='admin');
+    if(key==='requests'&&db.keep&&rows.some(answered))return {error:{code:'WD001',message:'answered'},status:400};
+    db[key]=db[key].filter(x=>!rows.includes(x));if(rows.length)touch();
     if(key==='requests')db.answers=db.answers.filter(a=>!rows.some(r=>r.id===a.request_id));
    }else if(q.head)return {data:null,count:rows.length,status:200};
    else if(key==='events')db.read+=rows.length;
@@ -44,6 +50,15 @@ function createServer({week=true}={}){
    auth:{signInWithIdToken:async()=>({data:{user:{id:me.id,email:mailOf(name),app_metadata:{provider:'google'}}}})},
    rpc:async(op,x)=>{
     if(!db.up)return {error:{},status:0};
+    if(op==='wd_take_back'){
+     if(!db.keep)return {error:{code:'PGRST202'},status:404};
+     await db.beforeTakeBack?.();
+     const r=db.requests.find(r=>r.id===x.item&&(r.author_id===me.id||db.answers.some(a=>a.request_id===r.id&&a.respondent_id===me.id)));
+     if(!r)return ok('none');
+     if(r.author_id!==me.id||r.revision!==x.seen)return ok('changed');
+     if(answered(r))return ok('answered');
+     db.requests=db.requests.filter(y=>y!==r);db.answers=db.answers.filter(a=>a.request_id!==r.id);touch();return ok('gone')
+    }
     if(op==='wd_new_request'){
      if(db.requests.some(r=>r.id===x.item))return {error:{code:'23505'},status:409};
      const row={school_id:sid,author_id:me.id,revision:1,kind:x.category};

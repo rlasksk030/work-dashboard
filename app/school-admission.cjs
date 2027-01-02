@@ -97,10 +97,12 @@ const verifySQL=`select to_regprocedure('public.wd_admit(uuid,text,text[],text)'
 // 화면에 보일 서버 응답: 한 줄, 140자까지. 이메일·긴 번호처럼 보이는 것은 지운다.
 const tidy=text=>String(text).replace(/[^\x20-\x7e가-힣]/g,' ').replace(/[\w.+-]+@[\w.-]+/g,'…').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi,'…')
  .replace(/[A-Za-z0-9_-]{24,}/g,'…').replace(/\s+/g,' ').trim().slice(0,140);
-// 할 일 진행 상황 제한이 서버에 있는가.
+// 할 일 진행 상황 제한과 ‘답이 온 요청은 지우지 않는다’는 규칙이 서버에 있는가.
 const progressSQL=`select exists(select from pg_policy where polname='wd_progress_client' and polrelid=to_regclass('public.wd_requests'))
- and exists(select from pg_trigger where tgname='wd_progress_readonly' and tgrelid=to_regclass('public.wd_answers')) as progress`;
-// only==='progress'이면 승인함은 건드리지 않고 진행 상황 제한만 맞춘다.
+ and exists(select from pg_trigger where tgname='wd_progress_readonly' and tgrelid=to_regclass('public.wd_answers'))
+ and exists(select from pg_trigger where tgname='wd_requests_keep' and tgrelid=to_regclass('public.wd_requests'))
+ and coalesce(has_function_privilege('authenticated',to_regprocedure('public.wd_take_back(uuid,integer)'),'execute'),false) as progress`;
+// only==='progress'이면 승인함은 건드리지 않고 이 두 가지만 맞춘다.
 function installSQL(sid,uid,only){
  check(uuid(sid)&&uuid(uid),'schema');
  return `begin;
@@ -114,6 +116,8 @@ function installSQL(sid,uid,only){
  end $guard$;
  ${only==='progress'?'':fs.readFileSync(path.join(__dirname,'admission.sql'),'utf8')}
  ${fs.readFileSync(path.join(__dirname,'progress.sql'),'utf8')}
+ ${fs.readFileSync(path.join(__dirname,'take-back.sql'),'utf8')}
+ notify pgrst, 'reload schema';
  commit;`;
 }
 // cfg: 학교 설정(server.project, server.schoolId), email: 로그인한 관리자, uid: 학교 서버가 확인한 관리자 번호

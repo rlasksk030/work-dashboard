@@ -12,7 +12,10 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
 const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
 const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
-let offline=false,away=false,stuck=false,cutoff=false,refuse=null,clashes=[];const sent=[],later=[],changed=[];
+let offline=false,away=false,stuck=false,cutoff=false,refuse=null,clashes=[];
+// keepRule: ‘답이 온 요청은 지우지 않는다’는 규칙이 있는 서버. meanwhile: 이 PC의 부탁이 서버에서 처리되기 바로 전에 일어난 일.
+let keepRule=true,meanwhile=null;
+const sent=[],later=[],changed=[];
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -26,9 +29,20 @@ ipcMain.handle('school:team',(_,op,x)=>{
   if(offline)return {error:'storage'};
   if(away){later.push(x);return {offline:true,drafts:[],queued:true}}
   assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
-  const id=x.more?randomUUID().slice(0,24)+x.more.slice(24):randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
+  const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
   for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
  }
+ if(!['sync','week'].includes(op)&&meanwhile){const go=meanwhile;meanwhile=null;go(op,x)}
+ // 받는 사람 더하기: 한 요청에 한 사람은 한 줄뿐이다. 이미 있는 사람은 서버가 막고, 취소하거나 지운 요청에는 넣지 않는다.
+ if(op==='addTargets'){
+  const r=data.requests.find(r=>r.id===x.id&&!r.title.startsWith('[취소] '));
+  if(!r){clashes.push({key:randomUUID(),op,id:x.id,title:x.title,date:x.date,to:x.targets,conflict:true});return {data:structuredClone(data),drafts:[...clashes],queued:true}}
+  assert.equal(x.reviewed,true);const fresh=x.targets.filter(t=>!data.answers.some(a=>a.request_id===r.id&&a.respondent_id===t));
+  sent.push({title:r.title,date:r.due,to:fresh.map(t=>mail[ids.indexOf(t)])});
+  for(const respondent_id of fresh)data.answers.push({request_id:r.id,respondent_id,revision:1,answer:null})
+ }
+ // 거두기: 규칙이 있는 서버는 끝낸 답이 있으면 지우지 않고, 없는 서버에서는 앱이 아예 지우지 않는다(school-team.cjs).
+ if(op==='deleteRequest'&&x.keep&&!stuck&&!cutoff&&!refuse&&(!keepRule||data.answers.some(a=>a.request_id===x.id&&a.answer==='done'))){changed.push(['남김']);return {data:structuredClone(data),drafts:[...clashes]}}
  if(op==='editRequest'||op==='deleteRequest'){
   const r=data.requests.find(r=>r.id===x.id&&r.revision===x.revision);if(stuck||!r)return {error:'conflict'};
   // 실제 서버 연결은 거절된 고치기를 오류로 돌려주지 않고 ‘확인 필요’ 대기본으로 남긴다. 지우기는 대기본 없이 끊긴 것만 알린다.
@@ -196,6 +210,13 @@ app.whenReady().then(async()=>{
  // 거두기 바로 전에 끝낸 사람도 기록이 남는다. 이 PC는 아직 그 답을 받지 못했다.
  await start(pair);await show();data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await wipe();
  assert.deepEqual([data.requests.length,data.requests[0]?.title.startsWith('[취소] ')],[1,true]);
+ // 거두라는 부탁이 서버에서 처리되기 바로 전에 끝낸 사람도 기록이 남고, 그렇게 알려 준다(WD-113 3번).
+ await start(pair);await show();meanwhile=op=>{assert.equal(op,'deleteRequest');data.answers.find(a=>a.respondent_id===ids[1]).answer='done'};await wipe();
+ assert.deepEqual(data.requests.map(r=>r.title.startsWith('[취소] ')),[true]);assert.equal(data.answers.find(a=>a.respondent_id===ids[1]).answer,'done');assert.equal((await state()).checklists.length,0);
+ assert.match(await note(),/그사이 끝낸 나래솔 선생님의 기록은 요청·제출에 ‘취소됨’으로 남겨 뒀어요/);
+ // 이 규칙이 아직 없는 학교 서버에서는 끝낸 사람이 없어도 지우지 않고 취소로만 바꾼다. 받는 분의 할 일에서는 똑같이 사라진다.
+ keepRule=false;await start(pair);await show();await wipe();keepRule=true;
+ assert.deepEqual(changed.map(x=>x[0]),['남김','editRequest']);assert.deepEqual(data.requests.map(r=>r.title.startsWith('[취소] ')),[true]);assert.equal((await state()).checklists.length,0);assert.doesNotMatch(await note(),/끝낸/);
  // 함께 받은 일에서 한 사람을 뺄 때도 먼저 끝낸 사람의 기록은 지우지 않는다.
  await make([...all,row('표봄별','')],{},[['나래솔','좌석 준비'],['다은결','좌석 준비']]);data.requests=[];data.answers=[];await box();await go();
  data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);
@@ -237,20 +258,28 @@ app.whenReady().then(async()=>{
  assert.deepEqual(sent.map(x=>[x.title.split(String.fromCharCode(8232))[0],x.date,x.to]),[['간식 조사',D12,['c@school.example']]]);
  assert.equal(data.answers.find(a=>a.request_id===ask0).answer,'yes');
  log('참여 조사에 빠진 사람을 더하면 그 사람에게만 보내고 먼저 받은 답은 그대로');
- // 처음 요청에서 또 더해도 이미 더해 보낸 사람은 다시 고를 수 없다. 제목만 같은 다른 요청은 따로 본다(WD-112 7번).
+ assert.deepEqual(data.answers.map(a=>[a.request_id===ask0,ids.indexOf(a.respondent_id)]),[[true,1],[true,2]],'새 요청을 만들지 않고 같은 요청에 함께 넣는다');
+ // 이미 더한 사람은 다시 고를 수 없다. 제목만 같은 다른 요청은 따로 본다(WD-112 7번).
  const picks=async id=>{await js('document.getElementById("teamForm").hidden||document.getElementById("tfCancel").click();document.getElementById("mini-toast")?.remove();document.querySelector("[data-requestmore=\''+id+'\']").click();true');await wait(200);return js('document.getElementById("teamForm").hidden?null:[...document.querySelectorAll("#tfPeople input")].map(i=>i.value)')};
- const refresh=async()=>{await js('document.getElementById("teamRefresh").click();true');await wait(400)},kin=data.requests.at(-1).id;
- assert.deepEqual(await picks(ask0),[ids[0]]);assert.deepEqual(await picks(kin),[ids[0]],'더해 보낸 요청에서 열어도 같다');
+ const refresh=async()=>{await js('document.getElementById("teamRefresh").click();true');await wait(400)},locked=()=>js('["tfTitle","tfBody","tfDate"].map(k=>document.getElementById(k).readOnly)');
+ assert.deepEqual(await picks(ask0),[ids[0]]);assert.deepEqual(await locked(),[true,true,true],'같은 요청이라 제목·내용·마감은 여기서 바꾸지 않는다');
  for(const kind of ['check','poll']){
   const other=randomUUID();data.requests.push({id:other,revision:1,author_id:ids[0],due:D12,title:'간식 조사',kind});data.answers.push({request_id:other,respondent_id:ids[1],revision:1,answer:null});
   await refresh();assert.deepEqual(await picks(other),[ids[0],ids[2]],'제목만 같은 다른 요청')
  }
  // 창을 열어 둔 사이 다른 PC에서 이미 더해 보냈으면, 그 사람을 빼고 알려 준다.
- await picks(ask0);const late=randomUUID().slice(0,24)+ask0.slice(24);data.requests.push({id:late,revision:1,author_id:ids[0],due:D12,title:'간식 조사',kind:'poll'});data.answers.push({request_id:late,respondent_id:ids[0],revision:1,answer:null});
- const before=sent.length;await js('document.querySelector("#tfPeople input").click();document.getElementById("tfSafe").checked=true;document.getElementById("teamForm").requestSubmit();true');await wait(600);
+ const other=n=>()=>data.answers.push({request_id:ask0,respondent_id:ids[n],revision:1,answer:null}),send=async()=>{await js('document.querySelector("#tfPeople input").click();document.getElementById("tfSafe").checked=true;document.getElementById("teamForm").requestSubmit();true');await wait(600)},got=()=>data.answers.filter(a=>a.request_id===ask0).map(a=>ids.indexOf(a.respondent_id)).sort();
+ await picks(ask0);other(0)();const before=sent.length;await send();
  assert.equal(sent.length,before);assert.match(await text('#tfMessage'),/이미 받았어요/);assert.equal(await js('document.querySelectorAll("#tfPeople input").length'),0);
- // 더해 보낸 요청을 취소하거나 지웠으면 그 사람을 다시 고를 수 있다.
- data.requests.find(r=>r.id===kin).title='[취소] 간식 조사';await refresh();assert.deepEqual(await picks(ask0),[ids[2]]);
+ // 보내기 직전의 확인까지 지난 뒤 다른 PC가 먼저 더했어도 그 사람에게 두 번 가지 않는다(WD-113 4번).
+ data.answers=data.answers.filter(a=>a.respondent_id!==ids[0]);await refresh();assert.deepEqual(await picks(ask0),[ids[0]]);
+ meanwhile=op=>{assert.equal(op,'addTargets');other(0)()};await send();assert.deepEqual(got(),[0,1,2]);assert.equal(data.requests.filter(r=>r.id===ask0||r.id.slice(24)===ask0.slice(24)).length,1);assert.equal(await js('document.getElementById("teamForm").hidden'),true);
+ // 그사이 취소한 요청에는 더하지 않고 그렇게 알린다. 취소한 요청에는 더하기 단추가 없다.
+ data.answers=data.answers.filter(a=>a.respondent_id!==ids[0]);await refresh();await picks(ask0);meanwhile=()=>{data.requests.find(r=>r.id===ask0).title='[취소] 간식 조사'};await send();
+ assert.deepEqual(got(),[1,2]);assert.match(await text('#tfMessage'),/그사이 취소하거나 지운 요청이라/);assert.deepEqual(clashes,[]);
+ await refresh();assert.equal(await js('!!document.querySelector("[data-requestmore=\''+ask0+'\']")'),false);
+ // 새로 쓰는 요청의 칸은 잠겨 있지 않다.
+ await js('document.getElementById("tfCancel").click();document.querySelector("[data-teamnew=check]").click();true');assert.deepEqual(await locked(),[false,false,false]);
  log('빠진 사람을 두 번 더해도 같은 사람에게 두 번 가지 않음');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

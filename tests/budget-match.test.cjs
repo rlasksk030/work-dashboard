@@ -122,6 +122,14 @@ test('단계가 뒤바뀌거나 차수가 한쪽에만 있으면 미리 고르�
  assert.equal(ask(book,cap('독서','학습','강사비'),{spBiz:saved,spSure:saved})[0],'work|'+book[0]);
 });
 
+test('같은 이름이 두 단계에 이어 적힌 사업과 한 단계만 적힌 사업을 같다고 보지 않고 묻는다 (WD-113 의심 항목)',()=>{
+ const one='학습 › 강사비',two='학습 › 학습 › 강사비',ask=(names,c)=>{const r=load(names).spendFromCapture(c);return [r.biz,r.guess]};
+ assert.deepEqual(ask([one],cap('학습','학습','강사비')),['','work|'+one],'하나뿐이면 권하며 묻는다');
+ assert.deepEqual(ask([two],cap('학습','','강사비')),['','work|'+two]);
+ assert.equal(pick([two],cap('학습','학습','강사비')),'work|'+two);assert.equal(pick([one],cap('학습','','강사비')),'work|'+one);
+ assert.equal(pick([one,two],cap('학습','학습','강사비')),'work|'+two);
+});
+
 test('옆줄과 금액이 같아도 이름이 다르면 그 사업을 권하며 묻는다 (WD-112 10번)',()=>{
  const book=[['미술재료',100000,10000],['다과비',120000,10000]];
  assert.deepEqual(match([['미술자료',100000,10000],['다과비',120000,10000]],book),['?미술재료','=다과비']);

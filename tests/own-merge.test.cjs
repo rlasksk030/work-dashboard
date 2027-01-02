@@ -124,6 +124,7 @@ test('지웠다는 표시는 오래돼도 남기되 너무 많아지면 오래�
  sync(a,drive,9000+M.KEEP_GONE);
  assert.equal(drive.doc.items['e:x'],undefined);assert.equal(a.led['e:x'],undefined);
  assert.equal(Object.values(drive.doc.items).filter(x=>x.d===null).length,M.MAX_GONE);
+ assert.deepEqual(M.tagsIn(drive.doc),[M.tagOf('e:x')],'치운 표시는 짧은 번호로 남긴다');
  a.items['m:big']=memo('big','가'.repeat(M.MAX_ITEM));
  const r=sync(a,drive,2000+M.KEEP_GONE+2);
  assert.equal(r.skipped,1);assert.equal(drive.doc.items['m:big'],undefined);assert.ok(a.items['m:big']);

@@ -58,7 +58,7 @@ function drive({key,signal,fetch=global.fetch}){
     try{doc=JSON.parse(text)}catch{}
     const rows=M.remote(doc);
     if(rows==='newer')fail('newer');
-    return {rows:rows||Object.create(null),pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:'',told:rows&&told(doc.told)};
+    return {rows:rows||Object.create(null),gone:rows?M.tagsIn(doc):[],pc:rows&&doc.v>1&&typeof doc.pc==='string'?doc.pc:'',told:rows&&told(doc.told)};
   }
   async function create(){
     const made=await json(await call(API+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -90,7 +90,7 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
     // 지난번에 쓴 파일의 내용을 읽을 수 없게 됐으면 그 파일에 다시 채운다.
     const own=files.filter(f=>f.pc===mine.pc),mark=led?.['#']?.f,broken=own.length?undefined:files.find(f=>f.id===mark&&!f.pc&&!Object.keys(f.rows).length);
     const note=[],docs=files.map(f=>f.rows);
-    const out=M.merge(mine.led,mine.data,M.fold(docs,note,mine.led),now,held,{docs,note,own:M.fold(own.map(f=>f.rows)),mine:mode==='mine'});
+    const out=M.merge(mine.led,mine.data,M.fold(docs,note,mine.led),now,held,{docs,note,gone:files.flatMap(f=>f.gone),own:M.fold(own.map(f=>f.rows)),mine:mode==='mine'});
     let id=(own[0]||broken)?.id,last=own[0]?.told;
     const clash=out.clash.slice(0,20);
     if(last&&last.at!==led?.['#']?.n)for(const c of last.list)if(!clash.some(x=>x.k===c.k))clash.push(c);

@@ -136,6 +136,78 @@ test('지운 할 일은 아무리 오래 꺼 둔 PC를 켜도 되살아나지 �
   }
  }
 });
+// WD-113 5번: 도장까지 적은 지움 표시는 2,000개만 남긴다. 그보다 오래된 표시를 그냥 버리면, 그 사이 꺼 둔 PC의 사본이 새로 적은 일처럼 되살아났다.
+test('지운 것이 아주 많아도 오래 꺼 둔 PC가 되살리지 않고, 그 PC에서 고친 것만 남기고 알린다',async()=>{
+ const day=86400000,{MAX_GONE,tagsIn}=require('../app/own-merge.cjs');
+ for(const extra of [0,1,10])for(const kind of ['e','m','r','s','b']){
+  if(kind!=='e'&&extra!==10)continue;
+  const g=fake(),a=pc(g),b=pc(g),c=pc(g),id=i=>kind+':'+i,make=i=>({...todo(String(i),'일 '+i),...(kind==='m'?{text:'메모 '+i}:{})});
+  a.items['e:keep']=todo('keep','남길 일');for(let i=0;i<MAX_GONE+extra;i++)a.items[id(i)]=make(i);
+  await a.sync(1000);await b.sync(1100);await c.sync(1200);
+  // 먼저 지운 다섯 개가 가장 오래된 표시가 된다. 나머지는 나중에 한꺼번에 지운다.
+  for(let i=0;i<5;i++)delete a.items[id(i)];await a.sync(2000);
+  for(let i=5;i<MAX_GONE+extra;i++)delete a.items[id(i)];await a.sync(3000,'drop');
+  // c는 꺼 둔 채로 지운 항목 하나와 남은 항목 하나를 고쳐 둔다.
+  c.items[id(0)]={...c.items[id(0)],title:'꺼 둔 노트북에서 고친 일'};c.items['e:keep']={...c.items['e:keep'],place:'회의실'};
+  const late=3000+450*day,name=kind+' '+extra;g.clock=late;await a.sync(late);
+  const file=JSON.parse(g.files.get(a.led['#'].f).text);
+  assert.equal(Object.values(file.items).filter(x=>x.d===null).length,MAX_GONE,name);assert.equal(tagsIn(file).length,extra,name);
+  const back=await b.sync(late+100);assert.equal(back.clash,undefined,name);
+  assert.deepEqual(Object.keys(b.items),['e:keep'],name+' 되살아남');
+  await a.sync(late+200);assert.deepEqual(Object.keys(a.items),['e:keep'],name);
+  // 지운 뒤에 고친 것은 남기고 알린다. 다른 PC에도 그대로 생기고, 다시 지우면 지워진다.
+  const r=await c.sync(late+300,'drop');
+  assert.deepEqual(r.clash.map(x=>[x.k,x.kept]),[[id(0),1]],name);
+  for(const p of [a,b]){await p.sync(late+400);assert.deepEqual(Object.keys(p.items).sort(),['e:keep',id(0)].sort(),name);assert.equal(p.items[id(0)].title,'꺼 둔 노트북에서 고친 일');assert.equal(p.items['e:keep'].place,'회의실')}
+  delete b.items[id(0)];await b.sync(late+500);for(const p of [a,c]){await p.sync(late+600);assert.deepEqual(Object.keys(p.items),['e:keep'],name)}
+  const fresh=pc(g);await fresh.sync(late+700);assert.deepEqual(Object.keys(fresh.items),['e:keep'],name);
+ }
+});
+test('지운 번호가 적힌 드라이브라도, 파일이 사라졌거나 번호가 깨졌으면 이 PC의 자료를 지우지 않는다',async()=>{
+ const day=86400000,{MAX_GONE}=require('../app/own-merge.cjs'),g=fake(),a=pc(g),b=pc(g);
+ a.items['e:keep']=todo('keep','남길 일');for(let i=0;i<MAX_GONE+3;i++)a.items['e:'+i]=todo(String(i),'일 '+i);
+ await a.sync(1000);await b.sync(1100);
+ for(let i=0;i<MAX_GONE+3;i++)delete a.items['e:'+i];await a.sync(2000,'drop');await a.sync(2000+200*day);
+ const f=g.files.get(a.led['#'].f),whole=f.text,doc=JSON.parse(whole);assert.equal(doc.gone.length,24);
+ // 지우지 않은 항목이 파일에서만 빠졌다(파일이 상했거나 다른 프로그램이 고쳤다). 지운 번호에 없으므로 남긴다.
+ delete doc.items['e:keep'];f.text=JSON.stringify(doc);
+ const one=pc(g);Object.assign(one,structuredClone({items:b.items,led:b.led,file:b.file}));
+ await one.sync(3000+200*day);assert.deepEqual(Object.keys(one.items),['e:keep']);
+ // 번호 모양이 깨졌으면 없는 것으로 본다.
+ for(const gone of ['abc',5,null,'가나다라마바사아']){
+  f.text=JSON.stringify({...JSON.parse(whole),gone});
+  const two=pc(g);Object.assign(two,structuredClone({items:b.items,led:b.led,file:b.file}));
+  assert.ok(!(await two.sync(3000+200*day)).error);assert.ok(two.items['e:keep']);
+ }
+});
+// 예전에는 한 파일에서 12,000줄까지만 읽어, 그 뒤에 적힌 지움 표시를 못 보고 꺼 둔 PC에서 3,000건이 되살아났다.
+test('쓰는 항목과 최근에 지운 표시가 아주 많아도 파일의 뒤쪽 줄을 빠뜨리지 않는다',async()=>{
+ const g=fake(),a=pc(g),b=pc(g),c=pc(g);
+ for(let round=0;round<4;round++){
+  for(let i=0;i<5000;i++)a.items['m:'+round+'-'+i]={id:round+'-'+i,text:'메모 '+round+' '+i};
+  await a.sync(1000+round*100);if(round===1)await b.sync(1150);
+  if(round<3){for(const k of Object.keys(a.items))delete a.items[k];await a.sync(1060+round*100,'drop')}
+ }
+ assert.equal(Object.keys(JSON.parse(g.files.get(a.led['#'].f).text).items).length,20000);
+ await c.sync(5000);assert.equal(Object.keys(c.items).length,5000);
+ await b.sync(5100);assert.deepEqual(Object.keys(b.items).sort(),Object.keys(a.items).sort());
+});
+// WD-113 5절: 다시 켠 노트북에서 고친 것이 다른 PC까지 가는지 끝까지 본다(파일을 치우던 때의 검사에서 이 부분만 빠져 있었다).
+test('오래 꺼 둔 노트북을 다시 켜 고치면 다른 PC에서 그대로 읽힌다',async()=>{
+ const day=86400000;
+ for(const lag of [80,100,400]){
+  const g=fake(),a=pc(g),b=pc(g);
+  b.items['e:b']=todo('b','예전 노트북에서 적은 일');await b.sync(1000);const left=b.led['#'].f;
+  g.clock+=lag*day;a.items['e:a']=todo('a','일');await a.sync(1000+lag*day);
+  a.items['e:a']={...a.items['e:a'],done:true};await a.sync(2000+lag*day);
+  assert.ok(!g.files.get(left).trashed);assert.ok(JSON.parse(g.files.get(a.led['#'].f).text).items['e:b'].d);
+  await b.sync(3000+lag*day);assert.equal(b.items['e:a'].done,true);
+  b.items['e:b']={...b.items['e:b'],title:'다시 켠 노트북'};await b.sync(4000+lag*day);
+  assert.equal(b.led['#'].f,left,'쓰던 파일에 이어 쓴다');
+  await a.sync(5000+lag*day);assert.equal(a.items['e:b'].title,'다시 켠 노트북');assert.equal(a.items['e:a'].done,true);
+  const c=pc(g);await c.sync(6000+lag*day);assert.deepEqual(c.items,a.items);assert.equal(live(g).length,2);
+ }
+});
 test('읽을 수 없는 파일은 빈 것으로 보고, 더 새 판이 쓴 파일은 건드리지 않는다',async()=>{
  const g=fake(),a=pc(g);
  a.items['e:1']=todo('1','일');await a.sync(1000);

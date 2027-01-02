@@ -26,6 +26,9 @@ mod.createLogin=options=>create({...options,storage,
 const errors=[];
 app.on('browser-window-created',(_,w)=>w.webContents.on('console-message',d=>{
   if(d.level==='error'&&!d.message.includes('ERR_BLOCKED_BY_CLIENT'))errors.push(d.message.slice(0,160))}));
+// 다른 공간을 여는 일이 느리거나(slow 밀리초) 시간 안에 끝나지 않는(stall) PC를 흉내 낸다.
+const shelf=require('../app/carry.cjs'),makeShelf=shelf.create;let stall=false,slow=0;
+shelf.create=o=>makeShelf({...o,open:async(p,again)=>{if(slow)await new Promise(r=>setTimeout(r,slow));if(stall)throw Error('timeout');return o.open(p,again)}});
 require('../app/main.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const run=(w,code)=>w.webContents.executeJavaScript(code).catch(e=>{throw Error(e.message.slice(0,60)+' ← '+code.slice(0,160))});
@@ -108,6 +111,14 @@ async function main(){
   await until(()=>run(w,'document.getElementById("bmsg").textContent.includes("가져올 새 자료가 없어요")'),'두 번 넣지 않음');
   assert.equal(await run(w,NOW+'.events.filter(e=>e.id==="fx-ev1").length'),1);
   console.log('PASS 되돌리기, 두 번 넣지 않기');
+
+  // PC가 바빠 못 연 것을 ‘없어요’라고 하지 않는다. 찾는 중에 또 눌러도 빈손으로 끝나지 않는다(WD-113 carry).
+  const said=()=>run(w,'document.getElementById("bmsg").textContent');
+  stall=true;await click(w,'carryFind');await until(async()=>/다른 공간을 열지 못했어요/.test(await said()),'못 열었다는 안내');assert.doesNotMatch(await said(),/가져올 새 자료가 없어요/);assert.equal(await bar(w),'');
+  stall=false;await put('',{'work-dash-v2':local.replace(/fx-ev1/g,'fx-ev7').replace('로그인 전 일정','바쁠 때 일정')});
+  slow=500;await click(w,'carryFind');await wait(120);await click(w,'carryFind');await until(()=>bar(w),'찾는 중에 또 눌러도 안내');slow=0;await wait(600);
+  assert.match(await said(),/가져올 자료를 찾았어요/);await click(w,'carryNo');await put('',{'work-dash-v2':local});
+  console.log('PASS 다른 공간을 못 열면 그렇게 알리고, 찾는 중에 또 눌러도 같은 결과를 보임');
 
   // 역할이 바뀌기 전의 공간(같은 계정)은 찾고, 남의 공간은 열지 않는다.
   const config=JSON.parse(fs.readFileSync(path.join(profile,'school-login.json'),'utf8'));

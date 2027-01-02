@@ -151,8 +151,19 @@ const settle=(text,cells)=>{const {text:t,left}=study(text,cells);return {text:t
 const SLASH=/\b(https?)(?::\/(?!\/)|\/\/)(?=[\w-]+(?:\.[\w-]+)+)/gi;
 // 주소 아래 줄이 주소의 나머지인지. 날짜·시각·전화번호·메일·파일 이름은 따로 적은 글이다.
 const APART=/^(?:https?:|www\.)|@|^\d{1,4}(?:[.\-/]\d{1,2}){1,2}\.?$|^\d{1,2}:\d{2}$|^0\d{1,2}-?\d{3,4}-?\d{4}$|^\d{1,2}[.)]?$|^-+$|\.(?:jpe?g|png|gif|heic|hwpx?|xls[xm]?|pptx?|docx?|pdf|zip|cell|show)$/i;
-function goesOn(was,next,wide){
+// 숫자만 적은 줄(‘20270302’, ‘123456’, ‘09:00~10:00’, ‘3.2-3.5’)과 이름표를 붙인 줄(‘ID:guest’). 날짜나 참여 번호를 따로 적은 것인지
+// 주소의 나머지인지 글자만으로는 알 수 없다.
+const LONE=/^\d[\d.\-\/:~+]*$|^(?!https?:)[A-Za-z]{2,12}:/;
+// 구분 기호 없이 적은 날짜(20270302, 270302)
+const DAY=/^(?:(?:19|20)\d{2}|\d{2})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)/;
+// 주소 가운데에서만 나오는 시작(‘/edit?tab=2’, ‘&id=3’)
+const MORE=/^[\/?&][\w%]/;
+// wide: 모든 줄의 오른쪽 끝, edge: 주소가 아닌 줄의 오른쪽 끝(없으면 0), after: 그 아래 줄
+function goesOn(was,next,wide,edge=0,after=''){
   if(!was||!URLROW.test(next.text)||APART.test(next.text))return false;
+  // 확실한 때만 잇는다: 주소가 낱말 가운데에서 글의 오른쪽 끝에 닿아 잘렸거나, 그 아래로 주소가 분명히 이어진다. 나머지는 붙이지 않고 확인할 때 물어본다.
+  if(LONE.test(next.text))return !DAY.test(next.text)&&(/[A-Za-z0-9]$/.test(was.text)&&edge>0&&was.w>0&&was.x+was.w>=edge*0.95||MORE.test(after));
+  if(MORE.test(next.text))return true;
   // 빗금이나 물음표처럼 아직 끝나지 않은 글자로 멈췄거나, 그 줄이 글의 오른쪽 끝까지 찼으면 다음 줄로 넘어간 것이다.
   return /[\/?=&\-_%#+]$/.test(was.text)||was.x+was.w>=wide*0.86||!(was.w>0);
 }
@@ -160,6 +171,7 @@ function goesOn(was,next,wide){
 // urls: 주소마다 {url, box(그림의 자리), missed(그림에 글자가 더 있음), rows(이어 붙인 줄 수), next(아래에 남겨 둔 줄)}
 function readUrls(lines,pixels,width,height,whole=true){
   const list=lines.map(l=>({...l,text:String(l?.text||'').replace(SLASH,'$1://')})),wide=Math.max(0,...list.map(l=>(l.x||0)+(l.w||0))),out=[],urls=[];
+  const edge=Math.max(0,...list.filter(l=>/[가-힣]/.test(l.text)&&!/https?:/i.test(l.text)).map(l=>(l.x||0)+(l.w||0)));
   let on=null,size=null;
   const measure=(line,tail,at)=>{
     if(!(line.w>0)||!(line.h>0))return {text:tail,missed:false};
@@ -175,12 +187,12 @@ function readUrls(lines,pixels,width,height,whole=true){
     return {text:got.text,missed};
   };
   const join=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y}};
-  for(const line of list){
+  for(const [i,line] of list.entries()){
     const at=line.text.search(/https?:\/\//i);
     if(at<0){
       const bare=line.text.trim();
       if(on&&!whole&&URLROW.test(line.text)){out.push({...line,text:measure(line,line.text,0).text});continue}
-      if(on&&whole&&goesOn(on.last,{...line,text:bare},wide)){
+      if(on&&whole&&goesOn(on.last,{...line,text:bare},wide,edge,list[i+1]?.text.trim())){
         const got=measure({...line,text:bare},bare,0),last=out[out.length-1];
         last.text+=got.text;on.url.url+=got.text;on.url.missed=on.url.missed||got.missed;on.url.rows++;
         if(line.w>0&&on.url.box)on.url.box=join(on.url.box,line);

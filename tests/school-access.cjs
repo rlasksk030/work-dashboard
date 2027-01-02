@@ -7,6 +7,45 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const db=new PGlite();
 const [a,b,c,other,unlisted,school,second,event,request]=Array.from({length:9},()=>randomUUID());
+// 거두기와 완료가 겹칠 때 서버가 처리하는 차례(WD-113 3번), 같은 사람을 두 번 더할 때(WD-113 4번).
+// 이 메모리 DB는 접속이 하나라 차례만 바꿔 본다. 두 접속이 정말 겹치는 것은 tests/server-race.cjs가 진짜 Postgres에서 본다.
+async function takingBack({query,login}){
+ const memo=randomUUID(),respond=id=>query("update wd_answers set answer='done' where request_id=$1 returning request_id",[id]);
+ const sql=f=>readFileSync(join(__dirname,'..',f),'utf8'),ask=async(title,to,kind='check')=>{
+  const id=randomUUID();await login(a);await query('select wd_new_request($1,$2,$3,$4,current_date,$5::uuid[])',[id,school,kind,title,to]);return id};
+ const back=async(id,rev)=>{await login(a);return (await query('select wd_take_back($1,$2) as r',[id,rev]))[0].r};
+ const drop=async id=>{await login(a);return query('delete from wd_requests where id=$1 returning id',[id])};
+ const left=async id=>{await login(a);return (await query('select answer from wd_answers where request_id=$1 order by answer',[id])).map(x=>x.answer)};
+ // 규칙이 없는 지금까지의 서버: 완료가 함께 사라진다.
+ const lost=await ask('가상 제출',[b]);await login(b);await respond(lost);
+ assert.equal((await drop(lost)).length,1);assert.deepEqual(await left(lost),[]);
+ await db.exec('reset role');
+ await db.exec(sql('supabase/migrations/20270102120000_school_take_back.sql'));
+ for(let i=0;i<2;i++)await db.exec('begin;'+sql('app/progress.sql')+sql('app/take-back.sql')+'commit;');
+ // 완료가 먼저면 지우지 않는다. 옛 판처럼 바로 지우려 해도 막는다. 먼저 본 판 번호가 그대로여도 마찬가지다.
+ const done=await ask('가상 제출',[b,c]);await login(b);await respond(done);
+ assert.equal(await back(done,1),'answered');await assert.rejects(drop(done),e=>e.code==='WD001');assert.deepEqual(await left(done),['done',null]);
+ // ‘[취소]’로 바꾸면 기록이 남고, 그 뒤의 영구 삭제는 할 수 있다.
+ await query("update wd_requests set title='[취소] 가상 제출' where id=$1 and revision=1",[done]);assert.deepEqual(await left(done),['done',null]);
+ assert.equal(await back(done,1),'changed');assert.equal((await drop(done)).length,1);assert.equal(await back(done,2),'none');
+ // 거두기가 먼저면 나중에 누른 완료는 저장되지 않는다(0줄). 앱은 ‘확인 필요’로 알린다.
+ const early=await ask('가상 제출',[b]);assert.equal(await back(early,1),'gone');await login(b);assert.equal((await respond(early)).length,0);
+ // ‘아직’은 완료가 아니다. 참여 조사의 답은 기록이다. 남의 요청은 거둘 수 없다.
+ const wait=await ask('가상 제출',[b]);await login(b);await query("update wd_answers set answer='pending' where request_id=$1",[wait]);assert.equal(await back(wait,1),'gone');
+ const poll=await ask('가상 조사',[b],'poll');await login(b);await query("update wd_answers set answer='no' where request_id=$1",[poll]);assert.equal(await back(poll,1),'answered');
+ await login(b);assert.equal((await query('select wd_take_back($1,1) as r',[poll]))[0].r,'changed');assert.deepEqual(await left(poll),['no']);
+ // 진행 상황 공유의 중단은 그대로 된다. 서버 주인이 직접 하는 정리도 막지 않는다.
+ await login(c);await query("insert into wd_requests(id,school_id,kind,title,due) values($1,$2,'check','[일정진행] 협의 준비',current_date)",[memo,school]);
+ await query("insert into wd_answers(request_id,school_id,kind,respondent_id) values($1,$2,'check',$3)",[memo,school,b]);
+ assert.equal((await query('delete from wd_requests where id=$1 returning id',[memo])).length,1);
+ // 같은 요청에 같은 사람은 한 줄뿐이다. 둘째는 기본 키에서 막힌다.
+ const add=(id,who)=>query("insert into wd_answers(request_id,school_id,kind,respondent_id) values($1,$2,'poll',$3)",[id,school,who]);
+ await login(a);await add(poll,c);await assert.rejects(add(poll,c),e=>e.code==='23505');await assert.rejects(add(randomUUID(),c),e=>e.code==='23503');
+ await login(c);await assert.rejects(add(poll,a),e=>['42501','23503'].includes(e.code));assert.equal((await query('select * from wd_requests where id=$1',[poll])).length,1);
+ await db.exec('reset role');await db.exec('reset test.claims');await query('delete from wd_requests where id=$1',[poll]);
+ await db.exec('set role anon');await assert.rejects(query('select wd_take_back($1,1)',[poll]),e=>e.code==='42501');await db.exec('reset role');
+ console.log('PASS · 거두기와 완료의 차례를 서버가 가려 기록을 지킴 · 같은 사람은 한 요청에 한 번만');
+}
 const run=async()=>{
  await require('./roster-sql.cjs')();
  await require('./roster-login.cjs')();
@@ -195,6 +234,9 @@ const run=async()=>{
  await login(b);assert.equal((await query('delete from wd_events where id=$1 returning id',[spare])).length,1);
  await db.exec('reset role;set role anon');await deny('select section from wd_events');
  await db.exec('reset role;reset test.claims;');await db.exec(checkSql);
+ await query('update wd_members set active=true where user_id=$1',[c]);
+ await query("select set_config('request.headers',$1,false)",[JSON.stringify({'x-wd-progress':'1'})]);
+ await takingBack({query,login});await db.exec(checkSql);
  console.log('PASS · 주간업무 함께 쓰기: 있던 일정과 이전 설치판 유지, 고치기는 넣은 사람만, 지우기는 넣은 사람과 같은 학교 관리자만');
  console.log('PASS · 점검 SQL이 시트 링크 표의 느슨한 권한 4가지를 잡음');
  console.log('PASS · 시트 링크는 본인만 읽고 다른 교사·관리자·다른 학교·익명·정지 계정은 읽지 못함');

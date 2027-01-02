@@ -100,6 +100,21 @@ test('두 줄로 나뉜 주소는 잇고, 따로 적은 줄은 잇지 않으며,
     const r=run(wide,at('https://link.example/Team/',40),at(b,80));
     assert.deepEqual([r.lines.length,r.urls[0].url,r.urls[0].next],[3,'https://link.example/Team/',''],b);
   }
+  // WD-113 7번: 숫자만 적은 줄과 이름표를 붙인 줄은 날짜나 참여 번호일 수 있다. 저절로 붙이지 않고, 확인할 때 보여 주며 묻는다.
+  for(const head of ['https://link.example/Team/','https://link.example/view?id=','https://link.example/a-'])
+    for(const b of ['20270302','270302','2027030209','123456','4821','09:00~10:00','3.2-3.5','2027-03-02~03-05','ID:guest','PW:ab12']){
+      const r=run(wide,at(head,40),at(b,80),at('까지 입력',120));
+      assert.deepEqual([r.lines.length,r.urls[0].url,r.urls[0].next,r.urls[0].rows,r.urls[0].box.h],[4,head,b,1,70],head+b);
+      // 글자를 읽기만 하고 자리를 모르는 때에도 같다.
+      const t=readUrls([head,b].map(text=>({text})),new Uint8Array(0),0,0);
+      assert.deepEqual([t.lines.length,t.urls[0].url,t.urls[0].next],[2,head,b],head+b);
+    }
+  // 주소가 글의 오른쪽 끝에서 낱말 가운데를 잘렸거나 그 아래로 주소가 분명히 이어지면 숫자 줄도 주소다. 날짜로 읽히면 그래도 묻는다.
+  assert.equal(run(wide,at('https://link.example/abcdefghijklmnopqrstuvwxyz0123456789',40,890),at('48213',80)).urls[0].url,'https://link.example/abcdefghijklmnopqrstuvwxyz012345678948213');
+  assert.equal(run(wide,at('https://link.example/abcdefghijklmnopqrstuvwxyz0123456789',40,890),at('20270302',80)).urls[0].next,'20270302');
+  assert.equal(run(wide,at('https://link.example/Team/',40),at('48213',80),at('/edit?tab=2',120)).urls[0].url,'https://link.example/Team/48213/edit?tab=2');
+  // 숫자가 든 낱말은 지금처럼 잇는다.
+  assert.equal(run(wide,at('https://link.example/Team/',40),at('2027spring/',80),at('Ab12',120)).urls[0].url,'https://link.example/Team/2027spring/Ab12');
   // 빗금 하나를 놓친 머리는 바로 세우고, 주소가 아닌 글은 건드리지 않는다.
   assert.deepEqual(run(at('https:/link.example/a',0),at('http//form.example/b',40),at('비율 3:/4 https 안내',80)).lines.map(l=>l.text),['https://link.example/a','http://form.example/b','비율 3:/4 https 안내']);
 });

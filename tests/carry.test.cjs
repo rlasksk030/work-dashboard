@@ -77,3 +77,14 @@ test('없는 공간은 열지 않고, 학교 로그인이 아니면 찾지 않�
   assert.deepEqual(await tool.find({mode:'school',subject:'s',partition:space(idA,'teacher')}),[]);
   assert.deepEqual(opened,['']);
 });
+test('읽지 못한 공간은 ‘자료 없음’과 구별하고, 한 번 더 열어 보고, 겹쳐 누르면 같은 결과를 함께 기다린다 (WD-113 carry)',async()=>{
+  const mine=space(idA,'teacher'),role=space(idA,'admin'),me={mode:'school',subject:'fixture-sub-1',partition:mine},text=state();
+  let calls=[],slow=0,go=null;
+  const tool=create({ledger:{read:()=>null,write(){}},exists:p=>p===role,open:async(p,again)=>{
+    calls.push([p,again]);if(go)await go;if(p===''&&calls.filter(c=>c[0]==='').length<=slow)throw Error('timeout');return {space:null,live:null,base:p?null:text}}});
+  slow=1;assert.deepEqual((await tool.find(me)).map(x=>[x.from,x.sets.length,!!x.failed]),[['local',1,false]],'두 번째에 읽히면 그대로');assert.deepEqual(calls,[['',0],['',1],[role,0]]);
+  calls=[];slow=9;assert.deepEqual(await tool.find(me),[{from:'local',sets:[],failed:true}],'빈 공간(role)은 실패가 아니다');
+  calls=[];slow=0;let open;go=new Promise(r=>{open=r});const two=[tool.find(me),tool.find(me)],other=tool.find({...me});open();
+  const [a,b]=await Promise.all(two);assert.equal(a,b);assert.equal(a.length,1);assert.equal((await other).length,1);assert.equal(calls.filter(c=>c[0]==='').length,2,'다른 사람의 찾기는 따로 한다');
+  go=null;calls=[];await tool.find(me);assert.equal(calls.length,2,'끝난 뒤에는 새로 찾는다');
+});

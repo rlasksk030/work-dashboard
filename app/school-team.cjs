@@ -82,6 +82,16 @@ function command(input,people){
   check(input.confirm===true&&uuid(id)&&Number.isSafeInteger(revision)&&revision>0);
   return {op,key,id,revision};
  }
+ const targets=()=>{
+  const ids=input.targets;
+  check(Array.isArray(ids)&&ids.length>0&&ids.length<=200&&new Set(ids).size===ids.length&&ids.every(id=>uuid(id)&&people.has(id)));
+  return [...ids];
+ };
+ // 이미 보낸 요청에 받는 사람을 더한다. 제목·날짜는 대기 목록에 보일 때만 쓰고 서버의 요청은 바꾸지 않는다.
+ if(op==='addTargets'){
+  check(input.reviewed===true&&uuid(id)&&day(input.date));
+  return {op,key,id,title:text(input.title,150),date:input.date,targets:targets()};
+ }
  if(op==='answer'){
   check(uuid(id)&&Number.isSafeInteger(revision)&&revision>0&&['yes','no','maybe','done','pending'].includes(input.answer));
   return {key,op,id,revision,answer:input.answer};
@@ -95,12 +105,9 @@ function command(input,people){
   return {op,key,id,title,date:input.date,revision};
  }
  if(op==='newRequest'){
-  const {targets,kind,more}=input;
-  check(more===undefined||uuid(more));
-  check(['poll','check'].includes(kind)&&Array.isArray(targets)&&targets.length>0&&targets.length<=200&&
-   new Set(targets).size===targets.length&&targets.every(id=>uuid(id)&&people.has(id)));
-  // 받는 사람을 더해 보내는 요청은 번호의 끝자리를 처음 요청과 같게 한다. 어느 PC에서든 한 식구인 줄 알아본다.
-  return {op,key,id:more?key.slice(0,24)+more.slice(24):key,kind,title,date:input.date,targets:[...targets]};
+  const {kind}=input;
+  check(['poll','check'].includes(kind));
+  return {op,key,id:key,kind,title,date:input.date,targets:targets()};
  }
  check(op==='newEvent'||(op==='editEvent'&&uuid(id)&&Number.isSafeInteger(revision)&&revision>0));
  const time=text(input.time||'',5);
@@ -232,7 +239,15 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   const rows=await result(r);
   if(rows==='setup')return {state:'unseeded'};
   check(Array.isArray(rows),'setup');
-  return {state:'ready',allow:rows.filter(x=>x.state==='allow').length,pending:rows.filter(x=>x.state==='pending').length};
+  const keep=await takesBack();
+  return {state:'ready',...(keep===false?{keep}:{}),allow:rows.filter(x=>x.state==='allow').length,pending:rows.filter(x=>x.state==='pending').length};
+ }
+ // ‘끝낸 기록은 지우지 않는다’는 규칙이 이 서버에 있는가. 없는 번호로 물으므로 아무것도 지우지 않는다. 모르면 null.
+ async function takesBack(){
+  try{
+   const r=await api.rpc('wd_take_back',{item:'00000000-0000-0000-0000-000000000000',seen:0});
+   return r.status===404||r.error?.code==='PGRST202'?false:r.error?null:true
+  }catch{return null}
  }
  // 승인함을 만들 때 서버가 다시 대조할 관리자 번호. 로그인 값(토큰)은 내보내지 않는다.
  async function adminId(){check(await verify()==='admin','denied');return actor}
@@ -317,6 +332,19 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   active();
   return {actor,role,people:[...members.values()],events:events_,...parseProgress(requests,answers,actor),week:week===true};
  }
+ // 같은 요청에 받는 사람을 더한다. 한 요청에 한 사람은 한 줄뿐이라(기본 키), 두 PC에서 같은 순간에 더해도 서버가 둘째를 막는다.
+ // 먼저 들어간 사람은 그대로 두고 빠진 사람만 넣는다. 그사이 취소하거나 지운 요청에는 넣지 않는다.
+ async function addTargets(c){
+  const [r]=await result(table('requests').select('title,kind').eq('school_id',sid).eq('id',c.id).eq('author_id',actor));
+  check(r&&!r.title.startsWith('[취소] ')&&!r.title.startsWith(casePrefix),'conflict');
+  const row=respondent_id=>({request_id:c.id,school_id:sid,kind:r.kind,respondent_id});
+  try{return await result(table('answers').insert(c.targets.map(row)))}
+  catch(e){if(e.message!=='duplicate')throw e}
+  for(const id of c.targets){
+   active();
+   try{await result(table('answers').insert(row(id)))}catch(e){if(e.message!=='duplicate')throw e}
+  }
+ }
  // 재전송 때는 같은 요청 번호와 마지막으로 본 버전을 사용합니다.
  async function write(c){
   const fields={title:c.title,event_date:c.date,event_time:c.time||null,place:c.place};
@@ -324,6 +352,7 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   if(c.op==='newEvent')return result(table('events').insert({...fields,id:c.id,school_id:sid}));
   if(c.op==='newRequest')return result(api.rpc('wd_new_request',{item:c.id,group_id:sid,category:c.kind,
    heading:c.title,deadline:c.date,targets:c.targets}));
+  if(c.op==='addTargets')return addTargets(c);
   if(c.op==='editRequest')return rows(table('requests').update({title:c.title,due:c.date})
    .eq('school_id',sid).eq('id',c.id).eq('author_id',actor).eq('revision',c.revision));
   if(c.op==='editEvent')return rows(table('events').update(fields).eq('id',c.id).eq('author_id',actor).eq('revision',c.revision));
@@ -336,6 +365,8 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
    const [r]=await result(table('answers').select('answer,revision').eq('request_id',c.id).eq('respondent_id',actor));
    return r?.answer===c.answer&&r?.revision===c.revision+1;
   }
+  // 더한 사람은 모두 들어갔는지 사람마다 확인하며 넣으므로, 거절되었다면 들어가지 않은 것이다.
+  if(c.op==='addTargets')return false;
   const request=c.op==='newRequest'||c.op==='editRequest';
   const [r]=await result(table(request?'requests':'events').select(request?'title,kind,due,revision':'title,event_date,event_time,place,revision')
     .eq('id',c.id).eq('author_id',actor));
@@ -350,7 +381,7 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   pending=next;
  }
  const drafts=()=>pending.map(c=>({key:c.key,op:c.op,id:c.id,title:c.title,date:c.date,time:c.time,place:c.place,
-  answer:c.answer,conflict:!!c.conflict,...(c.op==='newRequest'?{to:c.targets}:{})}));
+  answer:c.answer,conflict:!!c.conflict,...(c.targets?{to:c.targets}:{})}));
  async function run(op,input={}){
   active();
   // 양식과 셀은 구글에 남고, 본인에게 지정된 문서와 시작 탭만 반환합니다.
@@ -399,13 +430,14 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
      !e.title.startsWith('[취소] ')&&Array.isArray(input.targets)&&input.targets.length>0);
     const targets=[actor,...input.targets];
     const c=command({op:'newRequest',reviewed:true,kind:'check',title:e.title,date:e.event_date,targets},members);
-    if(!r)await write({...c,id});
+    // 다른 PC에서 같은 순간에 먼저 만들었으면, 새로 만들지 않고 빠진 사람만 더한다.
+    if(!r)await write({...c,id}).catch(e=>{if(e.message!=='duplicate')throw e;return addTargets({...c,id})});
     else{
      check(r.author_id===actor&&r.kind==='check'&&r.title===e.title&&r.due===e.event_date,'conflict');
      const old=d.answers.filter(a=>a.request_id===id).map(a=>a.respondent_id);
      const more=targets.filter(k=>!old.includes(k));
      check(old.includes(actor)&&old.length+more.length<=200);
-     if(more.length)await result(table('answers').insert(more.map(respondent_id=>({request_id:id,school_id:sid,kind:'check',respondent_id}))));
+     if(more.length)await addTargets({id,targets:more});
     }
    }else{
     const a=d.answers.find(x=>x.request_id===id&&x.respondent_id===actor);
@@ -478,6 +510,14 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
    const c=command({...input,op},members);
    check(!pending.some(x=>x.id===c.id),'pending');
    await verify();active();
+   // 거두기(keep): 그 순간 받은 사람이 끝냈으면 지우지 않는다. 지울지 말지는 서버가 답을 잠그고 정한다.
+   // 이 규칙이 없는 서버에서는 지우지 않고 그대로 돌려준다. 화면은 요청이 남아 있으면 ‘[취소]’로 바꿔 기록을 남긴다.
+   if(op==='deleteRequest'&&input.keep===true){
+    const r=await api.rpc('wd_take_back',{item:c.id,seen:c.revision});
+    kept=null;
+    if(!(r.status===404||r.error?.code==='PGRST202'))check(['gone','answered','none'].includes(await result(r)),'conflict');
+    return {data:await refresh(),drafts:drafts(),queued:false};
+   }
    // 학교 일정은 관리자도 지울 수 있다. 서버가 같은 규칙으로 다시 확인한다.
    const q=table(op==='deleteRequest'?'requests':'events').delete().eq('school_id',sid);
    if(op==='deleteRequest'||role!=='admin')q.eq('author_id',actor);

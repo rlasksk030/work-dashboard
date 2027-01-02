@@ -40,6 +40,10 @@ jobs:
           (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3)
           NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/school-access.cjs
           NODE_PATH="$RUNNER_TEMP/pg/node_modules" node tests/cloud-database.cjs
+      # 두 접속이 정말 겹치는 순간(완료와 거두기, 두 PC의 추가)은 메모리 DB로 만들 수 없다. 검사용 PC에 이미 깔린 Postgres(PGBIN)로 임시 DB를 켰다가 지운다.
+      - name: 서버에서 겹치는 저장의 차례(진짜 Postgres)
+        shell: bash
+        run: node tests/server-race.cjs
       - name: 업데이트·권한·알림 검사
         shell: bash
         run: |

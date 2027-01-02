@@ -50,14 +50,24 @@ function create({ledger,exists,open}){
     for(const p of Array.isArray(mine)?mine:[])add('old',p);
     return out;
   }
-  async function find(user){
+  // 읽지 못한 공간은 ‘자료 없음’과 다르다. 한 번 더 열어 보고, 그래도 안 되면 failed로 돌려줘 화면이 그렇게 알리게 한다.
+  async function look(user){
     const out=[];
     for(const place of places(user)){
-      let found=[];
-      try{found=sets(await open(place.partition))}catch{}
-      if(found.length)out.push({from:place.from,sets:found});
+      let raw;
+      for(let n=0;n<2&&raw===undefined;n++)try{raw=await open(place.partition,n)}catch{}
+      const found=sets(raw);
+      if(raw===undefined)out.push({from:place.from,sets:[],failed:true});
+      else if(found.length)out.push({from:place.from,sets:found});
     }
     return out;
+  }
+  // 찾고 있는 사이에 또 누르면 새로 열지 않고 같은 결과를 함께 기다린다. 사람이 바뀌었으면 새로 찾는다.
+  let now=null;
+  function find(user){
+    if(now?.user===user)return now.job;
+    const mine=now={user,job:look(user).finally(()=>{if(now===mine)now=null})};
+    return mine.job;
   }
   return {note,places,find};
 }

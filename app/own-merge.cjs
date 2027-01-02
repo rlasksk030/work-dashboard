@@ -6,8 +6,13 @@
 // 지운 항목은 '지웠다'는 표시와 도장만 남겨, 다른 PC의 옛 사본 때문에 되살아나지 않게 한다.
 const {createHash,randomBytes}=require('node:crypto');
 const VERSION=2,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
-// 지웠다는 표시는 오래돼도 가장 나중 것부터 이만큼 남긴다. 먼저 치우면 오래 꺼 둔 PC의 사본이 새로 적은 일처럼 되살아난다.
+// 지웠다는 표시(도장까지 적은 것)는 오래돼도 가장 나중 것부터 이만큼 남긴다.
+// 그보다 오래된 표시도 그냥 버리지 않는다. 버리면 오래 꺼 둔 PC의 사본이 새로 적은 일처럼 되살아난다. 번호만 짧게 줄여 gone에 이어 적는다.
 const MAX_GONE=2000;
+// 짧게 줄인 번호(여덟 글자)를 이만큼까지 적는다. 480KB로, 한 해에 3,000개씩 지워도 스무 해치다.
+const TAG=8,MAX_TAGS=60000;
+// 파일 하나에서 읽는 줄 수. 쓰고 있는 항목(MAX_ITEMS)과 최근에 지운 표시를 모두 읽을 만큼 넉넉해야, 뒤쪽 줄이 말없이 빠지지 않는다.
+const MAX_ROWS=40000;
 // e 내 일정·할 일, m 메모, r 반복 업무, d 반복 업무 완료, s 쓴 돈, b 직접 넣은 예산, u 하나뿐인 묶음(바로가기·화면 배치·숨긴 예산).
 const KEY=/^[emrdsbu]:[^\s\u0000-\u001f]{1,160}$/;
 const WHO=/^[A-Za-z0-9?]{1,16}$/;
@@ -23,6 +28,9 @@ function stable(v){
 const digest=d=>createHash('sha256').update(stable(d)).digest('hex').slice(0,20);
 // 번호만 다른 같은 항목을 알아보는 값. 두 PC에 같은 글을 따로 적어 둔 경우에만 쓴다.
 const body=d=>{const {id,...rest}=d;return digest(rest)};
+const tagOf=k=>createHash('sha256').update(k).digest('base64url').slice(0,TAG);
+// 파일에 적힌 짧은 번호들. 모양이 다르면 없는 것으로 본다.
+const tagsIn=doc=>plain(doc)&&typeof doc.gone==='string'&&doc.gone.length%TAG===0&&doc.gone.length<=TAG*MAX_TAGS*2&&/^[A-Za-z0-9_-]*$/.test(doc.gone)?doc.gone.match(/.{8}/g)||[]:[];
 const newPc=()=>{let s='';while(s.length<10)s+=randomBytes(12).toString('base64').replace(/[^A-Za-z0-9]/g,'');return s.slice(0,10)};
 
 // ---- 칸 ----
@@ -92,7 +100,7 @@ function remote(doc){
   if(!plain(doc)||doc.app!=='work-dashboard'||doc.kind!=='own'||!Number.isInteger(doc.v)||!plain(doc.items))return null;
   if(doc.v>VERSION)return 'newer';
   const out=Object.create(null),old=doc.v<2;
-  for(const k of Object.keys(doc.items).slice(0,MAX_ITEMS*2)){
+  for(const k of Object.keys(doc.items).slice(0,MAX_ROWS)){
     const p=doc.items[k];
     if(!KEY.test(k)||!plain(p)||!time(p.t)||p.d!==null&&!plain(p.d))continue;
     const m=old?null:marks(p),row={t:p.t,...(m||bare(p.t,old?OLD:HAND)),...(old?{z:1}:m?{}:{y:1})};
@@ -269,7 +277,8 @@ function fold(list,note=[],led={}){
 const risky=(gone,alive)=>gone>=5&&gone*2>=alive;
 const LABEL={'u:links':'바로가기','u:layout':'오늘 화면 배치','u:budhide':'숨긴 예산'};
 // led·data: stamp가 돌려준 이 PC의 장부와 내용. there: fold()가 모은 드라이브의 줄. held: 다른 자료가 가리키고 있어 번호를 바꾸면 안 되는 항목.
-// more.docs 파일마다의 줄, more.own 이 PC가 쓴 파일의 줄, more.note fold가 적은 부딪힘, more.mine 이 PC의 내용을 남기기(백업을 되살린 뒤).
+// more.docs 파일마다의 줄, more.own 이 PC가 쓴 파일의 줄, more.note fold가 적은 부딪힘, more.mine 이 PC의 내용을 남기기(백업을 되살린 뒤),
+// more.gone 파일들에 적힌 ‘오래전에 지운 것’의 짧은 번호.
 // 돌려주는 것: 드라이브에 쓸 문서, 새 장부, 이 PC에 넣을 항목(put)과 뺄 항목(drop), 드라이브에 써야 하는지(write),
 // 양쪽에서 같은 칸을 고쳐 나중 것만 남긴 항목과 한쪽에서 지웠지만 고친 내용을 남긴 항목(clash).
 function merge(led,data,there,now,held=[],more={}){
@@ -291,12 +300,18 @@ function merge(led,data,there,now,held=[],more={}){
     if(!twin)continue;
     twins.delete(sign);delete here[k];drop.push(k);
   }
-  let write=false;const old=[];
+  let write=false;const old=[],gone=new Set(more.gone||[]);
   for(const k of new Set([...Object.keys(here),...Object.keys(there)])){
     let Q=there[k];
     // 이 PC에만 두기로 한 큰 항목: 드라이브의 줄은 그대로 둔다.
     if(frozen.has(k)){if(Q)items[k]=pack(Q);continue}
     let P=here[k]&&(here[k].g?here[k]:{...here[k],d:data[k]}),R;
+    // 어느 파일에도 없고 오래전에 지운 것으로 적혀 있다. 이 PC에서 지난번에 맞춘 뒤로 고치지 않았으면 여기서도 지운다.
+    // 그 사이 고쳤거나 맞춘 적이 없는 것(백업에서 되살린 것)은 다른 지운 항목과 똑같이 남기고 알린다.
+    if(P&&!P.g&&!Q&&gone.size&&gone.has(tagOf(k))){
+      if(P.u&&!P.was&&!P.first&&!P.ask&&!more.mine){drop.push(k);continue}
+      note.push({k,kept:1});
+    }
     if(!P||!Q)R=P||Q;
     // 하나뿐인 묶음(바로가기·화면 배치)은 처음 켠 PC가 드라이브의 것을 덮지 않는다. 드라이브 것을 받아 화면이 합친 뒤 다시 올린다.
     else if(k[0]==='u'&&!P.g&&!P.u&&!Q.g)R=Q;
@@ -317,7 +332,9 @@ function merge(led,data,there,now,held=[],more={}){
     if(!P||P.g||P.h!==R.h)put[k]=R.d;
     next[k]={t:R.t,h:R.h,u:1,n:R.n,...(Object.keys(R.c).length?{c:R.c}:{}),v:R.v,...(R.x?{x:R.x}:{}),b:P&&P.h===R.h&&P.b||cells(k,R.d)};
   }
-  for(const [,k] of old.sort((a,b)=>b[0]-a[0]).slice(MAX_GONE)){delete items[k];delete next[k];if(own[k])write=true}
+  for(const [,k] of old.sort((a,b)=>b[0]-a[0]).slice(MAX_GONE).reverse()){delete items[k];delete next[k];gone.add(tagOf(k));if(own[k])write=true}
+  // 다시 살아난 항목은 지운 번호에서 뺀다.
+  if(gone.size)for(const k of Object.keys(items))if(items[k].d!==null)gone.delete(tagOf(k));
   for(const k of frozen)next[k]=led[k];
   next['#']={w:me};
   // 파일끼리 부딪힌 것은, 이 PC가 이미 본 것이면 다시 알리지 않는다.
@@ -327,7 +344,7 @@ function merge(led,data,there,now,held=[],more={}){
     told.add(x.k);const d=items[x.k].d,name=LABEL[x.k]||String(d.title||d.text||d.name||'').slice(0,60);
     clash.push(x.kept?{k:x.k,kept:1,name}:{k:x.k,name});
   }
-  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,pc:me,items},led:next,put,drop,write,clash};
+  return {doc:{app:'work-dashboard',kind:'own',v:VERSION,pc:me,items,...(gone.size?{gone:[...gone].slice(-MAX_TAGS).join('')}:{})},led:next,put,drop,write,clash};
 }
 // 장부 없이 같은 번호의 항목을 처음 만났을 때. 이 PC의 내용이 언제 것인지 모르므로 드라이브 것을 남기고 다른 칸이 있으면 알린다.
 // 이 PC가 전에 올린 칸이거나 백업을 되살린 뒤라면 이 PC의 내용을 남긴다.
@@ -347,4 +364,4 @@ function meet(k,P,Q,me,mine,note){
   const out=d||whole;
   return {t:Math.max(P.t,Q.t),h:digest(out),d:out,n:Q.n,c,v:union(Q.v,P.v),...(Q.x?{x:Q.x}:{})};
 }
-module.exports={VERSION,KEEP_GONE,MAX_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc};
+module.exports={VERSION,KEEP_GONE,MAX_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc,MAX_TAGS,tagsIn,tagOf};
