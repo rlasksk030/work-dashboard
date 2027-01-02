@@ -94,7 +94,6 @@ async function run(width,tag,scenario){
 }
 exports.exercise=(tag,scenario,widths=[1366,390,320])=>app.whenReady().then(async()=>{
  // WD_ONLY=390처럼 적으면 그 너비만 본다. 너비마다 따로 돌려 빨리 끝내기 위한 것이다.
- const only=(process.env.WD_ONLY||'').split(',').filter(Boolean).map(Number);
- for(const width of widths)if(!only.length||only.includes(width))await run(width,tag,scenario);
+ for(const width of require('./only.cjs').only(widths))await run(width,tag,scenario);
  app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

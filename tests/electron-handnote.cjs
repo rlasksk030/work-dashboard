@@ -25,7 +25,7 @@ ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,
 let fake=null;
 // fake가 묶음이면 넣은 차례대로 하나씩 돌려주고, wait가 있으면 그만큼 늦게 돌려준다(읽는 사이 다음 사진이 들어오는 경우).
 ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const queued=Array.isArray(fake)?fake.shift():fake;if(!Array.isArray(fake)||!fake.length)fake=null;
- const note=queued||await readNote(pixels,w,h);if(note.wait)await new Promise(r=>setTimeout(r,note.wait));notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true}});
+ const note=queued||await readNote(pixels,w,h);if(note.wait)await new Promise(r=>setTimeout(r,note.wait));notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true,urls:note.urls||[]}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fixture=fs.readFileSync(path.join(__dirname,'fixture-hand.png')).toString('base64');
 async function test(width,view){
@@ -262,6 +262,24 @@ async function test(width,view){
  await click('#undoNote');await wait(200);
  assert.equal((await state()).memos.length,memos,'등록 취소로 두 할 일이 모두 빠진다');
  await click('#clear');
+
+ // 2-3. 링크를 확인하는 창에는 캡처에서 그 주소가 적힌 자리를 잘라 보여 주고, 빠진 글자와 이어지는 줄을 알린다.
+ fake={text:'참석 여부 투표해 주세요.\nhttps://form.example/room7\nAb12cd',hand:true,urls:[{url:'https://form.example/room7',box:{x:40,y:60,w:600,h:90},missed:true,rows:1,next:'Ab12cd'}]};
+ await feed(fixture,'주소쪽지.png');await wait(150);await until(done);
+ await until('!!document.querySelector("#cands [data-url-check]")');
+ assert.equal(await js('!!document.querySelector("#cands a[data-note-url]")'),false,'확인 전에는 바로 열리는 링크가 없다');
+ await js('document.querySelector("#cands [data-url-check]").click();true');await until('document.getElementById("sheetDialog").open&&document.querySelector(".urlPic")?.naturalWidth>0');
+ const look=await js('(()=>{const d=document.getElementById("sheetDialog"),p=d.querySelector(".urlPic"),f=document.getElementById("urlFix");return {wide:d.scrollWidth>d.clientWidth+1,pic:[p.naturalWidth,p.naturalHeight],seen:p.getBoundingClientRect().width>100,text:d.innerText,value:f.value}})()');
+ assert.deepEqual([look.wide,look.seen,look.value],[false,true,'https://form.example/room7']);
+ assert.ok(look.pic[0]>=600&&look.pic[0]<=660&&look.pic[1]>=90&&look.pic[1]<=150,'주소가 적힌 자리만 잘라 보여 준다 '+look.pic);
+ assert.match(look.text,/원본에 글자가 더 있는 것 같아요/);assert.match(look.text,/다음 줄 ‘Ab12cd’도 주소의 일부/);
+ await wait(300);fs.writeFileSync(path.join(out,width+'-'+(view||'m')+'-hand-url.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+ await click('#urlJoin');assert.equal(await js('document.getElementById("urlFix").value+"|"+!!document.getElementById("urlJoin")'),'https://form.example/room7Ab12cd|false');
+ await click('#sheetAccept');await wait(200);
+ assert.equal(await js('!document.getElementById("sheetDialog").open&&!document.querySelector("#cands [data-url-check]")&&document.querySelector("#cands a[data-note-url]").href'),'https://form.example/room7Ab12cd');
+ await click('[data-undated]');await wait(200);
+ {const s=await state(),m=s.memos.find(m=>m.links?.length);assert.deepEqual([m.links,m.linkShot],[['https://form.example/room7Ab12cd'],undefined]);assert.ok(!JSON.stringify(s).includes('data:image'),'원본 그림은 저장하지 않는다')}
+ await click('#undoNote');await wait(200);await click('#clear');
 
  // 3. 화면을 찍은 또렷한 글자는 지금까지처럼 읽고 알아서 등록한다(손글씨 읽기를 거치지 않는다).
  const count=(await state()).events.length;

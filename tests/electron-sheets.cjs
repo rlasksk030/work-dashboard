@@ -310,15 +310,15 @@ async function check(width,local=false){
  }
 }
 app.on('window-all-closed',()=>{});
-const only=process.env.WD_ONLY; // 한 묶음만 볼 때: teacher, school, manager
 app.whenReady().then(async()=>{
- if(!only||only==='teacher'){
+ const only=require('./only.cjs').only(['teacher','school','manager']); // WD_ONLY로 한 묶음만 볼 수 있다.
+ if(only.includes('teacher')){
  for(const n of [1366,390,320]){await check(n);console.log('PASS teacher',n)}
  await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');
  }
  schoolOnly=true;
- if(!only||only==='school')for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
+ if(only.includes('school'))for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
  managerMode=true;
- if(!only||only==='manager')for(const n of [1366,390,320]){await check(n);console.log('PASS manager',n)}
+ if(only.includes('manager'))for(const n of [1366,390,320]){await check(n);console.log('PASS manager',n)}
  assert.deepEqual(errors,[]);app.exit(0);
 }).catch(e=>{console.error(e,errors);app.exit(1)});

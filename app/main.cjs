@@ -206,12 +206,17 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+// 쪽지 캡처에서 읽은 주소와 그 주소가 적힌 그림의 자리. 화면이 원본을 잘라 보여 주며 확인받는다.
+const noteUrlBoxes=(urls,width,height)=>(Array.isArray(urls)?urls:[]).slice(0,8).map(u=>{
+  const b=u?.box,ok=b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0&&b.x<width&&b.y<height;
+  return {url:String(u?.url||'').slice(0,600),box:ok?{x:b.x,y:b.y,w:b.w,h:b.h}:null,missed:u?.missed===true,rows:Math.max(1,Math.min(9,Number(u?.rows)||1)),next:String(u?.next||'').slice(0,200)};
+});
 // 쪽지 캡처: 인쇄 글자는 지금까지처럼, 손으로 쓴 쪽지는 손글씨 인식기로 이 PC에서만 읽습니다. 밖으로 보내지 않습니다.
 ipcMain.handle('dash:read-note',async(e,pixels,width,height)=>{
   if(!canUse(e))return null;
   const owner=account;
   const note=await require('./read-capture.cjs').readNote(pixels,width,height);
-  return canUse(e)&&account===owner?{text:String(note.text||''),hand:note.hand===true,check:note.check===true,busy:note.busy===true}:null;
+  return canUse(e)&&account===owner?{text:String(note.text||''),hand:note.hand===true,check:note.check===true,busy:note.busy===true,urls:noteUrlBoxes(note.urls,width,height)}:null;
 });
 // 품의 화면이나 예산 명세서 캡처: 이 PC에서만 읽어 건명·사업·금액·날짜를 뽑아 돌려줍니다.
 // 표가 든 캡처(업무배정표, 비상연락망, 계정 안내)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
