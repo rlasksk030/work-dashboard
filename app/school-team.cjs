@@ -95,10 +95,12 @@ function command(input,people){
   return {op,key,id,title,date:input.date,revision};
  }
  if(op==='newRequest'){
-  const {targets,kind}=input;
+  const {targets,kind,more}=input;
+  check(more===undefined||uuid(more));
   check(['poll','check'].includes(kind)&&Array.isArray(targets)&&targets.length>0&&targets.length<=200&&
    new Set(targets).size===targets.length&&targets.every(id=>uuid(id)&&people.has(id)));
-  return {op,key,id:key,kind,title,date:input.date,targets:[...targets]};
+  // 받는 사람을 더해 보내는 요청은 번호의 끝자리를 처음 요청과 같게 한다. 어느 PC에서든 한 식구인 줄 알아본다.
+  return {op,key,id:more?key.slice(0,24)+more.slice(24):key,kind,title,date:input.date,targets:[...targets]};
  }
  check(op==='newEvent'||(op==='editEvent'&&uuid(id)&&Number.isSafeInteger(revision)&&revision>0));
  const time=text(input.time||'',5);
@@ -348,7 +350,7 @@ async function schoolTeam({cfg,user,store,createClient,signal,retryDelay=1500}){
   pending=next;
  }
  const drafts=()=>pending.map(c=>({key:c.key,op:c.op,id:c.id,title:c.title,date:c.date,time:c.time,place:c.place,
-  answer:c.answer,conflict:!!c.conflict}));
+  answer:c.answer,conflict:!!c.conflict,...(c.op==='newRequest'?{to:c.targets}:{})}));
  async function run(op,input={}){
   active();
   // 양식과 셀은 구글에 남고, 본인에게 지정된 문서와 시작 탭만 반환합니다.

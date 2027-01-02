@@ -418,3 +418,10 @@ test('명단 저장 직후 관리자 목록 갱신, 서버 승인 전에는 수�
  await team.updateRoster(cfg);assert.ok(!team.approved().has(extra));
  assert.equal(await status(),undefined);
 });
+test('받는 사람을 더해 보내는 요청은 번호의 끝자리로 처음 요청과 이어진다 (WD-112 7번)',async()=>{
+ const {command}=require('../app/school-team.cjs'),me=randomUUID(),root=randomUUID(),ask={op:'newRequest',kind:'poll',title:'간식 조사',date:'2027-01-20',reviewed:true,targets:[me]},people=new Map([[me,{}]]);
+ const one=command({...ask,more:root},people),two=command({...ask,more:one.id},people),plain=command(ask,people);
+ assert.match(one.id,/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);assert.notEqual(one.id,root);assert.notEqual(one.id,two.id);
+ assert.deepEqual([one,two,plain].map(c=>c.id.slice(24)===root.slice(24)),[true,true,false],'더한 요청에서 또 더해도 한 식구, 제목만 같은 새 요청은 남');
+ assert.throws(()=>command({...ask,more:'처음 요청'},people));
+});

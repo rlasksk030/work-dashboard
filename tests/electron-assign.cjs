@@ -12,7 +12,7 @@ const out=process.env.WD_SHOTS||path.join(profile,'shots');fs.mkdirSync(out,{rec
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),log=t=>console.log('PASS '+t);
 const ids=[randomUUID(),randomUUID(),randomUUID()],mail=['a@school.example','b@school.example','c@school.example'];
 const data={actor:ids[0],role:'teacher',people:ids.map((id,i)=>({id,email:mail[i],role:'teacher'})),requests:[],answers:[],events:[]};
-let offline=false,away=false,stuck=false;const sent=[],later=[],changed=[];
+let offline=false,away=false,stuck=false,cutoff=false,refuse=null,clashes=[];const sent=[],later=[],changed=[];
 ipcMain.on('school:state',e=>{e.returnValue={mode:'school',team:true,role:'teacher',email:mail[0],windows:true}});
 ipcMain.handle('update:state',()=>({phase:'dev',currentVersion:'test'}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
@@ -26,16 +26,20 @@ ipcMain.handle('school:team',(_,op,x)=>{
   if(offline)return {error:'storage'};
   if(away){later.push(x);return {offline:true,drafts:[],queued:true}}
   assert.equal(x.reviewed,true);sent.push({title:x.title,date:x.date,to:x.targets.map(t=>mail[ids.indexOf(t)])});
-  const id=randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
+  const id=x.more?randomUUID().slice(0,24)+x.more.slice(24):randomUUID();data.requests.push({id,revision:1,author_id:ids[0],due:x.date,title:x.title,kind:x.kind});
   for(const respondent_id of x.targets)data.answers.push({request_id:id,respondent_id,revision:1,answer:null})
  }
  if(op==='editRequest'||op==='deleteRequest'){
   const r=data.requests.find(r=>r.id===x.id&&r.revision===x.revision);if(stuck||!r)return {error:'conflict'};
+  // 실제 서버 연결은 거절된 고치기를 오류로 돌려주지 않고 ‘확인 필요’ 대기본으로 남긴다. 지우기는 대기본 없이 끊긴 것만 알린다.
+  if(cutoff)return {offline:true,drafts:[...clashes],queued:false};
+  if(refuse?.(r)){if(op==='deleteRequest')return {error:'retry'};if(clashes.some(d=>d.id===x.id))return {error:'pending'};clashes.push({key:randomUUID(),op,id:x.id,title:x.title,date:x.date,conflict:true});return {data:structuredClone(data),drafts:[...clashes],queued:true}}
   changed.push([op,r.title,x.title||'']);
   if(op==='editRequest')Object.assign(r,{title:x.title,due:x.date,revision:r.revision+1});
   else{assert.equal(x.confirm,true);data.requests=data.requests.filter(y=>y!==r);data.answers=data.answers.filter(a=>a.request_id!==r.id)}
  }
- return {data:structuredClone(data),drafts:[]}
+ if(op==='discard')clashes=clashes.filter(d=>d.key!==x.key);
+ return {data:structuredClone(data),drafts:[...clashes]}
 });
 // 검사하는 사이 자정을 넘겨도 기한이 어긋나지 않게 시작한 날을 기준으로 삼는다.
 const day0=new Date(),day=n=>{const t=new Date(day0);t.setDate(t.getDate()+n);return t},iso=t=>t.toLocaleDateString('sv-SE');
@@ -120,7 +124,7 @@ app.whenReady().then(async()=>{
  const open=async()=>{await js("location.hash='req-ck'");await until('!!document.querySelector("[data-ckedit=clash]")','고치기 단추');await click('[data-ckedit=clash]');await until('!!document.getElementById("assignEdit")')};
  const put=(n,f,v)=>js('(()=>{const e=[...document.querySelectorAll("[data-asrow]")].at('+n+').querySelector("[data-as='+f+']");e.value='+JSON.stringify(v)+';return e.value})()');
  const cut=n=>js('[...document.querySelectorAll("[data-asrow]")].at('+n+').querySelector("[data-ascut]").click();true');
- const keep=async yes=>{await js('window.__ask="";window.confirm=t=>{window.__ask=t;return '+(yes!==false)+'};document.getElementById("sheetAccept").click();true');await until('!document.getElementById("sheetForm")||document.getElementById("sheetForm").ariaBusy!=="true"');await wait(500);return js('[window.__ask,document.getElementById("sheetError")?.textContent||"",!!document.getElementById("sheetForm")]')};
+ const keep=async yes=>{await js('window.__ask="";window.confirm=t=>{window.__ask=t;return '+(yes!==false)+'};document.getElementById("sheetAccept").click();true');await wait(60);await until('!document.getElementById("sheetForm")||document.getElementById("sheetForm").ariaBusy!=="true"');if(yes!==false)for(let n=0;n<40&&await js('!!document.getElementById("sheetForm")&&!document.getElementById("sheetError").textContent');n++)await wait(50);await wait(500);return js('[window.__ask,document.getElementById("sheetError")?.textContent||"",!!document.getElementById("sheetForm")]')};
  const items=async()=>(await state()).checklists[0].items.map(i=>i.who+' '+i.text+(i.sent?' 보냄':''));
  const start=async list=>{data.requests=[];data.answers=[];sent.length=changed.length=0;await make(all,{},list);await box();await go()};
  await start([['나래솔','물품 준비'],['나','사회']]);assert.deepEqual(live(),['물품 준비 '+D12+' '+B]);
@@ -183,6 +187,45 @@ app.whenReady().then(async()=>{
  // 아직 보내지 않은 묶음은 예전처럼 두 번 눌러 지운다.
  data.requests=[];data.answers=[];await make(all,{},[['나','사회']]);await show();assert.equal(await wipe(),'');assert.equal((await state()).checklists.length,0);
  log('묶음을 지우면 보낸 할 일도 거두고, 끝낸 기록은 남기고, 못 거두면 지우지 않음');
+ // 제목이 길어 ‘[취소]’를 붙일 자리가 없어도 끝낸 사람의 기록은 지우지 않는다(WD-112 6번).
+ for(const n of [60,118,200]){
+  const line='학년별 행사 준비 물품과 자리 확인 '.repeat(20).slice(0,n).trim();
+  await start([['나래솔',line],['다은결',line]]);data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);await show();await wipe();
+  assert.equal(data.requests.length,1,n+'자');assert.match(data.requests[0].title,/^\[취소\] 가상 연수 · 학년별/);assert.ok(data.requests[0].title.length<=150);assert.equal(data.answers.find(a=>a.respondent_id===ids[1]).answer,'done');assert.equal((await state()).checklists.length,0)
+ }
+ // 거두기 바로 전에 끝낸 사람도 기록이 남는다. 이 PC는 아직 그 답을 받지 못했다.
+ await start(pair);await show();data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await wipe();
+ assert.deepEqual([data.requests.length,data.requests[0]?.title.startsWith('[취소] ')],[1,true]);
+ // 함께 받은 일에서 한 사람을 뺄 때도 먼저 끝낸 사람의 기록은 지우지 않는다.
+ await make([...all,row('표봄별','')],{},[['나래솔','좌석 준비'],['다은결','좌석 준비']]);data.requests=[];data.answers=[];await box();await go();
+ data.answers.find(a=>a.respondent_id===ids[1]).answer='done';await js('document.getElementById("teamRefresh").click();true');await wait(300);
+ await open();await click('#asAdd');await put(-1,'who','나');await put(-1,'text','자리 확인');await cut(0);await keep();await wait(600);
+ assert.deepEqual(data.requests.map(r=>r.title.startsWith('[취소] ')),[true]);assert.equal(data.answers.find(a=>a.respondent_id===ids[1]).answer,'done');
+ log('제목이 길거나 방금 끝냈어도, 거둘 때 끝낸 사람의 기록은 남음');
+ // 둘째 선생님에게서 막히면 누구까지 바뀌었는지 보여 주고, 이어서 하거나 되돌릴 수 있다(WD-112 8번).
+ const duo=[['나래솔','물품 준비'],['다은결','안내문']],part=()=>text('[data-ckpart]'),go2=n=>tap('document.querySelectorAll("[data-partgo]")['+n+'].click()'),no2=r=>/안내문/.test(r.title),dues=()=>data.requests.map(r=>r.due);
+ for(const how of ['이어서','되돌리기']){
+  await start(duo);await show();refuse=no2;await due(D15);assert.deepEqual(dues(),[D15,D12]);assert.match(await note(),/나래솔 선생님의 마감일만 .*다은결 선생님에게는 아직/);
+  await show();if(process.env.WD_SHOTS)fs.writeFileSync(path.join(out,'묶음-일부.png'),(await w.webContents.capturePage()).toPNG());
+  assert.match(await part(),new RegExp('일부만 바뀌었어요[\\s\\S]*'+ko(day(15))+'[\\s\\S]*나래솔[\\s\\S]*아직 '+ko(day(12))+'[\\s\\S]*다은결'));assert.equal((await bundle()).due,D12);
+  assert.equal(clashes.length,0,'막힌 대기본이 남아 다시 하기를 막지 않는다');
+  refuse=null;
+  if(how==='이어서'){await go2(0);assert.deepEqual(dues(),[D15,D15]);assert.deepEqual([(await bundle()).due,(await bundle()).part],[D15,undefined])}
+  else{asked=await go2(1);assert.match(asked,/나래솔/);assert.doesNotMatch(asked,/다은결/);assert.deepEqual(dues(),[D12,D12]);assert.deepEqual([(await bundle()).due,(await bundle()).part,(await bundle()).items.map(i=>i.due||D12)],[D12,undefined,[D12,D12]])}
+  await show();assert.equal(await part(),'')
+ }
+ // 서버가 모두 거절하면 바뀌었다고 말하지 않는다.
+ await start(duo);await show();refuse=()=>true;await due(D15);refuse=null;assert.match(await note(),/보내지 못했어요/);assert.deepEqual([dues(),(await bundle()).due,(await bundle()).part],[[D12,D12],D12,undefined]);
+ // 지우기도 같다. 거둔 일만 목록에서 빠지고 남은 일을 다시 거둘 수 있다.
+ refuse=no2;await show();await wipe();assert.match(await note(),/나래솔 선생님의 할 일은 거뒀어요\. 다은결 선생님의 할 일은 거두지 못해/);assert.equal(data.requests.length,1);
+ await show();assert.match(await part(),/거둔 분: 나래솔 · 아직 남은 분: 다은결/);assert.deepEqual(await items(),['다은결 안내문 보냄']);
+ for(const width of [1366,390,320]){w.setContentSize(width,860);await wait(150);assert.equal(await js('document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll("[data-partgo]")].every(b=>b.getBoundingClientRect().right<=innerWidth)'),true,width+'px')}
+ w.setContentSize(1366,860);await wait(150);
+ refuse=null;await go2(0);assert.equal(data.requests.length,0);assert.equal((await state()).checklists.length,0);
+ // 지우는 동안 연결이 끊기면 거뒀다고 하지 않는다.
+ await start(duo);await show();cutoff=true;await wipe();cutoff=false;assert.match(await note(),/거두지 못했어요/);assert.equal(data.requests.length,2);assert.equal((await state()).checklists.length,1);
+ await js('document.getElementById("teamRefresh").click();true');await wait(300);await show();await wipe();assert.equal(data.requests.length,0);assert.equal((await state()).checklists.length,0);
+ log('묶음의 둘째 변경이 막히면 누구까지 반영됐는지 보여 주고 이어서 하거나 되돌림');
  // 참여 조사·제출 요청: 빠진 사람을 더하면 그 사람에게만 같은 요청이 간다.
  data.requests=[];data.answers=[];sent.length=0;
  const ask0=randomUUID();data.requests.push({id:ask0,revision:1,author_id:ids[0],due:D12,title:'간식 조사'+String.fromCharCode(8232)+'한 가지만 골라 주세요',kind:'poll'});data.answers.push({request_id:ask0,respondent_id:ids[1],revision:1,answer:'yes'});
@@ -194,5 +237,20 @@ app.whenReady().then(async()=>{
  assert.deepEqual(sent.map(x=>[x.title.split(String.fromCharCode(8232))[0],x.date,x.to]),[['간식 조사',D12,['c@school.example']]]);
  assert.equal(data.answers.find(a=>a.request_id===ask0).answer,'yes');
  log('참여 조사에 빠진 사람을 더하면 그 사람에게만 보내고 먼저 받은 답은 그대로');
+ // 처음 요청에서 또 더해도 이미 더해 보낸 사람은 다시 고를 수 없다. 제목만 같은 다른 요청은 따로 본다(WD-112 7번).
+ const picks=async id=>{await js('document.getElementById("teamForm").hidden||document.getElementById("tfCancel").click();document.getElementById("mini-toast")?.remove();document.querySelector("[data-requestmore=\''+id+'\']").click();true');await wait(200);return js('document.getElementById("teamForm").hidden?null:[...document.querySelectorAll("#tfPeople input")].map(i=>i.value)')};
+ const refresh=async()=>{await js('document.getElementById("teamRefresh").click();true');await wait(400)},kin=data.requests.at(-1).id;
+ assert.deepEqual(await picks(ask0),[ids[0]]);assert.deepEqual(await picks(kin),[ids[0]],'더해 보낸 요청에서 열어도 같다');
+ for(const kind of ['check','poll']){
+  const other=randomUUID();data.requests.push({id:other,revision:1,author_id:ids[0],due:D12,title:'간식 조사',kind});data.answers.push({request_id:other,respondent_id:ids[1],revision:1,answer:null});
+  await refresh();assert.deepEqual(await picks(other),[ids[0],ids[2]],'제목만 같은 다른 요청')
+ }
+ // 창을 열어 둔 사이 다른 PC에서 이미 더해 보냈으면, 그 사람을 빼고 알려 준다.
+ await picks(ask0);const late=randomUUID().slice(0,24)+ask0.slice(24);data.requests.push({id:late,revision:1,author_id:ids[0],due:D12,title:'간식 조사',kind:'poll'});data.answers.push({request_id:late,respondent_id:ids[0],revision:1,answer:null});
+ const before=sent.length;await js('document.querySelector("#tfPeople input").click();document.getElementById("tfSafe").checked=true;document.getElementById("teamForm").requestSubmit();true');await wait(600);
+ assert.equal(sent.length,before);assert.match(await text('#tfMessage'),/이미 받았어요/);assert.equal(await js('document.querySelectorAll("#tfPeople input").length'),0);
+ // 더해 보낸 요청을 취소하거나 지웠으면 그 사람을 다시 고를 수 있다.
+ data.requests.find(r=>r.id===kin).title='[취소] 간식 조사';await refresh();assert.deepEqual(await picks(ask0),[ids[2]]);
+ log('빠진 사람을 두 번 더해도 같은 사람에게 두 번 가지 않음');
  assert.deepEqual(errors,[]);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)});

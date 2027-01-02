@@ -6985,7 +6985,7 @@ function recentWith(){const c={};S.events.forEach(e=>{if(evOwner(e)===V)(e.with|
 const schoolChannel=!!loginContext.team;
 // 요청의 내용은 학교 서버의 제목 칸에 제목과 함께 담는다(학교 서버의 표를 바꾸지 않아도 된다). 줄 나눔 표시(U+2028)로 제목과 내용을 가른다.
 // 취소 표시 다섯 글자가 붙을 자리를 남겨 제목과 내용을 합쳐 145자까지 받는다.
-const REQ_SEP='\u2028',REQ_MAX=145;
+const REQ_SEP='\u2028',REQ_MAX=145,REQ_ALL=150;
 const reqPack=(title,body)=>{const b=String(body||'').trim().replace(/\r?\n/g,REQ_SEP);return String(title).trim()+(b?REQ_SEP+b:'')};
 const reqOpen=r=>{const i=String(r.title).indexOf(REQ_SEP);return i<0?{...r,body:''}:{...r,title:r.title.slice(0,i),body:r.title.slice(i+1).replaceAll(REQ_SEP,'\n')}};
 function tfRoom(){
@@ -7877,21 +7877,30 @@ async function teamSync(op='sync',input){
   }
   teamNotice(o);weekHints();
   document.querySelectorAll('a.teamhome').forEach(a=>{const n=document.createElement('div');n.innerHTML=teamHome();a.hidden=n.firstChild.hidden;a.replaceChildren(...n.firstChild.childNodes)});
-  if(op!=='sync'&&op!=='week'&&!['shareProgress','stopProgress','progressStatus'].includes(op))$('tfMessage').textContent=o.offline?'PC에 보관했어요. 연결되면 다시 보내요.':o.drafts.some(x=>x.conflict)?'저장 대기본을 확인해 주세요.':op==='discard'?'PC 대기본을 지웠어요.':'학교 서버에 저장했어요.';
+  if(op!=='sync'&&op!=='week'&&!['shareProgress','stopProgress','progressStatus'].includes(op))$('tfMessage').textContent=o.offline?/^delete/.test(op)?'학교 서버에 연결되지 않아 지우지 못했어요.':'PC에 보관했어요. 연결되면 다시 보내요.':o.drafts.some(x=>x.conflict)?'저장 대기본을 확인해 주세요.':op==='discard'?'PC 대기본을 지웠어요.':'학교 서버에 저장했어요.';
   if(got&&!teamOffline)queueProgress();
-  if(teamOffline&&['progressStatus','stopProgress'].includes(op))return false;
+  // 지우기는 대기열에 넣지 않는다. 서버에 닿지 않았으면 지워지지 않은 것이다.
+  if(teamOffline&&['progressStatus','stopProgress','deleteRequest','deleteEvent'].includes(op))return false;
   return op==='shareProgress'?o.published:true;
  }catch{$('teamState').textContent='공동 업무 연결을 확인해 주세요.';serverState='확인 필요';teamBadge();return false}
  finally{teamBusy=false;setTimeout(teamNext,0);if(resumeTeam)restoreTeamForm();if(teamAgain){teamAgain=false;queueTeam()}if(got)queueWeek(50)}
 }
 function queueTeam(){clearTimeout(teamTimer);teamTimer=setTimeout(()=>teamSync(),320)}
 // 이미 보낸 요청에는 받는 사람을 끼워 넣을 수 없어, 빠진 사람에게 같은 내용을 따로 보낸다. 먼저 받은 사람에게는 다시 가지 않는다.
+// 처음 요청과 거기에서 사람을 더해 보낸 요청은 번호의 끝자리가 같다. 제목만 같은 다른 요청은 끝자리가 다르다.
+const reqKin=(a,b)=>String(a).slice(24)===String(b).slice(24);
+// 이 요청이나 여기에서 더해 보낸 요청을 이미 받은 사람. 취소한 요청은 빼고, 아직 보내는 중인 것은 넣는다.
+function reqGot(id){
+ const kin=new Set(teamData.requests.filter(r=>reqKin(r.id,id)&&r.author_id===teamData.actor&&!requestPaused(r)).map(r=>r.id));
+ return new Set([...teamData.answers.filter(a=>kin.has(a.request_id)).map(a=>a.respondent_id),...watchDrafts.filter(d=>d.op==='newRequest'&&reqKin(d.id,id)).flatMap(d=>d.to||[])])
+}
 function teamMore(r){
- const got=new Set(teamData.answers.filter(a=>a.request_id===r.id).map(a=>a.respondent_id)),left=teamData.people.filter(p=>!got.has(p.id));
+ const got=reqGot(r.id),left=teamData.people.filter(p=>!got.has(p.id));
  if(!left.length){toastMsg('더할 선생님이 없어요. 학교에 연결한 선생님은 모두 받았어요.');return}
  const today=ymd(new Date());
  if(!$('teamWork').contains(document.activeElement))goTeam();
  if(!teamOpen(r.kind,null,r.due>today?r.due:today,left))return;
+ teamEdit.more=r.id;
  $('tfHeading').textContent='받는 사람 더하기';$('tfTitle').value=r.title;$('tfBody').value=r.body||'';tfRoom();
  $('tfScope').textContent='이미 받은 분에게는 다시 가지 않아요. 고른 분에게 같은 요청을 따로 보내고, 답은 요청 목록에 나란히 보여요.';
  ($('tfPeople').querySelector('input')||$('tfTitle')).focus()
@@ -7928,9 +7937,17 @@ $('teamForm').onsubmit=async e=>{
  if(id&&!confirm(kind==='event'?'학교 일정의 기존 내용을 바꿀까요?':'이 요청의 제목·내용·마감을 바꿀까요?'))return;
  teamSending=true;$('tfSend').disabled=true;
  try{
+  // 그사이 다른 PC에서 이미 더해 보냈을 수 있어, 보내기 직전에 한 번 더 맞춰 본다.
+  if(edit.more){
+   await teamSync();const got=reqGot(edit.more),again=targets.filter(t=>got.has(t));
+   if(again.length){
+    for(const i of document.querySelectorAll('#tfPeople input'))if(got.has(i.value))i.closest('label').remove();
+    $('tfMessage').textContent=teamData.people.filter(p=>again.includes(p.id)).map(teamLabel).join(', ')+' 선생님은 이 요청을 이미 받았어요. 남은 분을 확인하고 다시 보내 주세요.';return
+   }
+  }
   if(await teamSync(id?(kind==='event'?'editEvent':'editRequest'):kind==='event'?'newEvent':'newRequest',
    {id,revision,kind,title,date:$('tfDate').value,time:$('tfTime').value,
-    place:$('tfPlace').value,reviewed:$('tfSafe').checked,targets})){
+    place:$('tfPlace').value,reviewed:$('tfSafe').checked,targets,...(edit.more?{more:edit.more}:{})})){
    if(kind==='event')$('teamCalendar').open=true;
    $('teamForm').hidden=true;teamEdit=null;$('teamForm').reset();$('teamRefresh').focus();
   }
@@ -10423,26 +10440,54 @@ const sentWho=L=>[...new Set(L.map(i=>i.who))].join(', ')+' 선생님';
 const teamIdle=async()=>{for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150))};
 const bookOf=id=>S.checklists.find(c=>c.id===id&&c.owner===V);
 let bookBusy=false;
+// 보낸 요청을 고치고, 서버에 정말 그렇게 적혔는지 본다. 서버가 받지 않은 것은 대기본을 치워 다시 시도할 수 있게 한다.
+async function reqPut(k,title,date){
+ await teamIdle();const r=assignSent({req:k});if(!r)return false;
+ if(await teamSync('editRequest',{id:k,revision:r.revision,title,date,reviewed:true})!==true)return false;
+ if(teamOffline)return true; // 이 PC에 보관했다가 연결되면 보낸다.
+ const now=assignSent({req:k});if(now&&reqPack(now.title,now.body)===title&&now.due===date)return true;
+ const stuck=watchDrafts.find(d=>d.op==='editRequest'&&d.id===k&&d.conflict);
+ if(stuck){await teamIdle();await teamSync('discard',{key:stuck.key,confirm:true})}
+ return false
+}
+// ‘[취소]’를 붙인 제목. 150자가 넘으면 뒤를 줄인다. 줄이지 못한다고 요청을 지우면 끝낸 사람의 기록까지 사라진다.
+function reqOff(r){const t=reqPack('[취소] '+r.title,r.body);return t.length<=REQ_ALL?t:t.slice(0,REQ_ALL-1).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+'…'}
+// 보낸 요청을 거둔다. 받은 사람 가운데 끝낸 사람이 있으면 지우지 않고 취소로 바꿔 그 기록을 남긴다.
+async function takeBack(k){
+ await teamIdle();if(teamOffline)return false;
+ const r=assignSent({req:k});if(!r||requestPaused(r))return true;
+ if(teamData.answers.some(a=>a.request_id===k&&a.answer==='done'))return reqPut(k,reqOff(r),r.due);
+ return await teamSync('deleteRequest',{id:k,revision:r.revision,confirm:true})===true
+}
+const bookSave=(id,fn)=>{const now=bookOf(id);return !!now&&saveLists({checklists:S.checklists.flatMap(y=>y===now?fn(now):[y])})};
 // 묶음의 마감을 바꾸면 보낸 요청의 기한도 바꾼다. 사람마다 따로 정한 기한은 그대로 둔다.
+// 일부만 바뀌었으면 part에 적어 두고, 누구까지 바뀌었는지와 이어서 할 일을 묶음에 보여 준다.
 async function bookDue(id,date){
  const c=bookOf(id);if(!c||bookBusy)return;
- const old=c.due||'',hit=i=>!i.done&&(i.due||old)===old,L=sentLive(c).filter(i=>hit(i)&&!(schoolChannel&&teamData&&!teamOffline&&!assignSent(i)));
+ const old=c.due||'',part=c.part?.op==='due'?c.part:null,at=i=>i.due||old,hit=i=>!i.done&&(at(i)===old||!!part&&part.ids.includes(i.id)&&i.due===part.date);
+ const L=sentLive(c).filter(i=>hit(i)&&at(i)!==date&&!(schoolChannel&&teamData&&!teamOffline&&!assignSent(i)));
  if(L.length&&(!schoolChannel||!teamData||teamOffline)){toastMsg('이미 보낸 할 일이 있어요. 학교 서버에 연결된 뒤 마감일을 바꿔 주세요.');return}
  if(!confirm('‘'+c.title+'’ 마감일을 '+date+'로 바꿀까요? 기존 응답은 유지돼요.'+(L.length?'\n'+sentWho(L)+'의 할 일 목록에도 바로 반영돼요.':'')))return;
  const move=i=>({...i,due:date,text:i.text!==assignText(i)?md(pd(date))+'까지 '+assignText(i):i.text});
  bookBusy=true;
  try{
+  const ok=[],left=[];
   for(const k of new Set(L.map(i=>i.req))){
-   await teamIdle();const r=assignSent({req:k});if(!r)continue;
-   if(await teamSync('editRequest',{id:k,revision:r.revision,title:reqPack(r.title,r.body),date,reviewed:true})!==true){toastMsg('학교 서버에 바뀐 마감일을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');return}
-   const now=bookOf(id);if(!now)return;
-   if(!saveLists({checklists:S.checklists.map(y=>y===now?{...now,items:now.items.map(i=>i.req===k&&!i.done?move(i):i)}:y)}))return
+   const mine=L.filter(i=>i.req===k);
+   await teamIdle();const r=assignSent(mine[0]);if(r&&(teamOffline||!await reqPut(k,reqPack(r.title,r.body),date))){left.push(...mine);continue}
+   ok.push(...mine);if(!bookSave(id,now=>({...now,items:now.items.map(i=>i.req===k&&!i.done?move(i):i)})))return
   }
-  const now=bookOf(id);if(!now)return;
-  if(saveLists({checklists:S.checklists.map(y=>y===now?{...now,due:date,items:now.items.map(i=>hit(i)&&i.due?move(i):i)}:y)}))toastMsg(L.length?'마감일을 바꿨어요. '+sentWho(L)+'의 할 일 목록에도 반영했어요.':'이 PC에 마감일을 저장했어요.')
+  if(left.length){
+   if(!ok.length){toastMsg('학교 서버에 바뀐 마감일을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');return}
+   const ids=ok.map(i=>i.id);
+   // 처음 마감일로 되돌리다 멈춘 것이면, 아직 되돌리지 못한 분이 여전히 ‘바뀐 분’이다.
+   bookSave(id,now=>({...now,part:date===old&&part?{...part,ids:part.ids.filter(x=>!ids.includes(x))}:{op:'due',date,ids}}));
+   toastMsg(sentWho(ok)+'의 마감일만 '+md(pd(date))+'로 바뀌었어요. '+sentWho(left)+'에게는 아직 반영하지 못했어요. 묶음에서 이어서 바꿀 수 있어요.');return
+  }
+  if(bookSave(id,({part,...now})=>({...now,due:date,items:now.items.map(i=>hit(i)&&i.due?move(i):i)})))toastMsg(L.length?teamOffline?'마감일을 바꿨어요. '+sentWho(L)+'에게는 학교 서버에 연결되면 보내요.':'마감일을 바꿨어요. '+sentWho(L)+'의 할 일 목록에도 반영했어요.':'이 PC에 마감일을 저장했어요.')
  }finally{bookBusy=false;drawChecklists();drawTodo();renderTop()}
 }
-// 묶음을 지우면 보낸 할 일도 상대 목록에서 거둔다. 함께 받은 사람 가운데 끝낸 사람이 있으면 지우지 않고 취소로 바꿔 그 기록을 남긴다.
+// 묶음을 지우면 보낸 할 일도 상대 목록에서 거둔다. 일부만 거뒀으면 거둔 일만 목록에서 빼고, 남은 일과 사람을 알려 준다.
 async function bookDrop(id){
  const c=bookOf(id);if(!c||bookBusy)return;
  const on=schoolChannel&&teamData&&!teamOffline,L=sentLive(c).filter(i=>!on||assignSent(i)&&!requestPaused(assignSent(i)));
@@ -10450,14 +10495,30 @@ async function bookDrop(id){
   '지금은 학교 서버에 연결되지 않아 '+sentWho(L)+'에게 보낸 할 일은 그 선생님의 목록에 그대로 남아요. 연결한 뒤 지우면 함께 거둘 수 있어요. 이 PC에서만 지울까요?'))return;
  bookBusy=true;
  try{
-  if(on)for(const k of new Set(L.map(i=>i.req))){
-   await teamIdle();const r=assignSent({req:k});if(!r)continue;
-   const ended=teamData.answers.some(a=>a.request_id===k&&a.answer==='done'),off=reqPack('[취소] '+r.title,r.body),keep=ended&&off.length<=150;
-   if(await teamSync(keep?'editRequest':'deleteRequest',keep?{id:k,revision:r.revision,title:off,date:r.due,reviewed:true}:{id:k,revision:r.revision,confirm:true})!==true){toastMsg('보낸 할 일을 거두지 못했어요. 묶음은 그대로 두었으니 잠시 뒤 다시 지워 주세요.');return}
+  if(on&&L.length){
+   // 방금 끝낸 사람이 있으면 그 기록을 지키도록, 거두기 전에 답을 한 번 더 받는다.
+   await teamIdle();await teamSync();
+   const ok=[],left=[];
+   for(const k of new Set(L.map(i=>i.req)))(await takeBack(k)?ok:left).push(...L.filter(i=>i.req===k));
+   if(left.length){
+    if(!ok.length){toastMsg('보낸 할 일을 거두지 못했어요. 묶음은 그대로 두었으니 잠시 뒤 다시 지워 주세요.');return}
+    const gone=new Set(ok.map(i=>i.req)),was=c.part?.op==='drop'?c.part.who:[];
+    bookSave(id,now=>({...now,part:{op:'drop',who:[...new Set([...was,...ok.map(i=>i.who)])]},items:now.items.filter(i=>i.done||!gone.has(i.req))}));
+    toastMsg(sentWho(ok)+'의 할 일은 거뒀어요. '+sentWho(left)+'의 할 일은 거두지 못해 묶음에 남겨 뒀어요. 다시 지우면 남은 일만 거둬요.');return
+   }
   }
-  const now=bookOf(id);if(now&&saveLists({checklists:S.checklists.filter(x=>x!==now)})&&L.length)toastMsg(on?'묶음을 지우고 보낸 할 일도 거뒀어요.':'이 PC에서 묶음을 지웠어요.')
+  if(bookSave(id,()=>[])&&L.length)toastMsg(on?'묶음을 지우고 보낸 할 일도 거뒀어요.':'이 PC에서 묶음을 지웠어요.')
  }finally{bookBusy=false;drawChecklists();drawTodo()}
 }
+// 묶음의 마감 변경이나 거두기가 일부 선생님에게만 반영되었을 때 묶음에 계속 보이는 안내.
+function bookPart(c){
+ const p=c.part;if(!p)return '';
+ const live=sentLive(c),who=L=>esc([...new Set(L.map(i=>i.who))].join(', ')),go=(d,t,main)=>'<button type="button" class="sm'+(main?' pri':'')+'" data-partgo="'+esc(c.id)+'" data-date="'+esc(d)+'">'+t+'</button>';
+ if(p.op==='drop')return live.length?'<div class="small" role="status" data-ckpart><b>보낸 할 일을 일부만 거뒀어요.</b> 거둔 분: '+esc(p.who.join(', '))+' · 아직 남은 분: '+who(live)+'<div class="row">'+go('','남은 일도 거두고 지우기',true)+'</div></div>':'';
+ const moved=live.filter(i=>p.ids.includes(i.id)&&i.due===p.date),left=live.filter(i=>!p.ids.includes(i.id)&&(i.due||c.due)===c.due);
+ return moved.length&&left.length?'<div class="small" role="status" data-ckpart><b>마감일이 일부만 바뀌었어요.</b> '+esc(md(pd(p.date)))+'로 바뀐 분: '+who(moved)+' · 아직 '+esc(md(pd(c.due)))+'인 분: '+who(left)+'<div class="row">'+go(p.date,'남은 분도 바꾸기',true)+go(c.due,'바뀐 분을 되돌리기')+'</div></div>':''
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-partgo]');if(b)b.dataset.date?bookDue(b.dataset.partgo,b.dataset.date):bookDrop(b.dataset.partgo)});
 function dueEdit(key,item){
  const date=key==='poll'?item.deadline:item.due;
  return `<details class="small"><summary>마감일 수정${key==='ck'&&sentLive(item).length?'':' · 이 PC'}</summary><form class="row" data-due="${key}" data-rowid="${esc(item.id)}"><input type="date" aria-label="새 마감일" value="${esc(date||'')}" required><button type="submit" class="sm">변경 저장</button></form></details>`
@@ -10466,7 +10527,7 @@ document.addEventListener('submit',e=>{
  const f=e.target.closest('form[data-due]');if(!f)return;e.preventDefault();
  const poll=f.dataset.due==='poll',list=poll?'polls':'checklists',key=poll?'deadline':'due';
  const x=S[list].find(x=>x.id===f.dataset.rowid&&x.owner===V),date=f.querySelector('input').value;
- if(!x||!date||date===x[key])return;
+ if(!x||!date||date===x[key]&&!x.part)return;
  if(!poll){bookDue(x.id,date);return}
  if(!confirm('‘'+x.title+'’ 마감일을 '+date+'로 바꿀까요? 기존 응답은 유지돼요.'))return;
  if(saveLists({[list]:S[list].map(y=>y===x?{...x,[key]:date}:y)})){drawPolls();renderTop();toastMsg('이 PC에 마감일을 저장했어요.')}
@@ -10549,7 +10610,7 @@ function drawChecklists(){const mine=$('ckmine').checked;
   return`<div class="ckl ${c.id===ckSel?'on':''}"><div class="ph"><h3>${esc(c.title)}</h3><span class="row">${c.needFile?'<span class="tag">파일 제출</span>':''}${dd!=null?`<span class="tag" data-tone="${dd<0?'late':dd===0?'check':''}">${dd<0?'마감 지남':dd===0?'오늘 마감':'D-'+dd}</span>`:''}</span></div>
   ${own?`<div class="row" style="justify-content:space-between"><span><span class="big" style="font-size:1.625rem">${d}</span> / ${n} 완료</span><span class="small ${left.length?(dd<0?'miss':'waiting'):'finished'}">${left.length?'남은 사람: '+esc(left.join(', ')):'모두 끝냈어요'}</span></div>
   <div class="bar"><i style="width:${n?Math.round(d/n*100):0}%"></i></div>${!c.needFile&&c.items.some(i=>i.ext&&!i.done)?`<div class="row"><button type="button" class="sm" data-ckxall="${esc(c.id)}">교직원 아닌 사람 남은 일 모두 완료</button></div>`:''}`:`<div class="muted small">내게 온 일만 보여요. 전체 진행 상황은 요청한 ${esc(c.owner)} 선생님만 봐요.</div>`}
-  ${sheetAction('c:'+c.id,c.title,true)}<div class="small muted">만든 사람 ${esc(c.owner)}${c.due?' · 마감 '+esc(md(pd(c.due))):''}${fold?` · 제출 폴더 ${esc(fold.name)}`:c.needFile?' · 학교 폴더 연결 전':''}</div>${own?dueEdit('ck',c):''}
+  ${sheetAction('c:'+c.id,c.title,true)}<div class="small muted">만든 사람 ${esc(c.owner)}${c.due?' · 마감 '+esc(md(pd(c.due))):''}${fold?` · 제출 폴더 ${esc(fold.name)}`:c.needFile?' · 학교 폴더 연결 전':''}</div>${own?dueEdit('ck',c)+bookPart(c):''}
   <details${foldAt('ck:'+c.id,mine)}><summary class="small">사람별로 보기·체크하기</summary>
   ${groups.filter(g=>!mine||g===V).map(g=>`<div class="who-grp"><b class="small">${esc(g)}</b>${c.items.some(i=>i.who===g&&i.ext)?' <span class="tag">교직원 아님 · 담당자가 체크</span>':''}${vis.filter(i=>i.who===g).map(i=>`<div class="ci ${i.done?'done':''}"><input type="checkbox" data-ck="${esc(c.id)}" data-ci2="${esc(i.id)}" ${i.done?'checked':''} ${c.needFile&&!i.done?'disabled title="파일을 올리면 완료돼요"':''} aria-label="${esc(i.text)} 완료">
    <span class="tt">${esc(i.text)}</span>${i.sent&&!i.done?'<span class="by">보냈어요 · 답 기다리는 중</span>':''}${i.done?`<span class="by">${esc(i.by===i.who?'본인 체크':i.by+' 선생님이 체크')} · ${esc(whenTxt(i.at))}${i.file?' · '+esc(i.file)+(i.driveId?' · 저장 확인':' · 이전 기록, 원본 미확인'):''}</span>`:''}
@@ -17021,11 +17082,9 @@ async function saveAssign(id){
  }
  const nameOf=L=>[...new Set(L.map(i=>i.who))].join(', '),lost=out.filter(i=>i.sent),again=drops.flatMap(d=>d.keep).map(k=>next.get(k));
  if(drops.length&&!confirm((lost.length?nameOf(lost)+' 선생님에게 이미 보낸 할 일을 거둘까요? 그 선생님의 할 일 목록에서 사라져요.':'이미 보낸 할 일을 고친 내용으로 새로 보낼까요?')+(again.length?'\n'+nameOf(again)+' 선생님에게는 새로 보내요.':'')))throw Object.assign(Error(''),{paused:true});
- const idle=async()=>{for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150))};
  for(const x of edits){
   const title=reqPack(x.title,x.r.body);if(title.length>150)throw Error('할 일을 조금 짧게 적어 주세요.');
-  await idle();
-  if(await teamSync('editRequest',{id:x.r.id,revision:assignSent({req:x.r.id})?.revision,title,date:x.due,reviewed:true})!==true)throw Error('학교 서버에 고친 내용을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');
+  if(!await reqPut(x.r.id,title,x.due))throw Error('학교 서버에 고친 내용을 보내지 못했어요. 잠시 뒤 다시 저장해 주세요.');
   const now=book();if(!now)throw gone();
   if(!saveLists({checklists:S.checklists.map(y=>y===now?{...now,items:now.items.map(i=>x.ids.includes(i.id)?{...i,text:next.get(i.id).text,due:x.due,sentAs:x.title}:i)}:y)}))throw Error('학교 서버에는 고쳤지만 이 PC에 저장하지 못했어요. 저장 공간을 확인해 주세요.')
  }
@@ -17056,7 +17115,7 @@ async function dropAssign(){
    for(let n=0;teamBusy&&n<100;n++)await new Promise(r=>setTimeout(r,150));
    const c=S.checklists.find(c=>c.id===id),r=assignSent({req:k});if(!c||teamOffline)break;
    if(r&&c.items.some(i=>i.was===k&&!i.req&&!i.done))continue;
-   if(r&&await teamSync('deleteRequest',{id:k,revision:r.revision,confirm:true})!==true)continue;
+   if(r&&!await takeBack(k))continue;
    const now=S.checklists.find(c=>c.id===id);if(!now)break;
    const {drop,...rest}=now,left=drop.filter(x=>x!==k);
    saveLists({checklists:S.checklists.map(y=>y===now?{...rest,...(left.length?{drop:left}:{}),items:now.items.map(i=>{if(i.was!==k)return i;const {was,...one}=i;return one})}:y)})
