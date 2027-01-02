@@ -100,15 +100,41 @@ test('만든 직후 목록에 안 보여 내 파일이 둘이 되면 하나로 �
  await a.sync(2000);
  assert.deepEqual(Object.keys(a.items).sort(),['e:1','e:2']);assert.deepEqual(live(g).map(([id])=>id),[first]);
 });
-test('오래 쓰지 않은 PC의 파일은 내용을 옮겨 담은 뒤에만 휴지통으로 옮긴다',async()=>{
- const g=fake(),a=pc(g),b=pc(g),day=86400000;
- b.items['e:b']=todo('b','예전 노트북에서 적은 일');await b.sync(1000);const left=b.led['#'].f;
- g.clock+=80*day;a.items['e:a']=todo('a','일');await a.sync(2000);assert.ok(!g.files.get(left).trashed,'석 달이 안 됐으면 둔다');
- g.clock+=20*day;a.items['e:a']={...a.items['e:a'],done:true};await a.sync(3000);
- assert.equal(g.files.get(left).trashed,true);assert.ok(JSON.parse(g.files.get(a.led['#'].f).text).items['e:b'].d);
- // 그 PC를 다시 켜면 이어서 맞추고, 고친 것이 있을 때 새 파일을 만든다.
- await b.sync(4000);assert.equal(b.items['e:a'].done,true);assert.equal(live(g).length,1);
- b.items['e:b']={...b.items['e:b'],title:'다시 켠 노트북'};await b.sync(5000);await a.sync(6000);assert.equal(a.items['e:b'].title,'다시 켠 노트북');
+test('오래 쓰지 않은 PC의 파일도 다른 PC가 치우지 않는다',async()=>{
+ const day=86400000;
+ for(const lag of [0,91,183,800]){
+  const g=fake(),a=pc(g),b=pc(g);
+  a.items['e:1']=todo('1','처음');await a.sync(1000);await b.sync(1100);
+  g.clock+=lag*day;const now=1000+lag*day;
+  // 오랜만에 켠 b가 목록을 읽고 저장하기 직전에, a가 제목을 고쳐 저장한다.
+  b.items['e:1']={...b.items['e:1'],done:true};a.items['e:1']={...a.items['e:1'],title:'방금 고침'};
+  const raw=g.fetch;let go,at;const held=new Promise(r=>go=r),sent=new Promise(r=>at=r);let once=false;
+  g.fetch=async(u,x)=>{if(u.includes('uploadType=media')&&!once){once=true;at();await held}return raw(u,x)};
+  const slow=b.sync(now+4000);await sent;await a.sync(now+2000);go();await slow;g.fetch=raw;
+  assert.ok(!g.files.get(a.led['#'].f).trashed,lag+'일');
+  const c=pc(g);await c.sync(now+5000);assert.deepEqual([c.items['e:1'].title,c.items['e:1'].done],['방금 고침',true],lag+'일');
+  await b.sync(now+6000);await a.sync(now+7000);assert.deepEqual(a.items,b.items);assert.deepEqual(a.items,c.items);
+  // 그 뒤에 보통으로 고쳐 맞출 때도 상대의 파일은 그대로 둔다.
+  g.clock+=lag*day;a.items['e:1']={...a.items['e:1'],place:'회의실'};await a.sync(now+lag*day+8000);
+  assert.equal(live(g).length,2,lag+'일');
+ }
+});
+test('지운 할 일은 아무리 오래 꺼 둔 PC를 켜도 되살아나지 않는다',async()=>{
+ const day=86400000;
+ for(const lag of [1,181,900])for(const wrote of [true,false])for(const daily of [true,false]){
+  const g=fake(),a=pc(g),b=pc(g),name=[lag,wrote,daily].join();
+  a.items['e:1']=todo('1','지울 일');a.items['e:2']=todo('2','남길 일');await a.sync(1000);await b.sync(1100);
+  if(wrote){b.items['e:3']=todo('3','노트북에서 적은 일');await b.sync(1200)}
+  await a.sync(1300);delete a.items['e:1'];await a.sync(2000);
+  // 그동안 다른 PC는 계속 쓰기도 하고, 아무도 안 쓰기도 한다.
+  if(daily)for(let i=1;i<=6;i++){a.items['e:2']={...a.items['e:2'],title:'남길 일 '+i};await a.sync(3000+Math.round(lag*day*i/6))}
+  const now=4000+lag*day,want=wrote?['e:2','e:3']:['e:2'];
+  for(let i=0;i<4;i++){
+   await b.sync(now+i*100);assert.deepEqual(Object.keys(b.items).sort(),want,name+' b'+i);
+   await a.sync(now+i*100+50);assert.deepEqual(Object.keys(a.items).sort(),want,name+' a'+i);
+   const c=pc(g);await c.sync(now+i*100+60);assert.deepEqual(Object.keys(c.items).sort(),want,name+' c'+i);
+  }
+ }
 });
 test('읽을 수 없는 파일은 빈 것으로 보고, 더 새 판이 쓴 파일은 건드리지 않는다',async()=>{
  const g=fake(),a=pc(g);
@@ -240,6 +266,40 @@ test('예전 판과 함께 쓰면 예전 판은 멈추고 알리며, 먼저 보�
  const before=JSON.stringify([...g.files]);
  assert.equal(await oldRun(g,x=>x),'newer','이제 예전 판은 업데이트하라고 알리고 아무것도 쓰지 않는다');
  assert.equal(JSON.stringify([...g.files]),before);
+});
+// 0.1.112까지의 판이 남긴 장부 한 줄. 칸 이름 없이 칸마다의 짧은 값만 이어져 있다.
+const {createHash}=require('node:crypto'),M=require('../app/own-merge.cjs');
+const oldRow=(d,t,b=true)=>({t,h:M.digest(d),u:1,...(b?{b:Object.keys(d).filter(n=>n!=='id').sort().map(n=>createHash('sha256').update(n+':'+M.stable(d[n])).digest('base64').slice(0,4)).join('')}:{})});
+test('예전 판의 저장이 늦게 도착하고 그 PC까지 업데이트해도, 새 판에서 고친 칸이 말없이 되돌아가지 않는다',async()=>{
+ const T=Date.UTC(2031,0,1),day=86400000,base=todo('1','처음');
+ for(const at of [T+1400,T+4000,T+day])for(const first of [0,1])for(const b112 of [true,false])for(const more of [false,true]){
+  const g=fake(),a=pc(g),b=pc(g),name=[at-T,first,b112,more].join(),done={...base,done:true};
+  await (await oldRun(g,()=>({'e:1':{t:T,d:base}}))).send();
+  // a는 업데이트한 뒤 제목을 고치고, b는 예전 판에서 완료를 눌러 보낸 저장이 늦게 도착한다.
+  a.items={'e:1':{...base,title:'새 판에서 고침'}};a.led={'e:1':oldRow(base,T,b112)};
+  const waiting=await oldRun(g,()=>({'e:1':{t:at,d:done}}));
+  await a.sync(T+2500);await waiting.send();
+  const c=pc(g);await c.sync(T+6000);assert.deepEqual([c.items['e:1'].title,c.items['e:1'].done],['새 판에서 고침',true],name);
+  // 이제 b도 업데이트한다. 맞추기 전에 다른 칸을 고쳤을 수도 있다.
+  b.items={'e:1':{...done,...(more?{place:'도서관'}:{})}};b.led={'e:1':oldRow(done,at,b112)};
+  for(let i=0;i<6;i++){
+   const p=i%2===first?a:b,r=await p.sync(T+day*(i+2));
+   assert.equal(r.clash,undefined,name);assert.deepEqual([p.items['e:1'].title,p.items['e:1'].done],['새 판에서 고침',true],name+' '+i);
+  }
+  const d=pc(g);await d.sync(T+day*9);assert.deepEqual(a.items,b.items);assert.deepEqual(d.items,a.items);assert.equal(d.items['e:1'].place,more?'도서관':undefined,name);
+ }
+});
+test('새 판과 예전 판에서 같은 칸을 다르게 고쳤으면 나중 것을 남기고 알린다',async()=>{
+ const T=Date.UTC(2031,0,1),base=todo('1','처음');
+ for(const first of [0,1]){
+  const g=fake(),a=pc(g),b=pc(g),late={...base,title:'예전 판에서 고침'};
+  await (await oldRun(g,()=>({'e:1':{t:T,d:base}}))).send();
+  a.items={'e:1':{...base,title:'새 판에서 고침'}};a.led={'e:1':oldRow(base,T)};
+  const waiting=await oldRun(g,()=>({'e:1':{t:T+4000,d:late}}));await a.sync(T+2500);await waiting.send();
+  b.items={'e:1':late};b.led={'e:1':oldRow(late,T+4000)};const told=[];
+  for(let i=0;i<4;i++)told.push(...((await (i%2===first?a:b).sync(T+9000+i*1000)).clash||[]));
+  assert.ok(told.length>=1,'밀려난 고침은 알린다');assert.equal(a.items['e:1'].title,'예전 판에서 고침');assert.deepEqual(a.items,b.items);
+ }
 });
 test('막 만든 빈 파일을 예전 판이 치웠으면 되돌려 놓는다',async()=>{
  const g=fake(),a=pc(g),raw=g.fetch;a.items['e:1']=todo('1','일');

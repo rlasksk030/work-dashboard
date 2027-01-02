@@ -3,13 +3,12 @@
 // 드라이브의 다른 파일은 보지 못한다. 합치는 규칙은 own-merge.cjs에 있다.
 // 구글 드라이브에는 ‘내가 읽은 뒤로 바뀌지 않았을 때만 쓰기’가 없다. 파일 하나를 여러 PC가 함께 쓰면 늦게 도착한 저장이 앞의 저장을 통째로 덮는다.
 // 그래서 PC마다 자기 파일에만 쓰고, 읽을 때 모든 PC의 파일을 합친다. 저장이 언제 도착해도 다른 PC의 파일은 바뀌지 않는다.
+// 다른 PC의 파일은 오래 쓰지 않은 것이라도 치우지 않는다. 목록을 읽은 뒤 치우기까지의 사이에 그 PC가 방금 저장했는지 알 방법이 없다.
 // 0.1.112까지의 판이 함께 쓰던 파일(v1)은 읽기만 한다. 이름이 같은 새 형식 파일이 보이면 예전 판은 ‘업데이트해 주세요’라고 알리고 아무것도 쓰지 않는다.
 const M=require('./own-merge.cjs');
 const FILE='업무 대시보드 내 자료.json',MAX_FILE=8*1024*1024;
 const API='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files';
 const fail=code=>{throw Error(code)};
-// 오래 쓰지 않은 PC의 파일은 내용을 이 PC의 파일에 옮겨 담은 뒤 휴지통으로 옮긴다. 시각은 구글이 적은 것끼리만 견준다.
-const STALE=90*86400000;
 const CODES=['network','auth','full','denied','busy','newer','large','failed'];
 // 부딪혀서 알릴 것. 저장은 됐는데 답만 끊기면 화면에 알리지 못하므로, 파일에 함께 적어 두고 알린 것이 확인될 때까지 다음에 다시 알린다.
 function told(x){
@@ -35,15 +34,14 @@ function drive({key,signal,fetch=global.fetch}){
   }
   const json=async res=>{try{return await res.json()}catch{fail('failed')}};
   const good=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{10,180}$/.test(id);
-  const changed=f=>Date.parse(f?.modifiedTime)||0;
   // 이 프로그램이 만든 같은 이름의 파일. 먼저 만든 것이 앞에 온다.
   async function find(){
     const out=[];let page='';
     for(let i=0;i<5;i++){
       const q=new URLSearchParams({q:"name='"+FILE+"' and trashed=false and mimeType='application/json' and 'me' in owners",
-        orderBy:'createdTime',pageSize:'100',spaces:'drive',fields:'nextPageToken,files(id,modifiedTime)',...(page?{pageToken:page}:{})});
+        orderBy:'createdTime',pageSize:'100',spaces:'drive',fields:'nextPageToken,files(id)',...(page?{pageToken:page}:{})});
       const got=await json(await call(API+'?'+q));
-      for(const f of Array.isArray(got.files)?got.files:[])if(good(f?.id))out.push({id:f.id,changed:changed(f)});
+      for(const f of Array.isArray(got.files)?got.files:[])if(good(f?.id))out.push({id:f.id});
       page=typeof got.nextPageToken==='string'?got.nextPageToken:'';
       if(!page)break;
     }
@@ -68,7 +66,7 @@ function drive({key,signal,fetch=global.fetch}){
     if(!good(made.id))fail('failed');
     return made.id;
   }
-  const write=async(id,doc)=>changed(await json(await call(UP+'/'+id+'?uploadType=media&fields=id,modifiedTime',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(doc)})));
+  const write=async(id,doc)=>{await json(await call(UP+'/'+id+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(doc)}))};
   const trash=(id,on=true)=>call(API+'/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:on})});
   // 휴지통에 있는 파일도 번호로는 읽히므로, 지난번에 쓴 파일이 아직 살아 있는지 따로 본다.
   async function alive(id){
@@ -86,7 +84,7 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
     const d=drive({key,signal,fetch}),files=[];
     // 목록에는 방금 만든 파일이 몇 초 늦게 나타날 수 있어, 지난번에 쓴 파일이 살아 있으면 함께 본다.
     const found=await d.find();
-    if(d.good(file)&&!found.some(f=>f.id===file)&&await d.alive(file))found.unshift({id:file,changed:0});
+    if(d.good(file)&&!found.some(f=>f.id===file)&&await d.alive(file))found.unshift({id:file});
     for(const f of found)files.push({...f,...await d.read(f.id)});
     // 이 PC가 쓰던 파일. 이 PC만 쓰므로 둘이 생겼어도(만든 직후 목록에 안 보였을 때) 하나로 모아도 안전하다.
     // 지난번에 쓴 파일의 내용을 읽을 수 없게 됐으면 그 파일에 다시 채운다.
@@ -100,11 +98,10 @@ async function run({key,signal,fetch,items,led,held,file,mode,pc,now=Date.now()}
       const made=!id;
       if(made)id=await d.create();
       last=clash.length?{at:now,list:clash}:null;
-      const at=await d.write(id,last?{...out.doc,told:last}:out.doc);
+      await d.write(id,last?{...out.doc,told:last}:out.doc);
       // 막 만든 빈 파일을 예전 판이 쓸모없는 파일로 보고 치웠으면 되돌린다.
       if(made&&!await d.alive(id))await d.trash(id,false);
-      const idle=f=>at&&f.changed&&at-f.changed>STALE;
-      for(const f of files)if(f.id!==id&&(own.includes(f)||idle(f)))try{await d.trash(f.id)}catch{}
+      for(const f of own)if(f.id!==id)try{await d.trash(f.id)}catch{}
     }
     if(id)out.led['#'].f=id;
     if(last)out.led['#'].n=last.at;

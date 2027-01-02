@@ -6,6 +6,8 @@
 // 지운 항목은 '지웠다'는 표시와 도장만 남겨, 다른 PC의 옛 사본 때문에 되살아나지 않게 한다.
 const {createHash,randomBytes}=require('node:crypto');
 const VERSION=2,KEEP_GONE=180*86400000,MAX_ITEM=60000,MAX_ITEMS=6000;
+// 지웠다는 표시는 오래돼도 가장 나중 것부터 이만큼 남긴다. 먼저 치우면 오래 꺼 둔 PC의 사본이 새로 적은 일처럼 되살아난다.
+const MAX_GONE=2000;
 // e 내 일정·할 일, m 메모, r 반복 업무, d 반복 업무 완료, s 쓴 돈, b 직접 넣은 예산, u 하나뿐인 묶음(바로가기·화면 배치·숨긴 예산).
 const KEY=/^[emrdsbu]:[^\s\u0000-\u001f]{1,160}$/;
 const WHO=/^[A-Za-z0-9?]{1,16}$/;
@@ -170,7 +172,8 @@ function settle(k,row,d,docs,me){
   if(base)return done(differ(base,d).map(f=>[f,cellOf(k,base,f)]));
   // 0.1.112의 장부에는 칸 이름 없이 값만 이어져 있다.
   if(typeof old.b==='string'){
-    const had=new Set(old.b.match(/.{4}/g)||[]),changed=names(k,d).filter(f=>!had.has(cellOf(k,d,f))).map(f=>[f]);
+    const had=new Set(old.b.match(/.{4}/g)||[]),before=f=>rows.map(x=>cellOf(k,x.d,f)).find(c=>had.has(c));
+    const changed=names(k,d).filter(f=>!had.has(cellOf(k,d,f))).map(f=>[f,before(f)]);
     for(const x of rows)for(const f of names(k,x.d))if(value(k,d,f)===undefined&&had.has(cellOf(k,x.d,f))&&!changed.some(c=>c[0]===f))changed.push([f,cellOf(k,x.d,f)]);
     return done(changed);
   }
@@ -225,12 +228,14 @@ function join(k,P,Q,note){
   for(const f of fields){
     const cp=clock(P,f),cq=clock(Q,f),p=value(k,P.d,f),q=value(k,Q.d,f),equal=(p===undefined)===(q===undefined)&&stable(p)===stable(q);
     const one=same(cp,cq),byQ=covers(Q.v,P.v),byP=covers(P.v,Q.v);
-    const mine=one?equal||(byP!==byQ?byP:stable(p)>stable(q)):first(cp,cq);
+    // 예전 판은 어느 칸을 고쳤는지 적지 않아 줄 전체에 저장한 시각이 붙는다. 새 판이 고치기 전의 값 그대로면 예전 판은 그 칸을 고치지 않은 것이다.
+    const idle=(c,other,row)=>c[1]===OLD&&other[1]!==OLD&&other[2]!==undefined&&cellOf(k,row.d,f)===other[2],pStill=idle(cp,cq,P),qStill=idle(cq,cp,Q);
+    const mine=pStill||qStill?qStill:one?equal||(byP!==byQ?byP:stable(p)>stable(q)):first(cp,cq);
     // 바로가기와 숨긴 예산은 목록이라, 한쪽이 상대의 것을 모두 보고 고친 것이 아니면 양쪽 것을 모두 남긴다.
-    if(!equal&&!byP&&!byQ&&LISTS.includes(k)&&Array.isArray(p?.list)&&Array.isArray(q?.list)){
+    if(!equal&&!pStill&&!qStill&&!byP&&!byQ&&LISTS.includes(k)&&Array.isArray(p?.list)&&Array.isArray(q?.list)){
       const [win,lose]=mine?[p,q]:[q,p],have=new Set(win.list.map(stable));
       whole={...win,list:[...win.list,...lose.list.filter(x=>!have.has(stable(x)))]};
-    }else if(!equal&&!one&&!seen(Q.v,cp)&&!seen(P.v,cq)&&fresh(cp)===fresh(cq))hit.push(f);
+    }else if(!equal&&!one&&!pStill&&!qStill&&!seen(Q.v,cp)&&!seen(P.v,cq)&&fresh(cp)===fresh(cq))hit.push(f);
     const c=mine?cp:cq,got=mine?p:q,lc=c[2]??(mine?cq:cp)[2];
     at[f]=c[1]!==OLD&&lc!==undefined?[c[0],c[1],lc]:[c[0],c[1]];
     if(f==='*')whole=whole||got;else if(got!==undefined)d[f]=got;
@@ -286,7 +291,7 @@ function merge(led,data,there,now,held=[],more={}){
     if(!twin)continue;
     twins.delete(sign);delete here[k];drop.push(k);
   }
-  let write=false;
+  let write=false;const old=[];
   for(const k of new Set([...Object.keys(here),...Object.keys(there)])){
     let Q=there[k];
     // 이 PC에만 두기로 한 큰 항목: 드라이브의 줄은 그대로 둔다.
@@ -303,7 +308,8 @@ function merge(led,data,there,now,held=[],more={}){
       R=P.first&&!Q.g?meet(k,P,Q,me,more.mine,note):join(k,P,Q,note);
     }
     R=strip(R);
-    if(R.g&&now-R.n[0]>KEEP_GONE){if(own[k])write=true;continue}
+    // 어느 파일에든 이 항목의 내용이 남아 있으면 지웠다는 표시를 치우지 않는다.
+    if(R.g&&now-R.n[0]>KEEP_GONE&&!docs.some(x=>x[k]&&!x[k].g))old.push([R.n[0],k]);
     if(P&&(!there[k]||!sameRow(R,there[k])))write=true;
     R.t=Math.max(R.t||0,lastOf(R));
     items[k]=pack(R);
@@ -311,6 +317,7 @@ function merge(led,data,there,now,held=[],more={}){
     if(!P||P.g||P.h!==R.h)put[k]=R.d;
     next[k]={t:R.t,h:R.h,u:1,n:R.n,...(Object.keys(R.c).length?{c:R.c}:{}),v:R.v,...(R.x?{x:R.x}:{}),b:P&&P.h===R.h&&P.b||cells(k,R.d)};
   }
+  for(const [,k] of old.sort((a,b)=>b[0]-a[0]).slice(MAX_GONE)){delete items[k];delete next[k];if(own[k])write=true}
   for(const k of frozen)next[k]=led[k];
   next['#']={w:me};
   // 파일끼리 부딪힌 것은, 이 PC가 이미 본 것이면 다시 알리지 않는다.
@@ -340,4 +347,4 @@ function meet(k,P,Q,me,mine,note){
   const out=d||whole;
   return {t:Math.max(P.t,Q.t),h:digest(out),d:out,n:Q.n,c,v:union(Q.v,P.v),...(Q.x?{x:Q.x}:{})};
 }
-module.exports={VERSION,KEEP_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc};
+module.exports={VERSION,KEEP_GONE,MAX_GONE,MAX_ITEM,MAX_ITEMS,stable,digest,ledger,remote,stamp,risky,fold,merge,newPc};

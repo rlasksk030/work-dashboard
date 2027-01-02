@@ -110,13 +110,20 @@ test('이 PC의 자료가 통째로 비었을 때(새로 깔았을 때)는 드�
  assert.equal(Object.keys(again.items).length,3);
  assert.ok(Object.values(drive.doc.items).every(x=>x.d));
 });
-test('지웠다는 표시는 180일 뒤에 치우고, 너무 큰 항목은 이 PC에만 둔다',()=>{
+test('지웠다는 표시는 오래돼도 남기되 너무 많아지면 오래된 것부터 치우고, 너무 큰 항목은 이 PC에만 둔다',()=>{
  const a=pc(),drive={};
  a.items['e:x']=todo('x','지울 일');a.items['e:y']=todo('y','남길 일');sync(a,drive,1000);
  delete a.items['e:x'];sync(a,drive,2000);
  assert.ok(drive.doc.items['e:x']);
  sync(a,drive,2000+M.KEEP_GONE+1);
+ assert.equal(drive.doc.items['e:x'].d,null,'오래 꺼 둔 PC가 돌아올 수 있어 남긴다');
+ // 남길 수 있는 수를 넘으면 반년이 지난 것 가운데 오래된 것부터 치운다.
+ for(let i=0;i<M.MAX_GONE;i++)a.items['m:'+i]=memo(String(i),'메모 '+i);
+ sync(a,drive,3000);for(let i=0;i<M.MAX_GONE;i++)delete a.items['m:'+i];
+ sync(a,drive,4000,{allow:1});assert.ok(drive.doc.items['e:x'],'반년이 안 됐으면 몇 개든 남긴다');
+ sync(a,drive,9000+M.KEEP_GONE);
  assert.equal(drive.doc.items['e:x'],undefined);assert.equal(a.led['e:x'],undefined);
+ assert.equal(Object.values(drive.doc.items).filter(x=>x.d===null).length,M.MAX_GONE);
  a.items['m:big']=memo('big','가'.repeat(M.MAX_ITEM));
  const r=sync(a,drive,2000+M.KEEP_GONE+2);
  assert.equal(r.skipped,1);assert.equal(drive.doc.items['m:big'],undefined);assert.ok(a.items['m:big']);
