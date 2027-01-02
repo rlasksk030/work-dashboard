@@ -16962,7 +16962,9 @@ function spNamed(text){
 // 글에 적힌 이름 가운데 이 사업의 이름에도 없고, 선생님이 전에 이 사업으로 골라 준 적도 없는 것.
 function spStray(text,n){
  const name=spKey(n.split('|').slice(1).join('|')),known=w=>S.ui.spWords?.[w]===n;
- const stray=spNamed(text).find(t=>t==='학급비'?!n.startsWith('cls|')&&!name.includes('학급')&&!known(t):!name.includes(spKey(t))&&!known(t)&&!t.split(' ').every(known));
+ // ‘사탕 (학급운영비)’의 ‘사탕 학급운영’은 앞의 물건이 붙은 것일 뿐 이 사업의 이름이다. 사업 이름과 똑같을 때만 그렇게 본다(‘영어 교내대회’와 ‘과학 교내대회’는 다르다).
+ const own=t=>{const w=t.split(' ').pop();return w!==t&&w===name.replace(/(?:예산|비)$/,'')};
+ const stray=spNamed(text).find(t=>own(t)?false:t==='학급비'?!n.startsWith('cls|')&&!name.includes('학급')&&!known(t):!name.includes(spKey(t))&&!known(t)&&!t.split(' ').every(known));
  if(stray)return stray;
  const round=String(text).match(/(?<!\d)\d+\s*(?:차시|차|기|단계|분기)(?![가-힣])/);
  return round&&!name.includes(spKey(round[0]))&&!/\d\s*(?:차시|차|기|단계|분기)/.test(name)?round[0]:''
@@ -17056,9 +17058,10 @@ function spClash(text,n,strict){
  return unsure
 }
 // 한 줄에서 i번째 금액에 딸린 글. 여러 금액을 적은 줄에서는 쉼표까지, 쉼표가 없으면 금액 바로 뒤의 괄호까지만 그 금액의 것이다.
-function spScope(line,hits,i){
- const cut=s=>{const at=s.replace(/[(（\[【][^)）\]】]*[)）\]】]/g,x=>' '.repeat(x.length)).search(/[,，;；]|그리고/);return at>=0?at:(s.match(/^\s*[(（\[【][^)）\]】]*[)）\]】]/)||[''])[0].length};
- const end=k=>hits[k].index+hits[k][0].length,from=i?end(i-1)+cut(line.slice(end(i-1),hits[i].index)):0;
+// wide는 줄 앞부터 보고, 쉼표가 없으면 다음 금액까지 모두 본다(누구의 것인지 모르는 글).
+function spScope(line,hits,i,wide){
+ const cut=s=>{const at=s.replace(/[(（\[【][^)）\]】]*[)）\]】]/g,x=>' '.repeat(x.length)).search(/[,，;；]|그리고/);return at>=0?at:wide?s.length:(s.match(/^\s*[(（\[【][^)）\]】]*[)）\]】]/)||[''])[0].length};
+ const end=k=>hits[k].index+hits[k][0].length,from=i&&!wide?end(i-1)+cut(line.slice(end(i-1),hits[i].index)):0;
  return line.slice(from,hits[i].index)+' '+(i===hits.length-1?line.slice(end(i)):line.slice(end(i),end(i)+cut(line.slice(end(i),hits[i+1].index))))
 }
 // 사업 이름이 적혀 있으면 그것, 없으면 전에 같은 물건을 넣은 사업, 그다음 이름의 한 부분. 하나로 정해질 때만 고른다.
@@ -17075,8 +17078,8 @@ function spendFind(text,title){
  const full=N.filter(n=>!spOdd(text,n)&&(name(n).length>=4?flat.includes(name(n)):spHas(text,name(n)))),top=Math.max(0,...full.map(n=>name(n).length));
  if(full.length)return {biz:one(full.filter(n=>name(n).length===top)),full:true};
  if(/학급비|학급\s*예산/.test(text)){const b=one(N.filter(n=>n.startsWith('cls|')));if(b)return {biz:b,cue:/학급비|학급\s*예산/}}
- const words=spWords(title),kept=one(words.map(w=>S.ui.spWords?.[w]).filter(Boolean));if(kept)return {biz:kept};
- const past=one((S.spends||[]).filter(x=>spWords(x.title).some(w=>words.includes(w))).map(x=>(x.kind||'work')+'|'+x.biz));if(past)return {biz:past};
+ const words=spWords(title),kept=one(words.map(w=>S.ui.spWords?.[w]).filter(Boolean));if(kept)return {biz:kept,kept:true};
+ const past=one((S.spends||[]).filter(x=>spWords(x.title).some(w=>words.includes(w))).map(x=>(x.kind||'work')+'|'+x.biz));if(past)return {biz:past,kept:true};
  const part=one(N.filter(n=>spWords(n.split('|').slice(1).join('|')).some(w=>!/^(?:예산|지원|운영|운영비|사업|교육|활동|관리|업무|학교|학생|학급|비용|기타)$/.test(w)&&spHas(text,w))));if(part)return {biz:part};
  return {biz:N.length===1?N[0]:''}
 }
@@ -17108,11 +17111,11 @@ function spendSay(text){
    else if(line.trim()&&line.trim().length<=24&&!/(?:요|다|음|함|죠|까)[\s.!~?]*$/.test(line)){const h=spendBiz(line,'');top=h.full||h.cue?{biz:h.biz}:h.odd?{odd:h.odd}:{}}
    continue
   }
-  const own=s=>s.replace(/^[\s,.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*|\s*(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?![가-힣])(?:\s*\([^)]*\))?)?[\s,.·]*/,'');
+  const own=s=>s.replace(/^[\s,，;；.·]*(?:원|어치|정도|쯤)*(?:을|를|에|으로|로|이랑|랑|하고|그리고|이고|고)?(?:\s*(?:썼|샀|긁었|사\s?왔|(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:완료\s*)?(?:했|하였|됐|되었)|(?<!보)냈)[가-힣]*|\s*(?:계좌\s*)?(?:구입|구매|결제|지출|사용|집행|계산|납부|지불|송금|이체)\s*(?:함|됨|완료(?:함|됨)?)(?![가-힣])(?:\s*\([^)]*\))?)?[\s,，;；.·]*/,'');
   const noun=s=>{const d=spendDay(s);return (d?s.replace(d.cut,' '):s).replace(/[^가-힣A-Za-z]/g,'').replace(/(?:에서|에|으로|로|을|를)$/,'')};
   const lead=noun(line.slice(0,hits[0].index)),b0=lead&&spNames().some(n=>spKey(n.split('|').slice(1).join('|'))===lead.replace(/(?:예산|비)?$/,'')||spKey(n.split('|').slice(1).join('|'))===lead);
   // ‘35,000원으로 색종이 샀어’처럼 금액이 먼저면 뒤의 말을 본다.
-  const after=!lead||b0,last=hits.length-1,ends=hits.map(m=>m.index+m[0].length),skip=[];
+  const after=!lead||b0,last=hits.length-1,ends=hits.map(m=>m.index+m[0].length),skip=[],noted=[];
   // 날짜는 물건 앞에도 금액 뒤에도 적는다. 쉼표가 없으면 다음 물건의 날짜일 수 있어, 줄 끝까지 ‘금액 날짜’로 적은 때만 앞의 것으로 본다.
   const finalDay=after?null:spendTailDay(line.slice(ends[last])),pairs=!!finalDay&&!spendDay(line.slice(0,hits[0].index));
   const post=hits.map((m,i)=>{
@@ -17128,13 +17131,15 @@ function spendSay(text){
   // 그 사업은 앞 물건의 것이다. 이렇게 적은 줄에서는 끝에 적은 사업도 마지막 물건에만 쓴다.
   const postBiz=hits.map((m,i)=>{
    if(after||i===last)return null;
-   const frag=line.slice(ends[i],hits[i+1].index).match(/^\s*(?:은|는|을|를)?\s*([^\d,，.]{2,24}?)\s*(?:에서|으로|로)(?![가-힣])/);if(!frag)return null;
+   // ‘책갈피 3,000원 (독서교육), 색종이 20,000원’에서 금액 바로 뒤의 괄호는 앞 물건의 것이다. 다음 물건의 글에서는 뺀다.
+   const gap=line.slice(ends[i],hits[i+1].index),note=gap.match(/^\s*[(（\[【]\s*([^)）\]】]*?)\s*(?:에서|으로|로)?\s*[)）\]】]/);if(note)noted[i]=note[0].length;
+   const frag=note||gap.match(/^\s*(?:은|는|을|를)?\s*([^\d,，.]{2,24}?)\s*(?:에서|으로|로)(?![가-힣])/);if(!frag)return null;
    const b=spendBiz(frag[1],''),n=b.biz?spKey(b.biz.split('|').slice(1).join('|')):'',said=spKey(frag[1]);
-   return b.biz&&(b.cue?/^(?:학급비|학급예산)$/.test(said):b.full&&[n,n+'예산',n+'사업',n+'비'].includes(said))?{biz:b.biz,len:frag[0].length}:null
+   return b.biz&&(b.cue?/^(?:학급비|학급예산)$/.test(said):b.full&&[n,n+'예산',n+'사업',n+'비'].includes(said))?{biz:b.biz,len:frag[0].length,own:!!note}:null
   }),each=postBiz.some(Boolean);
   let lineBiz='',lineFrom=false;
   hits.forEach((m,i)=>{
-   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?ends[i-1]+Math.max(skip[i-1]||0,postBiz[i-1]?.len||0):0;
+   const end=m.index+m[0].length,next=hits[i+1]?.index??line.length,prev=i?ends[i-1]+Math.max(skip[i-1]||0,noted[i-1]||0,postBiz[i-1]?.len||0):0;
    const head=line.slice(prev,m.index),tail=line.slice(end,next);
    let piece=after?(i?'':head)+' '+tail:i?own(head):head;
    let d=spendDay(piece),when;
@@ -17167,13 +17172,15 @@ function spendSay(text){
    const hint=b.biz&&!b.full&&!b.cue?spVague(rough,b.biz,/샀|구입|구매|사\s?왔|사\s?옴|(?<![가-힣])삼(?![가-힣])/.test(line))||(after||tailBiz?null:spAfter(line.slice(ends[last]),b.biz)):null;
    if(hint&&(hint.odd||top.biz!==b.biz))b={biz:'',near:b.biz,...(hint.odd?{odd:hint.odd}:{})};
    // ‘학습 지원에서 풀 3,000원, 가위 5,000원 샀어’는 둘 다 학습 지원이다. ‘에서’가 없으면 앞의 사업과 다르게 짐작된 것은 묻는다.
-   if(postBiz[i]){b={biz:postBiz[i].biz};lineBiz=b.biz;lineFrom=false}
+   // 전에 다른 사업으로 골라 준 물건이면, 쉼표 없이 이어 적은 ‘책갈피 3천원 학습 지원에서 색종이 2만원’이나 줄 끝의 ‘(학습 지원)’이 이 물건의 것인지 알 수 없다.
+   if(b.kept&&!postBiz[i]?.own&&(postBiz[i]?b.biz!==postBiz[i].biz&&!SPDONE.test(tail.slice(postBiz[i].len)):i<last&&tailBiz&&b.biz!==tailBiz&&/^\s*[(（\[【]/.test(line.slice(ends[last]))))b={biz:'',near:b.biz};
+   else if(postBiz[i]){b={biz:postBiz[i].biz};lineBiz=postBiz[i].own?'':b.biz;lineFrom=false}
    else if(each&&i!==last&&!(b.full||b.cue))b={biz:''};
    else if(tailBiz&&b.biz!==tailBiz)b={biz:b.full||b.cue?'':tailBiz};
    else if(b.full||b.cue){
     const n=b.cue?'':spKey(b.biz.split('|').slice(1).join('|')),re=b.cue?/(?:학급비|학급\s*예산)\s*(?:에서|으로|로)(?![가-힣])/:n&&new RegExp([...n].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'\\s*(?:예산|사업|비)?\\s*(?:에서|으로|로)(?![가-힣])');
     lineBiz=b.biz;lineFrom=!!re&&re.test(piece)
-   }else if(lineBiz&&b.biz!==lineBiz&&!b.odd)b={biz:lineFrom&&!SPDONE.test(line.slice(ends[0],hits[i].index))?lineBiz:''};
+   }else if(lineBiz&&b.biz!==lineBiz&&!b.odd&&!(tailBiz&&b.biz===tailBiz))b={biz:lineFrom&&!SPDONE.test(line.slice(ends[0],hits[i].index))?lineBiz:''};
    // 줄의 앞뒤나 윗줄에 다른 사업 이름을 적었으면, 그 줄의 나머지 물건도 그 사업의 것일 수 있다.
    if(b.odd)lineOdd=b.odd;else if(b.full||b.cue||lineBiz)lineOdd='';
    else if(lineOdd)b={biz:'',near:b.biz,odd:lineOdd};
@@ -17181,14 +17188,18 @@ function spendSay(text){
    else if(top.biz&&b.biz!==top.biz)b={biz:'',near:top.biz};
    if(b.biz){
     // 마지막 확인: 글에 적힌 다른 학년·차수·사업·행사와 어긋나면 어느 자리에 적혔든 빼지 않고 묻는다.
-    const said=!!(b.full||b.cue||postBiz[i]||tailBiz===b.biz||top.biz===b.biz||lineBiz===b.biz),near=beside(row),clash=said
-     ?spClash(spScope(line,hits,i),b.biz)||(i===last&&near.rest?near.down.map(l=>spClash(l,b.biz)).find(Boolean):null)
-     :spClash(line,b.biz)||spClash(line.slice(ends[last])+' '+[...line.matchAll(/[(（\[【]([^)）\]】]*)[)）\]】]/g)].map(m=>m[1]).join(' '),b.biz,true)||[...near.up,...near.down].map(l=>spClash(l,b.biz,l.trim().length<=24&&!/(?:요|다|죠|까|니|네)[\s.!~?^]*$/.test(l)&&!l.split(/[^가-힣]+/).some(spPast))).find(Boolean);
+    // ‘책갈피 3천원, 학급운영비 간식 2만원’에서 전에 사업을 고른 책갈피는 쉼표까지만 본다. 뒤의 사업은 간식의 것이다.
+    // 앞 물건의 것으로 정한 사업은 빼고 본다. 등록하지 않은 이름(‘버스비 9만원 (수학여행), 간식비 2만원’)은 뒤 물건의 것일 수도 있어 남긴다.
+    const said=!!(b.full||b.cue||postBiz[i]||tailBiz===b.biz||top.biz===b.biz||lineBiz===b.biz),near=beside(row),mine=hits.slice(0,i).reduce((t,h,k)=>{const n=postBiz[k]?.len||0;return t.slice(0,ends[k])+' '.repeat(n)+t.slice(ends[k]+n)},line),all=b.kept?spScope(mine,hits,i,true):line,clash=said
+     ?spClash(spScope(mine,hits,i),b.biz)||(i===last&&near.rest?near.down.map(l=>spClash(l,b.biz)).find(Boolean):null)
+     :spClash(all,b.biz)||spClash(line.slice(ends[last])+' '+[...all.matchAll(/[(（\[【]([^)）\]】]*)[)）\]】]/g)].map(m=>m[1]).join(' '),b.biz,true)||[...near.up,...near.down].map(l=>spClash(l,b.biz,l.trim().length<=24&&!/(?:요|다|죠|까|니|네)[\s.!~?^]*$/.test(l)&&!l.split(/[^가-힣]+/).some(spPast))).find(Boolean);
     if(clash)b={biz:'',near:b.biz,...(clash.odd?{odd:clash.odd}:{})}
    }
    let t=rough;
    if(b.full){const n=b.biz.split('|').slice(1).join('|');const re=n&&new RegExp([...spKey(n)].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'(?:\\s*(?:예산|사업)|비)?\\s*(?:에서|으로|로|에)?(?![가-힣])');if(re)t=t.replace(re,' ')}
    if(b.cue)t=t.replace(/학급비|학급\s*예산/,' ').replace(/^\s*(?:에서|으로|로)\s/,' ');
+   // 사업 이름을 떼어 낸 자리에 빈 괄호가 남지 않게 한다(‘사탕(학급운영비)’).
+   t=t.replace(/[(（\[【]\s*[)）\]】]/g,' ');
    t=t.split(/\s+/).filter(w=>w&&!/^(?:오늘|나|내가|나는|좀|그리고|또|랑|하고|총|합계|합쳐서|약|정도|모두|다|에서|으로|로|에|을|를|예산|돈|어치|원|짜리|씩)$/.test(w))
     .map(w=>/(?:마을|가을|노을|고을)$/.test(w)?w:w.replace(/^(.{2,}?)(?:에서|으로|이랑|하고|을|를|값|에)$/,'$1')).join(' ').trim();
    if(!t)doubt.push('무엇에 썼는지 적어 주세요.');
