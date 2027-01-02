@@ -12,13 +12,15 @@ exercise('views',async({width,js,load,wait,until,click,goto,shot,today})=>{
  const pick=(q,v)=>js('(()=>{const e=document.querySelector('+JSON.stringify(q)+');e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  const pc=async()=>{if(width<700){await click('[data-pcview]');await wait(160)}};
  await load();await until('document.getElementById("intro").open');await click('#introOK');await wait(200);
- await js('('+((d)=>{
-  const ev=[{id:'mine1',cal:'me',date:d,time:'14:30',title:'가정통신문 회신 확인하고 정리하기',kind:'할 일',from:'나'},
+ // 프로그램은 주말에 다음 주 월요일부터 보여 준다. 일정은 그때 보이는 근무일에 넣고, 오늘 것도 하나 둔다.
+ const shown=new Date(today+'T12:00');while(shown.getDay()%6===0)shown.setDate(shown.getDate()+1);
+ await js('('+((d,now)=>{
+  const ev=[{id:'now1',cal:'me',date:now,time:'09:00',title:'오늘 당직 확인',kind:'일정',from:'나'},{id:'mine1',cal:'me',date:d,time:'14:30',title:'가정통신문 회신 확인하고 정리하기',kind:'할 일',from:'나'},
    {id:'school1',cal:'school',date:d,time:'10:00',title:'부서 협의회',kind:'일정',sec:'업무',place:'회의실',from:'주간업무계획'}];
   localStorage.setItem('work-dash-v2',JSON.stringify({events:ev,memos:[{id:'memo1',text:'강당 열쇠 받기',at:new Date().toISOString()}],
    checklists:[{id:'ck1',owner:'나',title:'연수 이수증 제출',items:[{who:'김가람',text:'제출',done:false},{who:'이나래',text:'제출',done:true}]}],
    spends:[{id:'sp1',kind:'work',biz:'독서 행사',title:'책갈피',amt:30000,date:d},{id:'sp2',kind:'cls',biz:'학급운영비',title:'색지',amt:9000,date:d}]}));
-  return true}).toString()+')('+JSON.stringify(today)+')');
+  return true}).toString()+')('+JSON.stringify(shown.toLocaleDateString('sv-SE'))+','+JSON.stringify(today)+')');
  await load();await wait(300);
 
  if(width>=700){
@@ -30,7 +32,7 @@ exercise('views',async({width,js,load,wait,until,click,goto,shot,today})=>{
     await pick('#pipsel',k);await wait(80);
     const v=await js('(()=>{const p=document.getElementById("pipmini"),t=document.getElementById("pipmt"),r=p.getBoundingClientRect(),line=n=>{const g=document.createRange();g.selectNodeContents(n);return new Set([...g.getClientRects()].map(x=>Math.round(x.top/8))).size};return{title:t.textContent,lines:line(t),text:p.innerText,over:p.scrollWidth>p.clientWidth+1||r.left<0||r.right>innerWidth,days:[...p.querySelectorAll(".wld")].every(n=>n.scrollWidth<=n.clientWidth+1&&getComputedStyle(n).whiteSpace==="nowrap")}})()');
     assert.equal(v.title,name);assert.equal(v.lines,1,name+' 제목이 한 줄');assert.equal(v.over,false,name+' 넘침');assert.ok(v.days);
-    assert.ok(v.text.includes(text),name+' 내용');assert.ok(!v.text.includes('미리보기'),name+' 문구');
+    assert.ok(v.text.includes(text),name+' 내용');if(k==='week')assert.ok(v.text.includes('오늘 당직 확인'),'주말이어도 오늘 일정을 빼지 않는다');assert.ok(!v.text.includes('미리보기'),name+' 문구');
     if(font==='120')await shot('mini-'+k,'#pipmini');
    }
    // 다른 화면으로 옮겨도 작은 창은 그대로 있고, 적던 글도 남는다.

@@ -281,8 +281,21 @@ async function check(width,height){
   d.memos=[{id:'fixture-ask',task:true,text:'가상 시트에 성과 입력하기',at:new Date().toISOString(),links:['https://docs.google.com/spreadsheets/d/${id}/edit?gid=63#gid=63'],linkShot:true},...(d.memos||[])];localStorage.setItem(k,JSON.stringify(d));return true})()`);
  await w.loadFile(path.join(__dirname,'../app/index.html'),{hash:'sched-todo'});await w.webContents.reload();await wait(700);
  await run('(()=>{const d=document.getElementById("intro");if(d.open)d.close();location.hash="sched-todo";return true})()');
- const ask='[...document.querySelectorAll("a[data-note-url]")].find(a=>a.offsetWidth)';
- await until('!!'+ask,'할 일의 시트 링크');
+ // 캡처에서 읽은 주소는 확인하기 전까지 정상 링크(바로 열리는 주소)로 두지 않는다. 열어 보고 맞으면 저장한다.
+ const ask='[...document.querySelectorAll("a[data-note-url]")].find(a=>a.offsetWidth)',raw='[...document.querySelectorAll("[data-url-check]")].find(a=>a.offsetWidth)';
+ await until('!!'+raw,'할 일의 시트 링크');
+ assert.equal(await run('!!'+ask),false,'확인하지 않은 주소는 바로 열리는 링크가 아니다');
+ assert.equal(await run(raw+'.textContent'),'구글 시트 열기');
+ await run(raw+'.click();true');await until('document.getElementById("sheetDialog").open','링크 확인 창');
+ assert.equal(embed.snapshot().open,false);
+ await run('document.getElementById("urlTry").click();true');
+ await until(()=>embed.snapshot().open&&shown()&&embed.view().webContents.getURL().endsWith('doc='+id+'#gid=63'),'확인 전 열어 보기');
+ await click('#embedClose');await until(()=>embed.snapshot().open===false,'열어 본 시트 닫기');
+ await run('location.hash="sched-todo";true');await until('!!'+raw,'열어 보기만 한 주소는 아직 확인 전이다');
+ await run(raw+'.click();true');await until('document.getElementById("sheetDialog").open','링크 확인 창 다시');
+ await run('document.getElementById("sheetAccept").click();true');
+ await until('!!'+ask,'확인한 시트 링크');
+ assert.equal(await run('!!'+raw),false);
  assert.equal(await run(ask+'.textContent'),'구글 시트 열기');
  await run(ask+'.click();true');
  await until(()=>embed.snapshot().open&&shown()&&embed.view().webContents.getURL().endsWith('doc='+id+'#gid=63'),'쪽지 링크를 창 안에서 열기');

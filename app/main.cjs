@@ -206,12 +206,17 @@ ipcMain.handle('dash:read-capture',async(e,pixels,width,height,latin)=>{
   const text=await require('./read-capture.cjs').readCapture(pixels,width,height,latin===true);
   return canUse(e)&&account===owner?text:'';
 });
+// 쪽지 캡처에서 읽은 주소와 그 주소가 적힌 그림의 자리. 화면이 원본을 잘라 보여 주며 확인받는다.
+const noteUrlBoxes=(urls,width,height)=>(Array.isArray(urls)?urls:[]).slice(0,8).map(u=>{
+  const b=u?.box,ok=b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0&&b.x<width&&b.y<height;
+  return {url:String(u?.url||'').slice(0,600),box:ok?{x:b.x,y:b.y,w:b.w,h:b.h}:null,missed:u?.missed===true,rows:Math.max(1,Math.min(9,Number(u?.rows)||1)),next:String(u?.next||'').slice(0,200)};
+});
 // 쪽지 캡처: 인쇄 글자는 지금까지처럼, 손으로 쓴 쪽지는 손글씨 인식기로 이 PC에서만 읽습니다. 밖으로 보내지 않습니다.
 ipcMain.handle('dash:read-note',async(e,pixels,width,height)=>{
   if(!canUse(e))return null;
   const owner=account;
   const note=await require('./read-capture.cjs').readNote(pixels,width,height);
-  return canUse(e)&&account===owner?{text:String(note.text||''),hand:note.hand===true,check:note.check===true,busy:note.busy===true}:null;
+  return canUse(e)&&account===owner?{text:String(note.text||''),hand:note.hand===true,check:note.check===true,busy:note.busy===true,urls:noteUrlBoxes(note.urls,width,height)}:null;
 });
 // 품의 화면이나 예산 명세서 캡처: 이 PC에서만 읽어 건명·사업·금액·날짜를 뽑아 돌려줍니다.
 // 표가 든 캡처(업무배정표, 비상연락망, 계정 안내)를 이 PC에서 읽어 줄과 칸으로 돌려줍니다. 밖으로 보내지 않습니다.
@@ -232,28 +237,30 @@ ipcMain.handle('dash:read-pdf',async(e,bytes)=>{
   return got&&canUse(e)&&account===owner?got:null;
 });
 // 로그인 전이나 학교 설정을 바꾸기 전에 이 PC에 넣어 둔 자료를 읽어 온다. 읽기만 하고, 같은 사람의 공간만 연다.
-let carry,carrying;
-function readSpace(partition){
+let carry;
+// again: 첫 번째에 시간이 모자랐으면(PC가 바쁠 때) 두 번째는 더 오래 기다린다. 못 읽으면 오류로 끝내 ‘자료 없음’과 구별한다.
+function readSpace(partition,again){
   const {WebContentsView}=require('electron');
   const view=new WebContentsView({webPreferences:{...(partition?{partition}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   const page=view.webContents;
   const limit=require('./carry.cjs').LIMIT;
-  const read=`(()=>{const g=k=>{try{const v=localStorage.getItem(k);return typeof v==='string'&&v.length<=${limit}?v:null}catch{return null}};`+
+  // 저장소를 읽다가 난 오류는 ‘자료 없음’으로 바꾸지 않고 그대로 내보내, 한 번 더 열어 보게 한다. 너무 큰 자료는 크다고 알린다.
+  const read=`(()=>{const g=k=>{const v=localStorage.getItem(k);return typeof v!=='string'?null:v.length<=${limit}?v:{big:1}};`+
     `return {space:g('work-dash-space-v1'),live:g('work-dash-live-v1'),base:g('work-dash-v2')}})()`;
   page.setWindowOpenHandler(()=>({action:'deny'}));
   return Promise.race([
     page.loadFile(path.join(__dirname,'blank.html')).then(()=>page.executeJavaScript(read)),
-    new Promise(resolve=>setTimeout(resolve,8000,null).unref())
-  ]).catch(()=>null).finally(()=>{try{page.close()}catch{}});
+    new Promise((_,no)=>setTimeout(no,again?20000:8000,Error('timeout')).unref())
+  ]).finally(()=>{try{page.close()}catch{}})
+    // 프로그램이 꺼지는 중이어도 여기서 실패한다. 그 자리에서 다음 창을 만들면 비정상으로 끝나므로 한 박자 쉬고 알린다.
+    // 꺼지는 중이면 이 기다림이 끝나기 전에 프로그램이 끝나 새 창을 만들지 않는다.
+    .catch(async e=>{await new Promise(r=>setTimeout(r,700));throw e});
 }
 ipcMain.handle('dash:carry',async e=>{
-  if(!canUse(e)||account.mode!=='school'||!carry||carrying)return [];
+  if(!canUse(e)||account.mode!=='school'||!carry)return [];
   const owner=account;
-  carrying=true;
-  try{
-    const found=await carry.find(owner);
-    return canUse(e)&&account===owner?found:[];
-  }catch{return []}finally{carrying=false}
+  const found=await carry.find(owner).catch(()=>[{from:'local',sets:[],failed:true}]);
+  return canUse(e)&&account===owner?found:[];
 });
 const oz=require('./oz-viewer.cjs');
 const inBudget=e=>canUse(e)&&e.senderFrame.url===home+'#data-budget';
@@ -451,9 +458,19 @@ ipcMain.handle('school:sheets', async (e,op,input) => {
   }
   return sheetSession(op,input);
 });
-// 내 자료 맞추기: 내 할 일·내 일정·메모를 로그인한 본인 계정의 드라이브 파일 하나에 두고 여러 PC에서 맞춘다.
+// 내 자료 맞추기: 내 할 일·내 일정·메모를 로그인한 본인 계정의 드라이브에 두고 여러 PC에서 맞춘다.
 // 무엇이 언제 바뀌었는지 적는 장부는 화면이 자료 옆에 보관하고, 본체는 구글 연결만 보관한다. 켜고 끄는 것은 PC마다 본인이 정한다.
 let ownKey=null,ownAbort=null;
+// 이 PC를 가리키는 짧은 글자. PC마다 자기 파일에만 쓰기 위한 것으로, 이 PC에만 보관한다.
+// 프로그램 폴더를 통째로 다른 PC에 옮겨 와도 같은 글자를 함께 쓰지 않게 컴퓨터 이름의 짧은 값을 곁에 적어 견준다.
+function ownPc(){
+  const fs=require('node:fs'),file=path.join(app.getPath('userData'),'own-pc.json');
+  const host=require('node:crypto').createHash('sha256').update(require('node:os').hostname()).digest('hex').slice(0,16);
+  try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v?.host===host&&/^[A-Za-z0-9]{10}$/.test(v.id))return v.id}catch{}
+  const id=require('./own-merge.cjs').newPc();
+  // 적어 둘 수 없으면 화면의 장부에 적힌 글자를 쓴다.
+  try{const next=file+'.next';fs.writeFileSync(next,JSON.stringify({id,host}));fs.renameSync(next,file);return id}catch{return undefined}
+}
 ipcMain.handle('own:sync',async(e,op,input)=>{
   const who=account;
   if(!canUse(e)||who?.mode!=='school'||!login)return {error:'account'};
@@ -485,7 +502,7 @@ ipcMain.handle('own:sync',async(e,op,input)=>{
         if(!got)return {error:'connect'};
         ownKey={...got,who};
       }
-      const out=await run({key:ownKey.key,signal,items:input.items,led:input.led,held:input.held,
+      const out=await run({key:ownKey.key,signal,items:input.items,led:input.led,held:input.held,pc:ownPc(),
         file:typeof input.file==='string'?input.file:undefined,mode:input.mode});
       if(!same())return {error:'account'};
       // 구글이 열쇠를 받지 않으면 한 번만 새로 받아 다시 해 본다.

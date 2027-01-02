@@ -25,7 +25,7 @@ ipcMain.handle('dash:read-capture',(_,pixels,w,h,latin)=>readCapture(pixels,w,h,
 let fake=null;
 // fake가 묶음이면 넣은 차례대로 하나씩 돌려주고, wait가 있으면 그만큼 늦게 돌려준다(읽는 사이 다음 사진이 들어오는 경우).
 ipcMain.handle('dash:read-note',async(_,pixels,w,h)=>{const queued=Array.isArray(fake)?fake.shift():fake;if(!Array.isArray(fake)||!fake.length)fake=null;
- const note=queued||await readNote(pixels,w,h);if(note.wait)await new Promise(r=>setTimeout(r,note.wait));notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true}});
+ const note=queued||await readNote(pixels,w,h);if(note.wait)await new Promise(r=>setTimeout(r,note.wait));notes.push(note);return {text:note.text,hand:note.hand===true,check:note.check===true,busy:note.busy===true,urls:note.urls||[]}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fixture=fs.readFileSync(path.join(__dirname,'fixture-hand.png')).toString('base64');
 async function test(width,view){
@@ -208,7 +208,7 @@ async function test(width,view){
  const spill=()=>js(`[...document.querySelectorAll('html,#cands,#cands .cand')].filter(x=>x.offsetWidth&&x.scrollWidth>x.clientWidth+2).map(x=>x.id||x.className||x.tagName)`);
  fake={text:phone('2029.06.11 08:33','[교무회의 안내]','* 일시:2029년6월 18일(월)14:30~','*장소:가상실','* 안내 사항:','-회의에서 논의할 안건 주제를 구글시트에 입력해 주세요.',sheet,'-각 담당자께서는 회의 자료를 미리 준비해 주시기 바랍니다.'),hand:true};
  await feed(fixture,'회의쪽지.png');await wait(150);await until(done);
- assert.deepEqual(await js('[...document.querySelectorAll("#cands .cand")].map(c=>[c.querySelector("input[type=checkbox]").checked,!!c.querySelector("a.noteUrl")])'),[[true,false],[true,true],[true,false]]);
+ assert.deepEqual(await js('[...document.querySelectorAll("#cands .cand")].map(c=>[c.querySelector("input[type=checkbox]").checked,!!c.querySelector("button.noteUrl[data-url-check]"),!!c.querySelector("a.noteUrl")])'),[[true,false,false],[true,true,false],[true,false,false]]);
  // 접힌 카드의 제목은 왼쪽에서 시작한다.
  assert.ok(await js('[...document.querySelectorAll("#cands summary")].every(x=>x.querySelector("strong").getBoundingClientRect().left-x.getBoundingClientRect().left<40)'));
  assert.ok(await js('document.querySelector("#cands").innerText.includes("주소가 틀릴 수 있어요")'),'캡처에서 읽은 주소라고 알린다');
@@ -218,7 +218,22 @@ async function test(width,view){
  const got=(await state()).events.filter(e=>e.date==='2029-06-18'&&/교무회의|안건|회의 자료/.test(e.title));
  assert.equal((await state()).events.length,was+3);
  assert.deepEqual(got.map(e=>[e.kind,e.time,e.place,(e.links||[]).join()]).sort((a,b)=>b[1].localeCompare(a[1])||b[3].localeCompare(a[3])),[['일정','14:30','가상실',''],['마감','','',sheet],['마감','','','']]);
- // 2-2. 날짜 없는 부탁: 이름 명단은 저장하지 않고, 할 일은 링크와 함께 기한 없이 담긴다. 취소하면 모두 빠진다.
+ // 확인하지 않은 주소는 저장한 뒤에도 바로 열리는 링크가 아니다. 메신저에서 복사한 주소로 고치면 그 주소로 남는다.
+ const ask=got.find(e=>e.links?.length),right=sheet.replaceAll('0','O');
+ assert.equal(ask.linkShot,true);
+ await js('openEv('+JSON.stringify(ask.id)+');true');await until('!![...document.querySelectorAll("[data-url-check^=\'e:\']")].find(x=>x.offsetWidth)');
+ assert.equal(await js('!![...document.querySelectorAll("a[data-note-url]")].find(x=>x.offsetWidth&&x.href.includes("1AbCdEfGh"))'),false);
+ const openAsk=async v=>{await js('[...document.querySelectorAll("[data-url-check^=\'e:\']")].find(x=>x.offsetWidth).click();true');await until('document.getElementById("sheetDialog").open');await js(`document.getElementById('urlFix').value=${JSON.stringify(v)};document.getElementById('sheetAccept').click();true`);await wait(200)};
+ await openAsk('javascript:alert(1)');
+ assert.ok(await js('document.getElementById("sheetDialog").open&&document.getElementById("sheetError").textContent.includes("https://")'),'주소가 아니면 저장하지 않는다');
+ await js('document.getElementById("sheetCancel").click();true');await wait(80);
+ assert.deepEqual((await state()).events.find(e=>e.id===ask.id).links,[sheet]);
+ await openAsk(right);
+ const fixed=(await state()).events.find(e=>e.id===ask.id);
+ assert.deepEqual([fixed.links,!!fixed.linkShot],[[right],false]);
+ assert.equal(await js('!![...document.querySelectorAll("a[data-note-url]")].find(x=>x.href.includes("1AbCdEfGh"))'),true);
+ await js('document.getElementById("evd").hidden=true;location.hash="home";true');await wait(200);
+ // 2-2. 날짜 없는 부탁: 이름 명단은 할 일에 넣지 않고, 할 일은 링크와 함께 기한 없이 담긴다. 취소하면 모두 빠진다.
  await click('#clear');
  fake={text:phone('2029.06.11 15:46','2학기 독서우수아 추천부탁드려요.','아래 링크에 추천 사유를 입력해 주세요.','https://form.example/a1','1-1가나다,라마바,사아자','2-1 차카타,파하가,나다라'),hand:true};
  await feed(fixture,'추천쪽지.png');await wait(150);await until(done);
@@ -230,12 +245,41 @@ async function test(width,view){
  const added=(await state()).memos.slice(0,2);
  assert.equal((await state()).memos.length,memos+2);
  assert.deepEqual(added.map(m=>[m.task,(m.links||[]).join()]).sort((a,b)=>a[1].localeCompare(b[1])),[[true,''],[true,'https://form.example/a1']]);
- assert.ok(!JSON.stringify(await state()).includes('차카타'),'학생 이름이 저장되면 안 된다');
- const link=await js(`[...document.querySelectorAll('a.noteUrl')].map(a=>[a.href,a.target,a.rel,a.textContent]).find(a=>a[0].includes('form.example'))`);
- assert.deepEqual(link,['https://form.example/a1','_blank','noopener noreferrer','링크 열기 · form.example']);
+ // 이름은 쪽지 기록 말고는 남지 않는다(기록에 남기는 것은 2027-01-02 나나의 결정).
+ {const s=await state();delete s.logs;assert.ok(!JSON.stringify(s).includes('차카타'),'학생 이름이 할 일이나 메모에 저장되면 안 된다')}
+ const link=await js(`[...document.querySelectorAll('.noteUrl')].map(a=>[a.tagName,a.dataset.u||a.href,a.textContent]).find(a=>a[1].includes('form.example'))`);
+ assert.deepEqual(link,['BUTTON','https://form.example/a1','링크 열기 · form.example']);
+ // 후보에서 미리 확인한 주소는 저장할 때 바로 정상 링크가 된다.
+ // 등록을 취소하고 다시 볼 때도 캡처에서 읽은 주소인 것을 잊지 않는다.
+ await click('#undoNote');await wait(200);await until('!!document.querySelector("#cands [data-url-check]")');
+ await js('document.querySelector("#cands [data-url-check]").click();true');await until('document.getElementById("sheetDialog").open');
+ await js('document.getElementById("urlFix").value="https://form.example/aI";document.getElementById("sheetAccept").click();true');await wait(200);
+ assert.ok(await js('document.getElementById("drop").value.includes("https://form.example/aI")&&!document.querySelector("#cands [data-url-check]")'));
+ await click('[data-undated]');await wait(200);
+ const sure=(await state()).memos.find(m=>m.links?.length);assert.deepEqual([sure.links,sure.linkShot],[['https://form.example/aI'],undefined]);
+ const open=await js(`[...document.querySelectorAll('a.noteUrl')].map(a=>[a.href,a.target,a.rel,a.textContent]).find(a=>a[0].includes('form.example'))`);
+ assert.deepEqual(open,['https://form.example/aI','_blank','noopener noreferrer','링크 열기 · form.example']);
  await click('#undoNote');await wait(200);
  assert.equal((await state()).memos.length,memos,'등록 취소로 두 할 일이 모두 빠진다');
  await click('#clear');
+
+ // 2-3. 링크를 확인하는 창에는 캡처에서 그 주소가 적힌 자리를 잘라 보여 주고, 빠진 글자와 이어지는 줄을 알린다.
+ fake={text:'참석 여부 투표해 주세요.\nhttps://form.example/room7\nAb12cd',hand:true,urls:[{url:'https://form.example/room7',box:{x:40,y:60,w:600,h:90},missed:true,rows:1,next:'Ab12cd'}]};
+ await feed(fixture,'주소쪽지.png');await wait(150);await until(done);
+ await until('!!document.querySelector("#cands [data-url-check]")');
+ assert.equal(await js('!!document.querySelector("#cands a[data-note-url]")'),false,'확인 전에는 바로 열리는 링크가 없다');
+ await js('document.querySelector("#cands [data-url-check]").click();true');await until('document.getElementById("sheetDialog").open&&document.querySelector(".urlPic")?.naturalWidth>0');
+ const look=await js('(()=>{const d=document.getElementById("sheetDialog"),p=d.querySelector(".urlPic"),f=document.getElementById("urlFix");return {wide:d.scrollWidth>d.clientWidth+1,pic:[p.naturalWidth,p.naturalHeight],seen:p.getBoundingClientRect().width>100,text:d.innerText,value:f.value}})()');
+ assert.deepEqual([look.wide,look.seen,look.value],[false,true,'https://form.example/room7']);
+ assert.ok(look.pic[0]>=600&&look.pic[0]<=660&&look.pic[1]>=90&&look.pic[1]<=150,'주소가 적힌 자리만 잘라 보여 준다 '+look.pic);
+ assert.match(look.text,/원본에 글자가 더 있는 것 같아요/);assert.match(look.text,/다음 줄 ‘Ab12cd’도 주소의 일부/);
+ await wait(300);fs.writeFileSync(path.join(out,width+'-'+(view||'m')+'-hand-url.png'),(await w.webContents.capturePage()).resize({width}).toPNG());
+ await click('#urlJoin');assert.equal(await js('document.getElementById("urlFix").value+"|"+!!document.getElementById("urlJoin")'),'https://form.example/room7Ab12cd|false');
+ await click('#sheetAccept');await wait(200);
+ assert.equal(await js('!document.getElementById("sheetDialog").open&&!document.querySelector("#cands [data-url-check]")&&document.querySelector("#cands a[data-note-url]").href'),'https://form.example/room7Ab12cd');
+ await click('[data-undated]');await wait(200);
+ {const s=await state(),m=s.memos.find(m=>m.links?.length);assert.deepEqual([m.links,m.linkShot],[['https://form.example/room7Ab12cd'],undefined]);assert.ok(!JSON.stringify(s).includes('data:image'),'원본 그림은 저장하지 않는다')}
+ await click('#undoNote');await wait(200);await click('#clear');
 
  // 3. 화면을 찍은 또렷한 글자는 지금까지처럼 읽고 알아서 등록한다(손글씨 읽기를 거치지 않는다).
  const count=(await state()).events.length;

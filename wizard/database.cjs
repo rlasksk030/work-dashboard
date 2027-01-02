@@ -4,7 +4,8 @@ const fs=require('node:fs'),path=require('node:path');
 const folder=path.join(__dirname,'..','supabase','migrations');
 const weekFile='20261226090000_school_shared_week.sql';
 const migrations=['20261220153919_school_shared_work.sql','20261220155528_school_member_query_plan.sql',
- '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql',weekFile,'20261229023000_school_progress.sql'];
+ '20261220160448_school_team_roles.sql','20261221071000_school_sheet_links.sql',weekFile,'20261229023000_school_progress.sql',
+ '20270102120000_school_take_back.sql'];
 function sources(){
  const found=fs.readdirSync(folder).filter(f=>f.endsWith('.sql')).sort();
  if(JSON.stringify(found)!==JSON.stringify(migrations))throw Error('manifest');

@@ -180,6 +180,28 @@ exercise('notes',async({width,js,load,wait,until,value,click,goto,shot,today,dat
  assert.equal((await state()).events.at(-1).date,'2027-04-15');
  assert.ok((await state()).logs[0].text.includes('15:00 검토 회의'));
  assert.deepEqual((await state()).trainings[0].done,{});
+ // 날짜가 있는 일과 부탁 여러 개가 한 쪽지에 있으면, 부탁마다 따로 보이고 고른 것만 따로 담긴다(WD-113 6번).
+ {
+  const was=await state(),words=['물품 목록','점검표','배치도','주차 신청서'],loose=()=>js('Array.from(document.querySelectorAll("#cands [data-loose]"),n=>[n.getAttribute("aria-label").replace(" 담을지 선택",""),n.checked])');
+  // 일정이 두 개면 부탁이 어느 날짜에 딸린 것인지 알 수 없어, 날짜 없는 부탁으로 따로 보여 준다.
+  await drop('1. 2027. 4. 23. 14:00 교육과정 협의회\n2. 2027. 4. 27. 15:00 안전 협의회\n\n학급별 물품 목록을 제출해 주세요.\n방송 장비 점검표를 작성해 주세요.\n도서관 좌석 배치도를 보내 주세요.\n해당되는 분은 주차 신청서를 제출해 주세요.');
+  assert.deepEqual((await fields()).filter(c=>c.date).map(c=>[c.date,c.title]),[['2027-04-23','교육과정 협의회'],['2027-04-27','안전 협의회']]);
+  const seen=await loose();assert.deepEqual(seen.map(x=>x[1]),[true,true,true,false],JSON.stringify(seen));
+  for(const [i,w] of words.entries())assert.ok(seen[i][0].includes(w)&&!words.some((o,j)=>j!==i&&seen[i][0].includes(o)),seen[i][0]);
+  assert.match(await js('document.getElementById("looseHead").textContent'),/날짜가 없는 부탁 4건/);
+  await shot('loose-asks','#cands');
+  // 체크 표시와 부탁 첫 줄의 높이가 맞는다.
+  const off=await js('Array.from(document.querySelectorAll("#cands [data-loose]"),n=>{const a=n.getBoundingClientRect(),b=n.nextElementSibling.querySelector("b").getBoundingClientRect();return Math.round(Math.abs((a.top+a.bottom-b.top-b.bottom)/2))})');
+  assert.ok(off.every(x=>x<=2),'체크와 글자의 높이 차이 '+off);
+  await click('#cands [data-loose="1"]');await click('#reg');
+  const now=await state(),made=now.memos.filter(m=>!(was.memos||[]).some(o=>o.id===m.id)),texts=()=>state().then(s=>s.memos.filter(m=>made.some(o=>o.id===m.id)).map(m=>[m.text,!!m.done]));
+  assert.equal(now.events.length,was.events.length+2);
+  assert.deepEqual(made.map(m=>[m.text,m.task]).sort(),[['도서관 좌석 배치도 보내기',true],['학급별 물품 목록 제출하기',true]]);
+  // 화면을 다시 열어도 따로 남고, 하나를 끝내도 다른 하나는 그대로다.
+  const before=await texts();await load();await wait(300);assert.deepEqual(await texts(),before);
+  await goto('home');await vis('[data-note-check="'+made[0].id+'"]');
+  assert.deepEqual((await state()).memos.filter(m=>made.some(o=>o.id===m.id)).map(m=>[m.id===made[0].id,!!m.done]).sort(),[[false,false],[true,true]]);
+ }
  await goto('home');
  if(width===1366){
   await js('document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));true');

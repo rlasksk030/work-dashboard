@@ -56,9 +56,12 @@ function layoutOf(gray,w,h){
 }
 const wait=(promise,ms)=>{let t;return Promise.race([promise,new Promise((_,no)=>{t=setTimeout(()=>no(Error('timeout')),ms)})]).finally(()=>clearTimeout(t))};
 let busy=false;
+// 읽기 창이 멈추면 기다림마다 이 시간에서 끊는다. 하나라도 끝없이 기다리면 그 뒤에 넣는 PDF까지 모두 못 읽는다.
+const LIMIT={load:15000,ready:15000,open:30000,page:40000,close:3000};
 // bytes: PDF 파일 내용. View: Electron의 WebContentsView. ocr(pixels,w,h): 스캔한 쪽을 읽을 함수(없어도 됩니다).
 // 돌려주는 값: {rows, cut}. cut은 일부만 읽었을 때만 있습니다({total: 전체 쪽, read: 읽은 쪽, scans: 글자 인식을 못 한 스캔 쪽, lines: 줄이 넘쳐 자름, pics: 글자와 큰 그림이 함께 있어 그림 속 글을 읽지 않은 쪽}).
-async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
+async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3,limit}={}){
+  const max={...LIMIT,...limit};
   if(busy||!View||!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>10*1024*1024||
      !(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46))return null;
   busy=true;
@@ -74,14 +77,15 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
     page.session.setPermissionRequestHandler((_,__,done)=>done(false));
     page.setWindowOpenHandler(()=>({action:'deny'}));
     page.on('will-navigate',e=>e.preventDefault());
-    await wait(page.loadFile(path.join(__dirname,'pdf-read.html')),15000);
-    for(let i=0;i<100&&!(await page.executeJavaScript('window.pdfReady===true'));i++)await new Promise(r=>setTimeout(r,100));
-    const total=await wait(page.executeJavaScript('pdfOpen('+JSON.stringify(Buffer.from(bytes).toString('base64'))+')'),30000);
+    await wait(page.loadFile(path.join(__dirname,'pdf-read.html')),max.load);
+    // 준비됐다는 표시를 못 보았어도 열어 본다. 정말 준비되지 않았으면 아래에서 바로 끝난다.
+    for(const end=Date.now()+max.ready;Date.now()<end&&!(await wait(page.executeJavaScript('window.pdfReady===true'),max.ready));)await new Promise(r=>setTimeout(r,100));
+    const total=await wait(page.executeJavaScript('pdfOpen('+JSON.stringify(Buffer.from(bytes).toString('base64'))+')'),max.open);
     if(!Number.isInteger(total)||total<1)return null;
     const out=[];let read=0,seen=0,scans=0,pics=0,over=false;
     for(let n=1;n<=Math.min(total,pages);n++){
       seen=n;
-      const p=await wait(page.executeJavaScript('pdfPage('+n+')'),40000);
+      const p=await wait(page.executeJavaScript('pdfPage('+n+')'),max.page);
       if(!p||!Number.isInteger(p.w)||!Number.isInteger(p.h)||!Array.isArray(p.words))continue;
       const gray=new Uint8Array(Buffer.from(String(p.gray||''),'base64'));
       const fits=gray.length===p.w*p.h;
@@ -104,7 +108,7 @@ async function readPdfInfo(bytes,{View,ocr,pages=15,scanned=3}={}){
       ...(part?{cut:{total,read:seen,scans,lines:over,...(pics?{pics}:{})}}:{})};
   }catch{return null}
   finally{
-    try{await view?.webContents.executeJavaScript('pdfClose()').catch(()=>{})}catch{}
+    try{if(view)await wait(view.webContents.executeJavaScript('pdfClose()'),max.close)}catch{}
     try{view?.webContents.close()}catch{}
     busy=false;
   }

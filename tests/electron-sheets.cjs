@@ -14,7 +14,7 @@ fs.mkdirSync(out,{recursive:true});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const staff=['second@school.example','third@school.example'];
 const id='fixtureFileId1234';
-let schoolOnly=false,managerMode=false;
+let schoolOnly=false,managerMode=false,expire='',gone=false;
 let waitStaff=[],joins=[];
 // 학교 폴더에 남아 있는 명단 밖 계정(전출 간 선생님 등)과, 내 드라이브에서 학교 폴더로 옮긴 시트.
 let outsiders=[],drops=[],moved=[],teamOn=false;
@@ -25,13 +25,16 @@ ipcMain.handle('school:roles',()=>({members:[{email:'first@school.example',role:
 ipcMain.handle('school:neis',()=>({enabled:false}));
 ipcMain.handle('school:lock',()=>({items:[],log:[]}));
 ipcMain.handle('school:sheets',async(e,op,x)=>{
+ if(expire===op){expire='';connected=false;gone=true;return {error:'connect'}}
+ // 진짜 프로그램은 연결이 끝나면 다시 연결할 때까지 모든 요청에 같은 답을 한다.
+ if(gone&&!['status','connect'].includes(op))return {error:'connect'};
  if(op==='status')return {enabled:true,connected,staff:managerMode?[]:staff,schoolOnly,managerMode,team:schoolOnly||teamOn,folderId:schoolOnly?'fixtureFolder01':undefined};
  if(op==='checkFolder'&&schoolOnly&&connected&&outsiders.length)return {error:'outsider'};
  if(op==='folderOthers'){assert.ok(managerMode&&connected);assert.deepEqual(x,{managerMode:true});return {emails:[...outsiders],other:1}}
  if(op==='dropStaff'){assert.ok(managerMode&&connected);assert.deepEqual(x,{confirmed:true,managerMode:true,emails:outsiders});drops.push([...outsiders]);const removed=outsiders;outsiders=[];return {removed,left:[],other:1}}
  if(op==='checkFolder'&&schoolOnly&&connected)return waitStaff.length?{verified:true,waiting:managerMode?[...waitStaff]:waitStaff.length}:{verified:true};
  if(op==='joinStaff'){assert.ok(managerMode&&connected);assert.deepEqual(x,{confirmed:true,managerMode:true});joins.push([...waitStaff]);const added=waitStaff;waitStaff=[];return {added,waiting:[]}}
- if(op==='connect'){assert.equal(x.managerMode,managerMode);return {connected:connected=true}}
+ if(op==='connect'){assert.equal(x.managerMode,managerMode);gone=false;return {connected:connected=true}}
  if(!connected || mode!=='school')return {error:'disabled'};
  if(offline)return {error:'network'};
  if(op==='create'){
@@ -185,7 +188,7 @@ async function check(width,local=false){
   assert.deepEqual(trashedFiles,[]);await click('#sheetAccept');
   await until("document.querySelector('#ownbox [data-ownname]')?.value!=='내 초안'");
   assert.deepEqual(trashedFiles,[id]);trashedFiles.length=0;
-  w.destroy();return;
+  await lost();w.destroy();return;
  }
  await click('#ownnew');
  await value('#sheetForm [name=title]','공동 연수 일정');
@@ -263,14 +266,63 @@ async function check(width,local=false){
   assert.deepEqual(moved,[id]);teamOn=false;
  }
  w.destroy();
+ // 연결이 만료되면(공용 계정은 7일마다 끊길 수 있다) 보던 화면에 안내가 보이고, 관리자는 학교 공용 계정, 교사는 본인 계정으로 다시 연결한다(WD-111 12번).
+ async function lost(){
+  const on="document.getElementById('sheetConnect').hidden",off='!'+on;
+  const seen=q=>run('(()=>{const n=document.querySelector('+JSON.stringify(q)+');return n&&n.checkVisibility()&&n.offsetHeight>0?n.textContent:""})()');
+  const connect=async()=>{
+   await run('location.hash='+JSON.stringify(managerMode?'set-accounts':'data-sheet'));await until("document.getElementById('sheetConnect').offsetWidth>0");
+   assert.equal(await seen('#sheetConnect'),managerMode?'학교 공용 AIEP 연결':'내 AIEP 파일 사용 승인');
+   await click('#sheetConnect');await until("!!document.getElementById('sheetAccept')");
+   assert.match(await run("document.getElementById('sheetForm').textContent"),managerMode?/지정된 학교 공용 AIEP를 선택/:/본인의 AIEP 계정을 선택/);
+   await click('#sheetAccept');await until(on+"&&!document.getElementById('sheetForm')");await wait(150)
+  };
+  // 관리자 화면을 열면 ‘학교 연결 점검’도 0.25초 뒤 저절로 같은 것을 확인한다. 그 점검이 끝난 다음 누른다.
+  const checked=async()=>{await wait(managerMode?400:200);if(managerMode)await until("!document.getElementById('scRun').disabled")};
+  const mine=()=>run("JSON.stringify((({events,memos,sheets})=>[events,memos,sheets.length])(JSON.parse(localStorage.getItem('work-dash-v2'))))"),kept=await mine();
+  assert.ok(await run(on));
+  const own=managerMode?/학교 공용/:/본인 AIEP/;
+  // 1) ‘저장 위치 확인’을 눌렀을 때
+  await run('location.hash='+JSON.stringify(managerMode?'set-accounts':'data-sheet'));await until("document.getElementById('sheetCheck').offsetWidth>0");await checked();
+  await run("document.getElementById('mini-toast')?.setAttribute('hidden','');true");
+  expire='checkFolder';await click('#sheetCheck');await until(off);await wait(150);
+  assert.match(await seen('#folderCheck'),/다시 연결/,'누른 자리에 안내');
+  assert.match(await seen(managerMode?'#adminDriveNote':'#sheetNote'),/연결이 끝났어요/);assert.match(await seen(managerMode?'#adminDriveNote':'#sheetNote'),own);
+  await shot((managerMode?'manager':'school')+'-drive-lost');
+  // 2) 업무 시트·공유 폴더 화면에서도 같은 구분으로 안내한다.
+  await run("location.hash='data-sheet'");await wait(200);assert.match(await seen('#sheetNote'),/연결이 끝났어요/);assert.match(await seen('#sheetNote'),own);
+  await run("location.hash='data-folder'");await wait(200);assert.match(await seen('#folderNote'),/연결이 끝났어요/);assert.match(await seen('#folderNote'),own);
+  await run("location.hash='req-poll'");await wait(200);assert.match(await seen('#surveyStatus'),/연결이 끝났어요/);
+  // 3) 다시 켜도 처음 연결하는 것처럼 안내하지 않는다.
+  await w.reload();await until("document.getElementById('sheetNote').textContent.includes('연결이 끝났어요')");
+  if(width<701){await click('[data-mtab="all"]');await click('[data-mgo="data-sheet"]')}
+  await connect();
+  assert.doesNotMatch(await run("document.getElementById('sheetNote').textContent+document.getElementById('adminDriveNote').textContent"),/연결이 끝났어요/);
+  assert.doesNotMatch(await seen('#folderCheck'),/다시 연결/);
+  // 4) 다른 화면을 보는 동안 만료되면 그 화면에서 알리고, 단추 하나로 다시 연결하는 곳에 간다.
+  expire='surveys';await run("location.hash='req-poll'");await until(off);await wait(100);
+  assert.match(await seen('#surveyStatus'),own);
+  assert.match(await seen('#mini-toast'),/연결이 끝났어요/);await click('#mini-toast button');
+  await until("document.getElementById('sheetConnect').offsetWidth>0");
+  assert.equal(await run('location.hash'),managerMode?'#set-accounts':'#data-sheet');
+  await run("document.getElementById('sheetCancel')?.click();true");await connect();
+  // 5) 새로고침 없이 바로 다시 연결해도 ‘먼저 다시 연결해 주세요’가 남지 않는다.
+  await run('location.hash='+JSON.stringify(managerMode?'set-accounts':'data-sheet'));await until("document.getElementById('sheetCheck').offsetWidth>0");await checked();
+  expire='checkFolder';await click('#sheetCheck');await until(off);await wait(150);assert.match(await seen('#folderCheck'),/다시 연결/);
+  await connect();assert.doesNotMatch(await run("document.getElementById('folderCheck').hidden?'':document.getElementById('folderCheck').textContent"),/다시 연결/,'다시 연결한 뒤 예전 안내');
+  assert.equal(await mine(),kept,'이 PC의 자료는 그대로')
+ }
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
+ const only=require('./only.cjs').only(['teacher','school','manager']); // WD_ONLY로 한 묶음만 볼 수 있다.
+ if(only.includes('teacher')){
  for(const n of [1366,390,320]){await check(n);console.log('PASS teacher',n)}
  await check(320,true);assert.deepEqual(errors,[]);console.log('PASS local-only 320 and console');
+ }
  schoolOnly=true;
- for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
+ if(only.includes('school'))for(const n of [1366,390,320]){await check(n);console.log('PASS school folder',n)}
  managerMode=true;
- for(const n of [1366,390,320]){await check(n);console.log('PASS manager',n)}
+ if(only.includes('manager'))for(const n of [1366,390,320]){await check(n);console.log('PASS manager',n)}
  assert.deepEqual(errors,[]);app.exit(0);
 }).catch(e=>{console.error(e,errors);app.exit(1)});

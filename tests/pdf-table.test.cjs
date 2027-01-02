@@ -121,3 +121,15 @@ test('업무분장·계정: 정·부 아래 이어진 업무, 아이디가 없�
   assert.deepEqual(acc('복합기\n비밀번호: 0000\n도서관 누리집\n아이디: fixlib\n비밀번호: fixture#2'),['복합기=비밀번호 0000','도서관 누리집=아이디 fixlib / 비밀번호 fixture#2']);
   assert.deepEqual(acc('학교 누리집 아이디: fixweb\n초기 비밀번호: fixture#3'),['학교 누리집=아이디 fixweb / 비밀번호 fixture#3']);
 });
+
+test('PDF 읽기 창이 어디에서 멈추어도 정해진 시간에 끝나고, 다음 PDF를 읽는다 (WD-113 docfile)',async()=>{
+  const {readPdfInfo}=require('../app/pdf-table.cjs'),bytes=new Uint8Array([0x25,0x50,0x44,0x46,0x2d,0x31,0x2e,0x37,0x0a]),never=new Promise(()=>{}),limit={load:60,ready:60,open:60,page:60,close:60};
+  const closed=[];
+  const View=stop=>class{constructor(){const go=(k,v)=>k===stop?never:Promise.resolve(v);this.webContents={session:{webRequest:{onBeforeRequest(){}},setPermissionRequestHandler(){}},setWindowOpenHandler(){},on(){},close(){closed.push(stop)},
+    loadFile:()=>go('load'),executeJavaScript:q=>q.startsWith('window.pdfReady')?go('ready',stop!=='unready'):q.startsWith('pdfOpen')?go('open',1):q.startsWith('pdfPage')?go('page',{w:2,h:2,gray:'',words:[{t:'업무분장표',x:0,y:0,w:9,h:9},{t:'교무부',x:12,y:0,w:9,h:9}]}):go('close')}}};
+  const inTime=async stop=>{let t;const r=await Promise.race([readPdfInfo(bytes,{View:View(stop),limit}),new Promise(ok=>{t=setTimeout(ok,2000,'끝나지 않음')})]);clearTimeout(t);return r};
+  for(const stop of ['load','ready','open','page'])assert.equal(await inTime(stop),null,stop);
+  // 준비 표시가 늦거나 닫기가 멈춰도 읽은 것은 돌려준다.
+  for(const stop of ['close','unready','없음'])assert.match(JSON.stringify((await inTime(stop)).rows),/업무분장표.*교무부/,stop);
+  assert.deepEqual(closed,['load','ready','open','page','close','unready','없음'],'멈춘 창도 닫는다');
+});

@@ -20,3 +20,11 @@ test('PR 검사와 배포가 같은 필수 목록을 모두 돌리고, 기본 �
  assert.ok(text.lastIndexOf('run-screens.cjs')<text.indexOf('git tag'),'태그보다 먼저');
  assert.ok(text.lastIndexOf('run-screens.cjs')<text.indexOf('electron-builder --win'),'설치 파일보다 먼저')
 });
+test('WD_ONLY로 고른 사례가 그 검사에 없으면 통과로 끝내지 않는다',()=>{
+  const {only}=require('./only.cjs');
+  assert.deepEqual(only([1366,390,320],''),[1366,390,320]);
+  assert.deepEqual(only([1366,390,320],'390'),[390]);
+  assert.deepEqual(only([1366,390,320],'320, 1366'),[1366,320]);
+  assert.deepEqual(only(['teacher','school','manager'],'school'),['school']);
+  for(const [cases,text] of [[[1366,390,320],'teacher'],[['teacher','school','manager'],'390'],[[1366],'390'],[[1366,390],'390,999']])assert.throws(()=>only(cases,text),/없는 사례/);
+});

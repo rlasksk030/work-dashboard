@@ -150,6 +150,12 @@ async function check(width){
  const url='https://docs.google.com/spreadsheets/d/'+docs[2].id+'/edit?gid=6#gid=6';
  await drop(today+'까지 2027학년도 교육과정 분석 시트 5, 6학년 작성');
  assert.equal(await selected(),'');
+ // 제목 아래 한 문장으로 적은 부탁, 일정에 딸린 부탁도 링크가 없으면 적힌 시트 이름으로 찾는다.
+ const soon=new Date();soon.setDate(soon.getDate()+14);const dot=(soon.getMonth()+1)+'. '+soon.getDate()+'.';
+ await drop('<교육과정 반성>\n2027학년도 교육과정 분석 시트에 6학년 반성을 작성해 주세요. ('+dot+'까지)');
+ assert.equal(await selected(),key);
+ await drop('가상 협의회 안내\n일시: '+dot+' 14:30\n장소: 새빛관\n협의회 전까지 2027학년도 교육과정 분석 시트에 6학년 반성을 작성해 주세요.');
+ assert.equal(await selected(),key);
  await drop(msg);
  assert.equal(await selected(),key);
  await shot('candidate');

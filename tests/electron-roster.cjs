@@ -170,6 +170,9 @@ async function check(){
  await run(w,'document.getElementById("sfName").value="새 가상초등학교";true');
  await save('등록 완료 · 7명');assert.equal(packet.doc.name,'새 가상초등학교');
  await edit(original+'\nki***@school.example');await save('가려진');
+ // @ 자리까지 가려진 명단은 주소를 지어내지 않고, 가려져서 못 넣었다고 알린다.
+ const hidden=await run(w,'(()=>{const box=document.getElementById("sfStaff"),was=box.value;fillRoster("이름 아이디\\n가*람 gar***school.example");return [box.value===was,document.getElementById("sfRosterNote").textContent]})()');
+ assert.equal(hidden[0],true);assert.match(hidden[1],/가려져 있어요/);
  assert.ok(!packet.addresses.some(x=>x.includes('*')));
  assert.ok(read().members.some(x=>x.email.includes('*')));
  await edit(original);await save('등록 완료 · 7명');

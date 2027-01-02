@@ -152,10 +152,17 @@ function statement(rows,all){
 }
 
 // K-에듀파인 품의 등록 화면
+// 품의 화면의 사업 줄: 글자 칸 셋 이상과 금액 칸 둘 이상이 함께 있는 첫 줄(제목 아래, 합계 줄 위).
+const titleAt=key=>key.findIndex(k=>/^[^가-힣]*제목/.test(k)&&!/Byte|\(0\/|개요/i.test(k));
+function bizLine(rows,all){
+  const key=rows.map(r=>flat(r.map(c=>c.t).join(' '))),sum=key.findIndex(k=>/합계/.test(k)),stop=sum<0?rows.length:sum;
+  return rows.slice(Math.max(titleAt(key),0)+1,stop).find(r=>textCells(r).length>=3&&inRow(all,r).length>=2);
+}
+const isProposal=whole=>/품의번호|요구일자|세부사업잔액/.test(whole)&&/제목/.test(whole);
 function proposal(rows,digits,all){
   const key=rows.map(r=>flat(r.map(c=>c.t).join(' ')));
   const whole=key.join('\n');
-  const titleRow=key.findIndex(k=>/^[^가-힣]*제목/.test(k)&&!/Byte|\(0\/|개요/i.test(k));
+  const titleRow=titleAt(key);
   const title=titleRow<0?'':tidy(rows[titleRow].map(c=>c.t).join(' ').replace(/^[^가-힣]*제\s*목/,''));
   // 개요의 "금135,400원(일십삼만오천사백원)": 숫자와 한글 금액이 같은 값을 두 번 적은 것이라 서로 맞으면 확실합니다.
   let amt=0,choices=[];
@@ -170,9 +177,7 @@ function proposal(rows,digits,all){
   }
   const sumRow=rows.find(r=>/합계/.test(flat(r.map(c=>c.t).join(''))));
   const sumNums=sumRow?inRow(all,sumRow):[];
-  // 사업 줄: 글자 칸 셋 이상과 금액 칸 둘 이상이 함께 있는 첫 줄(합계 줄 위).
-  const stop=sumRow?rows.indexOf(sumRow):rows.length;
-  const line=rows.slice(Math.max(titleRow,0)+1,stop).find(r=>textCells(r).length>=3&&inRow(all,r).length>=2);
+  const line=bizLine(rows,all);
   // 오른쪽 맞춤 금액이 옆 칸 글자와 붙어 읽히면 앞의 숫자를 떼어 냅니다.
   const names=line?textCells(line).map(c=>c.again?bizName(c.again):bizName(tidy(c.t).replace(/^[\d.,_\s]+(?=[가-힣])/,''))):[];
   const nums=line?inRow(all,line):[];
@@ -221,8 +226,7 @@ function proposal(rows,digits,all){
   // 예산현액과 예산잔액은 두 줄에 같은 값이 적힌다. 둘이 같을 때만 새 사업의 예산으로 제안한다.
   const twice=i=>{const a=agreed(right[i]),b=agreed(sumNums[i]);return a&&a===b?a:0};
   const allocation=names.length===4&&right.length===3&&sumNums.length===3?twice(0):0,balance=allocation?twice(1):0;
-  const shop=rows.map(r=>r.map(c=>c.t).join(' ')).join('\n').match(/구\s*[매배]\s*처\s*[:：;]?\s*([^\n|]{2,60})/)?.[1]||'';
-  const vendor=tidy(shop.replace(/[(（]?(?:[가-힣]{2,5}(?:시|도|군|구)|[가-힣]{1,6}(?:읍|면|동|로|길)\s).*$/,'').replace(/[(（]\s*$/,'')).slice(0,60);
+  const vendor=shopName(rows.map(r=>r.map(c=>c.t).join(' ')).join('\n'));
   return {kind:'품의',title,bizTxt:names[0]||'',bizNames:[names[0],names[1],names[3],names[2]].filter(Boolean),...(path?{path}:{}),
     ...(allocation?{allocation}:{}),...(balance&&allocation>=balance+amt?{balance}:{}),...(hangul(vendor)>=2?{vendor}:{}),amt,choices,date,dates,help};
 }
@@ -328,11 +332,16 @@ async function readItemTable(table,pixels,width,height,reader){
  const read=await reader(pixels,width,height,boxes);
  if(!read||read.length!==cells.length)return null;
  let j=0;
- const corrected=rows.map(r=>r.map(c=>({...c,t:read[j++]?.text||c.t})));
+ const corrected=rows.map(r=>r.map(c=>({...c,t:read[j]?.text||c.t,box:boxes[j++],was:c.t})));
+ // 금액이 함께 있는 줄(사업 줄과 품목 줄)의 이름만 한 번 더 읽는다. 단추와 머리칸은 쓰지 않으므로 그대로 둔다.
+ const names=corrected.filter(r=>r.some(c=>amountOf(c.t)>=1000)).flatMap(textCells).slice(0,60);
+ const sure=await sureNames(names.map(c=>({cx:c.box.cx,cy:c.box.cy,w:c.x2-c.x,tall:c.box.h,first:c.t,was:c.was})),pixels,width,height,reader);
+ names.forEach((c,i)=>{c.t=sure[i].text;if(sure[i].low)c.low=true});
  const fields=itemForm(corrected);
  if(!fields)return null;
  const text=corrected.map(r=>r.map(c=>c.t).filter(Boolean).join(' | ')).join('\n');
- return {fields:{...fields,help:fields.help.join(' · ')},text}
+ const faint=blurry(names.filter(c=>c.low).map(c=>bizName(c.t)));
+ return {fields:{...fields,...(faint?{low:true}:{}),help:[...fields.help,faint].filter(Boolean).join(' · ')},text}
 }
 function budgetFromTable(table){
   const rows=(table?.rows||[]).filter(r=>r.length),digits=(table?.digits||[]).filter(r=>r.length);
@@ -342,7 +351,7 @@ function budgetFromTable(table){
   let fields=itemForm(rows);
   if(/품의일자/.test(whole)&&/품의금액/.test(whole)&&/예산내역|품목내역/.test(whole))fields=printForm(rows);
   else if(/세부항목명세서|예산세부항목/.test(whole)||/정책사업/.test(whole)&&/단위사업/.test(whole))fields=statement(rows,all);
-  else if(/품의번호|요구일자|세부사업잔액/.test(whole)&&/제목/.test(whole))fields=proposal(rows,digits,all);
+  else if(isProposal(whole))fields=proposal(rows,digits,all);
   if(fields){
     if(!fields.amt&&fields.choices.length)fields.help.push('금액이 '+fields.choices.map(v=>comma(v)+'원').join(' / ')+'으로 읽혔어요. 원본과 대조해 골라 주세요.');
     else if(!fields.amt)fields.help.push('금액을 직접 확인해 주세요.');
@@ -429,7 +438,13 @@ async function ledgerGroups(list,pixels,width,height,reader,normal){
    if(hangul(r)<2)return t;
    return /^\S\s+\S/.test(String(t).trim())&&!/^\S\s/.test(r)&&flat(r).length===flat(t).length?r.slice(1):r
   };
-  if(read?.length===boxes.length)texts=texts.map((t,i)=>pick(t,read[i]?.text));
+  if(read?.length===boxes.length){
+   texts=texts.map((t,i)=>pick(t,read[i]?.text));
+   // 왼쪽을 넓히면 접기 단추가 더 들어오므로 좌우는 그대로 두고 높이만 바꿔 다시 읽는다.
+   const sure=await sureNames(ps.map(({cell:c},i)=>({cx:boxes[i].cx,cy:boxes[i].cy,w:boxes[i].w,tall:Math.min(c.h,normal/1.45),fixed:true,first:texts[i],was:''})),pixels,width,height,reader,
+    (t,x)=>{const own=ps.find((p,i)=>boxes[i].cx===x.cx&&boxes[i].cy===x.cy)?.cell.t||'';return hangul(t)>=2?pick(own,t):''});
+   texts=sure.map(r=>r.text);
+  }
  }
  const named=ps.map((p,i)=>({...p,n:groupName(texts[i])})).map(p=>({...p,total:/(?:합|총|소)계$/.test(flat(p.n))&&flat(p.n).length<=4}));
  const levels=[];
@@ -465,6 +480,8 @@ async function readLedger(table,pixels,width,height,reader,work){
  const alt=boxes.filter((_,i)=>i%4).map(c=>({...c,h:c.h*1.08,w:Math.max(4,c.w-normal*.2)}));
  const extra=reader?await reader(pixels,width,height,boxes.concat(alt,uncropped)):null;
  const retry=[];
+ // 내역 이름도 한 번 더 읽어 대조한다. 금액은 세 칸의 합으로 대조하므로 여기서는 이름만 읽는다.
+ const named=await sureNames(list.slice(0,80).map(({name:c},i)=>({cx:(c.x+c.x2)/2,cy:c.y+c.h/2,w:c.x2-c.x,tall:Math.min(c.h,normal/1.45),first:extra?.[i*4]?.text,was:c.t})),pixels,width,height,extra&&reader);
  const rows=list.slice(0,80).map(({name,cells,other},i)=>{
   const read=k=>extra?.[i*4+k]?.text||'';
   const second=k=>extra?.[boxes.length+i*3+k-1]?.text||'';
@@ -499,7 +516,7 @@ async function readLedger(table,pixels,width,height,reader,work){
   if(extra&&!together.length&&fits.length!==1&&!negative(0,1)&&!negative(1,2)&&!negative(3,3))
    retry.push({i,values:[bs,xs,ls],fits,seen:[1,2,3].map(k=>[read(k),second(k),original(k)].map(t=>money(t,k)))});
   const only=fits.length===1?fits[0]:together.length===1?together[0]:[];
-  return {n:budgetWords(close(hangul(read(0))>=2?read(0):name.t)),b:only[0]??null,x:only[1]??null,
+  return {n:budgetWords(close(hangul(named[i].text)>=2?named[i].text:name.t)),...(named[i].low?{low:true}:{}),b:only[0]??null,x:only[1]??null,
    left:only.length?only[0]-only[1]:ls.length===1?ls[0]:null,top:Math.max(0,(name.y-name.h*.5)/height),bottom:Math.min(1,(name.y+name.h*1.5)/height)};
  });
  // 세로 표 선이 1로 붙은 경우, 맞지 않은 줄만 여백을 두 가지로 바꿔 다시 읽는다.
@@ -534,33 +551,94 @@ async function readLedger(table,pixels,width,height,reader,work){
 }
 
 // 품의 화면의 사업 이름은 글자가 작아 ‘독서활동운영’이 ‘특서활동운영’으로 읽힌다. 그 줄의 글자 칸만 다른 인식기로 한 번 더 읽는다.
+// 이름은 한 글자만 틀려도 다른 사업이 된다(‘저학년군’이 ‘저학낸군’으로). 숫자는 합으로 대조하지만 이름은 대조할 것이 없으므로,
+// 여백을 바꿔 한 번 더 읽어 보고 다르면 세 번 더 읽어 글자마다 가장 많이 나온 것을 쓴다. 비슷한 낱말로 고쳐 주지는 않는다.
+// 칸은 글자 높이(tall)를 기준으로 자른다. 첫 값은 좌우 여백, 둘째는 높이, 셋째는 위아래로 옮기는 정도다.
+const CUTS=[[.8,1.5,0],[.4,1.5,.06],[.4,1.25,0],[0,1.25,.06]];
+// list: {cx,cy,w,tall,first,was,fixed}. first는 이미 읽은 글, was는 다른 인식기가 읽은 글. fixed면 좌우 여백을 바꾸지 않는다.
+async function sureNames(list,pixels,width,height,reader,clean=(t=>t)){
+  const out=list.map(x=>({text:String(x.first||'').trim(),low:false}));
+  const todo=list.map((x,i)=>i).filter(i=>hangul(out[i].text)>=2);
+  if(!reader||!todo.length)return out;
+  const box=(x,[pw,ph,down])=>({cx:x.cx,cy:x.cy+x.tall*down,w:x.fixed?x.w:x.w+x.tall*pw,h:x.tall*ph,ux:1,uy:0});
+  const ask=async(ids,cuts)=>{const r=await reader(pixels,width,height,ids.flatMap(i=>cuts.map(c=>box(list[i],c))));
+    return r?.length===ids.length*cuts.length?ids.map((i,k)=>r.slice(k*cuts.length,(k+1)*cuts.length).map(c=>String(clean(c?.text,list[i])||'').trim())):null};
+  const second=await ask(todo,CUTS.slice(0,1));
+  if(!second)return out;
+  const split=todo.filter((i,k)=>second[k][0]&&flat(second[k][0])!==flat(out[i].text));
+  if(!split.length)return out;
+  const more=await ask(split,CUTS.slice(1));
+  if(!more)return out;
+  split.forEach((i,k)=>{out[i]=voteName([out[i].text,second[todo.indexOf(i)][0],...more[k]],list[i].was)});
+  return out;
+}
+function voteName(reads,was){
+  const all=reads.filter(t=>hangul(t)>=2),size=new Map(),n=t=>[...flat(t)].length;
+  for(const t of all)size.set(n(t),(size.get(n(t))||0)+1);
+  // 글자 수부터 가장 많이 나온 것을 고른다. 같으면 먼저 읽은 쪽이다.
+  const len=[...size].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  if(!len)return {text:String(reads[0]||''),low:true};
+  const same=all.filter(t=>n(t)===len),spare=was&&n(was)===len?[...flat(was)]:null;
+  let text='',low=same.length*2<=all.length;
+  for(let i=0;i<len;i++){
+    const count=new Map();
+    for(const t of same){const c=[...flat(t)][i];count.set(c,(count.get(c)||0)+1)}
+    // 표가 같으면 다른 인식기가 읽은 글자 쪽을 든다.
+    const order=[...count].sort((a,b)=>b[1]-a[1]||(spare?.[i]===b[0])-(spare?.[i]===a[0]));
+    text+=order[0][0];
+    if(order[0][1]*2<=same.length)low=true;
+  }
+  // 이 인식기는 없는 띄어쓰기를 만들지 않고 가끔 빠뜨린다. 세 번에 한 번 넘게 띄운 곳은 띄운다.
+  const gaps=t=>{const g=new Set();let k=0;for(const c of String(t).trim()){if(/\s/.test(c))g.add(k);else k++}return g};
+  const views=same.map(gaps);
+  return {text:[...text].map((c,i)=>i&&views.filter(g=>g.has(i)).length*3>=views.length?' '+c:c).join(''),low};
+}
 async function rereadNames(table,pixels,width,height,reader){
   const rows=(table?.rows||[]).filter(r=>r.length);
   const head=rows.findIndex(r=>/세부사업.*세부항[목록]/.test(flat(r.map(c=>c.t).join(''))));
-  if(!reader||head<0||!width||!height)return;
-  const end=rows.findIndex((r,i)=>i>head&&/^합계?$/.test(flat(r.map(c=>c.t).join('')).replace(/[^가-힣]/g,'')));
-  const body=rows.slice(head+1,end<0?head+2:end);
-  if(body.length!==1)return;
-  const H=rows[head],cells=textCells(body[0]).filter(c=>hangul(c.t)>=2);
+  if(!reader||!width||!height)return;
+  let line,H;
+  if(head>=0){
+    const end=rows.findIndex((r,i)=>i>head&&/^합계?$/.test(flat(r.map(c=>c.t).join('')).replace(/[^가-힣]/g,'')));
+    const body=rows.slice(head+1,end<0?head+2:end);
+    if(body.length!==1)return;
+    line=body[0];H=rows[head];
+  }else{
+    // 작은 글자의 머리칸은 ‘세브오어 | 세브하모’처럼 깨져 읽힌다. 품의 화면이면 글자와 금액이 놓인 모양으로 사업 줄을 찾는다.
+    if(!isProposal(flat(rows.map(r=>r.map(c=>c.t).join('')).join(''))))return;
+    line=bizLine(rows,slots(rows,(table.digits||[]).filter(r=>r.length)));
+    if(!line)return;
+    H=rows[rows.indexOf(line)-1]||[];
+  }
+  const cells=textCells(line).filter(c=>hangul(c.t)>=2);
   if(!cells.length||cells.length>8)return;
+  // 위아래 표 선까지 잡힌 칸은 높이가 두 배쯤 된다. 같은 줄 칸들의 가운데 높이에 맞춘다.
+  const tall=cells.map(c=>c.h).sort((a,b)=>a-b)[(cells.length-1)>>1];
   const boxes=cells.map(c=>{
     // 옆 칸까지 이어 읽힌 칸은 다음 머리칸과의 가운데까지만 본다.
     const k=H.findIndex(x=>c.x<x.x2&&c.x2>x.x),next=k>=0&&H[k+1],x2=next&&c.x2>next.x?Math.min(c.x2,(H[k].x2+next.x)/2):c.x2;
-    return {cx:(c.x+x2)/2,cy:c.y+c.h/2,w:x2-c.x+c.h*.4,h:c.h*1.25,ux:1,uy:0};
+    const h=Math.min(c.h,tall*1.4);
+    return {cx:(c.x+x2)/2,cy:c.y+c.h/2,w:x2-c.x+h*.4,h:h*1.25,ux:1,uy:0};
   });
   const read=await reader(pixels,width,height,boxes);
   if(read?.length!==cells.length)return;
+  const sure=await sureNames(boxes.map((b,i)=>({cx:b.cx,cy:b.cy,w:b.w-b.h*.32,tall:b.h/1.25,first:read[i]?.text,was:cells[i].t})),pixels,width,height,reader);
   cells.forEach((c,i)=>{
-    const t=String(read[i]?.text||'').trim();
+    const t=sure[i].text;
+    if(sure[i].low)c.low=true;
     // 글자가 같으면 띄어쓰기가 더 나은 처음 것을 둔다.
     if(hangul(t)>=2&&hangul(t)>=hangul(c.t)*.6&&flat(t)!==flat(c.t))c.again=t;
   });
 }
+// 여러 번 읽어도 갈린 이름은 확정하지 않고 어느 글자가 흐린지 알린다.
+const blurry=list=>list.length?'글자가 흐린 이름이 있어요: '+[...new Set(list)].slice(0,3).map(t=>'‘'+t+'’').join(', ')+'. 원본과 같은지 확인해 주세요.':'';
 async function readBudget(pixels,width,height,{readTable,readGrid,readBudgetCells},work=false){
   const table=await readTable(pixels,width,height);
   if(!table)return null;
   await rereadNames(table,pixels,width,height,readBudgetCells);
   const out=budgetFromTable(table),f=out.fields;
+  const faint=f?blurry((table.rows||[]).flat().filter(c=>c.low).map(c=>bizName(c.again||c.t))):'';
+  if(faint)Object.assign(f,{help:[f.help,faint].filter(Boolean).join(' · '),low:true});
   if(!f&&width&&height){
     const item=await readItemTable(table,pixels,width,height,readBudgetCells);
     if(item)return item;
@@ -580,4 +658,33 @@ async function readBudget(pixels,width,height,{readTable,readGrid,readBudgetCell
   }
   return out;
 }
-module.exports={budgetFromTable,readBudget,namesFromGrid,amountOf,hangulNumber,budgetWords};
+// ‘구매처: 가온문구(가온시 나래읍 나래남로 1)’에서 상호만 남긴다. ‘문구’의 ‘구’, ‘도서’의 ‘도’를 주소로 보지 않도록,
+// 행정구역 이름이 잇달아 나오거나 길 이름 뒤에 번호가 있을 때만 주소로 본다. 주소인지 분명하지 않으면 적힌 그대로 둔다.
+const AREA=/^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)(?:특별자치도|특별자치시|특별시|광역시|도|시)?$|^[가-힣]{1,5}(?:특별시|광역시|시|도|군|구|읍|면|동|리)$/;
+const WARES=/(?:문구|도구|가구|공구|완구|교구|기구|침구|용구|농구|축구|배구|야구|탁구|피구|친구|식구)$/;
+function shopName(text){
+  const line=String(text||'').match(/(?:구\s*[매배]\s*처\s*[:：;]?|(?:구\s*입\s*처|사\s*용\s*처|거\s*래\s*처|업\s*체(?:\s*명)?|상\s*호(?:\s*명)?)\s*[:：;])\s*([^\n|]{2,80})/)?.[1]||'';
+  // 뒤따르는 다음 항목(‘라. 납품기한’)과 전화번호는 상호가 아니다.
+  let t=line.replace(/\s[가-하]\s*[.,]\s.*$/,'').replace(/[［\[{〔【〈]/g,'(').replace(/[］\]}〕】〉]/g,')').replace(/[(]?\s*[☎☏]?\s*(?:전화|연락처|TEL)?\s*[:：]?\s*[(]?0\d{1,2}\s*[)\-.\s]\s*\d{3,4}\s*[-.\s]\s*\d{4}\s*[)]?.*$/i,'');
+  const words=u=>u.split(/[\s,，]+/).filter(Boolean),place=w=>AREA.test(w)&&!WARES.test(w),road=w=>/^[가-힣\d]+(?:대로|로|길)(?:\d+(?:번)?길)?$/.test(w),number=w=>/^(?:산)?\d+(?:-\d+)?(?:번지|번|층|호)?$/.test(w);
+  // 몇 번째 낱말부터 몇 개가 주소인지. 주소가 아니면 0.
+  const length=(L,i)=>{
+    let n=i,areas=0,sure=false;
+    while(n<L.length){
+      if(place(L[n])){areas++;n++;continue}
+      const joined=L[n].match(/^([가-힣\d]+(?:대로|로|길|동|리))(\d+(?:-\d+)?)$/);
+      if(joined||road(L[n])&&number(L[n+1]||'')||number(L[n])&&n>i){if(!number(L[n])||areas)sure=true;n++;continue}
+      break
+    }
+    return sure||areas>1?n-i:0
+  };
+  t=t.replace(/[(]([^()]*)(?:[)]|$)/g,(all,inner)=>{const L=words(inner);return !L.length||length(L,0)===L.length||length(L,0)>1?' ':all});
+  const L=words(t);
+  for(let i=0;i<L.length;i++){
+    const n=length(L,i);if(!n)continue;
+    return tidy(i?L.slice(0,i).join(' '):hangul(L.slice(n).join(''))>=2?L.slice(n).join(' '):'').slice(0,60)
+  }
+  t=t.replace(/[^가-힣A-Za-z0-9)]+$/,'').trim();
+  return hangul(t)>=2&&!/(?:습니다|합니다|바랍니다|하고자|구입하|조사\s)/.test(t)?tidy(t).slice(0,60):''
+}
+module.exports={budgetFromTable,shopName,readBudget,namesFromGrid,amountOf,hangulNumber,budgetWords};

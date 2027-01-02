@@ -326,6 +326,10 @@ async function check(width){
  extraFail='';await click('#scList [data-sc=extras] button');
  await until(sc('extras','.sc-state')+'.textContent==="됨"&&'+sc('extras','button')+'.hidden');
  assert.equal(extras,1);assert.equal(installs,1);assert.equal(await js('document.getElementById("scNote").textContent'),'학교 서버를 맞췄어요.');
+ // 나중에 더해진 규칙만 없는 서버는 ‘됨’으로 두고, 더 맞출 수 있다고만 알린다. 맞추면 그 단추도 사라진다.
+ admit.keep=false;await js('document.getElementById("scRun").click();true');await until(sc('extras','button')+'.textContent==="한 번 더 맞추기"&&!'+sc('extras','button')+'.hidden');
+ assert.equal(await js(sc('extras','.sc-state')+'.textContent'),'됨');
+ delete admit.keep;await click('#scList [data-sc=extras] button');await until(sc('extras','.sc-state')+'.textContent==="됨"&&'+sc('extras','button')+'.hidden');extras=1;
  await shot('check-ready','#schoolCheck');
  await js('document.getElementById("roleConnectResult").textContent="";true');
  await click('#roleEnroll');

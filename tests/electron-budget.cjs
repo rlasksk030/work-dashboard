@@ -7,7 +7,7 @@ const {BrowserWindow,ipcMain}=require('electron');
 // 이 검사가 일부러 준비하지 않은 연결 통로. 그 밖의 통로가 준비되지 않은 채 불리면 검사가 실패한다.
 require('./ipc-guard.cjs')(['dash:carry','school:docs','sheet:embed']);
 const {exercise}=require('./electron-teacher.cjs');
-const {readTable,readGrid}=require('../app/read-capture.cjs');
+const {readTable,readGrid,readBudgetCells}=require('../app/read-capture.cjs');
 ipcMain.handle('dash:read-table',async(_,pixels,w,h)=>{const g=await readGrid(pixels,w,h);if(process.env.SHOW)console.log('GRID',JSON.stringify(g));return g});
 const {readBudget}=require('../app/budget-capture.cjs');
 let mockLedger=false,mockFields=null;
@@ -16,7 +16,7 @@ ipcMain.handle('dash:read-budget',async(_,pixels,w,h)=>{
  if(Array.isArray(mockLedger))return {text:'가상 예산표 값',ledger:mockLedger};
  if(mockLedger)return {text:'가상 예산표 값',ledger:[{n:'모의 사업',b:8000,x:1000,left:7000,top:0,bottom:.2,unit:'가상 묶음',project:'가상 항목'},{n:'모의 사업 둘',b:null,x:null,left:0,top:.2,bottom:.4},{n:'추가 집행',b:240000,x:286000,left:-46000,top:.4,bottom:.6}]};
  // 프로그램 본체와 같은 길(readBudget)로 읽는다. 읽힌 표는 어긋났을 때 찍어 보려고 따로 잡아 둔다.
- let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid});
+ let table=null;const out=await readBudget(pixels,w,h,{readTable:async(...a)=>table=await readTable(...a),readGrid,readBudgetCells});
  // 명세서에서 사업 이름을 못 뽑았으면 읽힌 표를 찍어 둔다(글꼴이 다른 Windows에서 어긋난 까닭을 보려는 것).
  if(out?.fields?.kind==='명세서'&&!out.fields.bizNames.length)console.log('ROWS',JSON.stringify((table.rows||[]).map(r=>r.map(c=>[c.t,Math.round(c.x),Math.round(c.y)]))),
   'DIGITS',JSON.stringify((table.digits||[]).flat().map(c=>[c.t,Math.round(c.x),Math.round(c.y)])));
@@ -107,6 +107,8 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
  assert.equal(await field('amt'),'135,300');
  await change('amt','135,400');await checkFields('수정/재료');
  await change('title',originalTitle);await checkFields(tight(originalTitle));
+ // 품의 화면의 구매처도 사용처로 읽는다.
+ assert.equal(await field('who'),'(주)예시상사');
  const before=(await state()).spends.length;
  await click('#spgo');await wait(250);
  const kept=await state();assert.equal(kept.spends.length,before+1);
@@ -246,6 +248,17 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
    {n:'모의 사엄',b:8000,x:2500,left:5500,top:0,bottom:.2,unit:'가상 묶음',project:'가상 항목'},
    {n:'새로 생긴 사업',b:5000,x:0,left:5000,top:.2,bottom:.4,unit:'가상 묶음',project:'가상 항목'},
    {n:'재료비',b:60000,x:60390,left:-390,top:.4,bottom:.6,unit:'새봄 사업',project:'새봄 항목'}]);
+  // 한 글자만 닮은 이름은 잘못 읽힌 것일 수도, 다른 사업일 수도 있다. 선생님이 정하기 전에는 합치지도 빼지도 않고, 넣기도 멈춘다.
+  const held=JSON.stringify((await state()).bud);
+  assert.match(await js('document.querySelector("#ledgerReview [data-ledger-ask]").textContent'),/이미 넣은 ‘가상 묶음 › 가상 항목 › 모의 사업’.*이름이 비슷해요\. 같은 사업인가요\?/);
+  assert.match(await js('document.getElementById("spmsg").textContent'),/이름이 비슷한 1줄은 같은 사업인지 골라 주세요/);
+  await click('#ledgerAdd');await wait(120);
+  assert.match(await js('document.querySelector("#ledgerReview [role=status]").textContent'),/같은 사업인지 먼저 골라 주세요/);
+  assert.equal(JSON.stringify((await state()).bud),held);
+  const edged=q=>js(`[...document.querySelectorAll(${JSON.stringify(q)})].map(b=>{const s=getComputedStyle(b);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>0})`);
+  assert.deepEqual(await edged('#ledgerReview [data-ledger-ask] button'),[true,false]);
+  await shot('ledger-ask','#ledgerReview');
+  await click('#ledgerReview [data-same]');
   assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,f.dataset.change||"",f.querySelector(".ledgerEdit input").value])'),
    [[true,'changed','모의 사업'],[true,'','새로 생긴 사업'],[false,'same','재료비']]);
   assert.match(await js('document.querySelector("#ledgerReview fieldset legend").textContent'),/달라졌어요: 쓴 돈 [\d,]+원 → 2,500원 · 읽은 이름 ‘가상 묶음 › 가상 항목 › 모의 사엄’을 저장된 사업에 맞췄어요/);
@@ -255,10 +268,26 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   assert.equal(after.bud.items.length,before.bud.items.length+1,'달라진 사업은 고치고 새 사업만 더한다');
   assert.deepEqual([moved.name,moved.b,moved.x0+used(moved.name)],['가상 묶음 › 가상 항목 › 모의 사업',8000,2500]);
   assert.equal(after.bud.items.at(-1).name,'가상 묶음 › 가상 항목 › 새로 생긴 사업');
+  // 여러 번 읽어도 갈린 이름은 금액이 맞아도 미리 고르지 않고, 원본 줄을 펼쳐 보인다. 이미 넣은 사업과 이름이 같으면 묻지 않는다.
+  await pasteLedger([{n:'저학낸군 놀이',b:7000,x:0,left:7000,top:0,bottom:.2,unit:'흐린 묶음',project:'흐린 항목',low:true},
+   {n:'또렷한 놀이',b:6000,x:0,left:6000,top:.2,bottom:.4,unit:'흐린 묶음',project:'흐린 항목'},
+   {n:'모의 사업',b:8000,x:2500,left:5500,top:.4,bottom:.6,unit:'가상 묶음',project:'가상 항목',low:true}]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,/이름 글자가 흐려요/.test(f.querySelector("legend").textContent),f.dataset.change||""])'),
+   [[false,true,''],[true,false,''],[false,false,'same']]);
+  assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset .ledgerRaw")].map(d=>d.open)'),[true,false,false]);
+  await shot('ledger-faint','#ledgerReview');
+  const calm=JSON.stringify((await state()).bud);await click('#ledgerCancel');assert.equal(JSON.stringify((await state()).bud),calm);
   // 세 단계가 모두 한 글자씩 다르게 읽힌 품의 화면도 넣어 둔 사업에 맞춘다.
   mockLedger=false;
   const fuzzy={kind:'품의',title:'색연필',bizTxt:'가상 묶은',bizNames:['가상 묶은','가상 향목','모의 사엄'],amt:1000,choices:[],date:today,dates:[],help:'가상 품의'};
   mockFields=fuzzy;await feed(shots.proposal);
+  // 비슷하기만 한 사업은 미리 고르지 않는다. 그대로 등록하면 멈추고, 맞다고 한 번 누르면 골라진다.
+  assert.equal(await field('biz'),'');
+  const unpaid=(await state()).spends.length;await click('#spgo');assert.equal((await state()).spends.length,unpaid);
+  assert.match(await js('document.querySelector("#spconf [data-guess]").textContent'),/이름이 똑같은 사업이 없어요\. ‘가상 묶음 › 가상 항목 › 모의 사업’에서 쓴 것인가요\?/);
+  assert.deepEqual(await edged('#spconf [data-spguess]'),[true]);
+  await shot('spend-ask','#spconf');
+  await click('#spconf [data-spguess]');
   assert.equal(await field('biz'),'work|가상 묶음 › 가상 항목 › 모의 사업');
   assert.match(await js('document.getElementById("spconf").textContent'),/사업 이름을 저장된 ‘가상 묶음 › 가상 항목 › 모의 사업’에 맞췄어요/);
   await click('#spno');
@@ -295,14 +324,25 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   // ‘교육운영비’라는 과목 이름만 같은 다른 사업은 후보도 아니다.
   mockFields=capture({unit:'별난 사업',project:'별난 항목',leaf:'별난 내역'},'별난 물건');await feed(shots.proposal);
   assert.equal(await field('biz'),'');assert.deepEqual(await options(),[]);await click('#spno');
-  // 명세서처럼 세부사업만 적힌 캡처: 그 아래 예산이 하나면 골라 두고, 둘이면 고르게 한다. 사용처가 읽히면 함께 적는다.
+  // 명세서처럼 세부사업만 적힌 캡처: 그 아래 예산이 하나여도 맞는지 한 번 묻고(다음부터는 골라 둔다), 둘이면 고르게 한다. 사용처가 읽히면 함께 적는다.
   mockFields=capture({unit:'교실 지원',above:['교과 활동']},'현상 비용',{kind:'명세서',vendor:'(주)예시사진'});await feed(shots.proposal);
+  assert.equal(await field('biz'),'');await click('#spconf [data-spguess]');
   assert.equal(await field('biz'),'work|교실 지원 › 교육운영비 › 사진 인화');assert.equal(await field('who'),'(주)예시사진');
   await click('#spgo');await wait(200);
   assert.equal((await state()).spends[0].who,'(주)예시사진');
   assert.match(await js('document.querySelector(".splog").textContent'),/현상 비용 · \(주\)예시사진/);
+  mockFields={...mockFields,title:'사진 현상'};await feed(shots.proposal);
+  assert.equal(await field('biz'),'work|교실 지원 › 교육운영비 › 사진 인화','한 번 확인한 짝은 다음부터 골라 둔다');await click('#spno');
   mockFields=capture({unit:'통학 운영'},'통신비');await feed(shots.proposal);
-  assert.equal(await field('biz'),'');assert.equal((await options()).length,2);assert.equal(await js('!!document.querySelector("#spconf [data-sp=who]")'),false);await click('#spno');
+  assert.equal(await field('biz'),'');assert.equal((await options()).length,2);assert.equal(await field('who'),'','사용처를 못 읽었어도 적을 칸은 보인다');
+  // 못 읽은 사용처를 등록하면서 적고, 등록한 뒤에도 고친다.
+  await js(`(()=>{const b=document.querySelector('#spconf [data-sp=biz]');b.value='work|통학 운영 › 통학차량(직영)운영 › 태블릿 통신비';b.dispatchEvent(new Event('change',{bubbles:true}));const w=document.querySelector('#spconf [data-sp=who]');w.value='가상문구';w.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await click('#spgo');await wait(200);assert.equal((await state()).spends[0].who,'가상문구');
+  const line=(await state()).spends[0].id;
+  await click('[data-sprow="'+line+'"]');await js(`(()=>{const f=document.querySelector('[data-spfix]');f.elements.w.value='가상도서';f.requestSubmit();return true})()`);await wait(150);
+  assert.equal((await state()).spends[0].who,'가상도서');
+  await click('[data-sprow="'+line+'"]');await js(`(()=>{const f=document.querySelector('[data-spfix]');f.elements.w.value='';f.requestSubmit();return true})()`);await wait(150);
+  assert.equal((await state()).spends[0].who,'');
   // 괄호 안만 다른 두 세부항목은 다른 예산이다. 앞 꼬리표(‘[초]’, ‘(목적)’)는 떼고 견준다.
   mockFields=capture({unit:'통학 운영',project:'[초]통학차량(직영)운영',leaf:'(목적)태블릿 통신비'},'태블릿 요금');await feed(shots.proposal);
   assert.equal(await field('biz'),'work|통학 운영 › 통학차량(직영)운영 › 태블릿 통신비');await click('#spno');
@@ -319,6 +359,22 @@ exercise('budget',async({js,load,width,goto,wait,click,shot,today})=>{
   assert.deepEqual(await js('[...document.querySelectorAll("#ledgerReview fieldset")].map(f=>[f.querySelector("input[type=checkbox]").checked,f.dataset.change||""])'),[[false,'same'],[true,'']]);
   await click('#ledgerAdd');
   assert.equal((await state()).bud.items.length,count+1,'같은 사업을 두 번 만들지 않는다');
+  // 이름의 일부와 금액이 같아도 다른 사업은 손대지 않고 모두 들어간다. 이름이 다른 지출 항목에서 차감하지도 않는다.
+  const first=(await state()).bud.items.length;
+  for(const n of ['과학 체험 재료비','미술 체험 재료비','국어 체험 재료비']){
+   await pasteLedger([{n,b:100000,x:40000,left:60000,top:0,bottom:1,unit:'창의활동',project:'동아리'}]);
+   await click('#ledgerAdd');await wait(150)
+  }
+  const clubs=(await state()).bud.items.slice(first);
+  assert.deepEqual(clubs.map(i=>[i.leaf,i.b,i.x0]),[['과학 체험 재료비',100000,40000],['미술 체험 재료비',100000,40000],['국어 체험 재료비',100000,40000]]);
+  // ‘다른 사업이에요’를 고르면 새 사업으로 들어간다.
+  await pasteLedger([{n:'국어 체헙 재료비',b:100000,x:40000,left:60000,top:0,bottom:1,unit:'창의활동',project:'동아리'}]);
+  await click('#ledgerReview [data-other]');await click('#ledgerAdd');await wait(150);
+  assert.equal((await state()).bud.items.length,first+4);
+  mockLedger=false;
+  mockFields=capture({unit:'창의활동',project:'동아리',leaf:'과학 체험 재료실'},'실험도구 세트');await feed(shots.proposal);
+  assert.equal(await field('biz'),'');
+  const paid=(await state()).spends.length;await click('#spgo');assert.equal((await state()).spends.length,paid,'확인 전에는 차감하지 않는다');await click('#spno');
  }finally{mockLedger=false;mockFields=null}
  console.log('PASS',width,'엉뚱한 사업에서 차감하지 않기 · 사용처 · 잘라 넣은 집행표');
 },[1366,1008,390]);

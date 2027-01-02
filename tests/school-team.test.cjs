@@ -418,3 +418,72 @@ test('명단 저장 직후 관리자 목록 갱신, 서버 승인 전에는 수�
  await team.updateRoster(cfg);assert.ok(!team.approved().has(extra));
  assert.equal(await status(),undefined);
 });
+// 한 선생님의 두 PC와 받는 분들이 같은 가상 서버를 쓴다.
+async function twoPCs(t,opts){
+ const db=require('./fixture-server.cjs').createServer(opts),join=async(n,r)=>{const x=await db.open(n,r);t.after(()=>x.close());return x};
+ for(const n of ['boss','one','two','three'])db.add(n,n==='boss'?'admin':'teacher');
+ const id=n=>db.add(n).id,desk=await join('boss','admin'),lap=await join('boss','admin'),one=await join('one'),two=await join('two');
+ const ask=async(to,more={})=>{const r=await desk.dispatch('newRequest',{kind:'check',title:'가상 자료 제출',date:'2027-01-20',reviewed:true,targets:to.map(id),...more});return r.data.requests.at(-1)};
+ const who=r=>db.answers.filter(a=>a.request_id===r).map(a=>[...['boss','one','two','three']].find(n=>id(n)===a.respondent_id));
+ const done=async(pc,r)=>{const d=(await pc.dispatch('sync')).data,a=d.answers.find(a=>a.request_id===r&&a.respondent_id===d.actor);return pc.dispatch('answer',{id:r,answer:'done',revision:a.revision})};
+ return {db,id,desk,lap,one,two,ask,who,done}
+}
+test('받는 사람 더하기: 두 PC에서 같은 순간에 더해도 같은 요청에 한 번만 들어간다 (WD-113 4번)',async t=>{
+ const {db,id,desk,lap,one,two,ask,who,done}=await twoPCs(t),r=await ask(['one']),add=(...to)=>({id:r.id,title:r.title,date:r.due,reviewed:true,targets:to.map(id)});
+ await done(one,r.id);await lap.dispatch('sync');
+ // 두 PC 모두 아직 ‘한 사람만 받았다’고 알고 있다. 겹치는 사람과 겹치지 않는 사람을 섞어 동시에 보낸다.
+ const both=await Promise.all([desk.dispatch('addTargets',add('two')),lap.dispatch('addTargets',add('two','three'))]);
+ assert.deepEqual(both.map(x=>x.drafts),[[],[]]);assert.equal(db.requests.length,1,'새 요청을 만들지 않는다');
+ assert.deepEqual(who(r.id).sort(),['one','three','two']);assert.equal(db.answers.find(a=>a.respondent_id===id('one')).answer,'done','먼저 받은 답은 그대로');
+ assert.equal((await two.dispatch('sync')).data.requests.length,1,'받는 분에게 한 번만 보인다');
+ // 답만 잃어버려 다시 보내도, 끊긴 동안 적어 두었다가 보내도 한 번이다.
+ const late=await ask(['one']);db.up=false;const off=await desk.dispatch('addTargets',{...add('two'),id:late.id});
+ assert.equal(off.offline,true);assert.deepEqual(off.drafts.map(d=>[d.op,d.id,d.to]),[['addTargets',late.id,[id('two')]]]);
+ db.up=true;await lap.dispatch('addTargets',{...add('two'),id:late.id});assert.deepEqual((await desk.dispatch('sync')).drafts,[]);assert.deepEqual(who(late.id).sort(),['one','two']);
+ // 그사이 취소하거나 지운 요청, 남의 요청에는 넣지 않고 ‘확인 필요’로 남긴다.
+ const off2=await ask(['one']),edit=await lap.dispatch('sync');assert.ok(edit.data);
+ await lap.dispatch('editRequest',{id:off2.id,revision:1,title:'[취소] '+off2.title,date:off2.due,reviewed:true});
+ const no=await desk.dispatch('addTargets',{...add('two'),id:off2.id});assert.deepEqual(no.drafts.map(d=>d.conflict),[true]);assert.deepEqual(who(off2.id),['one']);
+ await desk.dispatch('discard',{key:no.drafts[0].key,confirm:true});
+ const not=await one.dispatch('addTargets',add('three'));assert.equal(not.drafts[0].conflict,true);
+ for(const bad of [{targets:[]},{targets:[id('two'),id('two')]},{targets:[randomUUID()]},{reviewed:false},{id:'처음 요청'}])await assert.rejects(desk.dispatch('addTargets',{...add('two'),...bad}),/input/);
+});
+test('받는 사람을 더하는 바로 그 순간 취소한 요청에는 새 사람이 붙거나 알림이 가지 않는다 (WD-114 3번)',async t=>{
+ for(const keep of [true,false]){
+  const {db,id,desk,lap,one,two,ask,who}=await twoPCs(t,{keep}),r=await ask(['one']),add=(...to)=>({id:r.id,title:r.title,date:r.due,reviewed:true,targets:to.map(id)}),row=()=>db.requests.find(x=>x.id===r.id);
+  const stamp=n=>new Date(Date.now()+n).toISOString(),sees=async pc=>{const d=(await pc.dispatch('sync')).data;return [d.requests.some(x=>x.id===r.id),d.answers.some(x=>x.request_id===r.id)]};
+  await one.dispatch('sync');await two.dispatch('sync');
+  // 더하는 PC가 제목을 확인한 뒤, 사람이 들어가기 직전에 다른 PC가 취소한다.
+  db.beforeAdd=()=>{db.beforeAdd=null;Object.assign(row(),{title:'[취소] '+r.title,revision:row().revision+1,updated_at:stamp(-5)})};
+  const out=await desk.dispatch('addTargets',add('two'));
+  assert.deepEqual(out.drafts.map(d=>d.conflict),[true],'더하지 못했다고 알린다');
+  if(keep)assert.deepEqual(who(r.id),['one'],'서버가 넣는 순간 막는다');
+  // 규칙이 없는 서버에서는 줄이 들어갈 수 있지만, 그분에게는 요청도 알림도 보이지 않는다.
+  assert.deepEqual(await sees(two),[false,false]);
+  // 취소하기 전에 받은 사람에게는 지금처럼 ‘취소됨’으로 남고, 화면에는 서버 시각이 넘어가지 않는다.
+  assert.deepEqual(await sees(one),[true,true]);assert.ok((await one.dispatch('sync')).data.requests.every(x=>!('updated_at' in x)));
+  // 되살리면 그때부터 더할 수 있고 보인다.
+  await desk.dispatch('discard',{key:out.drafts[0].key,confirm:true});await lap.dispatch('sync');
+  await lap.dispatch('editRequest',{id:r.id,revision:row().revision,title:r.title,date:r.due,reviewed:true});row().updated_at=stamp(50);
+  assert.deepEqual((await desk.dispatch('addTargets',add('two'))).drafts,[]);assert.deepEqual(who(r.id).sort(),['one','two']);assert.deepEqual(await sees(two),[true,true])
+ }
+});
+test('거두기: 그 순간 끝낸 사람이 있으면 지우지 않는다. 규칙이 없는 서버에서도 지우지 않는다 (WD-113 3번)',async t=>{
+ const {db,desk,lap,one,ask,who,done}=await twoPCs(t),back=(pc,r,revision=1)=>pc.dispatch('deleteRequest',{id:r.id,revision,confirm:true,keep:true}),has=(o,r)=>o.data.requests.some(x=>x.id===r.id);
+ // 작성자는 아직 완료를 받지 못했다. 서버에 먼저 닿은 것은 완료다.
+ const r=await ask(['one','two']);let first=true;
+ db.beforeTakeBack=async()=>{if(first){first=false;await done(one,r.id)}};
+ const kept=await back(desk,r);db.beforeTakeBack=null;
+ assert.ok(has(kept,r));assert.equal(kept.data.answers.filter(a=>a.request_id===r.id&&a.answer==='done').length,1,'완료를 함께 돌려받는다');
+ assert.equal((await one.dispatch('sync')).data.answers.find(a=>a.request_id===r.id).answer,'done');
+ // 아무도 끝내지 않았으면 지운다. 이미 지운 것을 다시 거둬도 된다. 그사이 고친 요청은 지우지 않고 다시 보게 한다.
+ const free=await ask(['one']);await lap.dispatch('sync');assert.ok(!has(await back(desk,free),free));assert.ok(!has(await back(lap,free),free));
+ const moved=await ask(['one']);await lap.dispatch('sync');await lap.dispatch('editRequest',{id:moved.id,revision:1,title:moved.title,date:'2027-01-25',reviewed:true});
+ await assert.rejects(back(desk,moved),/conflict/);assert.deepEqual(who(moved.id),['one']);
+ // 거두기가 먼저 닿았으면 나중에 누른 완료는 저장됐다고 하지 않고 ‘확인 필요’로 남는다.
+ const gone=await ask(['one']),seen=(await one.dispatch('sync')).data.answers.find(a=>a.request_id===gone.id);await back(desk,gone);
+ assert.equal((await one.dispatch('answer',{id:gone.id,answer:'done',revision:seen.revision})).drafts[0].conflict,true);
+ // 규칙을 아직 넣지 않은 학교 서버: 끝냈든 아니든 지우지 않고 돌려준다. 화면이 취소로 바꾼다.
+ db.keep=false;const old=await ask(['two']);assert.ok(has(await back(desk,old),old));
+ db.up=false;await assert.rejects(back(desk,old),/offline/);db.up=true;
+});

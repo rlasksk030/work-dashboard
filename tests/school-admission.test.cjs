@@ -117,6 +117,10 @@ test('할 일 진행 상황 설정은 승인함과 함께 들어가고, 먼저 �
  // 저장소의 서버 SQL과 내용이 같다. 다른 점은 다시 넣어도 되게 앞의 것을 지우는 줄뿐이다.
  assert.equal(bare(extra),bare(read('../supabase/migrations/20261229023000_school_progress.sql')));
  assert.ok(installSQL(sid,uid).includes(extra)&&!/^\s*(begin|commit);/m.test(extra));
+ // 끝낸 기록을 지키는 규칙(WD-113 3번)도 같은 길로 함께 들어간다.
+ const keep=read('../app/take-back.sql'),twice=t=>bare(t).replaceAll('create or replace function','create function');
+ assert.equal(twice(keep),twice(read('../supabase/migrations/20270102120000_school_take_back.sql')));
+ assert.ok(!/^\s*(begin|commit);/m.test(keep)&&[installSQL(sid,uid),installSQL(sid,uid,'progress')].every(q=>q.includes(keep)));
  const only=installSQL(sid,uid,'progress');
  assert.ok(only.includes(extra)&&!only.includes('wd_admit')&&only.includes('wd_guard_admin')&&only.startsWith('begin;')&&only.trimEnd().endsWith('commit;'));
  const w=world();
