@@ -233,7 +233,7 @@ async function test(width,view){
  assert.deepEqual([fixed.links,!!fixed.linkShot],[[right],false]);
  assert.equal(await js('!![...document.querySelectorAll("a[data-note-url]")].find(x=>x.href.includes("1AbCdEfGh"))'),true);
  await js('document.getElementById("evd").hidden=true;location.hash="home";true');await wait(200);
- // 2-2. 날짜 없는 부탁: 이름 명단은 저장하지 않고, 할 일은 링크와 함께 기한 없이 담긴다. 취소하면 모두 빠진다.
+ // 2-2. 날짜 없는 부탁: 이름 명단은 할 일에 넣지 않고, 할 일은 링크와 함께 기한 없이 담긴다. 취소하면 모두 빠진다.
  await click('#clear');
  fake={text:phone('2029.06.11 15:46','2학기 독서우수아 추천부탁드려요.','아래 링크에 추천 사유를 입력해 주세요.','https://form.example/a1','1-1가나다,라마바,사아자','2-1 차카타,파하가,나다라'),hand:true};
  await feed(fixture,'추천쪽지.png');await wait(150);await until(done);
@@ -245,7 +245,8 @@ async function test(width,view){
  const added=(await state()).memos.slice(0,2);
  assert.equal((await state()).memos.length,memos+2);
  assert.deepEqual(added.map(m=>[m.task,(m.links||[]).join()]).sort((a,b)=>a[1].localeCompare(b[1])),[[true,''],[true,'https://form.example/a1']]);
- assert.ok(!JSON.stringify(await state()).includes('차카타'),'학생 이름이 저장되면 안 된다');
+ // 이름은 쪽지 기록 말고는 남지 않는다(기록에 남기는 것은 2027-01-02 나나의 결정).
+ {const s=await state();delete s.logs;assert.ok(!JSON.stringify(s).includes('차카타'),'학생 이름이 할 일이나 메모에 저장되면 안 된다')}
  const link=await js(`[...document.querySelectorAll('.noteUrl')].map(a=>[a.tagName,a.dataset.u||a.href,a.textContent]).find(a=>a[1].includes('form.example'))`);
  assert.deepEqual(link,['BUTTON','https://form.example/a1','링크 열기 · form.example']);
  // 후보에서 미리 확인한 주소는 저장할 때 바로 정상 링크가 된다.

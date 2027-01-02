@@ -5784,6 +5784,40 @@ function rollCells(t){
  }
  return out
 }
+// 날짜를 붙여 적은 줄에서 이름과 헷갈리는 말. 이 말이 있으면 사람 이름만 적은 줄로 보지 않는다.
+const ROLLDAYWORD=/^(?:개학|방학|입학|졸업|종업|시업|소풍|캠프|견학|관람|공연|운동|대회|평가|시험|출근|퇴근|휴업|휴무|연가|출장|면담|상담|촬영|이사|발표|개회|폐회|강당|본관|별관|도서|급식|현장|단체|버스|식사|점심|저녁|아침|집합|해산|이동|숙소|귀가|귀교|등교|하교|국어|수학|사회|과학|영어|음악|미술|체육|도덕|실과|창체|자율|동아리|수련활동|졸업여행|수학여행|현장체험|예행연습|리허설)$/;
+const ROLLDAY=/(?:19|20)\d{2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}|(?:(?:(?:19|20)?\d{2})\s*[년.\/]\s*)?\d{1,2}\s*(?:월\s*\d{1,2}\s*일?|[.\/]\s*\d{1,2}(?!\d)\.?)/g;
+const ROLLTIME=/(?:오전|오후)?\s*\d{1,2}\s*(?:[:：]\s*\d{2}|시(?:\s*(?:\d{1,2}\s*분|반))?)|\d\s*(?:[·,~∼]\s*\d\s*)?교시|[(（]\s*[월화수목금토일](?:요일)?\s*[)）]|[월화수목금토일]요일|(?<=\s)(?:부터|까지)(?=\s|$)/g;
+// 날짜와 시각을 뺀 나머지 글. 날짜도 시각도 없으면 null.
+function rollDated(t){
+ const rest=t.replace(ROLLDAY,' ').replace(ROLLTIME,' ');
+ return rest===t?null:rest.replace(/(?:외|등|총)?\s*\d{1,3}\s*명(?:씩)?/g,' ').replace(/[~∼～]/g,' ')
+}
+// 학생 명단 아래에서 날짜를 붙여 적은 줄. 3 이름 하나만 적은 줄, 2 학생 이름 줄, 1 이름일 수도 있는 줄, 0 이름 줄이 아님
+function rollDayRow(rest){
+ const strict=n=>/^[가-힣]{3}$/.test(n)&&SURNAME.test(n)&&!ROLLPLACE.test(n)&&!ROLLDAYWORD.test(n),cells=rest.split(/\t|\s*[|｜]\s*/).filter(x=>/[가-힣]/.test(x));
+ let doubt=0;
+ for(const cell of cells){
+  const c=rollCells(cell.replace(/\//g,',')),names=c.names.filter(n=>!ROLLDAYWORD.test(n)),other=c.other+c.names.length-names.length,sure=names.filter(strict).length;
+  if(!names.length)continue;
+  const list=cell.split(/[,，、·\/]/).filter(x=>/[가-힣]/.test(x)).length;
+  if(!other&&(list>1&&names.length>=list||c.num||c.seat||c.sex||c.tag||sure===names.length)||sure>1)return names.length===1&&cells.length===1&&!c.num&&!c.seat&&!c.sex&&!c.tag?3:2;
+  if(sure||!other&&cells.length===1)doubt=1
+ }
+ return doubt
+}
+// 학생 명단 다음에 오는 새 항목의 제목(‘4. 업무 분담’). ‘4. 이름’과 가린다.
+function rollHead(t){
+ const m=t.match(/^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\s*[.)]?|\d{1,2}\s*[.)]|[가-하]\s*[.)]|[□■○●◦▶◆])\s*([^\t]{2,30})$/);
+ return !!m&&/업무|분담|역할|예산|일정|개요|목적|목표|방침|계획|효과|평가|추진|운영|협조|사항|방법|현황|준비|기대|교통|숙박|안전|활동|프로그램|시간표|회의|행사|제출/.test(m[1])&&!/^[가-힣]{3}$/.test(m[1].trim())
+}
+// ‘6-1 이름’처럼 반 번호와 이름만 적은 담임 배정 줄. 2 그것만 적은 줄, 1 다른 말도 적은 줄, 0 아님. names에 이름을 담는다.
+function rollRoom(t,names=[]){
+ if(!/(?:^|[^\d.\/\-–])[1-6]\s*[-–]\s*\d{1,2}(?![\d\-–.\/]|\s*(?:월|일|시|명|쪽|호))/.test(t)||/\d\s*(?:월|일|시|[:：]\s*\d)/.test(t))return 0;
+ const c=rollCells(t.replace(/([1-6])\s*[-–]\s*(?=\d)/g,'$1-').replace(/(?:부?담임|선생님|교사|쌤)(?![가-힣])/g,' '));
+ names.push(...c.names);
+ return c.klass&&c.names.length&&!c.other&&!c.names.some(n=>ROLLDAYWORD.test(n))?2:1
+}
 // 제목이나 표 머리글이 누구의 명단을 가리키는지. 'pupil' 학생, 'staff' 교직원, 'soft' 확실하지 않음, '' 명단이 아님
 function rollTitle(t,now){
  const cols=t.replace(/(학생|인원)\s+수(?![가-힣])/g,'$1수').split(/[\s,，|·\/()]+/).filter(Boolean);
@@ -5803,11 +5837,18 @@ function rollTitle(t,now){
   if(/(?:학년|반|번호).*(?:성명|이름)/.test(t))return asks?'soft':now||'pupil';
   return now==='staff'?'staff':'soft';
  }
+ if(/^[^가-힣]{0,6}(?:[가-힣0-9 ]{0,14}\s)?(?:참가|참여|대상|상담|선정|선발|추천|신청|희망|지원|불참|결석|전학|돌봄|당번|수상)\s*(?:학생|어린이|아동|원아)\s*(?:들)?\s*[:：]?$/.test(t))return 'pupil';
  return t.length<=30&&!ASKEND.test(t)&&t.search(STAFFNOUN)>=0&&t.search(ROLLSTAFF)>=0||/^[^가-힣\d]{0,3}(?:[1-6]\s*학년\s*)?(?:담임|교직원|교사)(?:\s*(?:선생님|명단))?\s*[:：]?$/.test(t)?'staff':'';
 }
+// 학생 이름 줄의 번호를 돌려준다. 덧붙여 day 반 번호를 날짜로 읽지 않을 담임 배정 줄, klass 그 밖에 반 번호가 든 교직원 줄,
+// doubt 학생 이름인지 확인받을 줄, title 학생 명단의 제목 줄, dated 날짜가 붙은 학생 이름 줄, cut 이름만 빼고 남길 줄(바뀐 글), names 명단의 이름.
 function rollRows(text){
  const lines=String(text||'').split('\n'),rows=new Set(),plain=[];
- let now='',table=0,fresh=false;
+ const day=rows.day=new Set(),klassy=rows.klass=new Set(),doubt=rows.doubt=new Set(),heads=rows.title=new Set(),dated=rows.dated=new Set(),cut=rows.cut=new Map(),solo=[],alone=[],rooms=[];
+ rows.names=new Set();
+ // head: 학생 명단이라고 분명히 적은 제목 아래. room: 담임 배정이라고 적은 줄 아래.
+ let now='',table=0,fresh=false,head=false,room=false;
+ const strict=n=>/^[가-힣]{3}$/.test(n)&&SURNAME.test(n)&&!ROLLPLACE.test(n);
  const nameOnly=t=>{const c=rollCells(t);return !c.other&&!c.num&&c.names.length===1&&c.names[0].length>=3&&SURNAME.test(c.names[0])};
  lines.forEach((l,i)=>{
   const t=l.trim();if(!t)return;
@@ -5818,14 +5859,45 @@ function rollRows(text){
   const sure=some&&(c.seat>0&&c.klass>0&&c.names.length===1||now!=='staff'&&c.names.length===1&&c.lead&&(c.num>=3||c.num>=2&&c.sex>0)&&/^[1-6]/.test(t));
   // ‘대상 학생: 6-1 이름, 6-2 이름’처럼 이름표와 이름이 한 줄에 있는 것
   const tag=t.match(/^([^:：(（]{2,30})[:：]\s*(.+)$/);
-  if(tag&&!sure&&!ASKEND.test(t)){
+  if(tag&&!sure&&!ASKEND.test(t)&&rollDated(tag[1])===null){
    const c=rollCells(tag[2]),who=rollTitle(tag[1].trim()+(ROLLNOUN.test(tag[1])?'':' 명단'),'');
    if(who==='pupil'&&c.names.length&&!c.other&&(c.num||c.sex||c.tag||c.names.every(n=>n.length>2)&&c.names.length>1||c.names.every(n=>SURNAME.test(n)))){rows.add(i);now='pupil';fresh=true;return}
   }
+  const rest=sure?null:rollDated(t),line=rest!==null&&!ASKEND.test(t)&&rest.match(/^([^:：]{2,40})[:：]\s*(.+)$/);
+  // ‘체험학습 참가 학생: 이름, 이름 (1월 5일 10시)’는 이름만 빼고 읽는다.
+  if(line){
+   const c=rollCells(line[2].replace(/\//g,',')),about=line[1].trim(),who=rollTitle(about+(ROLLNOUN.test(about)?'':' 명단'),'');
+   if(who==='pupil'&&c.names.length&&!c.other&&(c.num||c.names.length>1||c.names.every(n=>SURNAME.test(n)))){
+    let left=t;for(const n of c.names){rows.names.add(n);left=left.replace(n,' ')}
+    left=left.replace(/[:：](?!\d)/,' ').replace(/(?:\s*[,，、·\/]\s*)+(?=\s|[(（]|$)/g,' ').replace(/[(（]\s*[)）]/g,' ').replace(/\s+/g,' ').trim();
+    dated.add(i);if(/[가-힣]{2}/.test(about.replace(/참가|참여|대상|상담|선정|선발|추천|신청|희망|지원|불참|결석|전학|돌봄|당번|수상|학생|어린이|아동|원아|명단|명부|이름|성명|들|자/g,'')))cut.set(i,left);else rows.add(i);
+    return
+   }
+  }
+  const cols=t.split(/[\s,，|·\/()]+/).filter(Boolean),DAYCOL=/^(?:일시|일자|날짜|시간|시각|요일|교시|장소|모둠|조)$/;
+  // ‘일시 / 이름 / 담당’처럼 학생 명단 아래에 날짜 칸이 있는 표의 머리글
+  if(head&&now!=='staff'&&cols.length>1&&cols.some(c=>DAYCOL.test(c))&&cols.some(c=>/^(?:성명|이름|성함|학생(?:명|이름)?|아동명?|어린이)$/.test(c))&&cols.every(c=>DAYCOL.test(c)||ROLLCOL.test(c)&&!/교사|담임|직위|직책|부서|업무/.test(c))){table=0;return}
   const title=sure?'':rollTitle(t,now);
+  if(title&&title!=='staff'&&t.search(ROLLPUPIL)>=0){
+   const one=t.split(/\t|\s*\|\s*/).length===1;
+   head=one&&(rest===null||/(?:명단|명부|이름|성명|수상자|우수아|학생|어린이|아동)(?:\s*[(（][^)）]*[)）])?\s*[:：]?\s*$/.test(t));if(head)heads.add(i)
+  }else if(title==='staff')head=false;
+  if(title||/담임/.test(t))room=/담임/.test(t)&&title!=='pupil'&&rest===null;
   if(title){now=title;table=t.split(/\t|\s*\|\s*/).length>2?t.split(/\t|\s*\|\s*/).length:0;
    table=table&&t.split(/\t|\s*\|\s*/).every(x=>!x.trim()||ROLLCOL.test(x.replace(/\s/g,'')))?table:0;fresh=true;return}
   if(sure){rows.add(i);now='pupil';fresh=false;return}
+  // 학생 명단 아래에서 날짜를 붙여 적은 이름 줄. 일정으로 읽으면 이름이 학교 일정과 다른 선생님의 할 일로 나간다.
+  if(head&&rest!==null){
+   const kind=rollDayRow(rest);
+   if(kind>1){rows.add(i);dated.add(i);if(kind>2)solo.push(i);now='pupil';fresh=false;return}
+   if(kind){doubt.add(i);return}
+   if(!/[가-힣A-Za-z]/.test(rest)){alone.push(i);return}
+  }
+  if(now&&now!=='staff'&&rollHead(t)){now='';head=false;return}
+  const who=[],class1=now==='pupil'?0:rollRoom(t,who);
+  if(class1&&(now==='staff'||room||/담임/.test(t)||class1>1&&/선생님|교사|쌤/.test(t)))(class1>1?day:klassy).add(i);
+  else if(class1>1&&who.every(strict))rooms.push(i);
+  else if(!class1&&t&&now!=='staff')room=room&&/담임/.test(t);
   if(now==='staff'){if(/[가-힣](?:다|요|까)[.!?]?$/.test(t)&&t.length>=15||c.other>=3&&/\d\s*월/.test(t))now='';return}
   // 반만 적은 줄은 그 아래가 반 명단일 수 있다.
   const klass=/^[^가-힣\d]{0,3}(?:[1-6]\s*(?:학년\s*(?:\d{1,2}\s*반)?|[-–]\s*\d{1,2})|\d{1,2}\s*반)(?:\s*[(（].*[)）])?[^가-힣\d]*$/.test(t);
@@ -5839,21 +5911,34 @@ function rollRows(text){
   if(some&&(now==='pupil'
     ?c.num||marks||c.names.length===1||hangul||c.names.every(n=>n.length===3)
     :marks||c.names[0].length>=3&&hangul&&(c.num||nameOnly(lines[i+1]||'')||nameOnly(lines[i-1]||'')))){rows.add(i);fresh=false;return}
-  now=''
+  now='';head=false
  });
+ const next=i=>lines.findIndex((l,j)=>j>i&&l.trim()),back=i=>lines.findLastIndex((l,j)=>j<i&&l.trim());
+ // 이름 하나만 적힌 줄이 그것뿐이면 행사 이름일 수도 있어 선생님께 묻는다.
+ if(rows.size===1&&solo.length){rows.delete(solo[0]);dated.delete(solo[0]);doubt.add(solo[0])}
+ // 앞뒤가 모두 학생 이름 줄이면 두 글자 이름도 학생이다.
+ for(const i of [...doubt])if(dated.has(back(i))||dated.has(next(i))){const c=rollCells(rollDated(lines[i].trim())||'');if(!c.other&&c.names.length===1){doubt.delete(i);rows.add(i);dated.add(i)}}
+ // 날짜만 적은 줄은 바로 아래가 학생 이름일 때만 명단에 넣는다.
+ for(const i of alone.reverse())if(rows.has(next(i))){rows.add(i);dated.add(i)}
+ // 아래에 이름이 이어지지 않는 제목은 명단의 제목으로 보지 않는다.
+ for(const i of [...heads]){const a=next(i),b=next(a);if(ASKEND.test(lines[i])||rollDated(lines[i])!==null||![a,b,next(b)].some(j=>j>0&&(rows.has(j)||doubt.has(j))))heads.delete(i)}
+ // 제목이 없어도 ‘6-1 이름’이 이어지면 반 번호이다.
+ for(const i of rooms)if(rooms.includes(i-1)||rooms.includes(i+1))day.add(i);
  if(plain.length>1||plain[0]?.[1]>2)for(const [i] of plain)rows.add(i);
+ for(const i of rows)for(const n of rollCells((rollDated(lines[i].trim())??lines[i].trim()).replace(/\//g,',')).names)if(n.length>2&&SURNAME.test(n))rows.names.add(n);
  return rows
 }
-// 쪽지 원문을 남길 때 쓰는 글. 학년-반 이름 명단은 빼고 남긴다.
+// 일정과 메모에 딸려 남기는 글과 AI에 보낼 글. 학생 이름 명단은 뺀다.
+// 쪽지 기록(S.logs)에는 명단까지 원문 그대로 남긴다(2027-01-02 나나 결정). 기록은 이 PC에만 있고 드라이브·학교 서버·AI로 보내지 않는다.
 function noteKeep(text){
- const rows=rollRows(text);if(!rows.size)return text;
+ const rows=rollRows(text);if(!rows.size&&!rows.cut.size)return text;
  let said=false;
- return text.split('\n').flatMap((l,i)=>!rows.has(i)?[l]:said?[]:(said=true,['(학생 이름 명단은 저장하지 않았어요)'])).join('\n')
+ return text.split('\n').flatMap((l,i)=>!rows.has(i)?[rows.cut.get(i)??l]:said?[]:(said=true,['(학생 이름 명단은 저장하지 않았어요)'])).join('\n')
 }
 // 날짜처럼 보이지만 할 일의 날짜가 아닌 것(문서번호, 파일 이름, ‘12. 23. 기준’, 번지, 학년-반 명단)을 뺀다.
 function noteQuiet(text){
  const rows=rollRows(text);
- return text.split('\n').filter((l,i)=>!rows.has(i)&&!/^\s*(?:\d{1,2}[.)]\s*)?(?:관련|근거)\s*[:：].*(?:-\s*\d{2,}|호)/.test(l)&&
+ return text.split('\n').map((l,i)=>rows.klass.has(i)?l.replace(/(?<![\d.\/\-–])([1-6])\s*[-–]\s*(?=\d{1,2}(?!\d))/g,'$1\u2011'):l).map((l,i)=>rows.cut.get(i)??l).filter((l,i)=>!rows.has(i)&&!rows.day.has(i)&&!rows.title.has(i)&&!/^\s*(?:\d{1,2}[.)]\s*)?(?:관련|근거)\s*[:：].*(?:-\s*\d{2,}|호)/.test(l)&&
    !(NOTEFILE.test(l)&&!/^[^가-힣]{0,6}[가-힣 ]{2,12}\s*[:：]/.test(l)&&/\.\w{2,5}\s*(?:실행|열기|저장)?\s*$/.test(l)&&!/제출|회신|작성|주세요|바랍|까지/.test(l.replace(/\([^)]*\)|\S+$/g,' '))))
   .map(l=>l.replace(/^\s*[OoㅇΟ]\s+(?=[가-힣]{2})/,'○ ').replace(/(?:20\d\d\s*[.\/-]\s*)?\d{1,2}\s*[.\/]\s*\d{1,2}\.?(?=\s*(?:일\s*)?기준)/g,'')
    .replace(/((?:[가-힣]{1,6}(?:동|리|길|로))\s*\d{1,4})\s*-\s*(?=\d{1,4}(?!\d))/g,'$1\u2011')
@@ -5873,22 +5958,43 @@ function askCond(part,event){
  // 날짜나 시각이 든 문장은 일정으로 읽는 것이라, 몇 명씩인지나 누구를 빼는지가 함께 적힌 때만 남긴다.
  return /\d\s*(?:월\s*\d|일|시(?!간)|:\d)/.test(t)?/당\s*\d+\s*(?:명|개|편|장|건|작품)|제외/.test(t):ASKCOND.test(t)
 }
+// 주차나 식사처럼 부탁과 다른 이야기에 붙은 제한. 부탁한 일이 바로 그것일 때만 조건으로 본다.
+const ASKSIDE=/^(?:(?:또한?|그리고|참고로|다만|단|당일|행사\s*당일|교내|학교)[,\s]*)*(주차|차량|셔틀|대중교통|점심|중식|식사|간식|다과|음료|숙소|숙박|화장실|승강기|엘리베이터|와이파이|난방|냉방)[가-힣]{0,2}(?:\s*(?:식사|이용|제공|시간|공간|등록))?\s*(?:은|는|이|가|도|[:：])?\s/;
+const askSide=(t,asked)=>{const m=t.trim().match(ASKSIDE);return !!m&&!asked.includes(m[1])};
+// 조건에 적힌 단위가 부탁한 일과 어울리는지. ‘3명’은 추천·선정, ‘2장’은 사진·작품·자료에 맞다.
+function askFit(t,a){
+ const who=/\d\s*명|[한두세네]\s*명|수상자|선정자|선정된|희망\s*학생/.test(t),what=/\d\s*(?:장|매|쪽|편|점|작품|페이지)|[한두세네]\s*(?:장|편)|해상도|용량|화질|분량/.test(t),all=a.src+' '+a.title;
+ if(who===what)return 0;
+ const person=/추천|선정|선발|명단|참가|참석|참여|인원|모집/.test(all),thing=/사진|작품|보고서|자료|서류|파일|영상|원고|소감문|포스터|그림|동의서|계획서|실적|결과물|업로드|올려/.test(all);
+ return person===thing?0:(who?person:thing)?1:-1
+}
 function noteAsks(text){
  const out=[];let tail=null;
+ // 두 부탁 사이에 낀 조건은 어느 쪽 것인지 나중에 정한다. 첫 부탁보다 조건이 먼저 나왔고 마지막 부탁 뒤에 조건이 없으면 ‘조건 → 부탁’ 차례로 적은 글이다.
+ let lead=false,behind=[],mids=[];
+ const settle=()=>{
+  const ahead=lead&&!behind.length;
+  for(const {b,items} of mids)for(const {t,a} of items){
+   const x=askFit(t,a),y=askFit(t,b);
+   if(y>x||y===x&&ahead){const i=a.more.indexOf(t);if(i>=0)a.more.splice(i,1);keep(b,t,true)}
+  }
+  lead=false;behind=[];mids=[]
+ };
  // near: 조건을 붙일 바로 앞의 부탁. held: 아직 어느 부탁의 조건인지 정하지 못한 글.
  let near=null,held=[],gap=false,left='',open=null;
  const event=/(?:^|\n)[^가-힣\n]*(?:일\s*시|장\s*소)\s*[:：]/.test(String(text||''));
- const keep=(a,t)=>{const k=t.replace(/\s/g,'');if(k!==a.src.replace(/\s/g,'')&&!a.more.some(x=>x.replace(/\s/g,'')===k))a.more.push(t)};
+ const keep=(a,t,first)=>{const k=t.replace(/\s/g,'');if(k!==a.src.replace(/\s/g,'')&&!a.more.some(x=>x.replace(/\s/g,'')===k))first?a.more.unshift(t):a.more.push(t)};
  const give=a=>{if(a)for(const t of held)keep(a,t);held=[]};
  // 좁은 쪽지 창에서는 말끝이 다음 줄로 넘어간다(‘추천 바랍 / 니다.’). 끊긴 말끝은 앞줄에 붙여 읽는다.
  const whole=String(text||'').replace(/([가-힣])[ \t]*\n[ \t]*(?=(?:[가-힣]{0,3}(?:니다|세요|십시오|려요)|(?<=니\s*)다)[.!?~]*(?:\s|$))/g,(m,c,at,all)=>c+(/^\s*(?:바랍|부탁)/.test(all.slice(at+1))?' ':''))
   .replace(/([가-힣])[ \t]*\n[ \t]*(?=(?:부탁\s*(?:드|합|해)|바랍니다|주시[기길면]|주세요|주십시오))/g,'$1 ')
   // ‘독서우수아를 / 학급에서 …’처럼 토씨나 이음말에서 끊긴 줄도 이어 읽는다.
   .replace(/(?<=[가-힣](?:을|를|에서|에게|으로|하고|시고|이고|말고|하여|하며|이며))[ \t]*\n[ \t]*(?=[가-힣\d])(?![^\n]{0,14}[:：])(?!\d{1,2}[.)]\s)/g,' ');
+ const asked=whole.split(/\n|(?<=[가-힣)][.!?~])\s+/).filter(x=>ASKEND.test(x)&&ASKVERB.test(x)).join(' ');
  for(const row of whole.split('\n')){
-  if(!row.trim()){gap=true;left='';open=null;give(near);continue}
+  if(!row.trim()){gap=true;left='';open=null;give(near);settle();continue}
   const title=row.trim().match(NOTEHEAD);
-  if(title){left='';open=null;give(near);if(!/기준|조건|방법|유의|참고|사항|대상|요령/.test(title[1]))near=null;gap=false;continue}
+  if(title){left='';open=null;give(near);settle();if(!/기준|조건|방법|유의|참고|사항|대상|요령/.test(title[1]))near=null;gap=false;continue}
   const mark=NOTEBUL.test(row.trim());if(mark){left='';open=null}
   const urls=(row.match(NOTEURL)||[]).map(u=>u.replace(/[.,;!?。，]+$/,'')),line=row.replace(NOTEURL,' ').replace(/\(\s*\)/g,' ').trim().replace(NOTEBUL,'').trim();
   let mine=null,after=false;
@@ -5898,16 +6004,18 @@ function noteAsks(text){
    if(!ASKEND.test(part)||noteStatus(part)==='cancel'){
     const t=part.trim(),last=at===parts.length-1;
     // 앞줄에서 끝나지 않은 조건은 이 줄까지 이어 적는다.
-    if(open&&!at&&t){const from=open;open=null;if(!ASKIDLE.test(t)){from.list[from.i]+=' '+t;if(last&&!ASKOVER.test(t))open=from;continue}}
+    if(open&&!at&&t){const from=open;open=null;if(!ASKIDLE.test(t)){from.list[from.i]+=' '+t;if(from.mid)from.mid.t+=' '+t;if(last&&!ASKOVER.test(t))open=from;continue}}
     // 부탁 바로 뒤 한 문장은 조건 낱말을 못 알아봐도 덧붙인 말로 본다(날짜·인사·문의는 뺀다).
     const next=mine&&near===mine&&after&&t.length>5&&ASKOVER.test(t)&&!ASKIDLE.test(t)&&!/\d\s*(?:월\s*\d|일|시(?!간)|:\d)|합니다[.!~]*$|있습니다[.!~]*$/.test(t);
     after=false;
+    if(askSide(t,asked)){left='';continue}
     if(!askCond(part,event)&&!next){left=last&&!ASKOVER.test(t)&&t.length<=40&&!/[:：]/.test(t)?t:'';continue}
     const full=(!at&&left&&!mark?left+' ':'')+t;left='';
     // 같은 줄 뒤쪽에 부탁이 있으면 그 부탁의 조건이다. 빈 줄 뒤에 나온 조건은 이어지는 부탁을 먼저 본다.
     const list=near&&!gap&&!(!mine&&parts.slice(at+1).some(x=>ASKEND.test(x)))?near.more:held;
-    if(list===held)held.push(full);else keep(near,full);
-    if(last&&!ASKOVER.test(t)&&!mark&&list.at(-1)===full)open={list,i:list.length-1};
+    let mid=null;
+    if(list===held)held.push(full);else{keep(near,full);if(near.more.at(-1)===full)behind.push(mid={t:full,a:near,same:mine===near})}
+    if(last&&!ASKOVER.test(t)&&!mark&&list.at(-1)===full)open={list,i:list.length-1,mid};
     continue
    }
    open=null;left='';
@@ -5925,12 +6033,14 @@ function noteAsks(text){
    title=cleanTitle(title,null,null,60).replace(/(?:하여|해)$/,'하기').replace(/가져와$/,'가져오기').replace(/\s*간단히$/,'');
    if(title==='(제목 없음)'||title.length<2)continue;
    mine={title,verb,src:part,more:[],links:[],cond:/(?:있|원하|필요하|해당되|해당하|희망하)(?:는|으신|으시면|을|시는|신|실)?\s*(?:경우|분)|있으(?:시)?면|희망자|해당자/.test(part)};out.push(mine);
+   if(!near||gap||!out.includes(near)||near===mine){settle();lead=held.length>0}
+   else{const items=behind.filter(x=>!x.same);if(behind.length>items.length)lead=false;if(items.length)mids.push({b:mine,items});behind=[]}
    near=mine;gap=false;after=true;give(mine);if(front&&/\d|제외|이내|이하/.test(front)&&!/준비하실 것은|제가|저희/.test(front)&&askCond(front,event))keep(mine,front)
   }
   if(mine)tail=mine;
   if(urls.length&&tail&&!/장소|약도|지도|위치/.test(line))tail.links.push(...urls.filter(u=>!tail.links.includes(u)))
  }
- give(near);
+ give(near);settle();
  return out
 }
 // ‘[제목] / 일시: … / 장소: … / 기한: … / 부탁’처럼 칸을 나눠 적은 안내는 제목 하나를 일정이나 마감 하나로 읽고, 부탁은 할 일로 나눈다.
@@ -6022,6 +6132,7 @@ function noteForm(body,sent,defCal,needsStamp){
 function parseText(text,defCal){
  const note=noteHead(text),sent=note.stamp;
  const needsStamp=!sent&&(note.screen||/^(?:보낸|받은|발신)\s*(?:시각|시간|일시|일자)\s*[:：]/m.test(text));
+ const roll=rollRows(note.body),doubts=note.body.split('\n').filter((l,i)=>roll.doubt.has(i)).map(l=>l.replace(/\s/g,''));
  const quiet=noteQuiet(note.body),form=noteForm(quiet,sent,defCal,needsStamp);
  text=plainDay(noticeText(quiet)).replace(/https?:\/\/docs\.google\.com\/spreadsheets\/[^\s<>"'）)】\]]+/gi,' ')
   // ‘(수요일)’은 ‘(수)’와 같게 읽는다(요일과 날짜가 맞는지 견줄 때도).
@@ -6030,7 +6141,7 @@ function parseText(text,defCal){
   .replace(/[~!.]*[ \t]*(?:\^[_.]?\^|ㅎ{2,}|ㅋ{2,})[;~!]*/g,'. ');
  const sender=text.match(/(?:보낸\s*사람|보낸이|발신자?|작성자|From)\s*[:：]?\s*([가-힣A-Za-z]{2,5})/)?.[1]||'';
  const dm=text.match(/^\s*\[([가-힣]{2,5})\]/m),dept=dm&&!/쪽지|오전|오후|메시지/.test(dm[1])?dm[1]:'';
- const out=form||[],week=form?null:weeklyNote(text,sent);
+ const out=form||[],week=form?null:weeklyNote(text,sent),condAsks=form||week?[]:noteAsks(quiet);
  const task=()=>({id:uid(),on:true,date:'',time:'',title:'',kind:'마감',cal:'me',from:sender,sent,src:text.trim()});
  let prev='',day='',current=null,carry=null,made=0,wait=[];
  const missing=c=>{c.date='';c.on=false;c.warn='보낸 날을 확인해 주세요.';c.needsStamp=true};
@@ -6177,8 +6288,14 @@ function parseText(text,defCal){
      }
     }
     // ‘학급당 3명’, ‘이전 수상자 제외’ 같은 조건은 업무 이름이 아니다. 앞뒤의 할 일에 덧붙인다.
+    if(!week&&!heading&&askSide(s,text.replace(s,' ')))continue;
     if(!week&&!heading&&askCond(s,true)&&(/당\s*\d|제외|이내|이하|이상|\d\s*명|한해|한하/.test(s)||!noteDate(lines[i+1]||'',sent))){
-     if(current?.kind==='마감'&&!current.status){current.etc=askMore(current.etc,[s.trim()]);continue}
+     if(current?.kind==='마감'&&!current.status){
+      // 다음 부탁에 딸린 조건은 그 부탁에 붙인다(noteMore).
+      const bare=t=>t.replace(/\s/g,''),home=condAsks.find(a=>a.more.some(x=>bare(x)===bare(s)));
+      if(!home||bare(current.src).includes(bare(home.src.replace(NOTEURL,'')).slice(0,14)))current.etc=askMore(current.etc,[s.trim()]);
+      continue
+     }
      if(prev){wait.push(s.trim());continue}
     }
     if(!week&&!/감사|안녕/.test(s))prev=cleanTitle(heading||body,null,null).replace(/\s*(링크|명단|안내|공유|자료)$/,'').trim();
@@ -6313,6 +6430,11 @@ function parseText(text,defCal){
  }
  for(const c of out){
   for(const k of ['title','place','etc','src'])if(c[k])c[k]=c[k].replace(/\u2011/g,'-');
+  // 학생 이름일 수 있는 줄은 학교 일정으로 잡지 않고, 선생님이 고를 때만 담는다.
+  const bare=String(c.src||'').replace(/\s/g,''),said=[c.title,c.place,c.etc,c.target].join(' ');
+  if(bare&&doubts.some(l=>l.includes(bare)||bare.includes(l))||[...roll.names].some(n=>said.includes(n))){
+   c.on=false;if(c.cal==='school')c.cal='me';c.warn='학생 이름이 들어 있을 수 있어요. 확인하고 골라 주세요. '+(c.warn||'')
+  }
   if(!c.status&&c.on&&!c.warn&&/^(?:제출|회신|신청|접수)(?:하기)?$/.test(c.title)){c.on=false;c.warn='무엇을 '+(/제출/.test(c.title)?'내는지':'하는지')+' 적어 주세요.'}
   if(c.status){
    const matches=noteMatches(c);
@@ -9343,6 +9465,11 @@ function approveWeekRows(rows,always=true){
  }
  return !always||confirm('학교 주간업무에 등록할까요? 승인된 교직원 모두에게 보여요. 개인정보와 비공개 내용이 없는지 확인하세요.\n\n'+summary.join('\n\n'))
 }
+// 날짜가 적힌 학생 명단을 일정에서 뺐다는 한 줄. 말없이 빠지지 않게 한다.
+function rollSay(){
+ const n=lastText?rollRows(noteHead(lastText).body).dated.size:0;
+ return n?'<p class="muted small" data-rollsay style="margin:0 0 6px">날짜가 적힌 학생 명단 '+n+'줄은 일정으로 넣지 않았어요. 쪽지 기록에는 그대로 남아요.</p>':''
+}
 function drawCands(){
  if(!$('handsrc').hidden){if(lastText)handMiss();else handSrc(null)}
  const opened=new Set([...$('cands').querySelectorAll('details[data-edit-note][open]')].map(e=>e.dataset.editNote));
@@ -9358,9 +9485,9 @@ function drawCands(){
  $('clear').textContent=submitting?'이미 제출했어요':'비우기';
  $('logonly').hidden=submitting;
  $('candbtns').hidden=!lastText;$('reg').hidden=!cands.length;
- if(!cands.length){const asks=looseAsks();$('cands').innerHTML=!lastText?'':asks.length?`<p class="muted small" style="margin:0 0 6px">할 일 ${asks.length}건 · 쪽지에 날짜가 없어 기한 없이 담아요.</p>${asks.map(a=>`<div class="cand single"><b>${esc(a.title)}</b>${a.more.length?`<p class="muted small" style="margin:2px 0 0">${esc(a.more.join(' '))}</p>`:''}${noDateTab.tabKey?'':candUrls(a)}</div>`).join('')}${taskTabControl(noDateTab,'-')}${noDateHelp(lastText,true)}`:`<p class="muted small" style="margin:0 0 6px">날짜가 없는 부탁이에요. 메모로 남기거나 기록만 남길 수 있어요.</p>${taskTabControl(noDateTab,'-')}${noDateHelp(lastText)}`;return}
+ if(!cands.length){const asks=looseAsks();$('cands').innerHTML=!lastText?'':rollSay()+(asks.length?`<p class="muted small" style="margin:0 0 6px">할 일 ${asks.length}건 · 쪽지에 날짜가 없어 기한 없이 담아요.</p>${asks.map(a=>`<div class="cand single"><b>${esc(a.title)}</b>${a.more.length?`<p class="muted small" style="margin:2px 0 0">${esc(a.more.join(' '))}</p>`:''}${noDateTab.tabKey?'':candUrls(a)}</div>`).join('')}${taskTabControl(noDateTab,'-')}${noDateHelp(lastText,true)}`:`<p class="muted small" style="margin:0 0 6px">날짜가 없는 부탁이에요. 메모로 남기거나 기록만 남길 수 있어요.</p>${taskTabControl(noDateTab,'-')}${noDateHelp(lastText)}`);return}
  const stampInput=cands.some(c=>c.needsStamp)?'<label class="small">보낸 날 확인 <input type="date" id="noteSentDay"></label>':'';
- $('cands').innerHTML=stampInput+`<p class="muted small" style="margin:0 0 6px">${submitting?'제출 여부를 골라 주세요. 이 PC에서만 처리해요.':cands.length+(weekReady()&&!submitting?'건 · 학교 주간업무는 교직원 모두에게 보여요.':'건 · 선택한 항목만 이 PC에 등록해요.')}</p>`+cands.map((c,i)=>`<div class="cand${submitting?' single':''}"><input type="checkbox" data-ci="${i}" data-k="on" ${submitting?'hidden':''} ${c.on?'checked':''} aria-label="${esc(c.title)} 등록할지 선택"><details class="noteReview" data-edit-note="${esc(c.id)}" ${opened.has(c.id)||!c.date&&!c.week&&!c.needsStamp?'open':''}><summary>${noteSummary(c)}</summary><div class="f">
+ $('cands').innerHTML=stampInput+rollSay()+`<p class="muted small" style="margin:0 0 6px">${submitting?'제출 여부를 골라 주세요. 이 PC에서만 처리해요.':cands.length+(weekReady()&&!submitting?'건 · 학교 주간업무는 교직원 모두에게 보여요.':'건 · 선택한 항목만 이 PC에 등록해요.')}</p>`+cands.map((c,i)=>`<div class="cand${submitting?' single':''}"><input type="checkbox" data-ci="${i}" data-k="on" ${submitting?'hidden':''} ${c.on?'checked':''} aria-label="${esc(c.title)} 등록할지 선택"><details class="noteReview" data-edit-note="${esc(c.id)}" ${opened.has(c.id)||!c.date&&!c.week&&!c.needsStamp?'open':''}><summary>${noteSummary(c)}</summary><div class="f">
   <input class="ttl" data-ci="${i}" data-k="title" value="${esc(c.title)}" aria-label="제목">
   <label>날짜<input type="date" data-ci="${i}" data-k="date" value="${esc(c.date)}"></label>
   <label>${noteEnd(c)?'시작 시각':'시각'}<input type="time" data-ci="${i}" data-k="time" value="${esc(c.time)}"></label>
@@ -9766,8 +9893,8 @@ function register(withEvents,submit=false){
   if(ev.kind!=='마감'||!/연수/.test(ev.title)||!/이수/.test(source)||!/전교직원|교직원전체|모든교직원|대상[:：]전체/.test(source)||/신청|담당자만|희망자|미이수자|취소/.test(source))continue;
   S.trainings=S.trainings||[];const base=ev.title.replace(/\s*(이수|듣기|완료|신청)?\s*(마감|하기)?\s*$/,'').trim();
   let t=S.trainings.find(x=>nt(x.name)===nt(base));if(!t){t={id:uid(),name:base,due:ev.kind==='마감'?ev.date:'',target:'전체',how:ev.place||'',by:ev.from||'쪽지',done:{},at:new Date().toISOString(),auto:true};S.trainings.unshift(t);trn++}ev.trid=t.id;ev.link='training'}
- if((!sharedCount||fresh.length||changes.length)&&(!dup||fresh.length||changes.length||!S.logs.some(l=>l.text===noteKeep(lastText)&&ids.every(id=>l.eids?.includes(id)))))
-  S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:noteKeep(lastText),eids:ids,titles:evs.map(e=>e.title)});
+ if((!sharedCount||fresh.length||changes.length)&&(!dup||fresh.length||changes.length||!S.logs.some(l=>(l.text===lastText||l.text===noteKeep(lastText))&&ids.every(id=>l.eids?.includes(id)))))
+  S.logs.unshift({id:uid(),at:new Date().toISOString(),sent,from,text:lastText,eids:ids,titles:evs.map(e=>e.title)});
  if((!sharedCount||fresh.length||changes.length||links.length||steps.length)&&!save()){S.ui.weekPc=oldPc;rewindNote(rollback);return}if(evs[0])goDate(evs[0].date);
  if(schoolRows.length)weekPick(schoolRows);
  const shots=handKept(),duty=noteDuty,ownDue=duty.some(x=>x.who===myName()&&noteDate(x.text)),dutyDate=(ownDue?made.find(c=>c.kind!=='마감')?.date:'')||made.find(c=>c.kind==='마감')?.date||made[0]?.date||'';
@@ -10169,7 +10296,7 @@ function autoNote(capture=false){
  // 골라 담는 준비물은 자동 등록을 막지 않는다. 준비물은 일정의 비고에 함께 적힌다.
  const main=cands.filter(c=>!c.prep);
  const okay=new Set([...okKnown('s:',2)].filter(k=>!OKBARE.test(k.slice(2)))),used=[...new Set(okParts(noteBody(lastText)).map(okSay).filter(k=>okay.has(k)))];
- const why=main.length?noteUnsure(lastText,main,okay,main.length===1&&!!main[0].hourKnown)||(main.some(c=>c.fix?.n<2)?'전에 고치신 대로 바꿔 두었어요.':''):'';
+ const why=main.length?noteUnsure(noteKeep(lastText),main,okay,main.length===1&&!!main[0].hourKnown)||(main.some(c=>c.fix?.n<2)?'전에 고치신 대로 바꿔 두었어요.':''):'';
  if(why){$('cands').prepend(Object.assign(document.createElement('p'),{id:'unsureNote',textContent:why+' 알아서 넣지 않았어요. 아래 내용을 확인한 뒤 등록해 주세요.'}));return false}
  if(noteStatus(lastText))return false;
  if(!clearDates(lastText,main,!capture)){
@@ -10223,7 +10350,7 @@ $('auto').onchange=$('autoPref').onchange=e=>{
  if(!save())S.ui.autoCollect=keep;
  syncAuto(S.ui.autoCollect)
 };
-function exPrompt(text){return`초등학교 교사의 학교 업무 쪽지예요. 오늘은 ${ymd(TODAY)}(${WK[TODAY.getDay()]}요일)이에요. 아래 글에서 날짜가 있는 할 일과 일정을 모두 찾아 한 줄에 하나씩 "YYYY-MM-DD / HH:MM(없으면 비움) / 짧은 제목 / 마감 또는 일정 / 학교 또는 내 업무" 꼴로만 답해 주세요. 나에게 언제까지 무엇을 해 달라고 한 것과 내 출장은 '내 업무', 학교 전체 행사·회의는 '학교'예요. 다른 말은 붙이지 마세요.\n\n${text}`}
+function exPrompt(text){return`초등학교 교사의 학교 업무 쪽지예요. 오늘은 ${ymd(TODAY)}(${WK[TODAY.getDay()]}요일)이에요. 아래 글에서 날짜가 있는 할 일과 일정을 모두 찾아 한 줄에 하나씩 "YYYY-MM-DD / HH:MM(없으면 비움) / 짧은 제목 / 마감 또는 일정 / 학교 또는 내 업무" 꼴로만 답해 주세요. 나에게 언제까지 무엇을 해 달라고 한 것과 내 출장은 '내 업무', 학교 전체 행사·회의는 '학교'예요. 다른 말은 붙이지 마세요.\n\n${noteKeep(text)}`}
 function exParse(ans){const out=[];String(ans||'').split(/\n+/).forEach(l=>{const m=l.match(/(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})/);if(!m)return;const date=`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;const parts=l.split('/').map(x=>x.trim());const tm=(l.match(/\b(\d{1,2}):(\d{2})\b/)||[]);
   const title=(parts[2]||l.replace(m[0],'')).replace(/^[-*·\s]+/,'').slice(0,60);if(!title)return;out.push({id:uid(),on:true,date,time:tm[1]?tm[1].padStart(2,'0')+':'+tm[2]:'',title,kind:/일정/.test(parts[3]||'')?'일정':'마감',cal:/학교/.test(parts[4]||'')?'school':'me',from:'',sent:findSent(lastText||''),src:''})});return out}
 function aiExtract(){const text=latestNote($('drop').value.trim());if(!text){toastMsg('먼저 쪽지 글을 붙여넣어 주세요.');return}const c=aiCur();
@@ -15600,7 +15727,9 @@ function openEv(id){const e=findEv(id);if(e?.teamRequest){goTeam(e.teamRequest);
  const fl=R.files.map(({f,x,auto})=>`<div class="li"><span class="tt">${esc(x.name)} <span class="muted small">${esc(f.name)}</span>${auto?' <span class="sug">이름이 비슷해요</span>':''}</span>${auto?`<button class="sm" data-relok="${esc(fileRelation(f,x))}">맞아요</button><button class="sm" data-relno="${esc(fileRelation(f,x))}">빼기</button>`:`<button class="sm" data-unrel="${esc(fileRelation(f,x))}">연결 빼기</button>`}</div>`).join('');
  const sh=R.sheets.map(({sh,auto})=>`<div class="li"><span class="tt">${esc(sh.name)}${auto?' <span class="sug">이름이 비슷해요</span>':''}</span><a class="small" href="#data-sheet" data-sheetopen="${esc(sh.id)}">열기</a>${auto?`<button class="sm" data-relok="sheet:${esc(sh.id)}">맞아요</button><button class="sm" data-relno="sheet:${esc(sh.id)}">빼기</button>`:`<button class="sm" data-unrel="sheet:${esc(sh.id)}">연결 빼기</button>`}</div>`).join('');
  const po=R.poll&&(R.poll.owner===V||R.poll.targets.includes(V))?`<div class="li"><span class="tt">${esc(R.poll.title)} · ${R.poll.owner===V?`가능 ${R.poll.targets.filter(n=>R.poll.answers[n]==='가능').length}명, 아직 ${R.poll.targets.filter(n=>!R.poll.answers[n]).length}명`:'내 답: '+(R.poll.answers[V]||'아직')}</span><a class="small" href="#req-poll" data-openpoll="${esc(R.poll.id)}">열기</a></div>`:'';
- const src=(e.src&&V==='나'?`<details><summary class="small">원래 쪽지 보기</summary><pre class="raw">${esc(e.src)}</pre></details>`:'')+R.logs.filter(l=>l.text!==e.src&&V==='나').map(l=>`<details><summary class="small">${esc(l.from||'쪽지')} ${esc(l.sent||'')}</summary><pre class="raw">${esc(l.text)}</pre></details>`).join('');
+ // 일정에는 학생 명단을 뺀 글만 있으므로, 이 PC에 쪽지 기록이 있으면 그 원문을 보여 준다.
+ const whole=e.src&&R.logs.find(l=>l.text!==e.src&&noteKeep(l.text)===e.src);
+ const src=(e.src&&V==='나'?`<details><summary class="small">원래 쪽지 보기</summary><pre class="raw">${esc(whole?whole.text:e.src)}</pre></details>`:'')+R.logs.filter(l=>l!==whole&&l.text!==e.src&&V==='나').map(l=>`<details><summary class="small">${esc(l.from||'쪽지')} ${esc(l.sent||'')}</summary><pre class="raw">${esc(l.text)}</pre></details>`).join('');
  const gd=R.guides.map(g=>`<div class="li"><span class="tt">${esc(g.title)} (${esc(g.owner)})</span><a class="small" href="#info-guide" data-guideopen="${esc(g.id)}">열기</a></div>`).join('');
  const ly=R.lastYear.map(x=>`<div class="li"><span class="tt" data-eid="${esc(x.id)}">${esc(md(pd(x.date)))} ${esc(x.title)}</span></div>`).join('');
  const opts2=[...S.sheets.map(x=>[`sheet:${x.id}`,`시트: ${x.name}`]),...S.plans.map(x=>[`plan:${x.id}`,`계획서: ${x.title}`]),...S.checklists.filter(c=>c.owner===V).map(x=>[`ck:${x.id}`,`체크리스트: ${x.title}`])];
@@ -15832,13 +15961,16 @@ function parsePlan(rows){const R=rows.map(r=>r.map(c=>String(c||'').replace(/\s+
   const status=noteStatus(raw);
   // ‘(미정)’, ‘추후 확정’은 날짜가 정해지지 않았다는 말이다. ‘장소 미정’처럼 다른 것이 미정인 줄은 그대로 두고, ‘일시·장소 미정’은 날짜도 미정으로 본다.
   const open=/미정|추후\s*(?:확정|공지|결정|협의)/.test(String(raw).replace(/(?<!(?:일시|일정|날짜|기간|시간|시기)(?:\s*(?:[·,\/]|및|와|과)\s*[가-힣]{2,4})*\s*(?:[·,\/]|및|와|과)\s*)(?:장소|강사|대상|담당자?|인원|준비물|비용|예산)\s*[:：은는이가]?\s*\(?\s*(?:미정|추후\s*(?:확정|공지|결정|협의))/g,''));
-  const warn=status==='cancel'?'취소 안내예요.':status?'변경 안내예요.':open?'아직 정해지지 않은 일정이에요.':dates.warn;
+  const warn=roll.doubt.has(at0)?'학생 이름이 들어 있을 수 있어요.':status==='cancel'?'취소 안내예요.':status?'변경 안내예요.':open?'아직 정해지지 않은 일정이에요.':dates.warn;
   for(const date of dates.days){
    const msg=warn||(date&&date<ymd(TODAY)?'지난 날짜예요.':'');
    ev.push({...entry,date,time:dates.time,ttxt:dates.ttxt||'',warn:msg,on:!!date&&!msg});
   }
  }
- for(const r of R){const j=r.join(' ');at0++;
+ // 학생 명단은 날짜가 적혀 있어도 일정이나 담당으로 읽지 않는다. 명단이 나오면 그 앞 표는 끝난 것이다.
+ for(const one of R){at0++;
+  if(roll.has(at0)||roll.title.has(at0)){hd=ahd=null;above='';continue}
+  const r=roll.cut.has(at0)?[roll.cut.get(at0)]:one,j=r.join(' ');
   if(r.length===1&&!/[:：]/.test(j)&&j.length<40)sharing=/역\s*할|분\s*장|분\s*담|담\s*당/.test(j)||sharing&&!/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|\d{1,2}|[가-하])\s*[.)]/.test(j);
   if(r.length>=2&&r.some(c=>/^(일\s*시|일\s*자|날\s*짜|기\s*간|시\s*기|추진\s*일정)$/.test(c.replace(/\s/g,'').replace(/(.)/g,'$1 ').trim())||/^(일시|일자|날짜|기간|시기|언제)$/.test(c.replace(/\s/g,'')))){
    const ix=re=>r.findIndex(c=>re.test(c.replace(/\s/g,'')));hd={d:ix(/^(일시|일자|날짜|기간|시기|언제)$/),c:ix(/내용|업무|행사|추진|할일|활동/),o:ix(/담당|책임|주관|맡은/),t:ix(/^(시간|시각|교시|운영시간|시작시간)$/),n:r.length};ahd=null;above='';continue}
@@ -15954,7 +16086,7 @@ function planWhy(rows,D){
 // 계획서 글을 이 PC에 남길 때도 학생 이름 명단은 뺀다.
 function planKeep(rows){
  const roll=rollRows(rows.map(r=>r.join('\t').replace(/\n/g,' ')).join('\n'));
- return roll.size?rows.filter((r,i)=>!roll.has(i)):rows
+ return roll.size||roll.cut.size?rows.map((r,i)=>roll.cut.has(i)?[roll.cut.get(i)]:r).filter((r,i)=>!roll.has(i)):rows
 }
 function planAuto(rows,ocr){
  const draft={...planDraft,events:planDraft.events.filter(x=>!x.manual),items:planDraft.items.filter(x=>!x.manual)};
@@ -15963,13 +16095,16 @@ function planAuto(rows,ocr){
   $('planmsg').textContent+=' 일정과 할 일을 찾지 못했어요. 아래 빈칸에 직접 적어 주세요.';return
  }
  let why='';
- if(!ocr&&$('auto').checked&&!rows.cut&&!rows.broken&&!(why=[...draft.events,...draft.items].find(x=>x.warn)?.warn||rows.map(r=>r.join(' ')).filter(t=>/\d\s*(?:월|일|시|[.\/:]\s*\d)/.test(t)).map(t=>noteUnsure(t,draft.events)).find(Boolean)||planWhy(rows,draft))&&
+ // 학생 명단의 날짜는 일정이 아니므로 빼고 살핀다. 이름은 안내에도 적지 않는다.
+ const kept=planKeep(rows),hid=rollRows(rows.map(r=>r.join('\t').replace(/\n/g,' ')).join('\n')).dated.size;
+ if(!ocr&&$('auto').checked&&!rows.cut&&!rows.broken&&!(why=[...draft.events,...draft.items].find(x=>x.warn)?.warn||kept.map(r=>r.join(' ')).filter(t=>/\d\s*(?:월|일|시|[.\/:]\s*\d)/.test(t)).map(t=>noteUnsure(t,draft.events)).find(Boolean)||planWhy(kept,draft))&&
     !S.plans.some(p=>p.title===draft.title)&&!draft.events.some(x=>S.events.some(o=>o.title===x.title&&o.cal==='school'))){
   $('planreg').click();
  }else $('planmsg').textContent+=(why?' '+why:'')+' 날짜와 담당자를 확인하고 등록해 주세요.';
  if(left.length)$('planmsg').textContent+=' 담당자를 정하지 못한 업무 '+left.length+'개가 있어요: '+left.slice(0,5).map(x=>'‘'+x.text+'’('+x.role+')').join(', ')+(left.length>5?' 등':'')+'. 아래에서 맡을 사람을 골라 주세요.';
  // 학생 명단에 적힌 이름을 담당자로 보고 업무분장에 넣으라고 하지 않는다.
- const lost=planStrangers(planKeep(rows));
+ const lost=planStrangers(kept);
+ if(hid)$('planmsg').textContent+=' 날짜가 적힌 학생 명단 '+hid+'줄은 일정과 할 일에 넣지 않았어요.';
  if(lost.length)$('planmsg').textContent+=' 업무분장표에 없는 이름('+lost.join(', ')+')은 할 일을 나누지 못했어요. 업무 정보 → 업무분장에 넣어 주세요.';
 }
 async function planFromFile(f){$('planmsg').textContent=`${f.name} 읽는 중…`;try{const rows=await readPlanFile(f);$('planmsg').textContent=`${f.name}에서 ${rows.length}줄을 읽었어요.`+(rows.cut?' '+pdfCutNote(rows.cut):'')+(rows.broken?' 따옴표가 닫히지 않았거나 칸 수가 머리글과 달라요. 칸이 밀리지 않았는지 살펴 주세요.':'');planShow(rows,f.name,f);

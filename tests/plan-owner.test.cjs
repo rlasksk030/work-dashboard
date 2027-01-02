@@ -31,3 +31,18 @@ test('이름과 이메일만 등록한 선생님도 사람을 고르는 목록�
  assert.deepEqual(names([{n:'가온별'},{n:'교장샘',boss:true}],{'교장샘':'h@school.example'}),['가온별'],'관리자는 예전처럼 빠진다');
  assert.deepEqual(names(duty,{'라온빛':''}),['가온별','나래솔','다은결'],'이메일이 없는 이름은 등록된 선생님이 아니다');
 });
+test('계획서의 학생 명단에 날짜와 시간이 있어도 일정과 담당으로 읽지 않고, 그 아래 분담은 읽는다(WD-112 3번)',()=>{
+ const read=rows=>parsePlan([['가상 캠프 운영 계획'],['일시: 2027. 1. 20.(수) 10:00'],...rows.map(l=>l.split('\t'))]),names=/김가별|박나별|오다별|최라별/;
+ const plan=['2. 추진 일정','일시\t추진 내용\t담당','1. 10.(일)\t준비물 확인\t연구부장','1. 20.(수) 10:00\t캠프 운영\t6학년 담임'];
+ for(const [why,roll] of Object.entries({
+  '머리글 없음':['3. 참가 학생 명단','1. 11.(월) 10:00\t김가별, 박나별\t교무','1. 12.(화) 11:00\t오다별, 최라별\t교무'],
+  '머리글 있음':['붙임 1. 참가 학생 명단','일시\t이름\t담당','1. 12.(화)\t김가별\t가온별','1. 13.(수)\t박나별\t나래솔']})){
+  const d=read([...plan,...roll,'4. 업무 분담','안전\t6학년 담임\t동선 안내']);
+  assert.ok(!names.test(JSON.stringify(d)),why);
+  assert.deepEqual(Array.from(d.events,e=>e.date+' '+e.title),['2027-01-10 준비물 확인','2027-01-20 캠프 운영'],why);
+  assert.deepEqual(Array.from(d.items,i=>i.who+' '+i.text).sort(),['가온별 준비물 확인','나래솔 안전 - 동선 안내','나래솔 캠프 운영','다은결 안전 - 동선 안내','다은결 캠프 운영'],why)
+ }
+ // 명단을 다루는 일정은 그대로 일정이다.
+ const d=read(['2. 추진 일정','일시\t추진 내용\t담당','1. 11.(월)\t참가 학생 명단 확정\t연구부장','1. 12.(화)\t참가 학생 사전 교육\t가온별']);
+ assert.deepEqual(Array.from(d.events,e=>e.title).slice(0,2),['참가 학생 명단 확정','참가 학생 사전 교육'])
+});
