@@ -3869,7 +3869,9 @@ body #embedBox .embedBar #embedState{flex:1 1 100%;margin:0;white-space:normal}}
 
 #bview .bitem,#spconf .bitem{gap:10px;align-items:end;flex-wrap:wrap;margin:10px 0}
 :is(#bview,#spconf) .bitem label{min-width:0;flex:1 1 150px;color:#40596d;font-size:.91rem}
-:is(#bview,#spconf) .bitem input{display:block;width:100%;min-width:0;box-sizing:border-box;min-height:42px;margin-top:4px}
+:is(#bview,#spconf) .bitem :is(input,select){display:block;width:100%;min-width:0;box-sizing:border-box;min-height:42px;margin-top:4px}
+:is(#bview,#spconf) .bitem input[hidden]{display:none}
+.sayRow select{max-width:100%;min-width:0}
 .budgetGroup{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;grid-column:1/-1;flex-basis:100%;padding:9px 12px;background:#eef3fa;color:#254765;overflow-wrap:anywhere}
 .budgetGroup span{font-size:.9rem}
 #ledgerReview summary{font-size:.87rem;cursor:pointer;color:#345679;margin-top:6px}
@@ -14282,9 +14284,50 @@ function budParts(){const sh=budgetSheet(),D=budgetData(sh);S.bud=S.bud||{items:
  const sum=L=>({items:L,B:L.reduce((a,i)=>a+i.b,0),X:L.reduce((a,i)=>a+i.x,0)});return{work:sum(W),cls:sum(C),sh}}
 // 지출과 예산의 기존 연결 키는 유지하고, 분류를 적은 경우에만 경로 전체를 이름으로 쓴다.
 const budPath=(unit,project,leaf)=>[unit,project,leaf].map(s=>String(s||'').trim()).filter(Boolean).join(' › ');
-function budParents(unit='',project=''){
+// 사업을 고르는 목록. 단위사업(없으면 세부사업)별로 묶고, 고른 뒤 닫혀 있어도 어느 사업인지 보이게 세부사업을 앞에 붙인다.
+function bizGroups(){
+ const P=budParts(),G=new Map(),rank=g=>g===BK.work?0:g===BK.cls?2:1;
+ for(const k of ['work','cls'])for(const i of P[k].items){
+  // 시트에서 온 사업은 이름뿐이라, 이름에 적힌 경로(단위사업 › …)의 앞부분으로 묶는다.
+  const unit=String(i.unit||'').trim(),project=String(i.project||'').trim(),path=unit||project?[]:String(i.name).split(' › '),top=unit||project||(path.length>1?path[0]:''),g=BK[k]+(top?' · '+top:'');
+  if(!G.has(g))G.set(g,[]);
+  G.get(g).push([k+'|'+i.name,i.leaf?budPath('',project,i.leaf):path.length>1?path.slice(1).join(' › '):i.name])
+ }
+ return [...G].sort(([a],[b])=>rank(a)-rank(b))
+}
+const bizOption=(v,t,on)=>`<option value="${esc(v)}"${on?' selected':''}>${esc(t)}</option>`;
+const bizOptions=sel=>bizGroups().map(([g,L])=>`<optgroup label="${esc(g)}">${L.map(([v,t])=>bizOption(v,t,v===sel)).join('')}</optgroup>`).join('');
+// 이미 적은 단위사업·세부사업은 목록에서 고르고, 없는 것만 ‘새로 적기’로 적는다. 적어 둔 것이 없으면 바로 적는 칸이다.
+function budPicks(unit='',project='',newUnit=false,newProject=false){
+ const T=new Map();
+ for(const i of budParts().work.items){const u=String(i.unit||'').trim(),p=String(i.project||'').trim();if(!u&&!p)continue;if(!T.has(u))T.set(u,new Set());if(p)T.get(u).add(p)}
+ const units=[...T.keys()].filter(Boolean);
+ if(!units.length||unit&&!units.includes(unit))newUnit=true;
+ // 단위사업을 골랐으면 그 아래 세부사업만, 안 골랐으면 단위사업별로 묶어 모두 보여 준다.
+ const groups=units.length&&newUnit?[]:[...T].filter(([u,P])=>P.size&&(!unit||u===unit));
+ if(!groups.length||project&&!groups.some(([u,P])=>u===unit&&P.has(project)))newProject=true;
+ const more=on=>bizOption('+','＋ 새로 적기',on),list=([u,P])=>[...P].map(p=>bizOption(u+'|'+p,p,!newProject&&u===unit&&p===project)).join('');
+ const field=(name,key,value,ids,hint,pick,hide)=>`<label>${name}${pick}<input data-${key} list="${ids}" maxlength="80" placeholder="${hint}" value="${esc(value)}"${pick?` aria-label="새 ${name}"`:''}${hide?' hidden':''}></label>`;
+ return field('단위사업','unit',unit,'budgetUnits','예: 체험활동',units.length?`<select data-upick>${bizOption('','고르기',!newUnit&&!unit)}${units.map(u=>bizOption(u,u,!newUnit&&u===unit)).join('')}${more(newUnit)}</select>`:'',units.length&&!newUnit)+
+  field('세부사업','project',project,'budgetProjects','예: 수학여행',groups.length?`<select data-ppick>${bizOption('','고르기',!newProject&&!project)}${unit||groups.length===1&&!groups[0][0]?groups.map(list).join(''):groups.map(g=>`<optgroup label="${esc(g[0]||'단위사업 없음')}">${list(g)}</optgroup>`).join('')}${more(newProject)}</select>`:'',groups.length&&!newProject)
+}
+// 표로 읽은 줄은 읽은 이름이 채워져 있어 적는 칸 그대로 두고, 직접 채우는 칸은 목록에서 고른다.
+function budParents(unit='',project='',pick=false){
+ if(pick)return `<span data-bpicks style="display:contents">${budPicks(unit,project)}</span>`;
  return `<label>단위사업<input data-unit list="budgetUnits" maxlength="80" placeholder="예: 체험활동" value="${esc(unit)}"></label><label>세부사업<input data-project list="budgetProjects" maxlength="80" placeholder="예: 수학여행" value="${esc(project)}"></label>`
 }
+document.addEventListener('change',e=>{
+ const s=e.target.closest?.('[data-upick],[data-ppick]');if(!s)return;
+ const box=s.closest('[data-bpicks]'),ofUnit=s.hasAttribute('data-upick'),U=box.querySelector('[data-unit]'),P=box.querySelector('[data-project]'),fresh=s.value==='+';
+ let unit=U.value.trim(),project=P.value.trim();
+ // 단위사업을 바꾸면 골라 둔 세부사업은 비우고, 직접 적은 세부사업은 남긴다.
+ if(ofUnit){unit=fresh?'':s.value;if(P.hidden)project=''}
+ else if(fresh)project='';
+ else{const at=s.value.indexOf('|');project=s.value.slice(at+1);if(s.value&&!unit)unit=s.value.slice(0,at)}
+ box.innerHTML=budPicks(unit,project,ofUnit&&fresh,!ofUnit&&fresh);
+ for(const i of box.querySelectorAll('input'))i.dispatchEvent(new Event('input',{bubbles:true}));
+ box.querySelector(fresh?(ofUnit?'[data-unit]':'[data-project]'):ofUnit?'[data-upick]':'[data-ppick]')?.focus()
+});
 function budgetLine(root,value){
  const unit=root.querySelector('[data-unit]')?.value.trim()||'',project=root.querySelector('[data-project]')?.value.trim()||'';
  return {n:budPath(unit,project,value),unit,project,leaf:value.trim()}
@@ -14335,25 +14378,32 @@ function drawBudget(){const L=S.sheets.filter(s=>/예산/.test(s.name));
   <div class="btree">${budgetTree(D.items,leaf,nums,F)||`<p class="muted small" style="margin:0">${k==='cls'?'‘예산 더하기’에서 배정받은 예산을 적어 주세요.':'예산 시트를 등록하거나 ‘예산 더하기’에서 사업을 적어 주세요.'}</p>`}</div>
   ${k==='work'&&(S.bud.hide||[]).length?`<p class="small" style="margin:0">뺀 사업 ${(S.bud.hide||[]).length}개 (${esc(S.bud.hide.join(', '))}) <button type="button" class="sm" data-bunhide="1">다시 보이기</button></p>`:''}</section>`};
  const shown=['work','cls'].filter(k=>!bTab||bTab===k);
- const addForm=k=>`<form class="row bitem" data-bnew="${k}"><b class="bkind">${BK[k]}</b>${k==='work'?budParents():''}<label>${k==='work'?'세부항목':'학급 예산 이름'}<input name="n" placeholder="${k==='cls'?'예: 학급운영비':'예: 강사비, 체험비, 여비'}" required></label><label>배정 예산(원)<input name="b" inputmode="numeric" placeholder="${k==='cls'?'배정받은 금액(원)':'예산 금액(원)'}" aria-label="금액" required></label><button class="sm">${k==='cls'?'배정 예산 적기':'사업 적기'}</button></form>`;
+ const addForm=k=>`<form class="row bitem" data-bnew="${k}"><b class="bkind">${BK[k]}</b>${k==='work'?budParents('','',true):''}<label>${k==='work'?'세부항목':'학급 예산 이름'}<input name="n"${k==='work'?' list="budgetLeaves"':''} placeholder="${k==='cls'?'예: 학급운영비':'예: 강사비, 체험비, 여비'}" required></label><label>배정 예산(원)<input name="b" inputmode="numeric" placeholder="${k==='cls'?'배정받은 금액(원)':'예산 금액(원)'}" aria-label="금액" required></label><button class="sm">${k==='cls'?'배정 예산 적기':'사업 적기'}</button></form>`;
  // 예산 더하기는 사업이 다 있으면 접어 두고, 비어 있는 예산이 있거나 쓰는 사람이 펴 두었으면 펴 둔다.
  const addBox=$('bview').querySelector('.badd'),addOpen=addBox?addBox.open:shown.some(k=>!P[k].items.length);
  const hasGroup=shown.some(k=>P[k].items.some(i=>(i.unit||'').trim()||(i.project||'').trim()));
  const tabs=[['','모두'],['work','업무 예산'],['cls','학급 예산']].map(([k,l])=>`<button type="button" class="sm" data-btab="${k}" aria-pressed="${bTab===k}">${l}</button>`).join('');
  $('bview').innerHTML=`<div class="bcols"><div class="bside"><div class="row btools"><span class="row" style="gap:6px">${tabs}</span>${hasGroup?'<span class="row" style="gap:6px"><button type="button" class="sm" data-bfoldall="1">모두 펴기</button><button type="button" class="sm" data-bfoldall="0">모두 접기</button></span>':''}</div>${shown.map(part).join('')}</div><div class="bmain">${spendLog()}<details class="badd"${foldAt('budgetAdd',addOpen)}><summary>예산 더하기</summary>${shown.map(addForm).join('')}</details></div></div>`;
- for(const [id,k] of [['budgetUnits','unit'],['budgetProjects','project']]){
+ for(const [id,names] of [['budgetUnits',P.work.items.map(i=>i.unit)],['budgetProjects',P.work.items.map(i=>i.project)],['budgetLeaves',P.work.items.map(i=>i.leaf)],['spVendors',(S.spends||[]).map(x=>x.who)]]){
   const list=document.createElement('datalist');list.id=id;
-  for(const name of new Set(P.work.items.map(i=>i[k]).filter(Boolean)))list.append(new Option(name,name));
+  for(const name of new Set(names.filter(Boolean)))list.append(new Option(name,name));
   $('bview').append(list)
  }
 }
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-spfix]');if(!f)return;e.preventDefault();const x=(S.spends||[]).find(y=>y.id===f.dataset.spfix);if(!x)return;const a=spendWon(f.a.value);if(!a){toastMsg('금액을 다시 확인해 주세요. 예) 12만 원 또는 120,000');f.a.focus();return}
  const item={...x,date:f.d.value||x.date,title:f.t.value.trim()||x.title,amt:a,...(f.w.value.trim()||x.who?{who:f.w.value.trim()}:{})};
+ const to=f.z.value,moved=to!==(x.kind||'work')+'|'+x.biz;
+ if(moved)spendTo(item,to);
  if(duplicateSpend(item,x)||!saveLists({spends:S.spends.map(r=>r===x?item:r)}))return;
- drawBudget();toastMsg('쓴 내역을 고쳤어요.')});
+ if(moved)learnSpend(item.title,to);
+ drawBudget();toastMsg(moved?'쓴 내역을 ‘'+item.biz+'’으로 옮겼어요.':'쓴 내역을 고쳤어요.')});
+// 쓴 내역의 사업을 바꾼다. 업무 예산은 지금 보는 예산 시트와 함께 적는다.
+function spendTo(x,to){const sh=budgetSheet(),at=to.indexOf('|');x.kind=to.slice(0,at);x.biz=to.slice(at+1);delete x.sheet;if(x.kind==='work'&&sh)x.sheet=sh.id;return x}
 function spendLog(){if(spLog&&!(S.spends||[]).some(x=>x.biz===spLog&&(!bTab||(x.kind||'work')===bTab)))spLog='';const L=(S.spends||[]).filter(x=>!bTab||(x.kind||'work')===bTab).filter(x=>!spLog||x.biz===spLog).slice().sort((a,b)=>b.date.localeCompare(a.date));const tot=L.reduce((a,x)=>a+x.amt,0);
  const bizs=[...new Set((S.spends||[]).filter(x=>!bTab||(x.kind||'work')===bTab).map(x=>x.biz))];
- return`<section class="bpart"><div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">그동안 쓴 내역 <span class="muted small">${L.length}건 · ${esc(won(tot))}</span></h3><span class="row"><select id="splogf" aria-label="사업으로 걸러 보기"><option value="">모든 사업</option>${bizs.map(b=>`<option ${b===spLog?'selected':''}>${esc(b)}</option>`).join('')}</select><button type="button" class="sm" id="splogcp">표 복사</button></span></div>
+ const left=new Set(bizs),group=(g,L)=>L.length?`<optgroup label="${esc(g)}">${L.map(([n,t])=>bizOption(n,t,n===spLog)).join('')}</optgroup>`:'';
+ const groups=bizGroups().map(([g,L])=>group(g,L.map(([v,t])=>[v.slice(v.indexOf('|')+1),t]).filter(([n])=>left.delete(n)))).join('')+group('지금 예산에 없는 사업',[...left].map(n=>[n,n]));
+ return`<section class="bpart"><div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">그동안 쓴 내역 <span class="muted small">${L.length}건 · ${esc(won(tot))}</span></h3><span class="row"><select id="splogf" aria-label="사업으로 걸러 보기"><option value="">모든 사업</option>${groups}</select><button type="button" class="sm" id="splogcp">표 복사</button></span></div>
  ${L.length?`<div class="scroll"><table class="ptab splog"><thead><tr><th>날짜</th><th>구분</th><th>사업·항목</th><th>내용</th><th style="text-align:right">금액</th></tr></thead><tbody>${L.map(x=>{const k=x.kind||'work';return`<tr data-sp-hit="${esc(x.id||'')}" ${x.inSheet?'tabindex="-1"':`data-sprow="${esc(x.id)}" class="sprow" tabindex="0" title="내역 보기 및 수정"`}><td>${esc(md(pd(x.date)))}</td><td><span class="btag b-${k}">${BK[k]}</span></td><td>${esc(x.biz)}</td><td>${esc(x.title)}${x.who?` <span class="muted small">· ${esc(x.who)}</span>`:''}${x.inSheet?' <span class="muted small">· 시트에 들어 있음</span>':''}</td><td style="text-align:right"><b>${esc(won(x.amt))}</b></td></tr>`}).join('')}</tbody></table></div>`:'<p class="muted small" style="margin:0">아직 쓴 내역이 없어요.</p>'}</section>`}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-btab]');if(t){bTab=t.dataset.btab;spLog='';keepSeen('bTab',bTab);keepSeen('spLog','');drawBudget();return}
  const ed=e.target.closest('[data-bedit]');if(ed){const it=(S.bud.items||[]).find(x=>x.id===ed.dataset.bedit);if(!it)return;const card=ed.closest('.brow');card.insertAdjacentHTML('beforeend',`<form class="row" data-bfix="${esc(it.id)}" style="margin-top:6px"><input name="b" inputmode="numeric" value="${it.b.toLocaleString('ko-KR')}" aria-label="새 금액" style="flex:1"><button class="sm pri">바꾸기</button></form>`);ed.disabled=true;card.querySelector('[data-bfix] input').focus();return}
@@ -17706,12 +17756,17 @@ function learnSpend(title,biz){
  const keys=Object.keys(next);for(const k of keys.slice(0,Math.max(0,keys.length-300)))delete next[k];
  const old=S.ui.spWords;S.ui.spWords=next;if(!save())S.ui.spWords=old
 }
-const spOptions=sel=>spNames().map(n=>'<option value="'+esc(n)+'" '+(n===sel?'selected':'')+'>'+esc(n.split('|').slice(1).join('|'))+'</option>').join('');
+// 사업이 많으면 단추를 늘어놓지 않고, 짐작한 사업 하나와 묶어 놓은 목록만 보여 준다.
+function spChoices(d,i){
+ const near=d.biz||d.near,N=[...spNames()].sort((a,b)=>(b===near)-(a===near)),many=N.length>6;
+ return (many?N.filter(n=>n===near):N).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+(many?'에 넣기':'')+'</button>').join(' ')+
+  (many?' <select data-saypick aria-label="'+esc(d.title||'건명 없음')+' 사업 고르기"><option value="">사업 고르기</option>'+bizOptions('')+'</select> <button type="button" class="sm" data-saybiz="'+i+'">넣기</button>':'')
+}
 function drawSay(el){
  const P=budParts();el.dataset.say='1';
  const done=S.spends.filter(x=>spAdded.has(x.id)).map(x=>{const k=x.kind||'work',it=P[k].items.find(i=>i.name===x.biz);
-  return '<div class="small sayRow"><b>'+esc(x.title)+' '+esc(won(x.amt))+'</b> <span>'+esc(md(pd(x.date)))+'</span> <select data-saymove="'+esc(x.id)+'" aria-label="'+esc(x.title)+' 사업 바꾸기">'+spOptions(k+'|'+x.biz)+'</select>'+(it?it.x>it.b?' <b>예산보다 '+esc(won(it.x-it.b))+' 더 썼어요</b>':' <span>남은 돈 '+esc(won(it.b-it.x))+'</span>':'')+' <button type="button" class="sm" data-sayundo="'+esc(x.id)+'">등록 취소</button></div>'}).join('');
- const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':(d.why?esc(d.why)+' 내 예산에 넣으려면 고르세요. ':(d.odd?'‘'+esc(d.odd)+(spIsName(d.odd)?'’도 적혀 있어요. ':'’ 예산을 찾지 못했어요. '):'')+'어느 예산에서 썼나요? ')+[...spNames()].sort((a,b)=>(b===(d.biz||d.near))-(a===(d.biz||d.near))).map(n=>'<button type="button" class="sm" data-saybiz="'+i+'" data-biz="'+esc(n)+'">'+esc(n.split('|').slice(1).join('|'))+'</button>').join(' '))+'</div>').join('');
+  return '<div class="small sayRow"><b>'+esc(x.title)+' '+esc(won(x.amt))+'</b> <span>'+esc(md(pd(x.date)))+'</span> <select data-saymove="'+esc(x.id)+'" aria-label="'+esc(x.title)+' 사업 바꾸기">'+bizOptions(k+'|'+x.biz)+'</select>'+(it?it.x>it.b?' <b>예산보다 '+esc(won(it.x-it.b))+' 더 썼어요</b>':' <span>남은 돈 '+esc(won(it.b-it.x))+'</span>':'')+' <button type="button" class="sm" data-sayundo="'+esc(x.id)+'">등록 취소</button></div>'}).join('');
+ const ask=spAsk.map((d,i)=>'<div class="small sayRow"><b>'+esc(d.title||'건명 없음')+' '+esc(d.amt?won(d.amt):'금액 확인')+'</b> '+(d.doubt.length?esc(d.doubt.join(' '))+' <button type="button" class="sm" data-sayfix="'+i+'">고쳐서 넣기</button>':(d.why?esc(d.why)+' 내 예산에 넣으려면 고르세요. ':(d.odd?'‘'+esc(d.odd)+(spIsName(d.odd)?'’도 적혀 있어요. ':'’ 예산을 찾지 못했어요. '):'')+'어느 예산에서 썼나요? ')+spChoices(d,i))+'</div>').join('');
  const skip=spSkip.map(t=>'<div class="small">'+esc(t)+'은 넣지 않았어요.</div>').join('');
  el.innerHTML=done||ask||skip?'<div class="capbox">'+(done?'<b class="small">예산에 넣었어요.</b>'+done:'')+ask+skip+'</div>':''
 }
@@ -17741,7 +17796,9 @@ function saySpend(text,el,auto=true,why=''){
 $('spsay').onsubmit=e=>{e.preventDefault();const i=$('spsayt'),why=saySpend(i.value,$('sayout'),$('auto').checked);$('spmsg').textContent=why;if(!why)i.value='';i.focus()};
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-say]');if(!el)return;
- const b=e.target.closest('[data-saybiz]');if(b){const d=spAsk[+b.dataset.saybiz];d.biz=b.dataset.biz;if(putSpend(d)){spAsk.splice(+b.dataset.saybiz,1);learnSpend([d.title,spIsName(d.odd)?'':d.odd].filter(Boolean).join(' '),d.biz)}}
+ const b=e.target.closest('[data-saybiz]'),from=b&&!b.dataset.biz&&b.parentElement.querySelector('[data-saypick]');
+ if(from&&!from.value){from.focus();return}
+ if(b){const d=spAsk[+b.dataset.saybiz];d.biz=from?from.value:b.dataset.biz;if(putSpend(d)){spAsk.splice(+b.dataset.saybiz,1);learnSpend([d.title,spIsName(d.odd)?'':d.odd].filter(Boolean).join(' '),d.biz)}}
  const u=e.target.closest('[data-sayundo]');if(u&&saveLists({spends:S.spends.filter(x=>x.id!==u.dataset.sayundo)}))spAdded.delete(u.dataset.sayundo);
  const f=e.target.closest('[data-sayfix]');
  if(f){if(!replaceSpend())return;const [d]=spAsk.splice(+f.dataset.sayfix,1);spDraft={...d,help:d.doubt.join(' ')};location.hash='data-budget';$('spimg').replaceChildren();drawSpConf();checkSpendFields();$('spconf').scrollIntoView({block:'center'})}
@@ -17750,7 +17807,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  const s=e.target.closest('[data-saymove]');if(!s)return;
  const x=S.spends.find(y=>y.id===s.dataset.saymove);if(!x)return;
- const [k,...n]=s.value.split('|'),sh=budgetSheet(),y={...x,kind:k,biz:n.join('|')};delete y.sheet;if(k==='work'&&sh)y.sheet=sh.id;
+ const y=spendTo({...x},s.value);
  if(saveLists({spends:S.spends.map(r=>r===x?y:r)}))learnSpend(x.title,s.value);
  drawSay(s.closest('[data-say]'));drawBudget()
 });
@@ -18732,19 +18789,18 @@ function spendFromCapture(fields){
 function drawSpConf(){const D=spDraft,el=$('spconf');if(!D){el.innerHTML='';return}const P=budParts();const [dk,...parts]=String(D.biz||'').split('|'),dn=parts.join('|');const it=dk&&P[dk]&&P[dk].items.find(i=>i.name===dn);
  const first=!P.work.items.length&&!P.cls.items.length;
  const adding=D.biz==='new'||first&&!D.biz;
- const opt=k=>P[k].items.length?`<optgroup label="${BK[k]}">${P[k].items.map(i=>`<option value="${esc(k+'|'+i.name)}" ${k+'|'+i.name===D.biz?'selected':''}>${esc(i.name)}</option>`).join('')}</optgroup>`:'';
  // 품의서에 위 사업만 적혀 있으면 그 아래 예산을 맨 위에 모아 고르기 쉽게 한다.
  const under=(D.under||[]).filter(v=>spNames().includes(v));
  const first2=under.length?`<optgroup label="품의서에 적힌 사업 아래" data-under>${under.map(v=>`<option value="${esc(v)}">${esc(v.slice(v.indexOf('|')+1))}</option>`).join('')}</optgroup>`:'';
  el.innerHTML=`<b class="small">${D.how==='직접'?'쓴 것을 적어 주세요.':'표에서 바로 고친 뒤 품의 등록을 누르세요.'}</b>${D.help?`<p class="small" style="overflow-wrap:anywhere">${esc(D.help)}</p>`:''}${D.dates?.length>1?`<label class="small">기록할 날짜 <select data-date-source>${D.dates.map(d=>`<option value="${esc(d.date)}" ${d.date===D.date?'selected':''}>${esc(d.label+' '+d.date)}</option>`).join('')}<option value="" ${D.dates.some(d=>d.date===D.date)?'':'selected'}>직접 입력</option></select></label>`:''}<div class="spFields">
   <label>건명<input aria-label="건명" data-sp="title" value="${esc(D.title)}"></label>
-  <div style="min-width:0"><label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${opt('work')}${opt('cls')}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizPath||D.bizTxt)}</small>`:''}</label>${!D.biz&&D.guess&&spNames().includes(D.guess)?`
+  <div style="min-width:0"><label>사업<select data-sp="biz" aria-label="어느 예산"><option value="">사업 선택</option>${first2}${bizOptions(D.biz)}<option value="new" ${adding?'selected':''}>＋ 새 업무 예산 추가</option></select>${D.bizTxt?`<small>품의서에 적힌 사업 · ${esc(D.bizPath||D.bizTxt)}</small>`:''}</label>${!D.biz&&D.guess&&spNames().includes(D.guess)?`
   <p class="small" data-guess style="margin:0;overflow-wrap:anywhere">이름이 똑같은 사업이 없어요. ‘${esc(D.guess.slice(D.guess.indexOf('|')+1))}’에서 쓴 것인가요? <button type="button" class="sm pri" data-spguess>이 사업이 맞아요</button></p>`:''}</div>
   <label>금액(원)<input aria-label="금액(원)" data-sp="amt" inputmode="numeric" value="${esc(D.amtText??(D.amt?D.amt.toLocaleString('ko-KR'):''))}">${!D.amt&&D.choices?.length?`<span class="row">${D.choices.map(v=>`<button type="button" class="sm" data-spamt="${v}">${esc(won(v))}</button>`).join('')}</span>`:''}</label>
   <label>날짜<input aria-label="날짜" type="date" data-sp="date" value="${esc(D.date)}"></label>${D.who===undefined&&D.how==='직접'?'':`
-  <label>사용처<input aria-label="사용처" data-sp="who" maxlength="60" placeholder="구매처를 적어 주세요 (선택)" value="${esc(D.who||'')}"></label>`}
+  <label>사용처<input aria-label="사용처" data-sp="who" list="spVendors" autocomplete="off" maxlength="60" placeholder="구매처를 적어 주세요 (선택)" value="${esc(D.who||'')}"></label>`}
  </div>
- ${adding?`<div class="row bitem">${budParents(D.unit,D.project)}<label>새 업무 사업명 · 세부항목<input data-new-biz maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.${Number.isSafeInteger(D.balance)?' 남은 돈이 에듀파인 예산잔액 '+esc(won(D.balance))+'과 같아지도록 앞서 쓴 돈도 함께 적어요.':''}</small></div>`:''}
+ ${adding?`<div class="row bitem">${budParents(D.unit,D.project,true)}<label>새 업무 사업명 · 세부항목<input data-new-biz list="budgetLeaves" maxlength="100" value="${esc(D.newName??D.bizTxt??'')}"></label><label>배정 예산(원)<input data-new-limit inputmode="numeric" value="${esc(D.newLimit||'')}" placeholder="사업 전체 예산"></label><small>배정 예산을 적으면 사업과 품의를 함께 등록해요. 품의금액이나 잔액과 구분해 주세요.${Number.isSafeInteger(D.balance)?' 남은 돈이 에듀파인 예산잔액 '+esc(won(D.balance))+'과 같아지도록 앞서 쓴 돈도 함께 적어요.':''}</small></div>`:''}
  <p id="spProblem" role="alert" class="small" style="margin:0"></p>
  ${it?`<p class="small spbalance" style="margin:0">넣으면 <span class="btag b-${dk}">${BK[dk]}</span> <b>${esc(it.name)}</b> 남은 돈이 ${esc(won(it.b-it.x))}에서 <b data-balance="${it.b-it.x}">${esc(won(it.b-it.x-(D.amt||0)))}</b>이 돼요.</p>`:''}
  <div class="row"><button type="button" class="sm pri" id="spgo">품의 등록</button><button type="button" class="sm" id="spno">취소</button></div>`;if(D.how!=='직접')checkSpendFields()}
@@ -18931,7 +18987,7 @@ function replaceSpend(){
  if($('ledgerReview')||$('budgo'))return confirm('아직 넣지 않은 예산표가 있어요. 새 자료로 바꿀까요?');
  return !spDraft||!(spDraft.title||spDraft.amt||spDraft.amtText||spDraft.bizTxt)||confirm('아직 넣지 않은 예산 내용이 있어요. 새 자료로 바꿀까요?')
 }
-$('spman').onclick=()=>{if(!replaceSpend())return;spRead++;spActive=null;$('spRaw').replaceChildren();drawFileQueue();$('spimg').replaceChildren();const N=spNames();spDraft={title:'',biz:N[0]||'',bizTxt:'',amt:0,date:ymd(TODAY),file:'',how:'직접'};drawSpConf();const i=$('spconf').querySelector('[data-sp="title"]');if(i)i.focus()};
+$('spman').onclick=()=>{if(!replaceSpend())return;spRead++;spActive=null;$('spRaw').replaceChildren();drawFileQueue();$('spimg').replaceChildren();const N=spNames();spDraft={title:'',biz:N.length===1?N[0]:'',bizTxt:'',amt:0,date:ymd(TODAY),file:'',how:'직접'};drawSpConf();const i=$('spconf').querySelector('[data-sp="title"]');if(i)i.focus()};
 let spRead=0;
 
 // 한 장씩 읽고 확인한다. 뒤에 붙여넣은 파일은 앞 장의 수정이나 등록 실패에 영향을 주지 않는다.
@@ -19324,7 +19380,7 @@ async function readSpendFile(f){
 function spendList_old(sh){const L=(S.spends||[]).filter(x=>x.sheet===sh.id);return L.length?`<details class="small" style="margin-top:8px"><summary>품의서로 넣은 것 ${L.length}건</summary>${L.map(x=>`<div class="li"><span class="tt">${esc(md(pd(x.date)))} ${esc(x.title)} · ${esc(x.biz)} · <b>${esc(won(x.amt))}</b>${x.file?` <span class="muted">${esc(x.file)}</span>`:''}</span><button class="sm" data-spdel="${esc(x.id)}">빼기</button></div>`).join('')}</details>`:''}
 document.addEventListener('click',e=>{const d=e.target.closest('[data-spdel]');if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='한 번 더 누르면 빼요';return}if(!saveLists({spends:S.spends.filter(x=>x.id!==d.dataset.spdel)}))return;drawBudget();toastMsg('쓴 내역에서 뺐어요.');return}
  if(e.target.closest('[data-spclose]')){const a=e.target.closest('.spact');a&&a.remove();return}
- const r=e.target.closest('tr[data-sprow]');if(r){const old=document.querySelector('.spact');const same=old&&old.dataset.for===r.dataset.sprow;old&&old.remove();if(same)return;const x=(S.spends||[]).find(y=>y.id===r.dataset.sprow);if(!x)return;const box=document.createElement('div');box.className='spact';box.dataset.for=x.id;box.innerHTML=`<form class="row" data-spfix="${esc(x.id)}" style="flex:1 1 100%"><input type="date" name="d" value="${esc(x.date)}" aria-label="날짜"><input name="t" value="${esc(x.title)}" aria-label="내용" style="flex:1 1 180px"><input name="w" value="${esc(x.who||'')}" aria-label="사용처" placeholder="사용처" maxlength="60" style="flex:1 1 120px"><input name="a" value="${esc(String(x.amt))}" inputmode="numeric" aria-label="금액" style="width:9em"><button class="sm pri">고치기</button><button type="button" class="sm" data-spdel="${esc(x.id)}">이 내역 빼기</button><button type="button" class="sm" data-spclose="1">닫기</button></form>`;r.closest('.scroll,table').after(box);box.scrollIntoView({block:'nearest'});box.querySelector('input[name=t]').focus({preventScroll:true})}});
+ const r=e.target.closest('tr[data-sprow]');if(r){const old=document.querySelector('.spact');const same=old&&old.dataset.for===r.dataset.sprow;old&&old.remove();if(same)return;const x=(S.spends||[]).find(y=>y.id===r.dataset.sprow);if(!x)return;const own=(x.kind||'work')+'|'+x.biz,box=document.createElement('div');box.className='spact';box.dataset.for=x.id;box.innerHTML=`<form class="row" data-spfix="${esc(x.id)}" style="flex:1 1 100%"><input type="date" name="d" value="${esc(x.date)}" aria-label="날짜"><select name="z" aria-label="사업" style="flex:1 1 180px;min-width:0">${spNames().includes(own)?'':bizOption(own,x.biz,true)}${bizOptions(own)}</select><input name="t" value="${esc(x.title)}" aria-label="내용" style="flex:1 1 180px"><input name="w" value="${esc(x.who||'')}" aria-label="사용처" list="spVendors" autocomplete="off" placeholder="사용처" maxlength="60" style="flex:1 1 120px"><input name="a" value="${esc(String(x.amt))}" inputmode="numeric" aria-label="금액" style="width:9em"><button class="sm pri">고치기</button><button type="button" class="sm" data-spdel="${esc(x.id)}">이 내역 빼기</button><button type="button" class="sm" data-spclose="1">닫기</button></form>`;r.closest('.scroll,table').after(box);box.scrollIntoView({block:'nearest'});box.querySelector('input[name=t]').focus({preventScroll:true})}});
 document.addEventListener('keydown',e=>{
  if(e.target.matches('tr[data-sprow]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
 });
