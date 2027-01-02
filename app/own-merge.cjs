@@ -250,17 +250,22 @@ function join(k,P,Q,note){
   const d=MIX.test(k)?{id:Q.d.id??P.d.id}:null,at={},hit=[];let whole;
   const fields=MIX.test(k)?new Set([...Object.keys(Q.d),...Object.keys(P.d),...Object.keys(Q.c||{}),...Object.keys(P.c||{})]):new Set(['*']);
   fields.delete('id');
+  // 지출의 사업은 이름(biz)·구분(kind)·시트(sheet)가 한 덩어리다. 이름이 다르면 셋 다 같은 쪽을 따른다. 따로 고르면 ‘학급 예산의 업무 사업’처럼 없는 사업이 된다.
+  const tied=/^s:/.test(k)&&P.d.biz!==Q.d.biz;let side;
+  if(tied){fields.delete('biz');const rest=[...fields];fields.clear();for(const f of ['biz',...rest])fields.add(f)}
   for(const f of fields){
     const cp=clock(P,f),cq=clock(Q,f),p=value(k,P.d,f),q=value(k,Q.d,f),equal=(p===undefined)===(q===undefined)&&stable(p)===stable(q);
     const one=same(cp,cq),byQ=covers(Q.v,P.v),byP=covers(P.v,Q.v);
     // 예전 판은 어느 칸을 고쳤는지 적지 않아 줄 전체에 저장한 시각이 붙는다. 새 판이 고치기 전의 값 그대로면 예전 판은 그 칸을 고치지 않은 것이다.
     const idle=(c,other,row)=>c[1]===OLD&&other[1]!==OLD&&other[2]!==undefined&&cellOf(k,row.d,f)===other[2],pStill=idle(cp,cq,P),qStill=idle(cq,cp,Q);
-    const mine=pStill||qStill?qStill:one?equal||(byP!==byQ?byP:stable(p)>stable(q)):first(cp,cq);
+    const along=tied&&(f==='kind'||f==='sheet');
+    const mine=along?side:pStill||qStill?qStill:one?equal||(byP!==byQ?byP:stable(p)>stable(q)):first(cp,cq);
+    if(tied&&f==='biz')side=mine;
     // 바로가기와 숨긴 예산은 목록이라, 한쪽이 상대의 것을 모두 보고 고친 것이 아니면 양쪽 것을 모두 남긴다.
     if(!equal&&!pStill&&!qStill&&!byP&&!byQ&&LISTS.includes(k)&&Array.isArray(p?.list)&&Array.isArray(q?.list)){
       const [win,lose]=mine?[p,q]:[q,p],have=new Set(win.list.map(stable));
       whole={...win,list:[...win.list,...lose.list.filter(x=>!have.has(stable(x)))]};
-    }else if(!equal&&!one&&!pStill&&!qStill&&!seen(Q.v,cp)&&!seen(P.v,cq)&&fresh(cp)===fresh(cq))hit.push(f);
+    }else if(!along&&!equal&&!one&&!pStill&&!qStill&&!seen(Q.v,cp)&&!seen(P.v,cq)&&fresh(cp)===fresh(cq))hit.push(f);
     const c=mine?cp:cq,got=mine?p:q,lc=c[2]??(mine?cq:cp)[2];
     at[f]=c[1]!==OLD&&lc!==undefined?[c[0],c[1],lc]:[c[0],c[1]];
     if(f==='*')whole=whole||got;else if(got!==undefined)d[f]=got;

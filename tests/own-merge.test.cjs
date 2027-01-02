@@ -334,3 +334,25 @@ test('내가 고쳐 올린 것을 지운 사이 다른 PC가 더 먼저 고쳤�
  assert.deepEqual(syncAll(b,docs,1,2200).clash,[{k:'e:1',kept:1,name:'처음'}]);assert.equal(b.items['e:1'].time,'10:00');
  syncAll(a,docs,0,2300);assert.deepEqual(a.items,b.items);
 });
+test('두 PC에서 같은 지출의 사업을 각각 바꾸면, 구분과 이름이 섞이지 않고 한쪽이 고른 사업 그대로 남는다',()=>{
+ const base={id:'s',kind:'work',biz:'가 사업',sheet:'sh',title:'색종이',amt:3000,date:'2031-03-04'};
+ const to=(kind,biz)=>{const x={...base,kind,biz};if(kind==='cls')delete x.sheet;return x};
+ const picks=[['cls','학급운영비'],['work','나 사업'],['work','다 사업'],['cls','학급 행사비']];
+ for(const A of picks)for(const B of picks)for(const later of ['a','b']){
+  const a=pc(),b=pc(),drive={};a.items['s:s']=base;sync(a,drive,1000);sync(b,drive,1100);
+  a.items['s:s']=to(...A);b.items['s:s']={...to(...B),title:'색종이 묶음'};
+  a.led=M.stamp(a.led,a.items,later==='a'?3000:2000).led;b.led=M.stamp(b.led,b.items,later==='a'?2000:3000).led;
+  sync(b,drive,4000);sync(a,drive,5000);sync(b,drive,6000);
+  const why=[A,B,later].join(' ');
+  assert.deepEqual(a.items,b.items,why);
+  assert.deepEqual(a.items['s:s'],{...to(...(later==='a'?A:B)),title:'색종이 묶음'},why);
+  const writes=drive.writes;sync(a,drive,7000);sync(b,drive,8000);assert.equal(drive.writes,writes,why+' 다시 쓰지 않는다');
+ }
+});
+test('세 PC가 같은 지출의 사업을 따로 바꿔도 어떤 순서로 모으든 같은 사업이 된다',()=>{
+ const base={id:'s',kind:'work',biz:'가 사업',sheet:'sh',title:'색종이',amt:3000,date:'2031-03-04'};
+ const picks=[{kind:'cls',biz:'학급운영비',sheet:undefined},{biz:'나 사업'},{biz:'다 사업',sheet:'sh2'}];
+ const drive={},start=pc();start.items['s:s']=base;sync(start,drive,1000);
+ const docs=picks.map((x,i)=>{const p=pc(),mine=JSON.parse(JSON.stringify(drive));sync(p,mine,1100);p.items['s:s']=JSON.parse(JSON.stringify({...base,...x}));sync(p,mine,2000+i*100);return M.remote(mine.doc)});
+ for(const o of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]])assert.deepEqual(M.fold(o.map(i=>docs[i]))['s:s'].d,{...base,biz:'다 사업',sheet:'sh2'},o.join(''));
+});
